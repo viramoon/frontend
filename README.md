@@ -6,13 +6,13 @@ fertile 的前端界面与 submodule。采用 React + TypeScript + Vite SPA，�
 
 管理员可在 `/alerts` 和 `/settings/notifications` 通过 W5 对单条告警或通知规则设置静默截止时间和原因，也可提前解除。页面展示服务端确认的有效截止时间。[离线验证设置、通知与系统页](RUNBOOK.md#离线验证设置通知与系统页)
 
-`/options/flow` 通过 W9 读取合约观察与历史核验，`/options/exposure` 通过 W8 读取 GEX、OI、期权链与标的的 Nasdaq 场所深度。管理员使用同源会话。服务明确返回 `finance_contract_pending` 时，页面提示「待接入」。`?market=replay` 可浏览带 Fixture 标记的合成数据。[期权页验收](RUNBOOK.md#验证期权页)
+`/options/flow` 通过 W16 订阅所选合约的实时观察，断线后按游标续传，流重置后从快照恢复。通过 W9 按 UTC 区间读取观察和逐笔核验。`/options/exposure` 通过 W8 读取 GEX、OI、期权链与标的的 Nasdaq 场所深度。管理员使用同源会话。服务明确返回 `finance_contract_pending` 时，页面提示「待接入」。`?market=replay` 可浏览带 Fixture 标记的合成数据。[期权页验收](RUNBOOK.md#验证期权页)
 
 `/strategies`、`/factors` 和 `/backtests?view=strategy` 通过 W2b 读取管理员研究数据。上传 YAML 可校验并登记不可变版本，也可直接选择登记版本，再提交配置回测。作业可按原键找回，`?run=<id>` 显示运行清单与模拟成交。`/backtests?job=<id>` 保留历史均线深链，匿名列表按 web 返回的整数游标翻页。`?research=replay` 可使用完整的合成工作流。旧 `/strategies/example` 与 `/backtests?run=fixture-<序号>` 链接继续访问本地合成记录。旧目录的版本深链优先使用可访问的 W2b 登记版本，也可在缺少登记时打开对应合成示例。[研究工作台操作](RUNBOOK.md#验证策略因子与配置回测)
 
 行情面板标注「价量历史」或「订单簿细节」。已提供采集起点的盘口和逐笔显示授权 WAL 中 `first_available_ts` 确认的 UTC 采集日期及返回的样本覆盖，可按 UTC 日期查看。所选区间含采集前日期时显示「采集开始前无细节数据」，跨起点的区间同时显示返回样本。[数据类别与覆盖](src/features/market/README.md#数据类别与覆盖)
 
-客户端锁定第 3 批 web 主线 `87283ffa99ad36d1d57bdd44867741bc23eab247`，含 W14 契约同步、W15 订阅需求转发和 W16 期权流契约。第 3 批继续支持 U7 研究与期权读取、U8 券商线路预算与 U9 主动静默。期权流水页当前使用 W9 REST，实时观察接线由 U11 完成。静态产物由配套 web 托管。[第 3 批契约差异](src/api/README.md#第-3-批契约差异)
+客户端锁定第 3 批 web 主线 `87283ffa99ad36d1d57bdd44867741bc23eab247`，含 W14 契约同步、W15 订阅需求转发和 W16 期权流契约。第 3 批支持 U7 研究与期权读取、U8 券商线路预算、U9 主动静默与 U11 实时观察。静态产物由配套 web 托管。[第 3 批契约差异](src/api/README.md#第-3-批契约差异)
 
 ## 本地启动
 

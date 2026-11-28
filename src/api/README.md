@@ -22,7 +22,7 @@ TanStack Query 默认在 15 秒内将读取结果视为新鲜，读取失败由�
 | W15 自选与深度焦点 | `PUT /watchlists/{id}` 和 `PUT /market/depth-focus` 的 200 响应体沿用原定义，新增 `X-Finance-Subscription-State`（`enabled` 或 `disabled`）。自选增加 502，深度焦点增加 502、503。两个 PUT 均沿用 429。web 先保存再转发。遇到需求拒绝或 502、503、504 时，前端读取对应的已保存状态并等待显式操作再次提交。 |
 | W14 与既有读取 | 延续 U7 的 W2b、W8、W9，U8 的预算与槽位和 U9 的 W5 静默契约。既有 HTTP 路径、schema 和鉴权方案全部保留。 |
 
-W16 流要求管理员会话或 bearer，重连重新鉴权。收到 `reset_required` 后应关闭旧连接，读取同合约快照，再用快照游标订阅。web 随 F16 持有 `finance.option-flow-ws.schema.json`、`finance.option-flow-sse.schema.json` 和合成的 `finance.option-flow-stream-examples.json`。frontend 本批生成 W16 的 HTTP 操作和快照类型，期权页面的流接线由 U11 完成。既有行情 WebSocket 和运维 SSE 沿用 1.0。frontend 使用既有 web 托管及 fertile 部署清单。[W16 消息契约](https://github.com/viramoon/web/blob/87283ffa99ad36d1d57bdd44867741bc23eab247/docs/api.md#w16-期权流推送与续传) · [本地验证](../../RUNBOOK.md#验证第-3-批契约)
+W16 流要求管理员会话或 bearer，重连重新鉴权。收到 `reset_required` 后应关闭旧连接，读取同合约快照，再用快照游标订阅。web 随 F16 持有 `finance.option-flow-ws.schema.json`、`finance.option-flow-sse.schema.json` 和合成的 `finance.option-flow-stream-examples.json`。U11 复用 U10 已生成的 W16 SSE 操作、快照操作与类型。既有行情 WebSocket 和运维 SSE 沿用 1.0。frontend 使用既有 web 托管及 fertile 部署清单。[W16 消息契约](https://github.com/viramoon/web/blob/87283ffa99ad36d1d57bdd44867741bc23eab247/docs/api.md#w16-期权流推送与续传) · [本地验证](../../RUNBOOK.md#验证第-3-批契约)
 
 ## 第 2 批契约差异
 
@@ -77,6 +77,10 @@ W2a REST WAL 可返回新事件。永续摘要沿用 `/market/derivatives` 中�
 [OptionsDataAdapter](../features/options/optionsData.ts) 定义浏览器内部视图接口。两页通过 `underlyings` 获取可选标的，用 `read(underlying, signal)` 读取含来源、流水与敞口的快照。切换标的或卸载时取消读取并丢弃迟到结果。允许两块内容独立为空，区分读取失败、确认无数据、未知分母和未评估 flip。十进制读数用经过验证的普通十进制字符串，时间以 UTC 字符串传入，交易业务日和 OI 基准日用独立日期。当前快照完整提供可浏览的合成结果，筛选在浏览器内进行。
 
 [实时期权页](../features/options/WebOptions.tsx) 使用生成 SDK 读取 W8 链、标的场所深度和敞口，以及 W9 两类流水。选定 W8 合约后可直接填入 W9 流水查询。页面保留来源、产品许可、实测覆盖、后端情景与原始十进制值。发生 `finance_contract_pending` 时显示「待接入」。返回 `404 market_read_not_found` 时提示暂无数据。授权拒绝、上游错误和成功空结果各自呈现。历史期权链、独立额度和覆盖接口随契约生成，当前页面使用链、深度、敞口与流水的返回值。[合成数据与回放](../features/options/README.md)
+
+[W16 实时观察](optionsFlowWeb.ts) 通过唯一同源客户端请求 `GET /api/v1/options/flow/sse?con_id=…`。收到 `status: live` 时确认起始位置，按事件 ID 去重。发布序号按 BigInt 比较，迟到的观察仍可展示，续传位置只前进。断线后重新鉴权并逐字节发送最近已应用的 `Last-Event-ID`。普通断线保留已确认观察。401 或 403 清除实时列表，`status: disabled` 和 `finance_contract_pending` 显示待接入，上游错误单独提示并退避重试。
+
+收到 `reset_required` 后，适配器关闭流并撤下旧列表，用同一合约调用 `GET /api/v1/options/flow/snapshot`。恢复查询使用从 `1970-01-01T00:00:00Z` 到 `9999-12-31T23:59:59Z` 的 UTC 半开窗口，读取 finance 有限保留缓冲区里的该合约观察。快照与快照游标成对应用，下一条 SSE 从该位置继续。快照失败时重试快照。订阅、游标和观察只在当前视图内存中保存。W9 的历史时间窗独立设置。[离线验证](../../RUNBOOK.md#验证实时观察与续传)
 
 ## 研究工作台适配层
 

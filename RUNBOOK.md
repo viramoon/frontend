@@ -23,7 +23,7 @@ node scripts/check-data-guard.mjs --staged
 
 从 [web 来源提交](openapi/web.commit) 导出 HTTP OpenAPI，运行 `pnpm check:client <已导出的 web OpenAPI 路径>`，逐字节核对快照并复验生成客户端。[生成流程](docs/build.md#更新生成客户端)
 
-运行 `pnpm test src/testing/research-web.test.tsx src/testing/options-web.test.tsx src/testing/market-web.test.tsx src/testing/operations-web.test.tsx`。合成用例覆盖 U7 研究、期权读取与历史深链，U8 券商线路预算和 Web 槽位，U9 静默与解除，以及 W16 恢复快照与 SSE 续传请求的精确游标。期权流水实时接线由 U11 完成。
+运行 `pnpm test src/testing/research-web.test.tsx src/testing/options-web.test.tsx src/testing/options-flow-live.test.tsx src/testing/market-web.test.tsx src/testing/operations-web.test.tsx`。合成用例覆盖 U7 研究、期权读取与历史深链，U8 券商线路预算和 Web 槽位，U9 静默与解除，以及 U11 的 W16 推送、断线续传和快照恢复。
 
 W15 的自选与深度焦点保存后由 web 转发订阅需求。如果页面提示「已重新读取保存状态，订阅需求未获确认」，先核对显示的自选与深度焦点。下一次管理员保存自选或更改深度焦点时，web 会重送完整订阅需求。回读失败时可刷新页面。已经保存的选择与实际采集覆盖分别以保存状态、券商预算和场所深度为准。
 
@@ -65,11 +65,21 @@ curl -fsS http://127.0.0.1:8090/api/v1/backtests/datasets
 
 ## 验证期权页
 
-默认期权页使用 web 管理员会话。先运行 `pnpm test src/testing/options-web.test.tsx src/testing/market-web.test.tsx`，通过生成客户端和合成响应复测。
+默认期权页使用 web 管理员会话。先运行 `pnpm test src/testing/options-flow-live.test.tsx src/testing/options-web.test.tsx src/testing/market-web.test.tsx`，通过生成客户端和合成响应复测。
 
 1. 敞口页默认用 `SPY.ARCA` 读取估值，可换成生产者提供的 Instrument ID。切换四种情景及全部、0DTE、后续到期分组，核对交易日、OI 基准日、覆盖、三类 wall 和后端过零区间、无过零点或未评估。无 OI 分母时显示「未知」。
 2. 输入从授权行情所有者获得的标的 IBKR ConId，读取期权链并翻页。流水页可以从链选择合约，也可以直接填写经确认的合约 ConId。填写 UTC 半开时间窗，切换观察与历史核验，核对线索、报价证据、置信度与核验缺口。
 3. 在敞口页选择已配置的 Nasdaq 深度标的，核对场所、权限、返回档数、数据时间与精确价格数量。失效盘口状态隐藏档位。场所深度与流水的读契约没有采集起点时，面板显示「采集起点未知」。`404 market_read_not_found` 与成功空结果均有暂无数据提示。HTTP 权限拒绝、上游错误与明确待接入各有独立状态。
+
+### 验证实时观察与续传
+
+1. 在流水页从期权链选择合约，或填写已确认的合约 ConId，点击「订阅实时观察」。连接成功后查看「正在接收实时观察」。尚无线索时显示「暂无实时观察线索」。展开推送条目核对「待历史核验」、实测读数、估计权利金额、来源、许可和订阅覆盖。
+2. 用合成测试重现断线和重复帧。断线期间仍可查阅已确认的观察，页面提示续传。下一次 SSE 请求携带原始 `Last-Event-ID`，恢复后追加新观察，同一 ID 只显示一次。
+3. 重放 `reset_required` 时核对旧列表立即撤下。只有同合约的 REST 恢复快照成功后才显示快照内容并携带新游标续订。快照只覆盖 finance 的保留缓冲区。更早的观察和逐笔核验使用 W9 的 UTC 时间窗查询。
+4. 重现 401、403、显式待接入、生产者停用及上游失败。页面分别显示权限、待接入或上游不可用。点击「停止实时观察」、更换合约或离开页面，浏览器取消流、恢复请求和待重连计时器。
+5. 用合成期权链选中 `9001`，再手动改为 `9002` 并订阅。重新点击链中同一行的 `9001`，核对输入框恢复为 `9001`、`9002` 的观察和连接清除。再次订阅时核对 SSE 的 `con_id=9001`。
+
+订阅会话与恢复数据保存在浏览器内存。停止观察后可再次订阅，刷新页面也会开启新的浏览器会话。部署沿用 fertile 的服务清单和配套 web 静态托管。IBKR 保持 paper 只读。[接口与恢复窗口](src/api/README.md#期权视图适配层)
 
 ### 期权离线回放
 

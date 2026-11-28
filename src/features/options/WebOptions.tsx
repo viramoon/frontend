@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { WebRequestError } from '../../api';
 import { privateOptions } from '../../api/adminWeb';
 import {
@@ -14,11 +14,16 @@ import type {
   DepthBook,
   DepthSymbol,
   ExposureView,
-  OptionChainContract,
+  OptionFlowObservation,
   OptionFlowObservationPage,
   OptionFlowVerificationPage,
   ProductPolicy,
 } from '../../api/generated/types.gen';
+import {
+  watchOptionFlow,
+  type OptionFlowStatus,
+  type OptionFlowView,
+} from '../../api/optionsFlowWeb';
 import { DataClassLabel } from '../../components/PanelDataClass';
 import { DataState, displayDataTime } from '../../components/TerminalStates';
 import './options.css';
@@ -132,13 +137,27 @@ function Table({
 }
 
 export function WebOptions({ page }: { page: 'flow' | 'exposure' }) {
-  const [contract, setContract] = useState<OptionChainContract>();
+  const [contractId, setContractId] = useState('');
+  const [flowFormKey, setFlowFormKey] = useState(0);
+
+  function selectContract(conId: number) {
+    const next = String(conId);
+    if (next === contractId) return;
+    setContractId(next);
+    // A chain selection starts a fresh flow form for the new contract.
+    setFlowFormKey((key) => key + 1);
+  }
+
   return (
     <section className="options-terminal">
       <h1>{page === 'flow' ? '期权流水' : '期权敞口'}</h1>
-      <Chain onSelect={page === 'flow' ? setContract : undefined} />
+      <Chain onSelect={page === 'flow' ? selectContract : undefined} />
       {page === 'flow' ? (
-        <Flow key={contract?.con_id} contract={contract} />
+        <Flow
+          key={flowFormKey}
+          contractId={contractId}
+          onContractChange={setContractId}
+        />
       ) : (
         <>
           <Exposure />
@@ -149,11 +168,7 @@ export function WebOptions({ page }: { page: 'flow' | 'exposure' }) {
   );
 }
 
-function Chain({
-  onSelect,
-}: {
-  onSelect?: (contract: OptionChainContract) => void;
-}) {
+function Chain({ onSelect }: { onSelect?: (conId: number) => void }) {
   const [underlying, setUnderlying] = useState<string>();
   const [after, setAfter] = useState<number>();
   const read = useQuery({
@@ -235,7 +250,7 @@ function Chain({
                     {onSelect ? (
                       <button
                         type="button"
-                        onClick={() => onSelect(item)}
+                        onClick={() => onSelect(item.con_id)}
                         aria-label={`选择流水合约 ${item.con_id}`}
                       >
                         {item.con_id}
@@ -277,7 +292,14 @@ function Chain({
 
 type FlowQuery = { con_id: number; start: string; end: string };
 
-function Flow({ contract }: { contract?: OptionChainContract }) {
+function Flow({
+  contractId,
+  onContractChange,
+}: {
+  contractId: string;
+  onContractChange: (value: string) => void;
+}) {
+  const [subscription, setSubscription] = useState<number>();
   const [request, setRequest] = useState<FlowQuery>();
   const [offset, setOffset] = useState(0);
   const [verified, setVerified] = useState(false);
@@ -298,18 +320,15 @@ function Flow({ contract }: { contract?: OptionChainContract }) {
   });
   const result = read.isError ? undefined : read.data;
   const mode = verified ? '核验流水' : '观察流水';
+  const con_id = Number(contractId);
+  const validContract =
+    Number.isInteger(con_id) && con_id >= 1 && con_id <= 2147483647;
   function load(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
     const start = new Date(String(values.get('start')) + 'Z');
     const end = new Date(String(values.get('end')) + 'Z');
-    const con_id = Number(values.get('contract'));
-    if (
-      !(start < end) ||
-      !Number.isInteger(con_id) ||
-      con_id < 1 ||
-      con_id > 2147483647
-    ) {
+    if (!(start < end) || !validContract) {
       setInvalid(true);
       return;
     }
@@ -339,7 +358,11 @@ function Flow({ contract }: { contract?: OptionChainContract }) {
           <input
             name="contract"
             type="number"
-            defaultValue={contract?.con_id}
+            value={contractId}
+            onChange={(event) => {
+              onContractChange(event.target.value);
+              setSubscription(undefined);
+            }}
             required
             min={1}
             max={2147483647}
@@ -370,9 +393,25 @@ function Flow({ contract }: { contract?: OptionChainContract }) {
           <button className="refresh" type="submit">
             读取流水
           </button>
+          {subscription === undefined ? (
+            <button
+              type="button"
+              disabled={!validContract}
+              onClick={() => setSubscription(con_id)}
+            >
+              订阅实时观察
+            </button>
+          ) : (
+            <button type="button" onClick={() => setSubscription(undefined)}>
+              停止实时观察
+            </button>
+          )}
         </div>
       </form>
       {invalid && <p role="alert">请输入递增的 UTC 时间区间和有效合约号。</p>}
+      {subscription !== undefined && (
+        <LiveFlow key={subscription} conId={subscription} />
+      )}
       {request && <ReadState read={read} title={mode} />}
       {result && (
         <>
@@ -406,6 +445,44 @@ function Flow({ contract }: { contract?: OptionChainContract }) {
   );
 }
 
+const liveStatus: Record<OptionFlowStatus, string> = {
+  connecting: '正在连接观察流',
+  live: '正在接收实时观察',
+  reconnecting: '观察流已断开，正在续传 · 已确认观察保留',
+  recovering: '观察流已重置，正在读取恢复快照',
+  pending: '实时观察待接入',
+  denied: '无权查看实时观察',
+  unavailable: '实时观察上游不可用，等待重试',
+};
+
+function LiveFlow({ conId }: { conId: number }) {
+  const [view, setView] = useState<OptionFlowView>({
+    status: 'connecting',
+    rows: [],
+  });
+  useEffect(() => watchOptionFlow(conId, setView), [conId]);
+  return (
+    <section aria-labelledby="live-observations">
+      <h3 id="live-observations">实时观察 · 合约 {conId}</h3>
+      <p
+        role={
+          view.status === 'unavailable' || view.status === 'denied'
+            ? 'alert'
+            : 'status'
+        }
+      >
+        {liveStatus[view.status]}
+      </p>
+      {view.status === 'live' && view.rows.length === 0 && (
+        <DataState kind="empty" title="暂无实时观察线索" />
+      )}
+      {view.rows.map(({ id, observation, access }) => (
+        <ObservationDetails key={id} item={observation} access={access} />
+      ))}
+    </section>
+  );
+}
+
 function ObservationRows({ page }: { page: OptionFlowObservationPage }) {
   return (
     <>
@@ -413,41 +490,55 @@ function ObservationRows({ page }: { page: OptionFlowObservationPage }) {
       {!page.items.length && (
         <DataState kind="empty" title="所选区间暂无观察线索" />
       )}
-      {page.items.map(({ clue, coverage, budget }, index) => (
-        <details
-          key={`${clue.generation}/${clue.observed_at}/${clue.observation.kind}/${index}`}
-        >
-          <summary>
-            {clue.observation.kind === 'volume_increase'
-              ? '累计放量'
-              : '报价异动'}{' '}
-            · {displayDataTime(clue.observed_at)} · 待历史核验
-          </summary>
-          <p>
-            规则 {clue.rule_version} · 乘数 {clue.multiplier} · 调度状态{' '}
-            {budget.phase}
-          </p>
-          {clue.observation.kind === 'volume_increase' ? (
-            <p>
-              累计量差 {clue.observation.evidence.delta_contracts} ·
-              估计权利金额{' '}
-              {clue.observation.evidence.estimated_premium ?? unknown} ·
-              单笔规模未知
-            </p>
-          ) : (
-            <p>
-              价差 {clue.observation.evidence.spread} · 典型价差{' '}
-              {clue.observation.evidence.typical_spread}
-            </p>
-          )}
-          <p>
-            {coverage
-              ? `订阅区间 ${coverage.covered.length} · 未订阅 ${coverage.uncovered.length} · 覆盖未知 ${coverage.unknown.length}`
-              : '订阅覆盖未知'}
-          </p>
-        </details>
-      ))}
+      {page.items.map((item, index) => {
+        const { clue } = item;
+        return (
+          <ObservationDetails
+            key={`${clue.generation}/${clue.observed_at}/${clue.observation.kind}/${index}`}
+            item={item}
+          />
+        );
+      })}
     </>
+  );
+}
+
+function ObservationDetails({
+  item: { clue, coverage, budget },
+  access,
+}: {
+  item: OptionFlowObservation;
+  access?: ProductPolicy;
+}) {
+  return (
+    <details>
+      <summary>
+        {clue.observation.kind === 'volume_increase' ? '累计放量' : '报价异动'}{' '}
+        · {displayDataTime(clue.observed_at)} · 待历史核验
+      </summary>
+      {access && <Source access={access} />}
+      <p>
+        规则 {clue.rule_version} · 乘数 {clue.multiplier} · 调度状态{' '}
+        {budget.phase}
+      </p>
+      {clue.observation.kind === 'volume_increase' ? (
+        <p>
+          实测累计量差 {clue.observation.evidence.delta_contracts} ·
+          估计权利金额 {clue.observation.evidence.estimated_premium ?? unknown}{' '}
+          · 单笔规模未知
+        </p>
+      ) : (
+        <p>
+          实测价差 {clue.observation.evidence.spread} · 典型价差{' '}
+          {clue.observation.evidence.typical_spread}
+        </p>
+      )}
+      <p>
+        {coverage
+          ? `订阅区间 ${coverage.covered.length} · 未订阅 ${coverage.uncovered.length} · 覆盖未知 ${coverage.unknown.length}`
+          : '订阅覆盖未知'}
+      </p>
+    </details>
   );
 }
 
