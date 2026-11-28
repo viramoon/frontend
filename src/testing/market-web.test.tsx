@@ -11,6 +11,8 @@ import {
 } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import webOpenApi from '../../openapi/web.openapi.json?raw';
+import apiDocs from '../api/README.md?raw';
 import type {
   BookSnapshot,
   ErrorBody,
@@ -1023,6 +1025,51 @@ it('uses authorized same-origin streams, exact sequence deltas, watchlist revisi
   expect(restored.closed).toBe(true);
   expect(events.closed).toBe(true);
   expect(unexpected).toEqual([]);
+});
+
+it('documents only the HTTP response codes W15 added to the two PUT endpoints', () => {
+  const {
+    paths,
+  }: {
+    paths: Record<string, { put: { responses: Record<string, unknown> } }>;
+  } = JSON.parse(webOpenApi);
+  // Response codes from the batch two web contract (fcfda737).
+  const baselineResponses = {
+    '/api/v1/watchlists/{id}': [
+      '200',
+      '400',
+      '401',
+      '403',
+      '409',
+      '413',
+      '429',
+      '503',
+      '504',
+    ],
+    '/api/v1/market/depth-focus': [
+      '200',
+      '400',
+      '401',
+      '403',
+      '413',
+      '429',
+      '504',
+    ],
+  };
+  const addedResponses = Object.entries(baselineResponses).map(
+    ([path, baseline]) =>
+      Object.keys(paths[path].put.responses)
+        .filter((status) => !baseline.includes(status))
+        .join('、'),
+  );
+  const w15Row = apiDocs
+    .split('\n')
+    .find((line) => line.startsWith('| W15 自选与深度焦点 |'));
+  const documented = w15Row?.match(
+    /自选增加 ([\d、]+)，深度焦点增加 ([\d、]+)。/,
+  );
+
+  expect(documented?.slice(1)).toEqual(addedResponses);
 });
 
 it('reads back the saved watchlist revision after a W15 forwarding timeout', async () => {

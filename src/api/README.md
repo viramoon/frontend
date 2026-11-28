@@ -19,7 +19,7 @@ TanStack Query 默认在 15 秒内将读取结果视为新鲜，读取失败由�
 | W16 WebSocket | 新增 `GET /options/flow/ws`，带已确认的 `con_id`、可选不透明 `cursor`。101 后接收 F16 1.0 文本帧。浏览器使用同源会话 Cookie，握手须带同源 Origin。 |
 | W16 SSE | 新增 `GET /options/flow/sse`，带 `con_id` 和可选查询 `cursor`。非空 `Last-Event-ID` 优先。响应为 `text/event-stream`。 |
 | W16 恢复快照 | 新增 `GET /options/flow/snapshot`，按 `con_id` 与 `[start, end)` 读取。新增的 `OptionFlowStreamSnapshot` 包含不透明 `cursor` 及既有 `OptionFlowObservationPage`。该游标用于同一合约恢复，逐笔核验继续走 W9 REST。 |
-| W15 自选与深度焦点 | `PUT /watchlists/{id}` 和 `PUT /market/depth-focus` 的 200 响应体沿用原定义，新增 `X-Finance-Subscription-State`（`enabled` 或 `disabled`）。自选增加 429、502，深度焦点增加 502、503。web 先保存再转发。遇到需求拒绝或 502、503、504 时，前端读取对应的已保存状态并等待显式操作再次提交。 |
+| W15 自选与深度焦点 | `PUT /watchlists/{id}` 和 `PUT /market/depth-focus` 的 200 响应体沿用原定义，新增 `X-Finance-Subscription-State`（`enabled` 或 `disabled`）。自选增加 502，深度焦点增加 502、503。两个 PUT 均沿用 429。web 先保存再转发。遇到需求拒绝或 502、503、504 时，前端读取对应的已保存状态并等待显式操作再次提交。 |
 | W14 与既有读取 | 延续 U7 的 W2b、W8、W9，U8 的预算与槽位和 U9 的 W5 静默契约。既有 HTTP 路径、schema 和鉴权方案全部保留。 |
 
 W16 流要求管理员会话或 bearer，重连重新鉴权。收到 `reset_required` 后应关闭旧连接，读取同合约快照，再用快照游标订阅。web 随 F16 持有 `finance.option-flow-ws.schema.json`、`finance.option-flow-sse.schema.json` 和合成的 `finance.option-flow-stream-examples.json`。frontend 本批生成 W16 的 HTTP 操作和快照类型，期权页面的流接线由 U11 完成。既有行情 WebSocket 和运维 SSE 沿用 1.0。frontend 使用既有 web 托管及 fertile 部署清单。[W16 消息契约](https://github.com/viramoon/web/blob/87283ffa99ad36d1d57bdd44867741bc23eab247/docs/api.md#w16-期权流推送与续传) · [本地验证](../../RUNBOOK.md#验证第-3-批契约)
