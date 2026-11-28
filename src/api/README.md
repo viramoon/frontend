@@ -10,6 +10,20 @@
 
 TanStack Query 默认在 15 秒内将读取结果视为新鲜，读取失败由页面提示和提供重新读取。HTTP 错误保留状态码与 web 错误代码。示例接口的 404 显示空结果。提交或确认请求的客户端超时为 10 秒。只有按键查询返回 `404 job_not_found` 时，页面才提供同键同参数重试。[操作与状态说明](../../RUNBOOK.md#验证历史回测工作台)
 
+## 第 3 批契约差异
+
+本批 [web OpenAPI](../../openapi/web.openapi.json) 从 `fcfda737d5152518d1d77cd55a5287c7185f3fb7` 更新至 [锁定的 web main](../../openapi/web.commit) `87283ffa99ad36d1d57bdd44867741bc23eab247`。该 web 已包含锁定 finance `7b874d78501b861a9bde527a7df644f748fec2d1` 的 W14 和增加 F16 期权流的 W16。随后合入的 W15 将 finance 来源前移到包含 F15 的 `e1c77c8abe12969247817a266c3bdbd3f3efcb87`，这是配套集成应使用的 finance 提交。对比两次导出的 JSON，路径由 64 增至 67，两个既有 PUT 有变化，schema 由 294 增至 295。以下路径使用 `/api/v1` 前缀。
+
+| 范围 | 变更 |
+| --- | --- |
+| W16 WebSocket | 新增 `GET /options/flow/ws`，带已确认的 `con_id`、可选不透明 `cursor`。101 后接收 F16 1.0 文本帧。浏览器使用同源会话 Cookie，握手须带同源 Origin。 |
+| W16 SSE | 新增 `GET /options/flow/sse`，带 `con_id` 和可选查询 `cursor`。非空 `Last-Event-ID` 优先。响应为 `text/event-stream`。 |
+| W16 恢复快照 | 新增 `GET /options/flow/snapshot`，按 `con_id` 与 `[start, end)` 读取。新增的 `OptionFlowStreamSnapshot` 包含不透明 `cursor` 及既有 `OptionFlowObservationPage`。该游标用于同一合约恢复，逐笔核验继续走 W9 REST。 |
+| W15 自选与深度焦点 | `PUT /watchlists/{id}` 和 `PUT /market/depth-focus` 的 200 响应体沿用原定义，新增 `X-Finance-Subscription-State`（`enabled` 或 `disabled`）。自选增加 502，深度焦点增加 502、503。两个 PUT 均沿用 429。web 先保存再转发。遇到需求拒绝或 502、503、504 时，前端读取对应的已保存状态并等待显式操作再次提交。 |
+| W14 与既有读取 | 延续 U7 的 W2b、W8、W9，U8 的预算与槽位和 U9 的 W5 静默契约。既有 HTTP 路径、schema 和鉴权方案全部保留。 |
+
+W16 流要求管理员会话或 bearer，重连重新鉴权。收到 `reset_required` 后应关闭旧连接，读取同合约快照，再用快照游标订阅。web 随 F16 持有 `finance.option-flow-ws.schema.json`、`finance.option-flow-sse.schema.json` 和合成的 `finance.option-flow-stream-examples.json`。frontend 本批生成 W16 的 HTTP 操作和快照类型，期权页面的流接线由 U11 完成。既有行情 WebSocket 和运维 SSE 沿用 1.0。frontend 使用既有 web 托管及 fertile 部署清单。[W16 消息契约](https://github.com/viramoon/web/blob/87283ffa99ad36d1d57bdd44867741bc23eab247/docs/api.md#w16-期权流推送与续传) · [本地验证](../../RUNBOOK.md#验证第-3-批契约)
+
 ## 第 2 批契约差异
 
 [web 来源提交](../../openapi/web.commit) 从 `6e5fd80a56c3ab2fd0634fd69ecec3b7315dcd06` 前移到 `fcfda737d5152518d1d77cd55a5287c7185f3fb7`。锁定 web 的 finance 来源为 `86dcc8604b6881d648418a25e6cd13c24d4a9b01`。两版 [OpenAPI](../../openapi/web.openapi.json) 的 JSON 结构对比显示新增 12 个路径、更新 17 个既有路径，并新增 110 个 schema。以下路径使用 `/api/v1` 前缀。
@@ -48,7 +62,7 @@ W2a REST WAL 可返回新事件。永续摘要沿用 `/market/derivatives` 中�
 
 ## 行情视图适配层
 
-[W2a web 适配器](marketWeb.ts) 实现 [MarketDataAdapter](../features/market/marketData.ts)。正式行情路由先检查 `restricted_market_data` 管理员会话，再经唯一生成客户端读取标的和产品、WAL 与水位、K 线、指标列、最优报价、盘口、逐笔和永续上下文。读取使用 `no-store`。自选 GET/PUT 使用 `default` 自选 ID 和服务端 revision，409 后读回服务器状态。深度焦点可设置或清除，写入带 Origin 和 CSRF。
+[W2a web 适配器](marketWeb.ts) 实现 [MarketDataAdapter](../features/market/marketData.ts)。正式行情路由先检查 `restricted_market_data` 管理员会话，再经唯一生成客户端读取标的和产品、WAL 与水位、K 线、指标列、最优报价、盘口、逐笔和永续上下文。读取使用 `no-store`。自选 GET/PUT 使用 `default` 自选 ID 和服务端 revision，409 后读回服务器状态。深度焦点可设置或清除，写入带 Origin 和 CSRF。W15 订阅需求转发失败时，适配器用对应 GET 核对 web 保存的选择。[第 3 批契约差异](#第-3-批契约差异)
 
 券商线路预算通过 W8 的 `GET /api/v1/market/subscriptions/budget` 读取。页面显示 `account_lines` 上限、`reserve_lines` 预留、`stock_lines` 常驻、`hot_lines` 热点及 `rotation_lines` 轮换行数。预算接口明确返回 `finance_contract_pending` 或无法提供有效预算时显示「券商线路额度待接入」。Web 订阅槽位独立读取 `GET /api/v1/market/subscriptions` 的 `web.active`、`web.limit` 与 `web.available`。其中 `finance_lines` 是兼容字段，券商状态以 W8 响应为准。管理员权限确认后同时发起目录和两项额度读取，空目录或目录读取失败时仍展示取得的额度。HTTP 401 触发会话撤回流程。
 

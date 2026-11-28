@@ -11,6 +11,8 @@ import {
 } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import webOpenApi from '../../openapi/web.openapi.json?raw';
+import apiDocs from '../api/README.md?raw';
 import type {
   BookSnapshot,
   ErrorBody,
@@ -187,6 +189,7 @@ function mockWeb(
   let ids: string[] = [];
   let revision = 3;
   let focus: string | null = null;
+  const forwardDemand = vi.fn<() => Response | undefined>();
   const calls: Call[] = [];
   const unexpected: string[] = [];
   const perpetualId = 'SYNTH-USD-PERP.SYNTHETIC';
@@ -398,15 +401,19 @@ function mockWeb(
         if (request.method === 'PUT') {
           const body = await request.json();
           focus = body.action === 'set' ? body.instrument_id : null;
+          const failure = forwardDemand();
+          if (failure) return failure;
         }
         return Response.json({ instrument_id: focus });
       case '/api/v1/watchlists/default':
         if (request.method === 'PUT') {
-          const body = await request.json();
+          const body = await request.clone().json();
           if (body.revision !== revision)
             return Response.json({}, { status: 409 });
           ids = body.instrument_ids;
           revision++;
+          const failure = forwardDemand();
+          if (failure) return failure;
         }
         return Response.json({ id: 'default', revision, instrument_ids: ids });
       case '/api/v1/options/flow/observations':
@@ -420,7 +427,7 @@ function mockWeb(
     }
   }
   vi.stubGlobal('fetch', vi.fn(mock));
-  return { calls, unexpected };
+  return { calls, unexpected, forwardDemand };
 }
 
 function mount(path: string) {
@@ -1017,6 +1024,110 @@ it('uses authorized same-origin streams, exact sequence deltas, watchlist revisi
   expect(socket.closed).toBe(true);
   expect(restored.closed).toBe(true);
   expect(events.closed).toBe(true);
+  expect(unexpected).toEqual([]);
+});
+
+it('documents only the HTTP response codes W15 added to the two PUT endpoints', () => {
+  const {
+    paths,
+  }: {
+    paths: Record<string, { put: { responses: Record<string, unknown> } }>;
+  } = JSON.parse(webOpenApi);
+  // Response codes from the batch two web contract (fcfda737).
+  const baselineResponses = {
+    '/api/v1/watchlists/{id}': [
+      '200',
+      '400',
+      '401',
+      '403',
+      '409',
+      '413',
+      '429',
+      '503',
+      '504',
+    ],
+    '/api/v1/market/depth-focus': [
+      '200',
+      '400',
+      '401',
+      '403',
+      '413',
+      '429',
+      '504',
+    ],
+  };
+  const addedResponses = Object.entries(baselineResponses).map(
+    ([path, baseline]) =>
+      Object.keys(paths[path].put.responses)
+        .filter((status) => !baseline.includes(status))
+        .join('、'),
+  );
+  const w15Row = apiDocs
+    .split('\n')
+    .find((line) => line.startsWith('| W15 自选与深度焦点 |'));
+  const documented = w15Row?.match(
+    /自选增加 ([\d、]+)，深度焦点增加 ([\d、]+)。/,
+  );
+
+  expect(documented?.slice(1)).toEqual(addedResponses);
+});
+
+it('reads back the saved watchlist revision after a W15 forwarding timeout', async () => {
+  const { calls, unexpected, forwardDemand } = mockWeb();
+  forwardDemand.mockImplementation(() =>
+    Response.json({ error: { code: 'finance_timeout' } }, { status: 504 }),
+  );
+  mount('/trading');
+  fireEvent.click(await screen.findByRole('button', { name: '保存到自选' }));
+
+  expect(
+    await screen.findByText('已重新读取保存状态，订阅需求未获确认。'),
+  ).toBeVisible();
+  const remove = screen.getByRole('button', { name: '移出自选' });
+  const requests = () =>
+    calls
+      .filter(({ path }) => path === '/api/v1/watchlists/default')
+      .map(({ request }) => request);
+  expect(requests().map(({ method }) => method)).toEqual(['GET', 'PUT', 'GET']);
+
+  fireEvent.click(remove);
+  expect(
+    await screen.findByRole('button', { name: '保存到自选' }),
+  ).toBeVisible();
+  expect(requests().map(({ method }) => method)).toEqual([
+    'GET',
+    'PUT',
+    'GET',
+    'PUT',
+    'GET',
+  ]);
+  expect(await requests()[3].json()).toEqual({
+    revision: 4,
+    instrument_ids: [],
+  });
+  expect(unexpected).toEqual([]);
+});
+
+it('reads back the saved depth focus after W15 rejects the subscription demand', async () => {
+  const { calls, unexpected, forwardDemand } = mockWeb();
+  forwardDemand.mockImplementation(() =>
+    Response.json(
+      { error: { code: 'subscription_demand_invalid' } },
+      { status: 400 },
+    ),
+  );
+  mount('/trading');
+  fireEvent.click(await screen.findByRole('button', { name: '设为深度焦点' }));
+
+  expect(
+    await screen.findByText('已重新读取保存状态，订阅需求未获确认。'),
+  ).toBeVisible();
+  expect(screen.getByText('当前焦点 ' + instrument)).toBeVisible();
+  expect(
+    calls
+      .filter(({ path }) => path === '/api/v1/market/depth-focus')
+      .map(({ request }) => request.method),
+  ).toEqual(['GET', 'PUT', 'GET']);
   expect(unexpected).toEqual([]);
 });
 

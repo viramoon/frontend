@@ -12,7 +12,7 @@ fertile 的前端界面与 submodule。采用 React + TypeScript + Vite SPA，�
 
 行情面板标注「价量历史」或「订单簿细节」。已提供采集起点的盘口和逐笔显示授权 WAL 中 `first_available_ts` 确认的 UTC 采集日期及返回的样本覆盖，可按 UTC 日期查看。所选区间含采集前日期时显示「采集开始前无细节数据」，跨起点的区间同时显示返回样本。[数据类别与覆盖](src/features/market/README.md#数据类别与覆盖)
 
-客户端锁定第 2 批 web 主线 `fcfda737d5152518d1d77cd55a5287c7185f3fb7`，含 W2b、W8、W9。静态产物由配套 web 托管。[第 2 批契约差异](src/api/README.md#第-2-批契约差异)
+客户端锁定第 3 批 web 主线 `87283ffa99ad36d1d57bdd44867741bc23eab247`，含 W14 契约同步、W15 订阅需求转发和 W16 期权流契约。第 3 批继续支持 U7 研究与期权读取、U8 券商线路预算与 U9 主动静默。期权流水页当前使用 W9 REST，实时观察接线由 U11 完成。静态产物由配套 web 托管。[第 3 批契约差异](src/api/README.md#第-3-批契约差异)
 
 ## 本地启动
 

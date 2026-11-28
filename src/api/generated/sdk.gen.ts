@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, ServerSentEventsResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AckAlertData, AckAlertErrors, AckAlertResponses, ActivateData, ActivateErrors, ActivateResponses, BackupStatusData, BackupStatusErrors, BackupStatusResponses, ByKeyData, ByKeyErrors, ByKeyResponses, CapabilitiesData, CapabilitiesResponses, CatalogData, CatalogErrors, CatalogResponses, CreateData, CreateErrors, CreateResponses, CreateSessionData, CreateSessionErrors, CreateSessionResponses, DatasetsData, DatasetsErrors, DatasetsResponses, DeleteAlertSilenceData, DeleteAlertSilenceErrors, DeleteAlertSilenceResponses, DeleteCredentialData, DeleteCredentialErrors, DeleteCredentialResponses, DeleteRuleSilenceData, DeleteRuleSilenceErrors, DeleteRuleSilenceResponses, DeleteSessionData, DeleteSessionErrors, DeleteSessionResponses, DetailData, DetailErrors, DetailResponses, FactorEvaluationData, FactorEvaluationErrors, FactorEvaluationResponses, FactorEvaluationsData, FactorEvaluationsErrors, FactorEvaluationsResponses, FactorListData, FactorListErrors, FactorListResponses, GetAlertData, GetAlertErrors, GetAlertResponses, GetAlertSilenceData, GetAlertSilenceErrors, GetAlertSilenceResponses, GetChannelTestData, GetChannelTestErrors, GetChannelTestResponses, GetIntegrationData, GetIntegrationErrors, GetIntegrationResponses, GetMarketDepthFocusData, GetMarketDepthFocusErrors, GetMarketDepthFocusResponses, GetRuleData, GetRuleErrors, GetRuleResponses, GetRuleSilenceData, GetRuleSilenceErrors, GetRuleSilenceResponses, GetScopedTestData, GetScopedTestErrors, GetScopedTestResponses, GetTestData, GetTestErrors, GetTestResponses, GetWatchlistData, GetWatchlistErrors, GetWatchlistResponses, HeadEventsData, HeadEventsErrors, HeadEventsResponses, List2Data, List2Errors, List2Responses, ListAlertsData, ListAlertsErrors, ListAlertsResponses, ListData, ListErrors, ListResponses, ListRulesData, ListRulesErrors, ListRulesResponses, LiveData, LiveResponses, MarketBarsData, MarketBarsErrors, MarketBarsResponses, MarketBookData, MarketBookErrors, MarketBookResponses, MarketDerivativesData, MarketDerivativesErrors, MarketDerivativesResponses, MarketFinanceGapsData, MarketFinanceGapsErrors, MarketFinanceGapsResponses, MarketIndicatorsData, MarketIndicatorsErrors, MarketIndicatorsResponses, MarketIndicatorValuesData, MarketIndicatorValuesErrors, MarketIndicatorValuesResponses, MarketInstrumentsData, MarketInstrumentsErrors, MarketInstrumentsResponses, MarketProductsData, MarketProductsErrors, MarketProductsResponses, MarketProjectedEventData, MarketProjectedEventErrors, MarketProjectedEventResponses, MarketQuotesData, MarketQuotesErrors, MarketQuotesResponses, MarketStatusData, MarketStatusErrors, MarketStatusResponses, MarketStreamData, MarketStreamErrors, MarketSubscriptionBudgetData, MarketSubscriptionBudgetErrors, MarketSubscriptionBudgetResponses, MarketSubscriptionCoverageData, MarketSubscriptionCoverageErrors, MarketSubscriptionCoverageResponses, MarketSubscriptionsData, MarketSubscriptionsErrors, MarketSubscriptionsResponses, MarketTradesData, MarketTradesErrors, MarketTradesResponses, MarketVenueDepthData, MarketVenueDepthErrors, MarketVenueDepthResponses, MarketWalData, MarketWalErrors, MarketWalResponses, MarketWatermarksData, MarketWatermarksErrors, MarketWatermarksResponses, OptionsChainData, OptionsChainErrors, OptionsChainResponses, OptionsExposureData, OptionsExposureErrors, OptionsExposureResponses, OptionsFlowData, OptionsFlowErrors, OptionsFlowObservationsData, OptionsFlowObservationsErrors, OptionsFlowObservationsResponses, OptionsFlowResponses, OptionsFlowVerificationData, OptionsFlowVerificationErrors, OptionsFlowVerificationResponses, OptionsHistoryData, OptionsHistoryErrors, OptionsHistoryResponses, PutAlertSilenceData, PutAlertSilenceErrors, PutAlertSilenceResponses, PutCredentialData, PutCredentialErrors, PutCredentialResponses, PutRuleData, PutRuleErrors, PutRuleResponses, PutRuleSilenceData, PutRuleSilenceErrors, PutRuleSilenceResponses, PutWatchlistData, PutWatchlistErrors, PutWatchlistResponses, QualityGapsData, QualityGapsErrors, QualityGapsResponses, ReadEventsData, ReadEventsErrors, ReadEventsResponse, ReadEventsResponses, ReadyData, ReadyErrors, ReadyResponses, RegisterData, RegisterErrors, RegisterResponses, RollbackData, RollbackErrors, RollbackResponses, SampleData, SampleErrors, SampleResponses, SetMarketDepthFocusData, SetMarketDepthFocusErrors, SetMarketDepthFocusResponses, StartChannelTestData, StartChannelTestErrors, StartChannelTestResponses, StartTestData, StartTestErrors, StartTestResponses, StatusData, StatusResponses, StrategyVersionData, StrategyVersionErrors, StrategyVersionResponses, StrategyVersionsData, StrategyVersionsErrors, StrategyVersionsResponses, SubmitData, SubmitErrors, SubmitResponses, UpdateData, UpdateErrors, UpdateResponses, ValidateStrategyData, ValidateStrategyErrors, ValidateStrategyResponses } from './types.gen';
+import type { AckAlertData, AckAlertErrors, AckAlertResponses, ActivateData, ActivateErrors, ActivateResponses, BackupStatusData, BackupStatusErrors, BackupStatusResponses, ByKeyData, ByKeyErrors, ByKeyResponses, CapabilitiesData, CapabilitiesResponses, CatalogData, CatalogErrors, CatalogResponses, CreateData, CreateErrors, CreateResponses, CreateSessionData, CreateSessionErrors, CreateSessionResponses, DatasetsData, DatasetsErrors, DatasetsResponses, DeleteAlertSilenceData, DeleteAlertSilenceErrors, DeleteAlertSilenceResponses, DeleteCredentialData, DeleteCredentialErrors, DeleteCredentialResponses, DeleteRuleSilenceData, DeleteRuleSilenceErrors, DeleteRuleSilenceResponses, DeleteSessionData, DeleteSessionErrors, DeleteSessionResponses, DetailData, DetailErrors, DetailResponses, FactorEvaluationData, FactorEvaluationErrors, FactorEvaluationResponses, FactorEvaluationsData, FactorEvaluationsErrors, FactorEvaluationsResponses, FactorListData, FactorListErrors, FactorListResponses, GetAlertData, GetAlertErrors, GetAlertResponses, GetAlertSilenceData, GetAlertSilenceErrors, GetAlertSilenceResponses, GetChannelTestData, GetChannelTestErrors, GetChannelTestResponses, GetIntegrationData, GetIntegrationErrors, GetIntegrationResponses, GetMarketDepthFocusData, GetMarketDepthFocusErrors, GetMarketDepthFocusResponses, GetRuleData, GetRuleErrors, GetRuleResponses, GetRuleSilenceData, GetRuleSilenceErrors, GetRuleSilenceResponses, GetScopedTestData, GetScopedTestErrors, GetScopedTestResponses, GetTestData, GetTestErrors, GetTestResponses, GetWatchlistData, GetWatchlistErrors, GetWatchlistResponses, HeadEventsData, HeadEventsErrors, HeadEventsResponses, List2Data, List2Errors, List2Responses, ListAlertsData, ListAlertsErrors, ListAlertsResponses, ListData, ListErrors, ListResponses, ListRulesData, ListRulesErrors, ListRulesResponses, LiveData, LiveResponses, MarketBarsData, MarketBarsErrors, MarketBarsResponses, MarketBookData, MarketBookErrors, MarketBookResponses, MarketDerivativesData, MarketDerivativesErrors, MarketDerivativesResponses, MarketFinanceGapsData, MarketFinanceGapsErrors, MarketFinanceGapsResponses, MarketIndicatorsData, MarketIndicatorsErrors, MarketIndicatorsResponses, MarketIndicatorValuesData, MarketIndicatorValuesErrors, MarketIndicatorValuesResponses, MarketInstrumentsData, MarketInstrumentsErrors, MarketInstrumentsResponses, MarketProductsData, MarketProductsErrors, MarketProductsResponses, MarketProjectedEventData, MarketProjectedEventErrors, MarketProjectedEventResponses, MarketQuotesData, MarketQuotesErrors, MarketQuotesResponses, MarketStatusData, MarketStatusErrors, MarketStatusResponses, MarketStreamData, MarketStreamErrors, MarketSubscriptionBudgetData, MarketSubscriptionBudgetErrors, MarketSubscriptionBudgetResponses, MarketSubscriptionCoverageData, MarketSubscriptionCoverageErrors, MarketSubscriptionCoverageResponses, MarketSubscriptionsData, MarketSubscriptionsErrors, MarketSubscriptionsResponses, MarketTradesData, MarketTradesErrors, MarketTradesResponses, MarketVenueDepthData, MarketVenueDepthErrors, MarketVenueDepthResponses, MarketWalData, MarketWalErrors, MarketWalResponses, MarketWatermarksData, MarketWatermarksErrors, MarketWatermarksResponses, OptionsChainData, OptionsChainErrors, OptionsChainResponses, OptionsExposureData, OptionsExposureErrors, OptionsExposureResponses, OptionsFlowData, OptionsFlowErrors, OptionsFlowObservationsData, OptionsFlowObservationsErrors, OptionsFlowObservationsResponses, OptionsFlowResponses, OptionsFlowSnapshotData, OptionsFlowSnapshotErrors, OptionsFlowSnapshotResponses, OptionsFlowSseData, OptionsFlowSseErrors, OptionsFlowSseResponse, OptionsFlowSseResponses, OptionsFlowVerificationData, OptionsFlowVerificationErrors, OptionsFlowVerificationResponses, OptionsFlowWsData, OptionsFlowWsErrors, OptionsHistoryData, OptionsHistoryErrors, OptionsHistoryResponses, PutAlertSilenceData, PutAlertSilenceErrors, PutAlertSilenceResponses, PutCredentialData, PutCredentialErrors, PutCredentialResponses, PutRuleData, PutRuleErrors, PutRuleResponses, PutRuleSilenceData, PutRuleSilenceErrors, PutRuleSilenceResponses, PutWatchlistData, PutWatchlistErrors, PutWatchlistResponses, QualityGapsData, QualityGapsErrors, QualityGapsResponses, ReadEventsData, ReadEventsErrors, ReadEventsResponse, ReadEventsResponses, ReadyData, ReadyErrors, ReadyResponses, RegisterData, RegisterErrors, RegisterResponses, RollbackData, RollbackErrors, RollbackResponses, SampleData, SampleErrors, SampleResponses, SetMarketDepthFocusData, SetMarketDepthFocusErrors, SetMarketDepthFocusResponses, StartChannelTestData, StartChannelTestErrors, StartChannelTestResponses, StartTestData, StartTestErrors, StartTestResponses, StatusData, StatusResponses, StrategyVersionData, StrategyVersionErrors, StrategyVersionResponses, StrategyVersionsData, StrategyVersionsErrors, StrategyVersionsResponses, SubmitData, SubmitErrors, SubmitResponses, UpdateData, UpdateErrors, UpdateResponses, ValidateStrategyData, ValidateStrategyErrors, ValidateStrategyResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -424,6 +424,9 @@ export const getMarketDepthFocus = <ThrowOnError extends boolean = false>(option
     ...options
 });
 
+/**
+ * Saves the focus before submitting the complete subscription demand to finance. Forwarding errors leave the saved focus in place.
+ */
 export const setMarketDepthFocus = <ThrowOnError extends boolean = false>(options: Options<SetMarketDepthFocusData, ThrowOnError>): RequestResult<SetMarketDepthFocusResponses, SetMarketDepthFocusErrors, ThrowOnError> => (options.client ?? client).put<SetMarketDepthFocusResponses, SetMarketDepthFocusErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
@@ -703,6 +706,29 @@ export const optionsFlowObservations = <ThrowOnError extends boolean = false>(op
     ...options
 });
 
+export const optionsFlowSnapshot = <ThrowOnError extends boolean = false>(options: Options<OptionsFlowSnapshotData, ThrowOnError>): RequestResult<OptionsFlowSnapshotResponses, OptionsFlowSnapshotErrors, ThrowOnError> => (options.client ?? client).get<OptionsFlowSnapshotResponses, OptionsFlowSnapshotErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }, {
+            in: 'cookie',
+            name: '__Host-web_admin_session',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/options/flow/snapshot',
+    ...options
+});
+
+/**
+ * F16 option-flow 1.0. See finance.option-flow-sse.schema.json for status, observation and reset_required. Reconnect with fresh authorization and resume with the last applied ID.
+ */
+export const optionsFlowSse = <ThrowOnError extends boolean = false>(options: Options<OptionsFlowSseData, ThrowOnError, OptionsFlowSseResponse>): Promise<ServerSentEventsResult<OptionsFlowSseResponses>> => (options.client ?? client).sse.get<OptionsFlowSseResponses, OptionsFlowSseErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-web_admin_session',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/options/flow/sse',
+    ...options
+});
+
 /**
  * Existing historical verification for one exact, whole-second trade window.
  */
@@ -713,6 +739,19 @@ export const optionsFlowVerification = <ThrowOnError extends boolean = false>(op
             type: 'apiKey'
         }],
     url: '/api/v1/options/flow/verification',
+    ...options
+});
+
+/**
+ * RFC 6455 upgrade for F16 option-flow 1.0. See finance.option-flow-ws.schema.json for status, observation and reset_required. Clients receive data and reconnect with fresh authorization. Session cookies require an explicit same-origin Origin.
+ */
+export const optionsFlowWs = <ThrowOnError extends boolean = false>(options: Options<OptionsFlowWsData, ThrowOnError>): RequestResult<unknown, OptionsFlowWsErrors, ThrowOnError> => (options.client ?? client).get<unknown, OptionsFlowWsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: '__Host-web_admin_session',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/options/flow/ws',
     ...options
 });
 
@@ -825,6 +864,9 @@ export const getWatchlist = <ThrowOnError extends boolean = false>(options: Opti
     ...options
 });
 
+/**
+ * Saves the new watchlist revision before submitting the complete subscription demand to finance. Forwarding errors leave the saved revision in place.
+ */
 export const putWatchlist = <ThrowOnError extends boolean = false>(options: Options<PutWatchlistData, ThrowOnError>): RequestResult<PutWatchlistResponses, PutWatchlistErrors, ThrowOnError> => (options.client ?? client).put<PutWatchlistResponses, PutWatchlistErrors, ThrowOnError>({
     security: [{
             in: 'cookie',

@@ -2,6 +2,8 @@
 
 Hey API 0.99.0 从 web 的 OpenAPI 生成 TypeScript 类型、Fetch SDK 和 TanStack Query 查询选项。生成器保留此说明，其余文件仅通过脚本更新。
 
+W16 的 WS 和 SSE 是长连接，生成配置保留 SDK 定义并跳过这两项的 TanStack Query 包装。W16 恢复快照和既有 REST 操作仍生成查询选项。
+
 在 frontend 根目录执行 `pnpm install --frozen-lockfile`。更新来源时，从已取回的 web 提交实际导出契约：
 
 ```sh
