@@ -7,6 +7,20 @@ export default defineConfig({
     '@hey-api/typescript',
     '@hey-api/sdk',
     '@hey-api/client-fetch',
-    '@tanstack/react-query',
+    {
+      name: '@tanstack/react-query',
+      $hooks: {
+        operations: {
+          isQuery: ({ path }) => {
+            // W16 connections use stream transports and have no query result.
+            if (
+              path === '/api/v1/options/flow/sse' ||
+              path === '/api/v1/options/flow/ws'
+            )
+              return false;
+          },
+        },
+      },
+    },
   ],
 });

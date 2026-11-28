@@ -541,6 +541,7 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
   let statuses = new Map<string, InstrumentStatus>();
   let watchlist: Watchlist | undefined;
   let focus: string | null | undefined;
+  let focusWriteVersion = 0;
   let quota: WebMarketControls['quota'];
   let brokerBudget: WebMarketControls['brokerBudget'];
   let busy = false;
@@ -632,6 +633,7 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
     catalogWork = controller;
     const signal = AbortSignal.any([lifecycle.signal, controller.signal]);
     const options = http(signal);
+    const previousFocusWriteVersion = focusWriteVersion;
     void updateQuota(signal);
     void updateBrokerBudget(signal);
     try {
@@ -709,7 +711,9 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
       statuses = new Map(observed.map((item) => [item.instrument, item]));
       if (!watchlist || saved.data.revision >= watchlist.revision)
         watchlist = saved.data;
-      focus = selectedFocus.data.instrument_id;
+      // A catalog reply can predate a focus write and its readback.
+      if (focusWriteVersion === previousFocusWriteVersion)
+        focus = selectedFocus.data.instrument_id;
       indicators = indicatorsResult.data.items.map(({ id }) => id);
       catalog =
         instruments.length ||
@@ -906,6 +910,7 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
       headers: Awaited<ReturnType<typeof adminMutationHeaders>>,
       signal: AbortSignal,
     ) => Promise<void>,
+    readSaved: (signal: AbortSignal) => Promise<void>,
   ) {
     if (busy || !lifecycle || lifecycle.signal.aborted || catalog !== 'ready')
       return;
@@ -926,6 +931,22 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
       ) {
         message = '自选已在其他页面更新，请核对后重试。';
         await refreshCatalog();
+      } else if (
+        !signal.aborted &&
+        error instanceof WebRequestError &&
+        (error.code === 'subscription_demand_invalid' ||
+          error.status === 502 ||
+          error.status === 503 ||
+          error.status === 504)
+      ) {
+        message = '保存状态未能确认，请重新读取状态。';
+        try {
+          await readSaved(signal);
+          if (!signal.aborted)
+            message = '已重新读取保存状态，订阅需求未获确认。';
+        } catch (readError) {
+          if (!signal.aborted && denied(readError)) revoke();
+        }
       } else if (!signal.aborted) message = '保存失败，请重新读取状态。';
     } finally {
       if (!signal.aborted) {
@@ -958,32 +979,55 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
       return message;
     },
     save(instrument_ids) {
-      return write(async (headers, signal) => {
-        if (!watchlist || !Number.isSafeInteger(watchlist.revision))
-          throw new Error('Invalid watchlist revision');
-        const { data } = await putWatchlist({
-          ...http(signal),
-          headers,
-          path,
-          body: {
-            revision: watchlist.revision,
-            instrument_ids: [...instrument_ids],
-          },
-        });
-        if (!signal.aborted && catalog === 'ready') watchlist = data;
-      });
+      return write(
+        async (headers, signal) => {
+          if (!watchlist || !Number.isSafeInteger(watchlist.revision))
+            throw new Error('Invalid watchlist revision');
+          const { data } = await putWatchlist({
+            ...http(signal),
+            headers,
+            path,
+            body: {
+              revision: watchlist.revision,
+              instrument_ids: [...instrument_ids],
+            },
+          });
+          if (!signal.aborted && catalog === 'ready') watchlist = data;
+        },
+        async (signal) => {
+          const { data } = await getWatchlist({ ...http(signal), path });
+          if (
+            !signal.aborted &&
+            catalog !== 'denied' &&
+            (!watchlist || data.revision >= watchlist.revision)
+          )
+            watchlist = data;
+        },
+      );
     },
     setFocus(instrument_id) {
-      return write(async (headers, signal) => {
-        const { data } = await setMarketDepthFocus({
-          ...http(signal),
-          headers,
-          body: instrument_id
-            ? { action: 'set', instrument_id }
-            : { action: 'clear' },
-        });
-        if (!signal.aborted && catalog === 'ready') focus = data.instrument_id;
-      });
+      function applyFocus(value: string | null, signal: AbortSignal) {
+        if (signal.aborted || catalog === 'denied') return;
+        focus = value;
+        focusWriteVersion++;
+      }
+
+      return write(
+        async (headers, signal) => {
+          const { data } = await setMarketDepthFocus({
+            ...http(signal),
+            headers,
+            body: instrument_id
+              ? { action: 'set', instrument_id }
+              : { action: 'clear' },
+          });
+          applyFocus(data.instrument_id, signal);
+        },
+        async (signal) => {
+          const { data } = await getMarketDepthFocus(http(signal));
+          applyFocus(data.instrument_id, signal);
+        },
+      );
     },
     refresh: () => void refreshCatalog(),
   };

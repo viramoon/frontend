@@ -3,8 +3,8 @@
 import { type DefaultError, type InfiniteData, infiniteQueryOptions, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { ackAlert, activate, backupStatus, byKey, capabilities, catalog, create, createSession, datasets, deleteAlertSilence, deleteCredential, deleteRuleSilence, deleteSession, detail, factorEvaluation, factorEvaluations, factorList, getAlert, getAlertSilence, getChannelTest, getIntegration, getMarketDepthFocus, getRule, getRuleSilence, getScopedTest, getTest, getWatchlist, list, list2, listAlerts, listRules, live, marketBars, marketBook, marketDerivatives, marketFinanceGaps, marketIndicators, marketIndicatorValues, marketInstruments, marketProducts, marketProjectedEvent, marketQuotes, marketStatus, marketStream, marketSubscriptionBudget, marketSubscriptionCoverage, marketSubscriptions, marketTrades, marketVenueDepth, marketWal, marketWatermarks, type Options, optionsChain, optionsExposure, optionsFlow, optionsFlowObservations, optionsFlowVerification, optionsHistory, putAlertSilence, putCredential, putRule, putRuleSilence, putWatchlist, qualityGaps, ready, register, rollback, sample, setMarketDepthFocus, startChannelTest, startTest, status, strategyVersion, strategyVersions, submit, update, validateStrategy } from '../sdk.gen';
-import type { AckAlertData, AckAlertError, AckAlertResponse, ActivateData, ActivateError, ActivateResponse, BackupStatusData, BackupStatusError, BackupStatusResponse, ByKeyData, ByKeyError, ByKeyResponse, CapabilitiesData, CapabilitiesResponse, CatalogData, CatalogError, CatalogResponse, CreateData, CreateError, CreateResponse, CreateSessionData, CreateSessionError, CreateSessionResponse, DatasetsData, DatasetsError, DatasetsResponse, DeleteAlertSilenceData, DeleteAlertSilenceError, DeleteAlertSilenceResponse, DeleteCredentialData, DeleteCredentialError, DeleteCredentialResponse, DeleteRuleSilenceData, DeleteRuleSilenceError, DeleteRuleSilenceResponse, DeleteSessionData, DeleteSessionError, DeleteSessionResponse, DetailData, DetailError, DetailResponse, FactorEvaluationData, FactorEvaluationError, FactorEvaluationResponse, FactorEvaluationsData, FactorEvaluationsError, FactorEvaluationsResponse, FactorListData, FactorListError, FactorListResponse, GetAlertData, GetAlertError, GetAlertResponse, GetAlertSilenceData, GetAlertSilenceError, GetAlertSilenceResponse, GetChannelTestData, GetChannelTestError, GetChannelTestResponse, GetIntegrationData, GetIntegrationError, GetIntegrationResponse, GetMarketDepthFocusData, GetMarketDepthFocusError, GetMarketDepthFocusResponse, GetRuleData, GetRuleError, GetRuleResponse, GetRuleSilenceData, GetRuleSilenceError, GetRuleSilenceResponse, GetScopedTestData, GetScopedTestError, GetScopedTestResponse, GetTestData, GetTestError, GetTestResponse, GetWatchlistData, GetWatchlistError, GetWatchlistResponse, List2Data, List2Error, List2Response, ListAlertsData, ListAlertsError, ListAlertsResponse, ListData, ListError, ListResponse, ListRulesData, ListRulesError, ListRulesResponse, LiveData, LiveResponse, MarketBarsData, MarketBarsError, MarketBarsResponse, MarketBookData, MarketBookError, MarketBookResponse, MarketDerivativesData, MarketDerivativesError, MarketDerivativesResponse, MarketFinanceGapsData, MarketFinanceGapsError, MarketFinanceGapsResponse, MarketIndicatorsData, MarketIndicatorsError, MarketIndicatorsResponse, MarketIndicatorValuesData, MarketIndicatorValuesError, MarketIndicatorValuesResponse, MarketInstrumentsData, MarketInstrumentsError, MarketInstrumentsResponse, MarketProductsData, MarketProductsError, MarketProductsResponse, MarketProjectedEventData, MarketProjectedEventError, MarketProjectedEventResponse, MarketQuotesData, MarketQuotesError, MarketQuotesResponse, MarketStatusData, MarketStatusError, MarketStatusResponse, MarketStreamData, MarketStreamError2, MarketSubscriptionBudgetData, MarketSubscriptionBudgetError, MarketSubscriptionBudgetResponse, MarketSubscriptionCoverageData, MarketSubscriptionCoverageError, MarketSubscriptionCoverageResponse, MarketSubscriptionsData, MarketSubscriptionsError, MarketSubscriptionsResponse, MarketTradesData, MarketTradesError, MarketTradesResponse, MarketVenueDepthData, MarketVenueDepthError, MarketVenueDepthResponse, MarketWalData, MarketWalError, MarketWalResponse, MarketWatermarksData, MarketWatermarksError, MarketWatermarksResponse, OptionsChainData, OptionsChainError, OptionsChainResponse, OptionsExposureData, OptionsExposureError, OptionsExposureResponse, OptionsFlowData, OptionsFlowError, OptionsFlowObservationsData, OptionsFlowObservationsError, OptionsFlowObservationsResponse, OptionsFlowResponse, OptionsFlowVerificationData, OptionsFlowVerificationError, OptionsFlowVerificationResponse, OptionsHistoryData, OptionsHistoryError, OptionsHistoryResponse, PutAlertSilenceData, PutAlertSilenceError, PutAlertSilenceResponse, PutCredentialData, PutCredentialError, PutCredentialResponse, PutRuleData, PutRuleError, PutRuleResponse, PutRuleSilenceData, PutRuleSilenceError, PutRuleSilenceResponse, PutWatchlistData, PutWatchlistError, PutWatchlistResponse, QualityGapsData, QualityGapsError, QualityGapsResponse, ReadyData, ReadyError, ReadyResponse, RegisterData, RegisterError, RegisterResponse, RollbackData, RollbackError, RollbackResponse, SampleData, SampleError, SampleResponse, SetMarketDepthFocusData, SetMarketDepthFocusError, SetMarketDepthFocusResponse, StartChannelTestData, StartChannelTestError, StartChannelTestResponse, StartTestData, StartTestError, StartTestResponse, StatusData, StatusResponse, StrategyVersionData, StrategyVersionError, StrategyVersionResponse, StrategyVersionsData, StrategyVersionsError, StrategyVersionsResponse, SubmitData, SubmitError, SubmitResponse, UpdateData, UpdateError, UpdateResponse, ValidateStrategyData, ValidateStrategyError, ValidateStrategyResponse } from '../types.gen';
+import { ackAlert, activate, backupStatus, byKey, capabilities, catalog, create, createSession, datasets, deleteAlertSilence, deleteCredential, deleteRuleSilence, deleteSession, detail, factorEvaluation, factorEvaluations, factorList, getAlert, getAlertSilence, getChannelTest, getIntegration, getMarketDepthFocus, getRule, getRuleSilence, getScopedTest, getTest, getWatchlist, list, list2, listAlerts, listRules, live, marketBars, marketBook, marketDerivatives, marketFinanceGaps, marketIndicators, marketIndicatorValues, marketInstruments, marketProducts, marketProjectedEvent, marketQuotes, marketStatus, marketStream, marketSubscriptionBudget, marketSubscriptionCoverage, marketSubscriptions, marketTrades, marketVenueDepth, marketWal, marketWatermarks, type Options, optionsChain, optionsExposure, optionsFlow, optionsFlowObservations, optionsFlowSnapshot, optionsFlowVerification, optionsHistory, putAlertSilence, putCredential, putRule, putRuleSilence, putWatchlist, qualityGaps, ready, register, rollback, sample, setMarketDepthFocus, startChannelTest, startTest, status, strategyVersion, strategyVersions, submit, update, validateStrategy } from '../sdk.gen';
+import type { AckAlertData, AckAlertError, AckAlertResponse, ActivateData, ActivateError, ActivateResponse, BackupStatusData, BackupStatusError, BackupStatusResponse, ByKeyData, ByKeyError, ByKeyResponse, CapabilitiesData, CapabilitiesResponse, CatalogData, CatalogError, CatalogResponse, CreateData, CreateError, CreateResponse, CreateSessionData, CreateSessionError, CreateSessionResponse, DatasetsData, DatasetsError, DatasetsResponse, DeleteAlertSilenceData, DeleteAlertSilenceError, DeleteAlertSilenceResponse, DeleteCredentialData, DeleteCredentialError, DeleteCredentialResponse, DeleteRuleSilenceData, DeleteRuleSilenceError, DeleteRuleSilenceResponse, DeleteSessionData, DeleteSessionError, DeleteSessionResponse, DetailData, DetailError, DetailResponse, FactorEvaluationData, FactorEvaluationError, FactorEvaluationResponse, FactorEvaluationsData, FactorEvaluationsError, FactorEvaluationsResponse, FactorListData, FactorListError, FactorListResponse, GetAlertData, GetAlertError, GetAlertResponse, GetAlertSilenceData, GetAlertSilenceError, GetAlertSilenceResponse, GetChannelTestData, GetChannelTestError, GetChannelTestResponse, GetIntegrationData, GetIntegrationError, GetIntegrationResponse, GetMarketDepthFocusData, GetMarketDepthFocusError, GetMarketDepthFocusResponse, GetRuleData, GetRuleError, GetRuleResponse, GetRuleSilenceData, GetRuleSilenceError, GetRuleSilenceResponse, GetScopedTestData, GetScopedTestError, GetScopedTestResponse, GetTestData, GetTestError, GetTestResponse, GetWatchlistData, GetWatchlistError, GetWatchlistResponse, List2Data, List2Error, List2Response, ListAlertsData, ListAlertsError, ListAlertsResponse, ListData, ListError, ListResponse, ListRulesData, ListRulesError, ListRulesResponse, LiveData, LiveResponse, MarketBarsData, MarketBarsError, MarketBarsResponse, MarketBookData, MarketBookError, MarketBookResponse, MarketDerivativesData, MarketDerivativesError, MarketDerivativesResponse, MarketFinanceGapsData, MarketFinanceGapsError, MarketFinanceGapsResponse, MarketIndicatorsData, MarketIndicatorsError, MarketIndicatorsResponse, MarketIndicatorValuesData, MarketIndicatorValuesError, MarketIndicatorValuesResponse, MarketInstrumentsData, MarketInstrumentsError, MarketInstrumentsResponse, MarketProductsData, MarketProductsError, MarketProductsResponse, MarketProjectedEventData, MarketProjectedEventError, MarketProjectedEventResponse, MarketQuotesData, MarketQuotesError, MarketQuotesResponse, MarketStatusData, MarketStatusError, MarketStatusResponse, MarketStreamData, MarketStreamError2, MarketSubscriptionBudgetData, MarketSubscriptionBudgetError, MarketSubscriptionBudgetResponse, MarketSubscriptionCoverageData, MarketSubscriptionCoverageError, MarketSubscriptionCoverageResponse, MarketSubscriptionsData, MarketSubscriptionsError, MarketSubscriptionsResponse, MarketTradesData, MarketTradesError, MarketTradesResponse, MarketVenueDepthData, MarketVenueDepthError, MarketVenueDepthResponse, MarketWalData, MarketWalError, MarketWalResponse, MarketWatermarksData, MarketWatermarksError, MarketWatermarksResponse, OptionsChainData, OptionsChainError, OptionsChainResponse, OptionsExposureData, OptionsExposureError, OptionsExposureResponse, OptionsFlowData, OptionsFlowError, OptionsFlowObservationsData, OptionsFlowObservationsError, OptionsFlowObservationsResponse, OptionsFlowResponse, OptionsFlowSnapshotData, OptionsFlowSnapshotError, OptionsFlowSnapshotResponse, OptionsFlowVerificationData, OptionsFlowVerificationError, OptionsFlowVerificationResponse, OptionsHistoryData, OptionsHistoryError, OptionsHistoryResponse, PutAlertSilenceData, PutAlertSilenceError, PutAlertSilenceResponse, PutCredentialData, PutCredentialError, PutCredentialResponse, PutRuleData, PutRuleError, PutRuleResponse, PutRuleSilenceData, PutRuleSilenceError, PutRuleSilenceResponse, PutWatchlistData, PutWatchlistError, PutWatchlistResponse, QualityGapsData, QualityGapsError, QualityGapsResponse, ReadyData, ReadyError, ReadyResponse, RegisterData, RegisterError, RegisterResponse, RollbackData, RollbackError, RollbackResponse, SampleData, SampleError, SampleResponse, SetMarketDepthFocusData, SetMarketDepthFocusError, SetMarketDepthFocusResponse, StartChannelTestData, StartChannelTestError, StartChannelTestResponse, StartTestData, StartTestError, StartTestResponse, StatusData, StatusResponse, StrategyVersionData, StrategyVersionError, StrategyVersionResponse, StrategyVersionsData, StrategyVersionsError, StrategyVersionsResponse, SubmitData, SubmitError, SubmitResponse, UpdateData, UpdateError, UpdateResponse, ValidateStrategyData, ValidateStrategyError, ValidateStrategyResponse } from '../types.gen';
 
 export const deleteSessionMutation = (options?: Partial<Options<DeleteSessionData>>): UseMutationOptions<DeleteSessionResponse, DeleteSessionError, Options<DeleteSessionData>> => {
     const mutationOptions: UseMutationOptions<DeleteSessionResponse, DeleteSessionError, Options<DeleteSessionData>> = {
@@ -802,6 +802,9 @@ export const getMarketDepthFocusOptions = (options?: Options<GetMarketDepthFocus
     queryKey: getMarketDepthFocusQueryKey(options)
 });
 
+/**
+ * Saves the focus before submitting the complete subscription demand to finance. Forwarding errors leave the saved focus in place.
+ */
 export const setMarketDepthFocusMutation = (options?: Partial<Options<SetMarketDepthFocusData>>): UseMutationOptions<SetMarketDepthFocusResponse, SetMarketDepthFocusError, Options<SetMarketDepthFocusData>> => {
     const mutationOptions: UseMutationOptions<SetMarketDepthFocusResponse, SetMarketDepthFocusError, Options<SetMarketDepthFocusData>> = {
         mutationFn: async (fnOptions) => {
@@ -1505,6 +1508,48 @@ export const optionsFlowObservationsInfiniteOptions = (options: Options<OptionsF
     return opts as Omit<typeof opts, 'initialData'>;
 };
 
+export const optionsFlowSnapshotQueryKey = (options: Options<OptionsFlowSnapshotData>) => createQueryKey('optionsFlowSnapshot', options);
+
+export const optionsFlowSnapshotOptions = (options: Options<OptionsFlowSnapshotData>) => queryOptions<OptionsFlowSnapshotResponse, OptionsFlowSnapshotError, OptionsFlowSnapshotResponse, ReturnType<typeof optionsFlowSnapshotQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await optionsFlowSnapshot({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: optionsFlowSnapshotQueryKey(options)
+});
+
+export const optionsFlowSnapshotInfiniteQueryKey = (options: Options<OptionsFlowSnapshotData>): QueryKey<Options<OptionsFlowSnapshotData>> => createQueryKey('optionsFlowSnapshot', options, true);
+
+export const optionsFlowSnapshotInfiniteOptions = (options: Options<OptionsFlowSnapshotData>) => {
+    const opts = infiniteQueryOptions<OptionsFlowSnapshotResponse, OptionsFlowSnapshotError, InfiniteData<OptionsFlowSnapshotResponse>, QueryKey<Options<OptionsFlowSnapshotData>>, string | Pick<QueryKey<Options<OptionsFlowSnapshotData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+    // @ts-ignore
+    {
+        queryFn: async ({ pageParam, queryKey, signal }) => {
+            // @ts-ignore
+            const page: Pick<QueryKey<Options<OptionsFlowSnapshotData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
+                query: {
+                    start: pageParam
+                }
+            };
+            const params = createInfiniteParams(queryKey, page);
+            const { data } = await optionsFlowSnapshot({
+                ...options,
+                ...params,
+                signal,
+                throwOnError: true
+            });
+            return data;
+        },
+        queryKey: optionsFlowSnapshotInfiniteQueryKey(options)
+    });
+    return opts as Omit<typeof opts, 'initialData'>;
+};
+
 export const optionsFlowVerificationQueryKey = (options: Options<OptionsFlowVerificationData>) => createQueryKey('optionsFlowVerification', options);
 
 /**
@@ -1818,6 +1863,9 @@ export const getWatchlistOptions = (options: Options<GetWatchlistData>) => query
     queryKey: getWatchlistQueryKey(options)
 });
 
+/**
+ * Saves the new watchlist revision before submitting the complete subscription demand to finance. Forwarding errors leave the saved revision in place.
+ */
 export const putWatchlistMutation = (options?: Partial<Options<PutWatchlistData>>): UseMutationOptions<PutWatchlistResponse, PutWatchlistError, Options<PutWatchlistData>> => {
     const mutationOptions: UseMutationOptions<PutWatchlistResponse, PutWatchlistError, Options<PutWatchlistData>> = {
         mutationFn: async (fnOptions) => {

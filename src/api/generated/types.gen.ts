@@ -1465,6 +1465,14 @@ export type OptionFlowObservationPage = {
     start: string;
 };
 
+export type OptionFlowStreamSnapshot = {
+    /**
+     * Resume after this snapshot using the same contract.
+     */
+    cursor: string;
+    snapshot: OptionFlowObservationPage;
+};
+
 export type OptionFlowVerificationPage = {
     access: ProductPolicy;
     con_id: number;
@@ -3528,6 +3536,8 @@ export type SetMarketDepthFocusErrors = {
     403: ErrorBody;
     413: ErrorBody;
     429: ErrorBody;
+    502: ErrorBody;
+    503: ErrorBody;
     504: ErrorBody;
 };
 
@@ -4560,6 +4570,96 @@ export type OptionsFlowObservationsResponses = {
 
 export type OptionsFlowObservationsResponse = OptionsFlowObservationsResponses[keyof OptionsFlowObservationsResponses];
 
+export type OptionsFlowSnapshotData = {
+    body?: never;
+    path?: never;
+    query: {
+        con_id: number;
+        start: string;
+        end: string;
+    };
+    url: '/api/v1/options/flow/snapshot';
+};
+
+export type OptionsFlowSnapshotErrors = {
+    400: ErrorBody;
+    /**
+     * Authentication required
+     */
+    401: ErrorBody;
+    /**
+     * Product access denied
+     */
+    403: ErrorBody;
+    /**
+     * Read rate limit exceeded
+     */
+    429: ErrorBody;
+    /**
+     * Finance response error
+     */
+    502: ErrorBody;
+    /**
+     * Finance unavailable
+     */
+    503: ErrorBody;
+    /**
+     * Finance read timed out
+     */
+    504: ErrorBody;
+};
+
+export type OptionsFlowSnapshotError = OptionsFlowSnapshotErrors[keyof OptionsFlowSnapshotErrors];
+
+export type OptionsFlowSnapshotResponses = {
+    200: OptionFlowStreamSnapshot;
+};
+
+export type OptionsFlowSnapshotResponse = OptionsFlowSnapshotResponses[keyof OptionsFlowSnapshotResponses];
+
+export type OptionsFlowSseData = {
+    body?: never;
+    headers?: {
+        /**
+         * Nonempty opaque resume cursor. Takes precedence over the query cursor.
+         */
+        'Last-Event-ID'?: string | null;
+    };
+    path?: never;
+    query: {
+        /**
+         * Confirmed broker option contract.
+         */
+        con_id: number;
+        /**
+         * Opaque cursor from the same contract's stream or recovery snapshot.
+         */
+        cursor?: string;
+    };
+    url: '/api/v1/options/flow/sse';
+};
+
+export type OptionsFlowSseErrors = {
+    400: ErrorBody;
+    401: ErrorBody;
+    403: ErrorBody;
+    429: ErrorBody;
+    502: ErrorBody;
+    503: ErrorBody;
+    504: ErrorBody;
+};
+
+export type OptionsFlowSseError = OptionsFlowSseErrors[keyof OptionsFlowSseErrors];
+
+export type OptionsFlowSseResponses = {
+    /**
+     * Option-flow SSE 1.0
+     */
+    200: string;
+};
+
+export type OptionsFlowSseResponse = OptionsFlowSseResponses[keyof OptionsFlowSseResponses];
+
 export type OptionsFlowVerificationData = {
     body?: never;
     path?: never;
@@ -4609,6 +4709,34 @@ export type OptionsFlowVerificationResponses = {
 };
 
 export type OptionsFlowVerificationResponse = OptionsFlowVerificationResponses[keyof OptionsFlowVerificationResponses];
+
+export type OptionsFlowWsData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Confirmed broker option contract.
+         */
+        con_id: number;
+        /**
+         * Opaque cursor from the same contract's stream or recovery snapshot.
+         */
+        cursor?: string;
+    };
+    url: '/api/v1/options/flow/ws';
+};
+
+export type OptionsFlowWsErrors = {
+    400: ErrorBody;
+    401: ErrorBody;
+    403: ErrorBody;
+    429: ErrorBody;
+    502: ErrorBody;
+    503: ErrorBody;
+    504: ErrorBody;
+};
+
+export type OptionsFlowWsError = OptionsFlowWsErrors[keyof OptionsFlowWsErrors];
 
 export type OptionsHistoryData = {
     body?: never;
@@ -5038,6 +5166,7 @@ export type PutWatchlistErrors = {
     409: ErrorBody;
     413: ErrorBody;
     429: ErrorBody;
+    502: ErrorBody;
     503: ErrorBody;
     504: ErrorBody;
 };

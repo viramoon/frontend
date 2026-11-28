@@ -10,12 +10,15 @@ import {
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
+import { bearerAuth } from '../api';
+import { optionsFlowSnapshot, optionsFlowSse } from '../api/generated/sdk.gen';
 import type {
   DepthBook,
   ExposureView,
   OptionChainPage,
   OptionExposureResponse,
   OptionFlowObservationPage,
+  OptionFlowStreamSnapshot,
   OptionFlowVerificationPage,
 } from '../api/generated/types.gen';
 import { AppRoutes } from '../app/routes/AppRoutes';
@@ -137,6 +140,72 @@ afterEach(() => {
   cleanup();
   for (const client of clients.splice(0)) client.clear();
   vi.unstubAllGlobals();
+});
+
+it('uses the W16 snapshot cursor unchanged in the generated SSE resume request', async () => {
+  const cursor = '00000000000000000000000000000000.9001.18446744073709551613';
+  const query = { con_id: row.con_id, start: time, end };
+  const snapshot: OptionFlowStreamSnapshot = {
+    cursor,
+    snapshot: { ...query, access, as_of: end, items: [], next_offset: null },
+  };
+  const status = { con_id: row.con_id, schema_version: '1.0', state: 'live' };
+  const fetch = vi.fn<(request: Request) => Promise<Response>>();
+  fetch
+    .mockResolvedValueOnce(Response.json(snapshot))
+    .mockResolvedValueOnce(
+      new Response(
+        'event: status\nid: ' +
+          cursor +
+          '\ndata: ' +
+          JSON.stringify(status) +
+          '\n\n',
+        { headers: { 'Content-Type': 'text/event-stream' } },
+      ),
+    );
+  vi.stubGlobal('fetch', fetch);
+  const auth = bearerAuth('synthetic-w16-admin');
+  const { data } = await optionsFlowSnapshot({
+    auth,
+    query,
+    throwOnError: true,
+  });
+  expect(data).toEqual(snapshot);
+
+  const onSseEvent = vi.fn();
+  const { stream } = await optionsFlowSse({
+    auth,
+    query: { con_id: query.con_id },
+    headers: { 'Last-Event-ID': data.cursor },
+    onSseEvent,
+    sseMaxRetryAttempts: 1,
+  });
+  expect(await stream.next()).toEqual({ value: status, done: false });
+  expect((await stream.next()).done).toBe(true);
+  expect(onSseEvent).toHaveBeenCalledWith(
+    expect.objectContaining({ id: cursor, event: 'status' }),
+  );
+  expect(fetch).toHaveBeenCalledTimes(2);
+  const [[snapshotRequest], [sseRequest]] = fetch.mock.calls;
+  for (const request of [snapshotRequest, sseRequest]) {
+    expect(new URL(request.url).origin).toBe(location.origin);
+    expect(request.method).toBe('GET');
+    expect(request.headers.get('Authorization')).toBe(
+      'Bearer synthetic-w16-admin',
+    );
+  }
+  const snapshotUrl = new URL(snapshotRequest.url);
+  expect(snapshotUrl.pathname).toBe(api + '/options/flow/snapshot');
+  expect(Object.fromEntries(snapshotUrl.searchParams)).toEqual({
+    ...query,
+    con_id: String(query.con_id),
+  });
+  const sseUrl = new URL(sseRequest.url);
+  expect(sseUrl.pathname).toBe(api + '/options/flow/sse');
+  expect(Object.fromEntries(sseUrl.searchParams)).toEqual({
+    con_id: String(query.con_id),
+  });
+  expect(sseRequest.headers.get('Last-Event-ID')).toBe(cursor);
 });
 
 it('loads W8 paged chains, exact venue depth, and backend GEX scenarios with 0DTE, walls and OI coverage', async () => {

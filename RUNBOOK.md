@@ -19,6 +19,16 @@ node scripts/check-data-guard.mjs --staged
 
 使用已有依赖和系统 Chrome 运行 `pnpm build`，再运行 `pnpm test:visual`。测试进程拦截页面所有 HTTP 和 WebSocket 请求，从内存返回构建资源和模拟 API 状态。使用宽屏和窄屏视口检查 Canvas、报价及抽屉焦点。无需启动 Vite、web 或 IBKR，截图只在测试进程内存中处理。
 
+## 验证第 3 批契约
+
+从 [web 来源提交](openapi/web.commit) 导出 HTTP OpenAPI，运行 `pnpm check:client <已导出的 web OpenAPI 路径>`，逐字节核对快照并复验生成客户端。[生成流程](docs/build.md#更新生成客户端)
+
+运行 `pnpm test src/testing/research-web.test.tsx src/testing/options-web.test.tsx src/testing/market-web.test.tsx src/testing/operations-web.test.tsx`。合成用例覆盖 U7 研究、期权读取与历史深链，U8 券商线路预算和 Web 槽位，U9 静默与解除，以及 W16 恢复快照与 SSE 续传请求的精确游标。期权流水实时接线由 U11 完成。
+
+W15 的自选与深度焦点保存后由 web 转发订阅需求。如果页面提示「已重新读取保存状态，订阅需求未获确认」，先核对显示的自选与深度焦点。下一次管理员保存自选或更改深度焦点时，web 会重送完整订阅需求。回读失败时可刷新页面。已经保存的选择与实际采集覆盖分别以保存状态、券商预算和场所深度为准。
+
+T3c 使用锁定 web 的 `openapi/finance.commit`、前端 [web 来源提交](openapi/web.commit) 和合并后的 frontend 指针。web 迁移终点仍为 `20261127074531`。以配套 web 托管完整 `dist/`，沿用现有配置和服务。IBKR 部署保持 paper 只读。[第 3 批接口差异](src/api/README.md#第-3-批契约差异)
+
 ## 验证 web 托管
 
 在 web 启动前将 WEB_STATIC_ROOT 设为已完成构建的 dist 绝对路径。用本地入口检查静态文件、刷新回落和数据接口：
