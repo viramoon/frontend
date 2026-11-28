@@ -13,6 +13,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../app/routes/AppRoutes';
 import type {
+  OptionChainPage,
   OptionFlowObservation,
   OptionFlowStreamSnapshot,
   ProductPolicy,
@@ -449,6 +450,86 @@ it('stops on contract change, explicit stop, and route navigation', async () => 
   fireEvent.click(screen.getByRole('link', { name: '期权敞口' }));
   await waitFor(() => expect(streams[2].cancel).toHaveBeenCalledOnce());
   expect(calls.slice(0, 3).every(({ signal }) => signal.aborted)).toBe(true);
+});
+
+it('reselects the original chain row after a manual contract subscription', async () => {
+  const manualStream = feed();
+  const chainStream = feed();
+  const manualContract = 9002;
+  const calls = mount((_request, url) => {
+    if (url.pathname === api + '/options/chain') {
+      expect(url.searchParams.get('underlying_con_id')).toBe('9000');
+      return Response.json({
+        access,
+        as_of: time,
+        underlying_con_id: 9000,
+        discovery_complete: true,
+        next_after_con_id: null,
+        items: [
+          {
+            con_id: contract,
+            symbol: 'SYN',
+            expiry: '2026-11-19',
+            right: 'call',
+            strike: '123.0000000000001',
+            multiplier: '25',
+          },
+        ],
+      } satisfies OptionChainPage);
+    }
+    expect(url.pathname).toBe(sse);
+    return url.searchParams.get('con_id') === String(manualContract)
+      ? manualStream.response
+      : chainStream.response;
+  });
+  fireEvent.change(await screen.findByLabelText('标的 IBKR ConId'), {
+    target: { value: 9000 },
+  });
+  fireEvent.click(screen.getByRole('button', { name: '读取期权链' }));
+  const chainRow = await screen.findByRole('button', {
+    name: '选择流水合约 9001',
+  });
+  fireEvent.click(chainRow);
+  expect(screen.getByLabelText('流水合约 IBKR ConId')).toHaveValue(contract);
+
+  await subscribe(manualContract);
+  await waitFor(() => expect(calls).toHaveLength(2));
+  const manualRequest = calls[1];
+  expect(new URL(manualRequest.url).searchParams.get('con_id')).toBe('9002');
+  await manualStream.send(
+    live(cursor('manual-base'), manualContract) +
+      frame(
+        'observation',
+        { seq: '1', access, observation: clue(1, manualContract) },
+        cursor('manual-observation'),
+      ),
+  );
+  expect(await screen.findByText(/13:30:01.*待历史核验/)).toBeVisible();
+
+  fireEvent.click(chainRow);
+  expect(screen.getByLabelText('流水合约 IBKR ConId')).toHaveValue(contract);
+  expect(
+    screen.queryByRole('region', { name: '实时观察 · 合约 9002' }),
+  ).toBeNull();
+  expect(screen.queryByText(/13:30:01.*待历史核验/)).toBeNull();
+  expect(manualRequest.signal.aborted).toBe(true);
+  await waitFor(() => expect(manualStream.cancel).toHaveBeenCalledOnce());
+  expect(calls).toHaveLength(2);
+
+  fireEvent.click(screen.getByRole('button', { name: '订阅实时观察' }));
+  await waitFor(() => expect(calls).toHaveLength(3));
+  const chainRequest = calls[2];
+  expect(new URL(chainRequest.url).searchParams.get('con_id')).toBe('9001');
+  expect(chainRequest.headers.has('Last-Event-ID')).toBe(false);
+  await chainStream.send(
+    live(cursor('chain-base')) + observation(cursor('chain-clue'), '1', 2),
+  );
+  expect(await screen.findByText(/13:30:02.*待历史核验/)).toBeVisible();
+
+  fireEvent.click(chainRow);
+  expect(screen.getByText(/13:30:02.*待历史核验/)).toBeVisible();
+  expect(chainRequest.signal.aborted).toBe(false);
+  expect(calls).toHaveLength(3);
 });
 
 it('cancels a pending snapshot and ignores a late result after explicit stop', async () => {

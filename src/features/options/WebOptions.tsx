@@ -14,7 +14,6 @@ import type {
   DepthBook,
   DepthSymbol,
   ExposureView,
-  OptionChainContract,
   OptionFlowObservation,
   OptionFlowObservationPage,
   OptionFlowVerificationPage,
@@ -138,13 +137,27 @@ function Table({
 }
 
 export function WebOptions({ page }: { page: 'flow' | 'exposure' }) {
-  const [contract, setContract] = useState<OptionChainContract>();
+  const [contractId, setContractId] = useState('');
+  const [flowFormKey, setFlowFormKey] = useState(0);
+
+  function selectContract(conId: number) {
+    const next = String(conId);
+    if (next === contractId) return;
+    setContractId(next);
+    // A chain selection starts a fresh flow form for the new contract.
+    setFlowFormKey((key) => key + 1);
+  }
+
   return (
     <section className="options-terminal">
       <h1>{page === 'flow' ? '期权流水' : '期权敞口'}</h1>
-      <Chain onSelect={page === 'flow' ? setContract : undefined} />
+      <Chain onSelect={page === 'flow' ? selectContract : undefined} />
       {page === 'flow' ? (
-        <Flow key={contract?.con_id} contract={contract} />
+        <Flow
+          key={flowFormKey}
+          contractId={contractId}
+          onContractChange={setContractId}
+        />
       ) : (
         <>
           <Exposure />
@@ -155,11 +168,7 @@ export function WebOptions({ page }: { page: 'flow' | 'exposure' }) {
   );
 }
 
-function Chain({
-  onSelect,
-}: {
-  onSelect?: (contract: OptionChainContract) => void;
-}) {
+function Chain({ onSelect }: { onSelect?: (conId: number) => void }) {
   const [underlying, setUnderlying] = useState<string>();
   const [after, setAfter] = useState<number>();
   const read = useQuery({
@@ -241,7 +250,7 @@ function Chain({
                     {onSelect ? (
                       <button
                         type="button"
-                        onClick={() => onSelect(item)}
+                        onClick={() => onSelect(item.con_id)}
                         aria-label={`选择流水合约 ${item.con_id}`}
                       >
                         {item.con_id}
@@ -283,8 +292,13 @@ function Chain({
 
 type FlowQuery = { con_id: number; start: string; end: string };
 
-function Flow({ contract }: { contract?: OptionChainContract }) {
-  const [contractId, setContractId] = useState(String(contract?.con_id ?? ''));
+function Flow({
+  contractId,
+  onContractChange,
+}: {
+  contractId: string;
+  onContractChange: (value: string) => void;
+}) {
   const [subscription, setSubscription] = useState<number>();
   const [request, setRequest] = useState<FlowQuery>();
   const [offset, setOffset] = useState(0);
@@ -346,7 +360,7 @@ function Flow({ contract }: { contract?: OptionChainContract }) {
             type="number"
             value={contractId}
             onChange={(event) => {
-              setContractId(event.target.value);
+              onContractChange(event.target.value);
               setSubscription(undefined);
             }}
             required
