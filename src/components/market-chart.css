@@ -129,3 +129,38 @@
   font-size: 0.75rem;
   overflow-wrap: anywhere;
 }
+
+.market-chart-events {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.45rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.35rem 0.65rem;
+  overflow-x: auto;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.market-chart-events li {
+  flex: 0 0 auto;
+  max-width: min(21rem, 75vw);
+  color: var(--accent);
+  font-size: 0.78rem;
+}
+
+.market-chart-events button,
+.market-chart-events span {
+  display: block;
+  min-height: 40px;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: 0.3rem;
+  background: var(--paper);
+  color: inherit;
+  text-align: start;
+}
+
+.market-chart-events [data-time-state='outside'] {
+  color: var(--muted);
+}

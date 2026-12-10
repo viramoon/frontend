@@ -1,0 +1,71 @@
+.decision-calendar {
+  display: grid;
+  gap: 0.65rem;
+  min-width: 0;
+  margin-bottom: 0.75rem;
+  padding: 0.65rem;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+}
+
+.calendar-heading,
+.calendar-event-title,
+.calendar-event-times {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.65rem;
+}
+
+.calendar-heading h1,
+.calendar-heading h2 {
+  margin: 0 auto 0 0;
+  font-size: 1.15rem;
+}
+
+.calendar-heading select,
+.calendar-heading input {
+  min-height: 40px;
+}
+
+.calendar-events {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.next-up .calendar-events {
+  max-height: 12rem;
+  overflow-y: auto;
+}
+
+.calendar-event-row {
+  display: grid;
+  min-width: 0;
+  gap: 0.24rem;
+  padding: 0.45rem;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.calendar-event-title span,
+.calendar-event-times,
+.calendar-source {
+  color: var(--muted);
+  font-size: 0.83rem;
+}
+
+.calendar-event-times {
+  font-family: var(--mono);
+}
+
+.calendar-impact[data-impact='high'] {
+  color: var(--warning);
+}
+
+.calendar-impact[data-impact='medium'] {
+  color: var(--accent);
+}

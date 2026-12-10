@@ -64,6 +64,10 @@ export const routeRegistry = {
     path: '/alerts',
     navigation: { label: '事件', group: 'operations' },
   },
+  calendar: {
+    path: '/calendar',
+    navigation: { label: '事件日历', group: 'operations' },
+  },
   integrations: {
     path: '/settings/integrations',
     navigation: { label: '接口设置', group: 'operations' },
@@ -108,7 +112,7 @@ export const navigationGroups = Object.entries(groupLabels).map(
 export function terminalHref(path: string, search: string) {
   const current = new URLSearchParams(search);
   const replay = new URLSearchParams();
-  for (const key of ['market', 'research']) {
+  for (const key of ['market', 'research', 'calendar']) {
     if (current.get(key) === 'replay') replay.set(key, 'replay');
   }
   return replay.size ? `${path}?${replay}` : path;

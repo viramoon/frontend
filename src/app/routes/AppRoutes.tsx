@@ -99,6 +99,11 @@ const Trading = lazy(() =>
 const Blog = lazy(() =>
   import('../../features/blog/Blog').then(({ Blog }) => ({ default: Blog })),
 );
+const CalendarRoute = lazy(() =>
+  import('./CalendarRoutes').then(({ CalendarRoute }) => ({
+    default: CalendarRoute,
+  })),
+);
 
 type TerminalProps = { operations?: OperationsAdapter; marketReplay: boolean };
 
@@ -206,8 +211,8 @@ function TerminalRoutes({
   guarded,
 }: TerminalProps & { research: ResearchAdapter; guarded: boolean }) {
   const { pathname, search } = useLocation();
-  const replay =
-    marketReplay || new URLSearchParams(search).get('market') === 'replay';
+  const params = new URLSearchParams(search);
+  const replay = marketReplay || params.get('market') === 'replay';
   const submission = useResearchSubmission(research);
   const [emailTestKey, setEmailTestKey] = useState<string | null>(null);
 
@@ -265,6 +270,7 @@ function TerminalRoutes({
     ),
     integrations: <IntegrationsRoute {...operationsProps} />,
     alerts: <AlertsRoute {...operationsProps} />,
+    calendar: <CalendarRoute replay={params.get('calendar') === 'replay'} />,
     notifications: (
       <NotificationsRoute
         {...operationsProps}

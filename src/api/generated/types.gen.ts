@@ -243,6 +243,8 @@ export type BundleSubmission = {
 
 export type Calendar = 'XNYS';
 
+export type CalendarFeedStatus = 'disconnected' | 'empty' | 'ready' | 'stale';
+
 export type CalendarId = string;
 
 export type Capabilities = {
@@ -763,6 +765,13 @@ export type ExposureView = {
     walls: GammaWalls;
 };
 
+export type ExternalCalendarPage = {
+    budget_exhausted: boolean;
+    events: Array<MarketEvent>;
+    fetched_at?: string | null;
+    status: CalendarFeedStatus;
+};
+
 /**
  * Exact fixed-point Decimal text at F8 precision.
  */
@@ -1216,6 +1225,62 @@ export type MarketBook = MarketViewMetadata & {
     observation?: null | Observation;
     state: BookState;
 };
+
+export type MarketCalendar = {
+    coverage: Array<MarketCalendarCoverage>;
+    events: Array<MarketEvent>;
+};
+
+export type MarketCalendarCoverage = {
+    /**
+     * Inclusive source coverage date.
+     */
+    from: string;
+    scope: MarketEventScope;
+    source: MarketEventSource;
+    /**
+     * Exclusive source coverage date.
+     */
+    until: string;
+};
+
+export type MarketEvent = {
+    detail?: string | null;
+    ends_at?: string | null;
+    /**
+     * Stable within an event source. Clients treat the identifier as opaque.
+     */
+    id: string;
+    impact: MarketEventImpact;
+    kind: MarketEventKind;
+    retrieved_at?: string | null;
+    scope: MarketEventScope;
+    source: MarketEventSource;
+    starts_at: string;
+    status: MarketEventStatus;
+    /**
+     * Canonical ticker identifiers. An empty list represents market-wide scope.
+     */
+    symbols: Array<string>;
+    /**
+     * IANA timezone of the event's source schedule.
+     */
+    timezone: string;
+    title: string;
+};
+
+export type MarketEventImpact = 'high' | 'medium' | 'low';
+
+export type MarketEventKind = 'equity_closed' | 'equity_early_close' | 'bond_closed_equities_open' | 'dst_start' | 'dst_end' | 'dst_reminder' | 'options_expiry' | 'quarterly_witching' | 'vix_expiry' | 'funding' | 'session_open' | 'europe_close_overlap' | 'market_on_close' | 'session_close' | 'extended_close' | 'quarter_end' | 'year_end' | 'external';
+
+export type MarketEventScope = 'us_equities' | 'us_bonds' | 'us_options' | 'us_markets' | 'vix' | 'hyperliquid_perp' | 'binance_style_perp' | 'global' | 'issuer';
+
+export type MarketEventSource = {
+    name: string;
+    url?: string | null;
+};
+
+export type MarketEventStatus = 'official' | 'rule_derived' | 'unverified';
 
 export type MarketEvidence = {
     observation?: null | MarketObservation;
@@ -3647,6 +3712,57 @@ export type MarketBookResponses = {
 };
 
 export type MarketBookResponse = MarketBookResponses[keyof MarketBookResponses];
+
+export type MarketCalendarData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Inclusive UTC date in YYYY-MM-DD format.
+         */
+        from: string;
+        /**
+         * Exclusive UTC date in YYYY-MM-DD format, at most 93 days after `from`.
+         */
+        until: string;
+    };
+    url: '/api/v1/market/calendar';
+};
+
+export type MarketCalendarErrors = {
+    400: ErrorBody;
+    401: ErrorBody;
+    403: ErrorBody;
+    429: ErrorBody;
+};
+
+export type MarketCalendarError = MarketCalendarErrors[keyof MarketCalendarErrors];
+
+export type MarketCalendarResponses = {
+    200: MarketCalendar;
+};
+
+export type MarketCalendarResponse = MarketCalendarResponses[keyof MarketCalendarResponses];
+
+export type ExternalCalendarData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/market/calendar/external';
+};
+
+export type ExternalCalendarErrors = {
+    401: ErrorBody;
+    503: ErrorBody;
+};
+
+export type ExternalCalendarError = ExternalCalendarErrors[keyof ExternalCalendarErrors];
+
+export type ExternalCalendarResponses = {
+    200: ExternalCalendarPage;
+};
+
+export type ExternalCalendarResponse = ExternalCalendarResponses[keyof ExternalCalendarResponses];
 
 export type MarketChartData = {
     body?: never;
