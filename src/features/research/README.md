@@ -16,6 +16,12 @@
 
 对应页面与合成适配层的静态资源可用时，回放的目录、报告和作业查询在断网及空查询缓存下可运行。web 适配使用在线查询模式。两种模式分别保存未确认作业。YAML 内容和客户端诊断不写入浏览器存储。会话存储保留待确认请求的不可变引用、时间窗、数据集与幂等键，合成适配层还保存演示作业元数据。通过两个入口提交同一版本和时间窗时，结果可比较，两次主动提交各有自己的作业 ID。对同一作业键重试会确认或返回原作业。
 
+## 分析图表与逐会话读数
+
+配置作业从现有 `strategy_report.equity` 读取会话与十进制权益。净值曲线和月度收益热图使用同一序列。回撤按已返回会话的累计正峰值计算，公式为 `(当期净值 - 峰值) / 峰值 × 100`。前端用定点整数计算并四舍五入到 8 位小数。首个正峰值之前和缺失会话的回撤保持不可用，图线在缺失点断开。展开逐会话读数可复核每个值。合成回放作业和历史均线作业只提供汇总值时显示曲线不可用。
+
+因子图按训练、验证、样本外分别绘制已有 Rank IC，横轴为评价期限的会话数。缺失 Rank IC 形成断点，缺少整个报告时保留报告空态。表格仍精确展示 Rank IC、ICIR、观测期数、分位组合和等权基准。图形坐标由 Apache ECharts 渲染，提示和表格保留十进制读数。行情 K 线沿用 TradingView Lightweight Charts 及其署名。许可文件与构建一起分发。[图表分工与发行文件](../../../docs/build.md#将-dist-交给-web)
+
 ## 合成来源与校验
 
 - [entry-exit.yaml](fixtures/entry-exit.yaml)、[target-weights.yaml](fixtures/target-weights.yaml) 和 [future-data.yaml](fixtures/future-data.yaml) 取自 finance `b21f241` 的 `strategies/fixtures/strategy-bundle/v1/`，用本仓库 Prettier 格式化并附合成来源标记。这些配置只引用示例目录。使用本地 F2 编译器运行 `finance-strategy compile <文件>` 可核对内容哈希和晚到日线诊断。

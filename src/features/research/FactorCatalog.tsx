@@ -1,6 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import {
+  AnalysisChart,
+  AnalysisChartCredits,
+} from '../../components/AnalysisChart';
+import {
   researchNetworkMode,
   type Factor,
   type FactorReport,
@@ -155,6 +159,9 @@ function Evaluation({
               window={window}
             />
           ))}
+          {report.data.windows.some(({ decay }) =>
+            decay.some(({ rankIc }) => rankIc !== null),
+          ) && <AnalysisChartCredits />}
         </>
       )}
     </section>
@@ -183,6 +190,17 @@ function EvaluationWindow({
             ` · 因子覆盖率 ${digits(window.factorCoverage)}`}
         </p>
       </div>
+      <AnalysisChart
+        title={`${phaseLabel[window.phase]} Rank IC 衰减`}
+        tone="positive"
+        points={[...window.decay]
+          .sort((left, right) => left.sessions - right.sessions)
+          .map(({ sessions, rankIc }) => ({
+            label: `${sessions} 会话`,
+            horizon: sessions,
+            value: rankIc,
+          }))}
+      />
       <div className="research-source-grid">
         <div
           className="result-table-wrap"
@@ -190,7 +208,7 @@ function EvaluationWindow({
           aria-label={`${phaseLabel[window.phase]} IC 衰减表`}
           tabIndex={0}
         >
-          <table className="result-table">
+          <table className="result-table analysis-readouts">
             <caption>IC 衰减</caption>
             <thead>
               <tr>

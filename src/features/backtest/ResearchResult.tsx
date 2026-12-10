@@ -15,9 +15,13 @@ export function ResearchResult({ summary }: { summary: BacktestSummary }) {
   const report = summary.research;
   if (!report) {
     return (
-      <p className="job-note">
-        此作业使用上游内置示例数据。示例盈亏 {summary.pnl} {summary.currency}。
-      </p>
+      <>
+        <p className="job-note">
+          此作业使用上游内置示例数据。示例盈亏 {summary.pnl} {summary.currency}
+          。
+        </p>
+        <MissingEquitySeries />
+      </>
     );
   }
   return (
@@ -57,6 +61,7 @@ export function ResearchResult({ summary }: { summary: BacktestSummary }) {
           </div>
         </dl>
       </div>
+      <MissingEquitySeries />
       {!report.metrics && <p className="job-note">服务未提供整体绩效指标。</p>}
       <dl className="research-facts">
         <div>
@@ -115,6 +120,15 @@ export function ResearchResult({ summary }: { summary: BacktestSummary }) {
       <Coverage report={report} />
       <Execution report={report} />
     </div>
+  );
+}
+
+function MissingEquitySeries() {
+  return (
+    <section className="result-section">
+      <h3>净值与回撤</h3>
+      <p className="job-note">此作业未提供可用的逐会话净值。</p>
+    </section>
   );
 }
 

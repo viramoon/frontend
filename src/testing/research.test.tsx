@@ -525,6 +525,9 @@ describe('配置策略与因子工作台', () => {
     expect(portfolios.getByText('-0.68')).toBeVisible();
     expect(portfolios.getByText('1.00')).toBeVisible();
     expect(screen.getByRole('heading', { name: '验证' })).toBeVisible();
+    expect(
+      screen.getByRole('img', { name: '样本外 Rank IC 衰减' }),
+    ).toBeVisible();
     expect(screen.getByText('285 / 300', { exact: false })).toBeVisible();
     const decay = within(
       screen.getByRole('region', { name: '样本外 IC 衰减表' }),
@@ -557,6 +560,9 @@ describe('配置策略与因子工作台', () => {
     expect(
       screen.queryByRole('region', { name: '样本外 IC 衰减表' }),
     ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('img', { name: '样本外 Rank IC 衰减' }),
+    ).not.toBeInTheDocument();
   });
 });
 
@@ -577,6 +583,10 @@ describe('研究工作台断网', () => {
         { timeout: 3500 },
       ),
     ).toBeVisible();
+    expect(screen.getByText('此作业未提供可用的逐会话净值。')).toBeVisible();
+    expect(
+      screen.queryByRole('img', { name: '净值曲线' }),
+    ).not.toBeInTheDocument();
     original.unmount();
 
     const factors = mount('/factors');

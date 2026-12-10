@@ -10,7 +10,7 @@ import {
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import type {
   BacktestSummary,
   FactorEvaluationItem,
@@ -211,6 +211,11 @@ async function upload(
   await user.click(screen.getByRole('button', { name: '校验并预览文件' }));
 }
 
+beforeAll(async () => {
+  // The browser tests cover chunk loading; these tests exercise the route after preprocessing.
+  await import('../app/routes/ResearchRoutes');
+});
+
 afterEach(() => {
   cleanup();
   for (const client of clients.splice(0)) client.clear();
@@ -335,6 +340,62 @@ it.each([
     expect(unexpected).toEqual([]);
   },
 );
+
+it('plots returned equity in session order and derives drawdown without changing exact readings', async () => {
+  const user = userEvent.setup();
+  const peak = '100.000000000000000001';
+  const trough = '90.000000000000000001';
+  const { unexpected } = mount(`/backtests?run=${jobId}`, (_request, url) => {
+    if (url.pathname === root + '/backtests')
+      return Response.json({ items: [] });
+    if (url.pathname !== `${root}/backtests/${jobId}`)
+      throw new Error('Unexpected analysis request');
+    return Response.json({
+      id: jobId,
+      ...queueJob,
+      status: 'succeeded',
+      summary: {
+        ...summary,
+        strategy_report: {
+          ...summary.strategy_report,
+          pnl_as_of: '2026-11-13',
+          equity: {
+            '2026-11-13': exact,
+            '2026-11-11': trough,
+            '2026-11-12': null,
+            '2026-11-10': peak,
+            '2026-11-31': '1000000',
+          },
+        },
+      },
+    });
+  });
+  const analysis = within(
+    await screen.findByRole('region', { name: '净值与回撤' }),
+  );
+  expect(analysis.getByRole('img', { name: '净值曲线' })).toBeVisible();
+  expect(analysis.getByRole('img', { name: '回撤曲线' })).toBeVisible();
+  await user.click(analysis.getByText('查看逐会话净值与回撤'));
+  const values = within(
+    await analysis.findByRole('region', { name: '逐会话净值与回撤表' }),
+  );
+  expect(
+    values.getAllByRole('rowheader').map((heading) => heading.textContent),
+  ).toEqual(['2026-11-10', '2026-11-11', '2026-11-12', '2026-11-13']);
+  expect(values.getByRole('row', { name: /2026-11-10/ })).toHaveTextContent(
+    `${peak}0.00000000`,
+  );
+  expect(values.getByRole('row', { name: /2026-11-11/ })).toHaveTextContent(
+    `${trough}-10.00000000`,
+  );
+  expect(values.getByRole('row', { name: /2026-11-12/ })).toHaveTextContent(
+    '不可用不可用',
+  );
+  expect(values.getByRole('row', { name: /2026-11-13/ })).toHaveTextContent(
+    `${exact}0.00000000`,
+  );
+  expect(unexpected).toEqual([]);
+});
 
 it('blocks submission when registration returns a different hash for the uploaded version', async () => {
   const user = userEvent.setup();
@@ -490,6 +551,7 @@ it('reads factor definitions, evaluation detail, exact metrics, and missing valu
   });
   expect(await screen.findByText('合成因子定义')).toBeVisible();
   expect(await screen.findByText('-0.123456789123456')).toBeVisible();
+  expect(screen.getByRole('img', { name: '验证 Rank IC 衰减' })).toBeVisible();
   expect(screen.getByText('0.62500000001')).toBeVisible();
   expect(screen.getByText('0.099999999912345')).toBeVisible();
   expect(screen.getByText('不可用')).toBeVisible();

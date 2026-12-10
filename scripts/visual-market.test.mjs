@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
 
@@ -28,6 +30,8 @@ before(async () => {
     ['/settings/notifications', index],
     ['/options/flow', index],
     ['/options/exposure', index],
+    ['/backtests', index],
+    ['/factors', index],
     ['/api/v1/system/status', { status: 503 }],
     ['/api/v1/backtests/sample', { status: 404 }],
     ['/favicon.ico', { status: 404 }],
@@ -148,6 +152,10 @@ test('production routes defer non-entry pages and fetch fixtures only for replay
     'fertile.fixture-strategy-runs.v1',
     'account-portfolio-synthetic-v1',
   ].map(scriptsContaining);
+  const analysisScripts = [...responses.keys()].filter((path) =>
+    /^\/assets\/(?:analysisChartRenderer|zrender)-.*\.js$/.test(path),
+  );
+  assert.equal(analysisScripts.length, 2);
   const blogScript = scriptsContaining('暂无文章');
   const loaded = (scripts, assets) => assets.some((path) => scripts.has(path));
 
@@ -157,6 +165,7 @@ test('production routes defer non-entry pages and fetch fixtures only for replay
     async (page, scripts) => {
       await page.getByRole('button', { name: '建立管理员会话' }).waitFor();
       assert.ok(!loaded(scripts, blogScript));
+      assert.ok(!loaded(scripts, analysisScripts));
       const nav = page.getByRole('navigation', { name: '主导航' });
       await nav.getByRole('button', { name: '系统运维' }).click();
       const { promise: blogReady, resolve: releaseBlog } =
@@ -178,6 +187,7 @@ test('production routes defer non-entry pages and fetch fixtures only for replay
       }
       await page.getByRole('heading', { name: '博客' }).waitFor();
       assert.ok(loaded(scripts, blogScript));
+      assert.ok(!loaded(scripts, analysisScripts));
       assert.ok(!fixtureScripts.some((assets) => loaded(scripts, assets)));
     },
     { search: '', api },
@@ -193,6 +203,7 @@ test('production routes defer non-entry pages and fetch fixtures only for replay
       path,
       async (page, scripts) => {
         await page.getByText(expected, { exact: true }).waitFor();
+        assert.ok(!loaded(scripts, analysisScripts), path);
         assert.ok(
           !fixtureScripts.some((assets) => loaded(scripts, assets)),
           path,
@@ -1223,6 +1234,159 @@ test('mobile W5 alert and rule silence controls fit and follow keyboard order', 
         }
       },
       { search: '', api },
+    );
+  }
+});
+
+test('analysis chart distribution retains byte-exact npm notices and licenses', () => {
+  const require = createRequire(import.meta.url);
+  const echarts = dirname(require.resolve('echarts/core'));
+  const dependencies = createRequire(join(echarts, 'package.json'));
+  const zrender = dirname(dependencies.resolve('zrender/package.json'));
+  const tslib = dirname(dependencies.resolve('tslib'));
+  for (const [packageName, source, files] of [
+    ['echarts', echarts, ['LICENSE', 'NOTICE']],
+    ['zrender', zrender, ['LICENSE']],
+    ['tslib', tslib, ['LICENSE.txt', 'CopyrightNotice.txt']],
+  ]) {
+    for (const name of files) {
+      assert.deepEqual(
+        readFileSync(new URL(`third-party/${packageName}/${name}`, dist)),
+        readFileSync(join(source, name)),
+      );
+    }
+  }
+});
+
+test('configured backtests render the returned equity and drawdown on desktop and narrow screens', async () => {
+  const id = 42;
+  const start = '2000-01-03T00:00:00Z';
+  const end = '2000-01-08T00:00:00Z';
+  const exact = '100.000000000000000001';
+  const api = new Map([
+    [
+      '/api/v1/me/capabilities',
+      { json: { subject: 'admin', products: ['strategy_research'] } },
+    ],
+    ['/api/v1/backtests', { json: { items: [] } }],
+    [
+      `/api/v1/backtests/${id}`,
+      {
+        json: {
+          id,
+          status: 'succeeded',
+          request: {
+            strategy: 'StrategyBundle',
+            source: {
+              kind: 'registered',
+              id: 'synthetic.analysis',
+              version: '1.0.0',
+            },
+            content_sha256: 'c'.repeat(64),
+            start,
+            end,
+          },
+          summary: {
+            currency: 'USD',
+            run_manifest: {
+              plan_version: 'synthetic',
+              data: {},
+              calendar: {},
+              costs: {},
+            },
+            strategy_report: {
+              pnl_as_of: '2000-01-07',
+              equity: {
+                '2000-01-07': '110.001',
+                '2000-01-03': exact,
+                '2000-01-05': '90.000000000000000001',
+              },
+              fills: [],
+            },
+          },
+        },
+      },
+    ],
+  ]);
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 320, height: 700 },
+  ]) {
+    await withOfflinePage(
+      viewport,
+      '/backtests',
+      async (page) => {
+        const analysis = page.getByRole('region', { name: '净值与回撤' });
+        for (const [name, stroke] of [
+          ['净值曲线', '#e9bcdf'],
+          ['回撤曲线', '#f1c588'],
+        ]) {
+          const plot = analysis.getByRole('img', { name });
+          await plot
+            .locator(`svg path[stroke="${stroke}"]`)
+            .first()
+            .waitFor({ state: 'attached' });
+          await assertRendered(plot);
+        }
+        const notice = analysis.getByRole('link', { name: 'NOTICE' });
+        assert.equal(
+          await notice.getAttribute('href'),
+          '/third-party/echarts/NOTICE',
+        );
+        await analysis.getByText('查看逐会话净值与回撤').focus();
+        await page.keyboard.press('Enter');
+        const readings = analysis.getByRole('region', {
+          name: '逐会话净值与回撤表',
+        });
+        await readings.getByText(exact, { exact: true }).waitFor();
+        await readings.getByText('-10.00000000', { exact: true }).waitFor();
+        assert.equal(
+          await page.locator('html').evaluate((element) => element.scrollWidth),
+          viewport.width,
+        );
+      },
+      { search: `?run=${id}`, api },
+    );
+  }
+});
+
+test('factor replay renders the published horizon chart, keeps missing values, and clears an absent report', async () => {
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 320, height: 700 },
+  ]) {
+    await withOfflinePage(
+      viewport,
+      '/factors',
+      async (page) => {
+        const plot = page.getByRole('img', { name: '样本外 Rank IC 衰减' });
+        await plot
+          .locator('svg path[stroke="#a9e5d6"]')
+          .first()
+          .waitFor({ state: 'attached' });
+        await assertRendered(plot);
+        const table = page.getByRole('region', { name: '样本外 IC 衰减表' });
+        await table
+          .getByText('0.123456789012345678', { exact: true })
+          .waitFor();
+        assert.equal(
+          await table
+            .getByRole('row', { name: /20 会话/ })
+            .getByText('不可用')
+            .count(),
+          2,
+        );
+        assert.equal(
+          await page.locator('html').evaluate((element) => element.scrollWidth),
+          viewport.width,
+        );
+        await page
+          .getByLabel('因子版本')
+          .selectOption('research.synthetic-reversal@1.0.0');
+        await page.getByText('该版本暂无评价报告。').waitFor();
+        assert.equal(await plot.count(), 0);
+      },
+      { search: '?research=replay' },
     );
   }
 });

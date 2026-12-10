@@ -1,5 +1,5 @@
 import { sessionDate } from '../../utils/sessionDate';
-import type { RunRequest, RunReview } from '../../domain/research/adapter';
+import type { RunRequest, RunResult } from '../../domain/research/adapter';
 
 function alignedDecimals(left: string, right: string) {
   if (![left, right].every((value) => /^-?\d+(?:\.\d+)?$/.test(value))) return;
@@ -57,7 +57,7 @@ function nextMonth(date: Date) {
 type MonthReturn = { month: string; value: string | null; reason?: string };
 
 export function monthlyReturns(
-  equity: RunReview['equity'],
+  equity: RunResult['equity'],
   request: Pick<RunRequest, 'start' | 'end'>,
 ): MonthReturn[] {
   const start = sessionDate(request.start.slice(0, 10));
@@ -71,7 +71,7 @@ export function monthlyReturns(
     end.getUTCFullYear() > 2101
   )
     return [];
-  const observed = new Map<string, RunReview['equity'][number][]>();
+  const observed = new Map<string, RunResult['equity'][number][]>();
   for (const point of equity) {
     const month = point.session.slice(0, 7);
     const points = observed.get(month) ?? [];

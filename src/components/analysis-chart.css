@@ -1,0 +1,47 @@
+.analysis-chart {
+  display: grid;
+  gap: 0.45rem;
+  min-width: 0;
+  margin: 0;
+}
+
+.analysis-result {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.analysis-chart figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.65rem;
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+.analysis-chart figcaption span {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+
+.analysis-chart-plot {
+  width: 100%;
+  min-width: 0;
+  height: clamp(11rem, 35vw, 16rem);
+  border: 1px solid var(--line);
+  border-radius: 0.35rem;
+  overflow: hidden;
+  background: #161428;
+}
+
+.analysis-chart-credits {
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.55;
+}
+
+.analysis-readouts :is(th, td):not(:first-child) {
+  text-align: end;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}

@@ -161,6 +161,7 @@ function resultFor(request: RunRequest): RunResult {
       : extended
         ? '100039.620000000000000002'
         : '100025.620000000000000002',
+    equity: [],
     benchmark: {
       title: '合成成分等权基准',
       finalEquity: extended ? '100050.0000' : '100020.0000',
