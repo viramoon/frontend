@@ -86,7 +86,7 @@ const errors: Record<OperationError['code'], string> = {
 export function FixtureNotice() {
   return (
     <p className="operations-source" data-fixture-seed={operationsFixtureSeed}>
-      合成演示 · 更改仅在当前页面会话中生效。后续 U4 联调使用 web 的正式契约。
+      合成演示 · 更改仅在当前页面会话中生效。
     </p>
   );
 }

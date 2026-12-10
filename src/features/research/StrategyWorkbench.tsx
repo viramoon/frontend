@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { WebRequestError } from '../../api';
 import { validationDiagnostic } from '../../api/researchWeb';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -108,7 +108,7 @@ export function StrategyWorkbench({
           {routeId && (
             <p className="job-note">
               {id}
-              {adapter.source === 'fixture' && ' · U3 合成策略目录'}
+              {adapter.source === 'fixture' && ' · 合成策略目录'}
             </p>
           )}
           <FixtureNotice
@@ -216,7 +216,7 @@ export function StrategyWorkbench({
       {!routeId && adapter.source === 'fixture' && (
         <p className="research-example-link">
           <Link to={researchHref('/strategies/example', search)}>
-            查看策略详情骨架
+            查看示例策略详情
           </Link>
         </p>
       )}
@@ -237,12 +237,14 @@ function CompileForm({
 }) {
   const [choice, setChoice] = useState('');
   const [file, setFile] = useState<File>();
+  const [draggingFile, setDraggingFile] = useState(false);
   const [compiling, setCompiling] = useState(false);
   const [compilation, setCompilation] = useState<Compilation>();
   const queryClient = useQueryClient();
   const [failed, setFailed] = useState('');
   const [upload, setUpload] = useState<string>();
   const [registerMessage, setRegisterMessage] = useState('');
+  const uploadDescription = useId();
   const strategy = choice
     ? registered.find((option) => versionKey(option) === choice)
     : registered[0];
@@ -259,6 +261,11 @@ function CompileForm({
     setFailed('');
     setUpload(undefined);
     setRegisterMessage('');
+  }
+
+  function selectFile(next?: File) {
+    setFile(next);
+    reset();
   }
 
   async function compile(type: StrategySource['kind']) {
@@ -390,16 +397,54 @@ function CompileForm({
                 void compile('yaml');
               }}
             >
-              <label>
-                上传 YAML
+              <label
+                className="research-upload"
+                data-dragging={draggingFile || undefined}
+                onDragOver={(event) => {
+                  if (!event.dataTransfer.types.includes('Files')) return;
+                  event.preventDefault();
+                  event.dataTransfer.dropEffect = compiling ? 'none' : 'copy';
+                  if (!compiling) setDraggingFile(true);
+                }}
+                onDragLeave={(event) => {
+                  if (
+                    !(event.relatedTarget instanceof Node) ||
+                    !event.currentTarget.contains(event.relatedTarget)
+                  ) {
+                    setDraggingFile(false);
+                  }
+                }}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  setDraggingFile(false);
+                  const dropped = event.dataTransfer.files[0];
+                  if (dropped && !compiling) selectFile(dropped);
+                }}
+              >
                 <input
                   type="file"
                   accept=".yaml,.yml,application/yaml,text/yaml"
+                  aria-label="上传 YAML"
+                  aria-describedby={`${uploadDescription}-hint ${uploadDescription}-file`}
                   onChange={(event) => {
-                    setFile(event.target.files?.[0]);
-                    reset();
+                    selectFile(event.currentTarget.files?.[0]);
+                    event.currentTarget.value = '';
                   }}
                 />
+                <strong>点击选择或拖入 YAML 文件</strong>
+                <span
+                  className="research-upload-hint"
+                  id={`${uploadDescription}-hint`}
+                >
+                  .yaml、.yml · UTF-8 · 最大 256 KiB
+                </span>
+                <span
+                  id={`${uploadDescription}-file`}
+                  role="status"
+                  aria-live="polite"
+                >
+                  {file && `已选择 ${file.name}`}
+                </span>
               </label>
               <div className="backtest-actions">
                 <button type="submit" disabled={!file}>

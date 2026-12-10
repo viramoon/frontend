@@ -1,11 +1,11 @@
 .market-terminal {
   --market-divider: #31314e;
-  --market-surface: #1a192e;
+  --market-surface: var(--paper);
   --market-highlight: #282440;
   --market-weak: #bbb5cd;
-  --market-accent: #d6bee9;
-  --market-up: #9fdbcc;
-  --market-down: #efb0bc;
+  --market-accent: var(--accent);
+  --market-up: #83d8bd;
+  --market-down: #f2aaa6;
   --market-warning: #f4d18d;
   margin-block: 1.25rem 2.5rem;
 }
@@ -67,14 +67,6 @@
 
 .market-watchlist-content {
   gap: 0.65rem;
-}
-
-.market-watchlist-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.4rem;
 }
 
 .market-field-label,
@@ -174,6 +166,31 @@
 
 .market-change--down {
   color: var(--market-down);
+}
+
+[data-market-tick='up'] {
+  --market-tick-color: var(--market-up);
+}
+
+[data-market-tick='down'] {
+  --market-tick-color: var(--market-down);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-market-tick] {
+    animation: market-value-flash 400ms ease-out;
+  }
+}
+
+@keyframes market-value-flash {
+  from {
+    color: var(--market-tick-color);
+    background-color: color-mix(
+      in srgb,
+      var(--market-tick-color) 24%,
+      transparent
+    );
+  }
 }
 
 .market-chart-header {
@@ -301,6 +318,7 @@
 }
 
 .market-drawer {
+  --market-drawer-start: -100%;
   position: fixed;
   inset: 0;
   width: min(23rem, 92vw);
@@ -313,11 +331,35 @@
 }
 
 .market-drawer[data-side='right'] {
+  --market-drawer-start: 100%;
   margin-left: auto;
 }
 
 .market-drawer::backdrop {
-  background: rgb(12 10 23 / 72%);
+  background: rgb(12 10 23 / 64%);
+  backdrop-filter: blur(6px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .market-drawer[open] {
+    animation: market-drawer-slide var(--ui-transition);
+  }
+
+  .market-drawer[open]::backdrop {
+    animation: market-drawer-overlay var(--ui-transition);
+  }
+}
+
+@keyframes market-drawer-slide {
+  from {
+    translate: var(--market-drawer-start) 0;
+  }
+}
+
+@keyframes market-drawer-overlay {
+  from {
+    opacity: 0;
+  }
 }
 
 .market-drawer-actions {

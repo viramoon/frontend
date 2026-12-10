@@ -15,6 +15,7 @@
   --accent-ink: #21162f;
   --warning: #ffc09b;
   --mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Consolas, monospace;
+  --ui-transition: 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 * {
   box-sizing: border-box;
@@ -26,6 +27,13 @@ body {
 button,
 a {
   font: inherit;
+}
+:where(button, input, select, textarea, summary, .nav-link) {
+  transition:
+    background-color var(--ui-transition),
+    border-color var(--ui-transition),
+    color var(--ui-transition),
+    box-shadow var(--ui-transition);
 }
 a {
   color: var(--accent);
@@ -210,6 +218,7 @@ a {
 }
 .nav-drawer::backdrop {
   background: rgb(10 9 23 / 64%);
+  backdrop-filter: blur(6px);
 }
 .nav-drawer-content {
   min-height: 100%;
@@ -247,7 +256,7 @@ a {
     display: flex;
   }
   .nav-drawer[open] {
-    animation: nav-slide-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    animation: nav-slide-in var(--ui-transition);
   }
 }
 @keyframes nav-slide-in {
@@ -256,8 +265,13 @@ a {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .nav-drawer[open] {
-    animation: none;
+  *,
+  *::before,
+  *::after,
+  *::backdrop {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
   }
 }
 .system-strip {

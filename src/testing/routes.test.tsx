@@ -105,10 +105,10 @@ describe('终端路由', () => {
   it.each([
     ['/options/flow', '期权流水', '行情交易', /^观察与核验记录$/, false],
     ['/options/exposure', '期权敞口', '行情交易', /^GEX 分布$/, false],
-    ['/factors', '因子', '量化研究', /后续 U3/, false],
-    ['/settings/integrations', '接口设置', '系统运维', /后续 U4/, true],
-    ['/alerts', '事件', '系统运维', /后续 U4/, true],
-    ['/settings/notifications', '通知设置', '系统运维', /后续 U4/, true],
+    ['/factors', '因子', '量化研究', /合成因子目录和评价报告/, false],
+    ['/settings/integrations', '接口设置', '系统运维', /合成演示/, true],
+    ['/alerts', '事件', '系统运维', /合成演示/, true],
+    ['/settings/notifications', '通知设置', '系统运维', /合成演示/, true],
   ])(
     'opens %s with Tab and Enter and renders the destination content',
     async (path, label, groupName, expectedContent, operationsFixture) => {
@@ -221,7 +221,7 @@ describe('终端路由', () => {
     expect(
       screen.getByRole('heading', { name: '策略', level: 1 }),
     ).toBeVisible();
-    fireEvent.click(screen.getByRole('link', { name: '查看策略详情骨架' }));
+    fireEvent.click(screen.getByRole('link', { name: '查看示例策略详情' }));
     expect(screen.getByLabelText('当前地址')).toHaveTextContent(
       '/strategies/example',
     );
@@ -235,7 +235,7 @@ describe('终端路由', () => {
     unmount();
 
     mount('/strategies/sma-review');
-    expect(screen.getByText(/sma-review.*U3/)).toBeVisible();
+    expect(screen.getByText(/sma-review.*合成策略目录/)).toBeVisible();
   });
 
   it.each([404, 503])(

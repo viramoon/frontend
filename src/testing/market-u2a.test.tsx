@@ -15,6 +15,7 @@ import { fixtureAdapter } from '../features/market/fixtureAdapter';
 import { MarketTerminal } from '../features/market/MarketTerminal';
 import { hasReading, type BookSource } from '../domain/market/marketData';
 import { hasQuote, marketFixtures } from '../features/market/marketFixture';
+import { OrderBookLadder } from '../features/market/OrderBookLadder';
 import type { BookEvent } from '../domain/market/orderBook';
 
 const watchlist = () =>
@@ -56,6 +57,52 @@ afterEach(() => {
 });
 
 describe('U2a 行情终端', () => {
+  it('compares exact displayed price and quantity ticks, skipping equal values', () => {
+    const bid = { price: '1.000000000000000011', quantity: '20.000' };
+    const inputs = {
+      bids: [bid],
+      currency: 'USD',
+      unit: 'USD',
+      measure: 'quantity' as const,
+      setMeasure: vi.fn(),
+    };
+    const { rerender } = render(
+      <OrderBookLadder
+        {...inputs}
+        asks={[
+          { price: '3.000000000000000021', quantity: '2.000000000000000019' },
+        ]}
+        latestPrice="2.000000000000000012"
+      />,
+    );
+    expect(screen.getByText('2.000000000000000012 USD')).not.toHaveAttribute(
+      'data-market-tick',
+    );
+    rerender(
+      <OrderBookLadder
+        {...inputs}
+        bids={[{ ...bid, quantity: '20.0000' }]}
+        asks={[
+          { price: '3.000000000000000022', quantity: '2.000000000000000018' },
+        ]}
+        latestPrice="2.000000000000000013"
+      />,
+    );
+    expect(screen.getByText('3.000000000000000022')).toHaveAttribute(
+      'data-market-tick',
+      'up',
+    );
+    expect(screen.getByText('2.000000000000000018')).toHaveAttribute(
+      'data-market-tick',
+      'down',
+    );
+    expect(screen.getByText('2.000000000000000013 USD')).toHaveAttribute(
+      'data-market-tick',
+      'up',
+    );
+    expect(screen.getByText('20.0000')).not.toHaveAttribute('data-market-tick');
+  });
+
   it.each([
     { period: '1h', label: '1 小时' },
     { period: '4h', label: '4 小时' },

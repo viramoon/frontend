@@ -243,6 +243,9 @@ it('pushes exact evidence, retains applied observations, and resumes by opaque I
     ': heartbeat\r\n\r\n',
   );
   expect(await screen.findByText('暂无实时观察线索')).toBeVisible();
+  expect(
+    screen.getByText('正在接收实时观察').querySelector('.terminal-live-dot'),
+  ).toHaveAttribute('aria-hidden', 'true');
 
   const newFrame = observation(newest, '18446744073709551613', 1);
   const oldFrame = observation(older, '18446744073709551612', 2);
@@ -273,7 +276,9 @@ it('pushes exact evidence, retains applied observations, and resumes by opaque I
   expect(screen.queryByText(/核验成交/)).toBeNull();
 
   await first.close();
-  expect(await screen.findByText(/观察流已断开，正在续传/)).toBeVisible();
+  const disconnected = await screen.findByText(/观察流已断开，正在续传/);
+  expect(disconnected).toBeVisible();
+  expect(disconnected.querySelector('.terminal-live-dot')).toBeNull();
   expect(
     screen.getAllByRole('row', { name: /累计放量.*待历史核验/ }),
   ).toHaveLength(2);

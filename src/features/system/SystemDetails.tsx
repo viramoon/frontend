@@ -251,7 +251,7 @@ export function SystemDetails({
           </div>
           <section aria-labelledby="quality-heading">
             <h3 id="quality-heading">数据质量</h3>
-            <p>后续 U2 将接入实际分区水位与数据缺口。</p>
+            <p>当前展示示例分区水位与数据缺口。</p>
             <div className="operations-grid">
               {data.sources.map((source) => (
                 <SourceCard key={source.id} source={source} />

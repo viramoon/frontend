@@ -118,6 +118,32 @@
   background: currentColor;
 }
 
+.terminal-live-dot {
+  display: inline-block;
+  width: 0.45em;
+  height: 0.45em;
+  margin-inline-end: 0.4em;
+  border-radius: 50%;
+  background: #83d8bd;
+  vertical-align: 0.12em;
+}
+
+.terminal-live-dot,
+.terminal-badge.freshness-live::before {
+  color: #83d8bd;
+  animation: terminal-live-breath 2.8s ease-in-out infinite;
+}
+
+@keyframes terminal-live-breath {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+  50% {
+    box-shadow: 0 0 0 0.2em rgb(131 216 189 / 20%);
+  }
+}
+
 .terminal-badge.freshness-unknown {
   border-style: dashed;
 }

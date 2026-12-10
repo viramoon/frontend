@@ -6,6 +6,7 @@ import {
 } from '@tanstack/react-query';
 import {
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -97,6 +98,32 @@ afterEach(() => {
 });
 
 describe('配置策略与因子工作台', () => {
+  it('validates a dropped YAML with the same preview and diagnostics as a selected file', async () => {
+    const user = userEvent.setup();
+    mount('/strategies');
+    const input = await screen.findByLabelText('上传 YAML');
+    const validate = screen.getByRole('button', { name: '校验并预览文件' });
+    expect(validate).toBeDisabled();
+
+    fireEvent.drop(input, {
+      dataTransfer: { files: [new File([sample.yaml], 'synthetic.yml')] },
+    });
+    expect(screen.getByText('已选择 synthetic.yml')).toBeVisible();
+    await user.click(validate);
+    const preview = await screen.findByRole('region', { name: '编译预览' });
+    expect(preview).toHaveTextContent(sample.plan.revision.contentSha256);
+
+    fireEvent.drop(input, {
+      dataTransfer: {
+        files: [new File([new Uint8Array([0xff, 0xfe])], 'bad-encoding.yaml')],
+      },
+    });
+    expect(screen.getByText('已选择 bad-encoding.yaml')).toBeVisible();
+    expect(preview).not.toBeInTheDocument();
+    await user.click(validate);
+    expect(await screen.findByRole('alert')).toHaveTextContent('INVALID_UTF8');
+  });
+
   it('runs an uploaded YAML and the registered file with the same plan, version and result', async () => {
     const user = userEvent.setup();
     mount('/strategies');

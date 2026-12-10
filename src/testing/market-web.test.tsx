@@ -481,6 +481,9 @@ it('defaults dashboard to the W2a catalog, bars, indicators and policy-approved 
   expect(
     quotes().getByRole('table', { name: '场所最优报价' }),
   ).toHaveTextContent(price);
+  expect(
+    chart.getByText(price, { selector: '.market-compact-price' }).parentElement,
+  ).toHaveTextContent('最优买');
   expect(screen.queryByText('Fixture · 示例数据')).toBeNull();
   for (const path of [
     '/api/v1/market/instruments',
@@ -1137,10 +1140,11 @@ it('clears old levels on disconnect and reopens the selected partition after its
   await screen.findByRole('table', { name: '场所订单簿' });
   const first = MockSocket.opened.at(-1)!;
   const after = '9007199254740994';
-  act(() => {
-    first.frame({ type: 'checkpoint', after });
-    first.onclose?.();
-  });
+  expect(quotes().getByText('已更新')).not.toHaveClass('freshness-live');
+  act(() => first.frame({ type: 'checkpoint', after }));
+  expect(quotes().getByText('已更新')).toHaveClass('freshness-live');
+  act(() => first.onclose?.());
+  expect(quotes().getByText('数据陈旧')).not.toHaveClass('freshness-live');
   expect(depth().getByText('连接中断')).toBeVisible();
   expect(depth().queryByRole('table')).toBeNull();
   await waitFor(() => expect(MockSocket.opened).toHaveLength(2), {
