@@ -236,7 +236,7 @@ it('loads W3 alerts, follows the exact cursor, and acknowledges through the gene
     throw new Error('unexpected W3 route');
   });
   const user = userEvent.setup();
-  mount('/blog');
+  mount('/unmatched-start');
   const nav = await openNavigationGroup(user, '系统运维');
   nav.getByRole('link', { name: '事件' }).focus();
   await user.keyboard('{Enter}');
@@ -297,7 +297,7 @@ it('updates a W3 rule with the quoted revision and keeps reminder and condition 
     throw new Error('unexpected W3 route');
   });
   const user = userEvent.setup();
-  mount('/blog');
+  mount('/unmatched-start');
   const nav = await openNavigationGroup(user, '系统运维');
   nav.getByRole('link', { name: '通知设置' }).focus();
   await user.keyboard('{Enter}');
@@ -705,7 +705,7 @@ it('uses live W4 catalogue and status routes while reading W3 mail health', asyn
     throw new Error('unexpected W4 route');
   });
   const user = userEvent.setup();
-  mount('/blog');
+  mount('/unmatched-start');
   const nav = await openNavigationGroup(user, '系统运维');
   nav.getByRole('link', { name: '接口设置' }).focus();
   await user.keyboard('{Enter}');

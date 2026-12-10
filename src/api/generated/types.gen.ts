@@ -187,6 +187,26 @@ export type BlockedOrder = {
     signal_session: string;
 };
 
+export type BlogPost = BlogPostSummary & {
+    /**
+     * Plain text. Display as text and preserve newlines.
+     */
+    body: string;
+};
+
+export type BlogPostPage = {
+    items: Array<BlogPostSummary>;
+    next_offset: number | null;
+};
+
+export type BlogPostSummary = {
+    author: string;
+    published_at: string;
+    slug: string;
+    summary: string;
+    title: string;
+};
+
 export type BookDelta = {
     updates: Array<BookUpdate>;
 };
@@ -2911,6 +2931,53 @@ export type BackupStatusResponses = {
 };
 
 export type BackupStatusResponse = BackupStatusResponses[keyof BackupStatusResponses];
+
+export type ListBlogPostsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        limit?: number;
+        offset?: number;
+    };
+    url: '/api/v1/blog/posts';
+};
+
+export type ListBlogPostsErrors = {
+    422: ErrorBody;
+    503: ErrorBody;
+    504: ErrorBody;
+};
+
+export type ListBlogPostsError = ListBlogPostsErrors[keyof ListBlogPostsErrors];
+
+export type ListBlogPostsResponses = {
+    200: BlogPostPage;
+};
+
+export type ListBlogPostsResponse = ListBlogPostsResponses[keyof ListBlogPostsResponses];
+
+export type GetBlogPostData = {
+    body?: never;
+    path: {
+        slug: string;
+    };
+    query?: never;
+    url: '/api/v1/blog/posts/{slug}';
+};
+
+export type GetBlogPostErrors = {
+    404: ErrorBody;
+    503: ErrorBody;
+    504: ErrorBody;
+};
+
+export type GetBlogPostError = GetBlogPostErrors[keyof GetBlogPostErrors];
+
+export type GetBlogPostResponses = {
+    200: BlogPost;
+};
+
+export type GetBlogPostResponse = GetBlogPostResponses[keyof GetBlogPostResponses];
 
 export type ReadEventsData = {
     body?: never;

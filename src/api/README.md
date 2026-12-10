@@ -10,6 +10,10 @@
 
 TanStack Query 默认在 15 秒内将读取结果视为新鲜，读取失败由页面提示和提供重新读取。HTTP 错误保留状态码与 web 错误代码。示例接口的 404 显示空结果。提交或确认请求的客户端超时为 10 秒。只有按键查询返回 `404 job_not_found` 时，页面才提供同键同参数重试。[操作与状态说明](../../RUNBOOK.md#验证历史回测工作台)
 
+## 博客公开读取
+
+`GET /api/v1/blog/posts` 返回已发布文章摘要和 `next_offset`。列表使用返回的偏移加载后续结果。`GET /api/v1/blog/posts/{slug}` 返回单篇正文，`404 blog_post_not_found` 对应统一的文章缺失状态。两项请求沿用生成客户端的同源设置，公开请求省略凭据并使用 `no-store`，页面重新进入时重新确认文章可见性。[博客页面](../features/blog/README.md) · [固定的 OpenAPI 来源](../../openapi/web.commit)
+
 ## 第 3 批契约差异
 
 本批 [web OpenAPI](../../openapi/web.openapi.json) 从 `fcfda737d5152518d1d77cd55a5287c7185f3fb7` 更新至 [锁定的 web main](../../openapi/web.commit) `87283ffa99ad36d1d57bdd44867741bc23eab247`。该 web 已包含锁定 finance `7b874d78501b861a9bde527a7df644f748fec2d1` 的 W14 和增加 F16 期权流的 W16。随后合入的 W15 将 finance 来源前移到包含 F15 的 `e1c77c8abe12969247817a266c3bdbd3f3efcb87`，这是配套集成应使用的 finance 提交。对比两次导出的 JSON，路径由 64 增至 67，两个既有 PUT 有变化，schema 由 294 增至 295。以下路径使用 `/api/v1` 前缀。

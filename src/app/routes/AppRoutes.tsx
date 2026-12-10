@@ -96,8 +96,10 @@ const Trading = lazy(() =>
     default: Trading,
   })),
 );
-const Blog = lazy(() =>
-  import('../../features/blog/Blog').then(({ Blog }) => ({ default: Blog })),
+const loadBlog = () => import('../../features/blog/Blog');
+const Blog = lazy(() => loadBlog().then(({ Blog }) => ({ default: Blog })));
+const BlogPost = lazy(() =>
+  loadBlog().then(({ BlogPost }) => ({ default: BlogPost })),
 );
 const CalendarRoute = lazy(() =>
   import('./CalendarRoutes').then(({ CalendarRoute }) => ({
@@ -165,8 +167,9 @@ export function AppRoutes({
   const researchPage = /^\/(?:strategies|factors|backtests)(?:\/|$)/i.test(
     pathname,
   );
+  const publicBlog = /^\/blog(?:\/|$)/i.test(pathname);
   const replayResearch =
-    !research && (replay || (marketReplay && researchPage));
+    !publicBlog && !research && (replay || (marketReplay && researchPage));
   return (
     <MarketSession>
       <a className="skip-link" href="#workspace">
@@ -174,7 +177,7 @@ export function AppRoutes({
       </a>
       <TerminalNavigation
         actions={
-          /^\/blog(?:\/|$)/i.test(pathname) ? undefined : (
+          publicBlog ? undefined : (
             <InstrumentSearch
               replay={marketReplay || search.get('market') === 'replay'}
             />
@@ -300,6 +303,7 @@ function TerminalRoutes({
       </AdminProductAccess>
     ),
     blog: <Blog />,
+    blogPost: <BlogPost />,
     unknown: (
       <>
         <h1>页面不存在</h1>

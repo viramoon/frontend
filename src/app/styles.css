@@ -538,9 +538,6 @@ dd {
   font-size: 0.85rem;
   overflow-wrap: anywhere;
 }
-.simple-page h1 {
-  margin-bottom: clamp(25px, 3.2vw, 46px);
-}
 .market-workspace-entry {
   display: flex;
   flex-wrap: wrap;

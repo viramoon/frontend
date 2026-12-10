@@ -89,6 +89,7 @@ export const routeRegistry = {
     path: '/blog',
     navigation: { label: '博客', group: 'operations' },
   },
+  blogPost: { path: '/blog/:slug' },
   unknown: { path: '*' },
 } as const satisfies Record<string, RouteRegistration>;
 
