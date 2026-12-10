@@ -1,0 +1,197 @@
+import { useQuery } from '@tanstack/react-query';
+import type { PortfolioSnapshot } from '../../api/generated/types.gen';
+import { readPortfolio } from '../../api/portfolioWeb';
+import { DataState, displayDataTime } from '../../components/TerminalStates';
+import { OperationError } from '../../domain/operations';
+import {
+  concentrationThreshold,
+  maximumDrawdown,
+  summarizeConcentration,
+  summarizeGreeks,
+} from './riskMath';
+import './portfolio-risk.css';
+
+const greekLabels = {
+  delta: 'Delta',
+  gamma: 'Gamma',
+  vega: 'Vega',
+  theta: 'Theta',
+};
+
+function Greeks({ positions }: Pick<PortfolioSnapshot, 'positions'>) {
+  const { total, metrics } = summarizeGreeks(positions);
+  const hasValues = metrics.some(({ covered }) => covered > 0);
+  return (
+    <section className="risk-panel" aria-labelledby="risk-greeks">
+      <h2 id="risk-greeks">净希腊值</h2>
+      {hasValues ? (
+        <>
+          <p className="risk-note">
+            单合约希腊值乘以带方向的持仓合约数。部分覆盖时显示已覆盖持仓的净值。
+          </p>
+          <dl className="risk-metrics">
+            {metrics.map(({ key, value, covered }) => (
+              <div key={key}>
+                <dt>{greekLabels[key]}</dt>
+                <dd>
+                  {value === null ? (
+                    '不可用'
+                  ) : (
+                    <span className="risk-number">{value}</span>
+                  )}
+                  <small>
+                    覆盖 {covered} / {total} 个期权持仓
+                  </small>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </>
+      ) : (
+        <p className="risk-note">
+          {positions.length === 0
+            ? '当前快照没有持仓。'
+            : '当前持仓没有可用的期权希腊值。'}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function Concentration({ positions }: Pick<PortfolioSnapshot, 'positions'>) {
+  const { total, covered, concentrated } = summarizeConcentration(positions);
+  return (
+    <section className="risk-panel" aria-labelledby="risk-concentration">
+      <h2 id="risk-concentration">持仓集中度</h2>
+      {total === 0 ? (
+        <p className="risk-note">当前快照没有持仓。</p>
+      ) : covered === 0 ? (
+        <p className="risk-note">当前持仓没有可用的权重。</p>
+      ) : (
+        <>
+          <p className="risk-note">
+            单一持仓绝对权重达到 {concentrationThreshold.toString()}%
+            时提示。权重覆盖 {covered} / {total} 个持仓。
+          </p>
+          {concentrated.length > 0 ? (
+            <ul className="risk-concentrated">
+              {concentrated.map((position) => (
+                <li key={position.instrument_id}>
+                  <span className="risk-number">{position.instrument_id}</span>
+                  <span className="risk-number">{position.weight_pct}%</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="risk-note">已知权重中暂无达到提示阈值的持仓。</p>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+function Drawdown({
+  equity_history,
+  currency,
+}: Pick<PortfolioSnapshot, 'equity_history' | 'currency'>) {
+  const maximum = maximumDrawdown(equity_history);
+  return (
+    <section className="risk-panel" aria-labelledby="risk-drawdown">
+      <h2 id="risk-drawdown">最大回撤</h2>
+      {maximum === null ? (
+        <p className="risk-note">当前快照没有足够的净权益历史计算回撤。</p>
+      ) : (
+        <>
+          <p className="risk-reading risk-number">{maximum.percent}%</p>
+          {maximum.peak && maximum.trough && (
+            <dl className="risk-metrics">
+              {(
+                [
+                  ['峰值', maximum.peak],
+                  ['低水位', maximum.trough],
+                ] as const
+              ).map(([label, point]) => (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd>
+                    <span className="risk-number">
+                      {point.equity} {currency}
+                    </span>
+                    <time className="risk-number" dateTime={point.at}>
+                      {displayDataTime(point.at)}
+                    </time>
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+function RiskSnapshot({ snapshot }: { snapshot: PortfolioSnapshot }) {
+  return (
+    <>
+      <p className="risk-note">
+        估值时间{' '}
+        <time className="risk-number" dateTime={snapshot.as_of}>
+          {displayDataTime(snapshot.as_of)}
+        </time>
+      </p>
+      <Greeks positions={snapshot.positions} />
+      <div className="risk-columns">
+        <Concentration positions={snapshot.positions} />
+        <Drawdown
+          equity_history={snapshot.equity_history}
+          currency={snapshot.currency}
+        />
+      </div>
+    </>
+  );
+}
+
+export function PortfolioRisk() {
+  const result = useQuery({
+    queryKey: ['portfolio', 'web'],
+    queryFn: ({ signal }) => readPortfolio(signal),
+    staleTime: 0,
+    gcTime: 0,
+    refetchInterval: 30_000,
+  });
+  const forbidden =
+    result.error instanceof OperationError && result.error.code === 'forbidden';
+  return (
+    <section className="portfolio-risk" aria-labelledby="portfolio-risk-title">
+      <h1 id="portfolio-risk-title">组合风险</h1>
+      {result.isPending ? (
+        <DataState kind="loading" title="正在读取组合风险" />
+      ) : result.isError ? (
+        <div className="risk-panel" role="alert">
+          <DataState
+            kind={forbidden ? 'denied' : 'empty'}
+            title={forbidden ? '当前会话无权读取组合风险' : '组合风险读取失败'}
+          />
+          <button
+            type="button"
+            className="refresh risk-retry"
+            disabled={result.isFetching}
+            onClick={() => void result.refetch()}
+          >
+            重新读取
+          </button>
+        </div>
+      ) : result.data.state === 'disconnected' ? (
+        <DataState
+          kind="empty"
+          title="账户数据源尚未接入"
+          detail="可用快照会提供持仓、权重和净权益历史。"
+        />
+      ) : (
+        <RiskSnapshot snapshot={result.data.snapshot} />
+      )}
+    </section>
+  );
+}
