@@ -20,7 +20,11 @@ const CalendarReplay = lazy(() => import('./CalendarReplay'));
 
 export type MarketView = Pick<
   ComponentProps<typeof MarketTerminal>,
-  'trading' | 'instrument' | 'clearInstrument' | 'calendarEvents'
+  | 'trading'
+  | 'instrument'
+  | 'clearInstrument'
+  | 'calendarEvents'
+  | 'renderPanels'
 >;
 
 function DashboardCalendar({
@@ -32,11 +36,13 @@ function DashboardCalendar({
   view: MarketView;
   calendarHref: string;
 }) {
-  const watchlist = useCalendarWatchlist(adapter.web);
-  const data = useCalendarView(watchlist);
+  const watchlist = useCalendarWatchlist(
+    view.renderPanels ? undefined : adapter.web,
+  );
+  const data = useCalendarView(watchlist, !view.renderPanels);
   return (
     <>
-      <NextUp data={data} calendarHref={calendarHref} />
+      {!view.renderPanels && <NextUp data={data} calendarHref={calendarHref} />}
       <MarketTerminal
         adapter={adapter}
         {...view}
@@ -56,8 +62,10 @@ function LiveMarket({
   const adapter = useAuthorizedMarket();
   return (
     <>
-      {!view.trading && <BenchmarkStrip read={adapter.benchmark} />}
-      {adapter.web?.catalog === 'loading' ? (
+      {!view.trading && !view.renderPanels && (
+        <BenchmarkStrip read={adapter.benchmark} />
+      )}
+      {adapter.web?.catalog === 'loading' && !view.renderPanels ? (
         <DataState kind="loading" title="正在读取 web 行情目录" />
       ) : view.trading || adapter.web?.catalog === 'denied' ? (
         <MarketTerminal adapter={adapter} {...view} />
@@ -75,9 +83,11 @@ function LiveMarket({
 export function MarketRoute({
   replay,
   trading,
+  renderPanels,
 }: {
   replay: boolean;
   trading?: boolean;
+  renderPanels?: MarketView['renderPanels'];
 }) {
   const [search, setSearch] = useSearchParams();
   const instrument = search.get('instrument') ?? undefined;
@@ -87,7 +97,7 @@ export function MarketRoute({
     next.delete('instrument');
     setSearch(next, { replace: true, preventScrollReset: true });
   }
-  const props = { trading, instrument, clearInstrument };
+  const props = { trading, instrument, clearInstrument, renderPanels };
   if (replay)
     return (
       <Suspense fallback={<RouteSkeleton />}>
@@ -104,7 +114,7 @@ export function MarketRoute({
     );
   return (
     <AdminProductAccess
-      title="行情权限"
+      title={renderPanels ? '行情工作台权限' : '行情权限'}
       heading="h2"
       product="restricted_market_data"
     >

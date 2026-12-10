@@ -19,6 +19,7 @@ before(async () => {
     ['/dashboard', index],
     ['/review-journal', index],
     ['/calendar', index],
+    ['/workspace', index],
     ['/trading', index],
     ['/strategies', index],
     ['/blog', index],
@@ -679,6 +680,124 @@ test('mobile depth drawer explains dates before synthetic collection', async () 
     assert.equal(await depth.getByRole('table').count(), 0);
     await drawer.getByRole('table', { name: 'L1 最优报价' }).waitFor();
   });
+});
+
+test('multipanel workspace reflows and preserves a shared synthetic market selection while rearranging', async () => {
+  await withOfflinePage(
+    { width: 1440, height: 960 },
+    '/workspace',
+    async (page) => {
+      const layout = page.locator('.market-workspace-layout');
+      const chart = page.getByRole('region', { name: '行情图表' });
+      const book = page.getByRole('region', { name: '订单簿', exact: true });
+      const flow = page.getByRole('region', { name: '期权流水', exact: true });
+      const gex = page.getByRole('region', { name: '做市商 GEX' });
+      const order = () =>
+        layout.locator('.market-workspace-panel-head h2').allTextContents();
+
+      await chart.locator('canvas').first().waitFor();
+      assert.equal(
+        await chart
+          .getByRole('link', { name: 'Lightweight Charts™ by TradingView' })
+          .getAttribute('href'),
+        'https://www.tradingview.com/',
+      );
+      await book.getByRole('table', { name: '场所订单簿' }).waitFor();
+      await flow.getByRole('heading', { name: '观察与核验记录' }).waitFor();
+      await gex.getByRole('heading', { name: 'GEX 分布' }).waitFor();
+      const chartPosition = await chart.boundingBox();
+      const bookPosition = await book.boundingBox();
+      assert.ok(chartPosition.x < bookPosition.x);
+      assert.equal(chartPosition.y, bookPosition.y);
+
+      await chart.locator('.market-workspace-watchlist summary').click();
+      await chart.getByRole('button', { name: /^AAPL\.XNAS/ }).click();
+      await book.getByText('AAPL.XNAS · Nasdaq 场所深度').waitFor();
+      const move = flow.getByRole('button', { name: '上移期权流水' });
+      await move.focus();
+      await page.keyboard.press('Enter');
+      assert.equal(
+        await move.evaluate(
+          (control) => control === control.ownerDocument.activeElement,
+        ),
+        true,
+      );
+      assert.deepEqual(await order(), [
+        '行情图表',
+        '期权流水',
+        '订单簿',
+        '做市商 GEX',
+      ]);
+      await chart.getByRole('heading', { name: 'AAPL.XNAS' }).waitFor();
+      await book.getByText('AAPL.XNAS · Nasdaq 场所深度').waitFor();
+
+      const wide = flow.getByRole('button', { name: '期权流水通栏显示' });
+      await wide.click();
+      assert.equal(await wide.getAttribute('aria-pressed'), 'true');
+      assert.ok((await flow.boundingBox()).width > chartPosition.width);
+      await page.reload();
+      await flow.waitFor();
+      assert.deepEqual(await order(), [
+        '行情图表',
+        '期权流水',
+        '订单簿',
+        '做市商 GEX',
+      ]);
+      assert.equal(await wide.getAttribute('aria-pressed'), 'true');
+      await assertRendered(layout);
+
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.getByRole('button', { name: '恢复默认布局' }).click();
+      assert.deepEqual(await order(), [
+        '行情图表',
+        '订单簿',
+        '期权流水',
+        '做市商 GEX',
+      ]);
+      assert.equal(await wide.isVisible(), false);
+      assert.equal((await chart.boundingBox()).x, (await book.boundingBox()).x);
+      assert.ok((await chart.boundingBox()).y < (await book.boundingBox()).y);
+      assert.equal(
+        await page.locator('html').evaluate((element) => element.scrollWidth),
+        390,
+      );
+      const bookDrawerButton = chart.getByRole('button', {
+        name: '报价与深度',
+      });
+      await bookDrawerButton.click();
+      const bookDrawer = page.getByRole('dialog', { name: '报价与深度' });
+      await bookDrawer.getByRole('table', { name: '场所订单簿' }).waitFor();
+      await page.keyboard.press('Escape');
+      await bookDrawer.waitFor({ state: 'hidden' });
+      assert.equal(
+        await bookDrawerButton.evaluate(
+          (node) => node === node.ownerDocument.activeElement,
+        ),
+        true,
+      );
+      await page.setViewportSize({ width: 320, height: 844 });
+      assert.equal(
+        await page.locator('html').evaluate((element) => element.scrollWidth),
+        320,
+      );
+
+      await page.getByRole('button', { name: '打开导航菜单' }).click();
+      await page
+        .getByRole('dialog')
+        .getByRole('link', { name: '仪表盘' })
+        .click();
+      const entry = page.getByRole('link', { name: '打开多面板工作台' });
+      assert.equal(
+        await entry.getAttribute('href'),
+        '/workspace?market=replay',
+      );
+      await entry.focus();
+      await page.keyboard.press('Enter');
+      await page
+        .getByRole('heading', { name: '多面板工作台', level: 1 })
+        .waitFor();
+    },
+  );
 });
 
 test('desktop trading shows exact cumulative depth only on a synchronized book', async () => {

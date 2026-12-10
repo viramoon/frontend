@@ -27,6 +27,10 @@ export const routeRegistry = {
     path: '/trading',
     navigation: { label: '交易', group: 'market' },
   },
+  workspace: {
+    path: '/workspace',
+    navigation: { label: '多面板', group: 'market' },
+  },
   portfolio: {
     path: '/portfolio',
     navigation: { label: '账户与组合', group: 'market', end: true },
