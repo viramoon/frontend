@@ -11,6 +11,7 @@ v1 的付费数据、真实行情及衍生样本、截图、录屏、数据库�
 | W2a 测试 WAL | 固定 UTC 时间和虚构的 SYNTH.XNAS 定点价格与数量，按位置生成事件和超过安全整数的序号，含分离的交易所、接收及首次可用时钟，无交易所时间的逐笔，以及跨页盘口与逐笔的固定位置用例。完全替换 HTTP、WebSocket 和 SSE。 | 正式路由接入用例。[测试生成器](../src/testing/market-web.test.tsx) |
 | U3 合成研究 | finance `b21f241` 的三份配置样例与仓库内的固定演示结果，生成方式见 [研究工作台](../src/features/research/README.md)。 | 策略配置校验、因子报告和作业恢复 |
 | `u4-operations-v1` | 手工定义权限、投递、恢复和采集状态，以 UTC 2000-01-03 12:00 为基准加减固定时长。 | 离线用例，使用显式注入的合成适配器。无提供商样本、邮箱地址或密钥。 |
+| `account-portfolio-synthetic-v1` | 固定的四个虚构标的、四个交易日和精确十进制常量。金额由合成数量和价格设定，回放无券商账户或生产记录。 | `?portfolio=replay` 与离线浏览器组合用例。[组合样例](../src/features/portfolio/portfolioFixture.ts) |
 
 种子的全部原始参数都在代码内可审查。回放适配器生成合成指标、盘口事件和逐笔，和 OHLCV 生成器分别登记。新增测试样本时，提交生成器及来源说明，列明种子、算法和数据范围，并在检查器登记生成器路径。变更来源由代码审查核对。视觉用例从终端的 `data-fixture-seed` 和可见的 Fixture 标记验证来源。[合成生成器](../src/features/market/marketFixture.ts) · [回放适配器](../src/features/market/fixtureAdapter.ts) · [U4 合成实现](../src/api/operationsFixture.ts) · [登记与校验](../scripts/check-data-guard.mjs)
 

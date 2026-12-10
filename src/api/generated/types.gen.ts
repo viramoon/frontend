@@ -1556,7 +1556,103 @@ export type Phase = 'triggered' | 'recovered';
 
 export type PlanVersion = 'fertile.finance/strategy-plan/v1';
 
-export type Product = 'system' | 'backtests' | 'market_status' | 'backtest_submission' | 'integrations' | 'restricted_market_data' | 'notifications' | 'strategy_research';
+export type PortfolioAssetClass = 'stock' | 'etf' | 'crypto' | 'option' | 'other';
+
+export type PortfolioAssetExposure = {
+    asset_class: PortfolioAssetClass;
+    market_value?: null | PortfolioDecimal;
+    weight_pct?: null | PortfolioDecimal;
+};
+
+export type PortfolioBalances = {
+    cash: PortfolioDecimal;
+    margin_available?: null | PortfolioDecimal;
+    margin_used?: null | PortfolioDecimal;
+};
+
+export type PortfolioDecimal = string;
+
+export type PortfolioDisconnectReason = 'account_source_unconfigured';
+
+export type PortfolioEquityPoint = {
+    at: string;
+    daily_pnl?: null | PortfolioPnl;
+    equity: PortfolioDecimal;
+};
+
+export type PortfolioExposure = {
+    asset_classes: Array<PortfolioAssetExposure>;
+    sectors: Array<PortfolioSectorExposure>;
+};
+
+export type PortfolioPnl = {
+    realized?: null | PortfolioDecimal;
+    unrealized?: null | PortfolioDecimal;
+};
+
+export type PortfolioPosition = {
+    asset_class: PortfolioAssetClass;
+    average_cost?: null | PortfolioDecimal;
+    greeks?: null | PortfolioPositionGreeks;
+    instrument_id: string;
+    mark_price?: null | PortfolioDecimal;
+    market_value?: null | PortfolioDecimal;
+    quantity: PortfolioDecimal;
+    /**
+     * Unit costs and quote prices use the instrument quote currency.
+     */
+    quote_currency: string;
+    realized_pnl?: null | PortfolioDecimal;
+    sector?: string | null;
+    unrealized_pnl?: null | PortfolioDecimal;
+    weight_pct?: null | PortfolioDecimal;
+};
+
+export type PortfolioPositionGreeks = {
+    delta?: null | PortfolioDecimal;
+    gamma?: null | PortfolioDecimal;
+    rho?: null | PortfolioDecimal;
+    theta?: null | PortfolioDecimal;
+    vega?: null | PortfolioDecimal;
+};
+
+export type PortfolioSectorExposure = {
+    market_value?: null | PortfolioDecimal;
+    /**
+     * Null represents exposure without a reported sector.
+     */
+    sector?: string | null;
+    weight_pct?: null | PortfolioDecimal;
+};
+
+export type PortfolioSnapshot = {
+    as_of: string;
+    balances: PortfolioBalances;
+    cumulative_pnl: PortfolioPnl;
+    /**
+     * Base currency for account amounts, P&L, and exposure values.
+     */
+    currency: string;
+    daily_pnl: PortfolioPnl;
+    equity: PortfolioDecimal;
+    /**
+     * Points in ascending time order, in the account's base currency.
+     */
+    equity_history: Array<PortfolioEquityPoint>;
+    exposure: PortfolioExposure;
+    positions: Array<PortfolioPosition>;
+    session_date: string;
+};
+
+export type PortfolioView = {
+    reason: PortfolioDisconnectReason;
+    state: 'disconnected';
+} | {
+    snapshot: PortfolioSnapshot;
+    state: 'available';
+};
+
+export type Product = 'system' | 'backtests' | 'market_status' | 'backtest_submission' | 'integrations' | 'restricted_market_data' | 'notifications' | 'strategy_research' | 'portfolio';
 
 export type ProductPolicy = {
     backup_personal_drive: boolean;
@@ -4787,6 +4883,26 @@ export type OptionsHistoryResponses = {
 };
 
 export type OptionsHistoryResponse = OptionsHistoryResponses[keyof OptionsHistoryResponses];
+
+export type GetPortfolioData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/portfolio';
+};
+
+export type GetPortfolioErrors = {
+    401: ErrorBody;
+    403: ErrorBody;
+};
+
+export type GetPortfolioError = GetPortfolioErrors[keyof GetPortfolioErrors];
+
+export type GetPortfolioResponses = {
+    200: PortfolioView;
+};
+
+export type GetPortfolioResponse = GetPortfolioResponses[keyof GetPortfolioResponses];
 
 export type MarketFinanceGapsData = {
     body?: never;

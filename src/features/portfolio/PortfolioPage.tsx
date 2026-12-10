@@ -1,0 +1,348 @@
+import { useQuery } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+import type {
+  PortfolioAssetClass,
+  PortfolioDecimal,
+  PortfolioSnapshot,
+} from '../../api/generated/types.gen';
+import { readPortfolio } from '../../api/portfolioWeb';
+import { DataState, displayDataTime } from '../../components/TerminalStates';
+import { OperationError } from '../../domain/operations';
+import { PortfolioEquity } from './PortfolioEquity';
+import './portfolio.css';
+
+const assets: Record<PortfolioAssetClass, string> = {
+  stock: '股票',
+  etf: 'ETF',
+  crypto: '加密资产',
+  option: '期权',
+  other: '其他',
+};
+
+function Decimal({
+  value,
+  unit,
+  pnl = false,
+}: {
+  value: PortfolioDecimal | null | undefined;
+  unit?: string;
+  pnl?: boolean;
+}) {
+  if (value == null) return <>不可用</>;
+  const changed = pnl && /[1-9]/.test(value);
+  const suffix = unit === '%' ? '%' : unit ? ` ${unit}` : '';
+  return (
+    <span
+      className="portfolio-number"
+      data-tone={
+        changed ? (value.startsWith('-') ? 'loss' : 'gain') : undefined
+      }
+    >
+      {value}
+      {suffix}
+    </span>
+  );
+}
+
+function Metric({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd>{children}</dd>
+    </div>
+  );
+}
+
+function PortfolioHeader({ replay }: { replay?: string }) {
+  return (
+    <header className="portfolio-heading">
+      <h1 id="portfolio-title">账户与组合</h1>
+      {replay ? (
+        <>
+          <p className="terminal-badge replay">合成回放 · 示例数据</p>
+          <Link to="/portfolio">返回账户视图</Link>
+        </>
+      ) : (
+        <Link to="/portfolio?portfolio=replay">查看合成回放</Link>
+      )}
+    </header>
+  );
+}
+
+function Positions({
+  positions,
+  currency,
+}: Pick<PortfolioSnapshot, 'positions' | 'currency'>) {
+  return (
+    <section className="portfolio-panel" aria-labelledby="portfolio-positions">
+      <h2 id="portfolio-positions">持仓</h2>
+      {positions.length === 0 ? (
+        <p className="portfolio-note">当前快照没有持仓。</p>
+      ) : (
+        <div
+          className="result-table-wrap"
+          role="region"
+          aria-label="持仓表"
+          tabIndex={0}
+        >
+          <table className="result-table portfolio-table">
+            <caption>市值和盈亏以 {currency} 计</caption>
+            <thead>
+              <tr>
+                {[
+                  '标的',
+                  '类别 / 行业',
+                  '数量',
+                  '平均成本',
+                  '现价',
+                  '市值',
+                  '权重',
+                  '已实现盈亏',
+                  '未实现盈亏',
+                ].map((label) => (
+                  <th key={label} scope="col">
+                    {label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {positions.map((position) => (
+                <tr key={position.instrument_id}>
+                  <th scope="row" className="portfolio-number">
+                    {position.instrument_id}
+                  </th>
+                  <td>
+                    {assets[position.asset_class]} ·{' '}
+                    {position.sector ?? '未分类'}
+                  </td>
+                  <td>
+                    <Decimal value={position.quantity} />
+                  </td>
+                  <td>
+                    <Decimal
+                      value={position.average_cost}
+                      unit={position.quote_currency}
+                    />
+                  </td>
+                  <td>
+                    <Decimal
+                      value={position.mark_price}
+                      unit={position.quote_currency}
+                    />
+                  </td>
+                  <td>
+                    <Decimal value={position.market_value} />
+                  </td>
+                  <td>
+                    <Decimal value={position.weight_pct} unit="%" />
+                  </td>
+                  <td>
+                    <Decimal value={position.realized_pnl} pnl />
+                  </td>
+                  <td>
+                    <Decimal value={position.unrealized_pnl} pnl />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Exposures({
+  label,
+  currency,
+  rows,
+}: {
+  label: string;
+  currency: string;
+  rows: Array<{
+    name: string;
+    market_value?: PortfolioDecimal | null;
+    weight_pct?: PortfolioDecimal | null;
+  }>;
+}) {
+  return (
+    <div>
+      <h3>{label}</h3>
+      {rows.length === 0 ? (
+        <p className="portfolio-note">当前快照没有此类敞口。</p>
+      ) : (
+        <div
+          className="result-table-wrap"
+          role="region"
+          aria-label={label}
+          tabIndex={0}
+        >
+          <table className="result-table portfolio-table">
+            <thead>
+              <tr>
+                <th scope="col">分类</th>
+                <th scope="col">净市值（{currency}）</th>
+                <th scope="col">净权益占比</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.name}>
+                  <th scope="row">{row.name}</th>
+                  <td>
+                    <Decimal value={row.market_value} />
+                  </td>
+                  <td>
+                    <Decimal value={row.weight_pct} unit="%" />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function PortfolioPage({
+  snapshot,
+  replay,
+}: {
+  snapshot: PortfolioSnapshot;
+  replay?: string;
+}) {
+  const {
+    as_of,
+    session_date,
+    currency,
+    equity,
+    balances,
+    daily_pnl,
+    cumulative_pnl,
+    equity_history,
+    positions,
+    exposure,
+  } = snapshot;
+  return (
+    <section
+      className="portfolio-page"
+      aria-labelledby="portfolio-title"
+      data-fixture-seed={replay}
+    >
+      <PortfolioHeader replay={replay} />
+      <p className="portfolio-note">
+        估值时间 <time dateTime={as_of}>{displayDataTime(as_of)}</time> · 交易日{' '}
+        <time dateTime={session_date}>{session_date}</time>
+      </p>
+      <div className="portfolio-columns">
+        <section
+          className="portfolio-panel"
+          aria-labelledby="portfolio-balances"
+        >
+          <h2 id="portfolio-balances">账户余额</h2>
+          <dl className="portfolio-metrics">
+            <Metric label="净权益">
+              <Decimal value={equity} unit={currency} />
+            </Metric>
+            <Metric label="现金">
+              <Decimal value={balances.cash} unit={currency} />
+            </Metric>
+            <Metric label="已用保证金">
+              <Decimal value={balances.margin_used} unit={currency} />
+            </Metric>
+            <Metric label="可用保证金">
+              <Decimal value={balances.margin_available} unit={currency} />
+            </Metric>
+          </dl>
+        </section>
+        <section className="portfolio-panel" aria-labelledby="portfolio-pnl">
+          <h2 id="portfolio-pnl">盈亏</h2>
+          <dl className="portfolio-metrics">
+            <Metric label="当日已实现">
+              <Decimal value={daily_pnl.realized} unit={currency} pnl />
+            </Metric>
+            <Metric label="当日未实现">
+              <Decimal value={daily_pnl.unrealized} unit={currency} pnl />
+            </Metric>
+            <Metric label="累计已实现">
+              <Decimal value={cumulative_pnl.realized} unit={currency} pnl />
+            </Metric>
+            <Metric label="累计未实现">
+              <Decimal value={cumulative_pnl.unrealized} unit={currency} pnl />
+            </Metric>
+          </dl>
+        </section>
+      </div>
+      <PortfolioEquity history={equity_history} currency={currency} />
+      <Positions positions={positions} currency={currency} />
+      <section className="portfolio-panel" aria-labelledby="portfolio-exposure">
+        <h2 id="portfolio-exposure">组合敞口</h2>
+        <div className="portfolio-columns">
+          <Exposures
+            label="按资产类别"
+            currency={currency}
+            rows={exposure.asset_classes.map((item) => ({
+              ...item,
+              name: assets[item.asset_class],
+            }))}
+          />
+          <Exposures
+            label="按行业"
+            currency={currency}
+            rows={exposure.sectors.map((item) => ({
+              ...item,
+              name: item.sector ?? '未分类',
+            }))}
+          />
+        </div>
+      </section>
+    </section>
+  );
+}
+
+export function WebPortfolio() {
+  const result = useQuery({
+    queryKey: ['portfolio', 'web'],
+    queryFn: ({ signal }) => readPortfolio(signal),
+    staleTime: 0,
+    gcTime: 0,
+    refetchInterval: 30_000,
+  });
+  if (result.isSuccess && result.data.state === 'available') {
+    return <PortfolioPage snapshot={result.data.snapshot} />;
+  }
+  const forbidden =
+    result.error instanceof OperationError && result.error.code === 'forbidden';
+  return (
+    <section className="portfolio-page" aria-labelledby="portfolio-title">
+      <PortfolioHeader />
+      {result.isPending ? (
+        <DataState kind="loading" title="正在读取账户组合" />
+      ) : result.isError ? (
+        <div role="alert" className="portfolio-panel">
+          <DataState
+            kind={forbidden ? 'denied' : 'empty'}
+            title={forbidden ? '当前会话无权读取账户组合' : '账户组合读取失败'}
+          />
+          <button
+            className="refresh portfolio-retry"
+            type="button"
+            disabled={result.isFetching}
+            onClick={() => void result.refetch()}
+          >
+            重新读取
+          </button>
+        </div>
+      ) : (
+        <DataState
+          kind="empty"
+          title="账户数据源尚未接入"
+          detail="接入授权的只读账户来源后，权益、盈亏和持仓会显示在此。"
+        />
+      )}
+    </section>
+  );
+}

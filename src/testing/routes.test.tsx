@@ -77,7 +77,13 @@ describe('终端路由', () => {
     for (const [name, paths] of [
       [
         '行情交易',
-        ['/dashboard', '/trading', '/options/flow', '/options/exposure'],
+        [
+          '/dashboard',
+          '/trading',
+          '/portfolio',
+          '/options/flow',
+          '/options/exposure',
+        ],
       ],
       ['量化研究', ['/strategies', '/factors', '/backtests']],
       [
