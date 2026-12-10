@@ -86,7 +86,10 @@ describe('终端路由', () => {
           '/portfolio/risk',
         ],
       ],
-      ['量化研究', ['/strategies', '/factors', '/backtests']],
+      [
+        '量化研究',
+        ['/strategies', '/factors', '/backtests', '/review-journal'],
+      ],
       [
         '系统运维',
         [
