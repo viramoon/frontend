@@ -20,6 +20,7 @@ import {
   simulateDriveBackup,
 } from '../api/operationsFixture';
 import { AppRoutes } from '../app/routes/AppRoutes';
+import { visitOperationsPage } from './navigation';
 import { Integrations } from '../features/integrations/Integrations';
 import { Notifications } from '../features/notifications/Notifications';
 import { DriveWatermark } from '../features/system/SystemDetails';
@@ -126,9 +127,8 @@ describe('U4 接口配置', () => {
       expect(field(publicFeed, '活动版本')).toHaveTextContent('已停用'),
     );
 
-    const nav = within(screen.getByRole('navigation', { name: '主导航' }));
-    await user.click(nav.getByRole('link', { name: '事件' }));
-    await user.click(nav.getByRole('link', { name: '接口设置' }));
+    await visitOperationsPage(user, '事件');
+    await visitOperationsPage(user, '接口设置');
     expect(field(await card('Hyperliquid'), '活动版本')).toHaveTextContent(
       '已停用',
     );
@@ -353,9 +353,8 @@ describe('U4 告警及邮件', () => {
     expect(rule.getByLabelText('启用邮件通知')).not.toBeChecked();
     expect(rule.getByLabelText('触发次数')).toHaveValue(3);
 
-    const nav = within(screen.getByRole('navigation', { name: '主导航' }));
-    await user.click(nav.getByRole('link', { name: '事件' }));
-    await user.click(nav.getByRole('link', { name: '通知设置' }));
+    await visitOperationsPage(user, '事件');
+    await visitOperationsPage(user, '通知设置');
     expect((await card('邮件渠道')).getByText('SMTP 中继已接受')).toBeVisible();
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -412,7 +411,6 @@ describe('U4 系统与备份', () => {
     const backupEvent = () =>
       screen.queryByRole('region', { name: 'Drive 恢复点超过一小时' });
     expect(backupEvent()).not.toBeInTheDocument();
-    const nav = within(screen.getByRole('navigation', { name: '主导航' }));
 
     clock = 1;
     expect(
@@ -420,7 +418,7 @@ describe('U4 系统与备份', () => {
         (alert) => alert.condition === 'backup_stale',
       ),
     ).toBe(false);
-    await user.click(nav.getByRole('link', { name: '系统' }));
+    await visitOperationsPage(user, '系统');
     const atLimit = await card('Google Drive 备份');
     expect(field(atLimit, '恢复点年龄')).toHaveTextContent('60 分 0 秒');
     expect(atLimit.queryByRole('alert')).not.toBeInTheDocument();
@@ -428,24 +426,24 @@ describe('U4 系统与备份', () => {
     clock = 2;
     await user.click(screen.getByRole('button', { name: '刷新运行与恢复' }));
     expect(await atLimit.findByRole('alert')).toHaveTextContent('超过一小时');
-    await user.click(nav.getByRole('link', { name: '事件' }));
+    await visitOperationsPage(user, '事件');
     const live = await card('Drive 恢复点超过一小时');
     expect(live.getByText(/持续中/)).toBeVisible();
     const observed = field(live, '观察时间').querySelector('time')?.dateTime;
     expect(observed).toBe('2000-01-03T12:00:00.002Z');
 
-    await user.click(nav.getByRole('link', { name: '接口设置' }));
+    await visitOperationsPage(user, '接口设置');
     const integration = await card('Google Drive');
     await user.click(integration.getByRole('button', { name: '停用' }));
     await waitFor(() =>
       expect(field(integration, '活动版本')).toHaveTextContent('已停用'),
     );
-    await user.click(nav.getByRole('link', { name: '系统' }));
+    await visitOperationsPage(user, '系统');
     const disabled = await card('Google Drive 备份');
     expect(await disabled.findByText('异地备份已关闭')).toBeVisible();
     expect(disabled.queryByRole('alert')).not.toBeInTheDocument();
 
-    await user.click(nav.getByRole('link', { name: '事件' }));
+    await visitOperationsPage(user, '事件');
     const history = await card('Drive 恢复点超过一小时');
     await waitFor(() =>
       expect(history.queryByText(/持续中/)).not.toBeInTheDocument(),

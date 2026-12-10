@@ -23,6 +23,7 @@ import type {
 } from '../api/generated/types.gen';
 import { webAlerts, webNotifications } from '../api/notificationsWeb';
 import { AppRoutes } from '../app/routes/AppRoutes';
+import { openNavigationGroup } from './navigation';
 
 const time = '2000-01-03T12:00:00Z';
 const capabilities = '/api/v1/me/capabilities';
@@ -171,10 +172,14 @@ it('loads W3 alerts, follows the exact cursor, and acknowledges through the gene
   });
   const user = userEvent.setup();
   mount('/blog');
-  const link = screen.getByRole('link', { name: '事件' });
-  link.focus();
+  const nav = await openNavigationGroup(user, '系统运维');
+  nav.getByRole('link', { name: '事件' }).focus();
   await user.keyboard('{Enter}');
-  expect(link).toHaveAttribute('aria-current', 'page');
+  await openNavigationGroup(user, '系统运维');
+  expect(nav.getByRole('link', { name: '事件' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
 
   const live = within(
     await screen.findByRole('region', { name: '采集源不可用' }),
@@ -228,10 +233,14 @@ it('updates a W3 rule with the quoted revision and keeps reminder and condition 
   });
   const user = userEvent.setup();
   mount('/blog');
-  const link = screen.getByRole('link', { name: '通知设置' });
-  link.focus();
+  const nav = await openNavigationGroup(user, '系统运维');
+  nav.getByRole('link', { name: '通知设置' }).focus();
   await user.keyboard('{Enter}');
-  expect(link).toHaveAttribute('aria-current', 'page');
+  await openNavigationGroup(user, '系统运维');
+  expect(nav.getByRole('link', { name: '通知设置' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
   const item = within(
     await screen.findByRole('region', { name: '采集源不可用' }),
   );
@@ -632,10 +641,14 @@ it('uses live W4 catalogue and status routes while reading W3 mail health', asyn
   });
   const user = userEvent.setup();
   mount('/blog');
-  const settings = screen.getByRole('link', { name: '接口设置' });
-  settings.focus();
+  const nav = await openNavigationGroup(user, '系统运维');
+  nav.getByRole('link', { name: '接口设置' }).focus();
   await user.keyboard('{Enter}');
-  expect(settings).toHaveAttribute('aria-current', 'page');
+  await openNavigationGroup(user, '系统运维');
+  expect(nav.getByRole('link', { name: '接口设置' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
   expect(await screen.findByText('暂无可配置的接口。')).toBeVisible();
   expect(
     screen.queryByRole('heading', { name: 'IBKR paper' }),
@@ -643,7 +656,7 @@ it('uses live W4 catalogue and status routes while reading W3 mail health', asyn
   expect(
     fetch.mock.calls.map(([request]) => new URL(request.url).pathname),
   ).toContain('/api/v1/integrations/catalog');
-  await user.click(screen.getByRole('link', { name: '系统' }));
+  await user.click(nav.getByRole('link', { name: '系统' }));
   const drive = within(
     await screen.findByRole('region', { name: 'Google Drive 备份' }),
   );

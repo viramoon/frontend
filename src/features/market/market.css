@@ -78,7 +78,6 @@
 }
 
 .market-field-label,
-.market-chart-heading p,
 .market-quote-label,
 .market-quote-comparison,
 .market-instrument-description,
@@ -197,8 +196,14 @@
   letter-spacing: -0.025em;
 }
 
-.market-chart-heading p {
-  margin-top: 0.18rem;
+.market-chart-instrument {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.market-compact-quote,
+.market-details-toggle {
+  display: none;
 }
 
 .market-chart-toolbar {
@@ -340,12 +345,25 @@
 
   .market-mobile-actions {
     display: flex;
-    margin-bottom: 0.75rem;
+    flex-wrap: nowrap;
   }
 
-  .market-mobile-actions button,
-  .market-drawer-actions button {
-    min-height: 2.6rem;
+  .market-mobile-actions button {
+    white-space: nowrap;
+  }
+
+  .market-compact-quote {
+    display: block;
+    margin: 0.15rem 0 0;
+    color: var(--market-weak);
+    font-family: var(--mono);
+    font-size: 0.72rem;
+  }
+
+  .market-compact-price {
+    color: var(--ink);
+    font-size: 0.85rem;
+    font-weight: 650;
   }
 }
 
@@ -389,13 +407,20 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.45rem 0.8rem;
-  margin: 0;
-  padding: 0.5rem 0.95rem 0.65rem;
+  min-inline-size: 0;
+  margin: 0 0.95rem 0.65rem;
+  padding: 0.35rem 0.65rem 0.55rem;
+  border: 1px solid var(--market-divider);
+  border-radius: 0.35rem;
 }
 
 .market-detail-range legend {
   padding-inline: 0.25rem;
   font-size: 0.79rem;
+}
+
+.market-chart-provenances {
+  padding: 0 0.6rem 0.6rem;
 }
 
 .market-chart-provenance {
@@ -445,4 +470,62 @@
 
 .market-readings dd {
   margin: 0;
+}
+
+@media (max-width: 960px), (pointer: coarse) {
+  .market-field-label:has(> input[type='checkbox']) {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+  }
+}
+
+@media (max-width: 767px) {
+  .market-terminal {
+    margin-block-start: 0.75rem;
+  }
+
+  .market-chart-heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.25rem 0.45rem;
+  }
+
+  .market-chart-heading,
+  .market-chart-toolbar {
+    padding: 0.35rem 0.6rem;
+  }
+
+  .market-chart-heading h2 {
+    font-size: 1.1rem;
+  }
+
+  .market-mobile-actions button {
+    padding-inline: 0.35rem;
+  }
+
+  .market-chart-source {
+    display: flex;
+    grid-column: 1 / -1;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.3rem 0.65rem;
+  }
+
+  .market-details-toggle {
+    display: inline-block;
+    margin-inline-start: auto;
+  }
+
+  .market-chart-details[data-expanded='false'] {
+    display: none;
+  }
+
+  .market-chart-details .market-field-label {
+    max-width: 100%;
+  }
+
+  .market-detail-range {
+    margin-inline: 0.6rem;
+  }
 }

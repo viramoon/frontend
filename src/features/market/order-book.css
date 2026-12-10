@@ -12,7 +12,7 @@
 }
 
 .market-book-mode button {
-  min-height: 2rem;
+  min-height: var(--touch-target-height, 2rem);
   padding: 0.3rem 0.55rem;
   border: 1px solid var(--market-divider);
   border-radius: 0.35rem;

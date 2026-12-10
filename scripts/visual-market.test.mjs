@@ -145,9 +145,73 @@ test('mobile dashboard keeps the seven benchmark slots in a scrollable strip', a
   });
 });
 
+test('desktop navigation stays sticky and opens its business groups on hover', async () => {
+  await withOfflinePage(
+    { width: 1440, height: 900 },
+    '/dashboard',
+    async (page) => {
+      const header = page.getByRole('banner');
+      const market = header.getByRole('button', { name: '行情交易' });
+      await market.hover();
+      const dashboard = header.getByRole('link', { name: '仪表盘' });
+      await dashboard.waitFor();
+      assert.equal(await dashboard.getAttribute('aria-current'), 'page');
+      assert.equal(
+        await dashboard.getAttribute('href'),
+        '/dashboard?market=replay&research=replay',
+      );
+      assert.equal(
+        await header.evaluate(
+          (element) =>
+            element.ownerDocument.defaultView.getComputedStyle(element)
+              .position,
+        ),
+        'sticky',
+      );
+      const box = await header.boundingBox();
+      assert.ok(box && box.height <= 56);
+    },
+    { search: '?market=replay&research=replay' },
+  );
+});
+
+test('tablet navigation uses a single row and its drawer closes on Escape or selection', async () => {
+  await withOfflinePage(
+    { width: 820, height: 1180 },
+    '/dashboard',
+    async (page) => {
+      const header = page.getByRole('banner');
+      const menu = header.getByRole('button', { name: '打开导航菜单' });
+      await menu.waitFor();
+      assert.equal((await header.boundingBox())?.height, 52);
+      await menu.click();
+      const drawer = page.getByRole('dialog', { name: '导航菜单' });
+      await drawer.waitFor();
+      assert.equal(
+        await drawer
+          .getByRole('link', { name: '仪表盘' })
+          .getAttribute('aria-current'),
+        'page',
+      );
+      await page.keyboard.press('Escape');
+      await drawer.waitFor({ state: 'hidden' });
+      assert.ok(
+        await menu.evaluate(
+          (element) => element === element.ownerDocument.activeElement,
+        ),
+      );
+      await menu.click();
+      await drawer.getByRole('link', { name: '交易' }).click();
+      await drawer.waitFor({ state: 'hidden' });
+      await page.waitForURL('**/trading?market=replay&research=replay');
+    },
+    { search: '?market=replay&research=replay' },
+  );
+});
+
 test('desktop chart captures only the seeded synthetic replay', async () => {
   await withTerminal(
-    { width: 1440, height: 960 },
+    { width: 1440, height: 900 },
     async (_page, terminal, chart) => {
       const quote = terminal.getByRole('complementary', { name: '报价与来源' });
       await quote.getByText('67529.712500', { exact: true }).waitFor();
@@ -161,6 +225,31 @@ test('desktop chart captures only the seeded synthetic replay', async () => {
       await assertRendered(terminal);
     },
   );
+});
+
+test('mobile chart and exact quote are visible before scrolling', async () => {
+  const viewport = { width: 390, height: 844 };
+  await withTerminal(viewport, async (page, terminal, chart) => {
+    const canvas = await chart.locator('canvas').first().boundingBox();
+    assert.ok(canvas && canvas.y >= 0 && canvas.y < viewport.height);
+    const quote = chart
+      .locator('.market-compact-quote')
+      .getByText('67529.712500', { exact: true });
+    await quote.waitFor();
+    const quoteBox = await quote.boundingBox();
+    assert.ok(
+      quoteBox &&
+        quoteBox.y >= 0 &&
+        quoteBox.y + quoteBox.height <= viewport.height,
+    );
+    const details = terminal.getByRole('button', { name: '筛选/详情' });
+    assert.equal(await details.getAttribute('aria-expanded'), 'false');
+    assert.equal(await terminal.getByLabel('起始日期').isVisible(), false);
+    assert.equal(
+      await page.locator('html').evaluate((element) => element.scrollWidth),
+      viewport.width,
+    );
+  });
 });
 
 test('mobile quote drawer captures only the seeded synthetic replay', async () => {
@@ -188,6 +277,7 @@ test('mobile quote drawer captures only the seeded synthetic replay', async () =
 
 test('mobile depth drawer explains dates before synthetic collection', async () => {
   await withTerminal({ width: 390, height: 844 }, async (page, terminal) => {
+    await terminal.getByRole('button', { name: '筛选/详情' }).click();
     await terminal.getByLabel('起始日期').fill('2026-11-16');
     await terminal.getByLabel('结束日期（不含）').fill('2026-11-17');
     await terminal.getByRole('button', { name: '报价与深度' }).click();
@@ -271,8 +361,10 @@ test('desktop options routes distinguish observation, verification, hypothesis a
   await withOfflinePage(viewport, '/options/flow', async (page) => {
     const summary = page.getByRole('region', { name: '期权数据摘要' });
     for (const route of ['期权流水', '期权敞口']) {
-      if (route === '期权敞口')
+      if (route === '期权敞口') {
+        await page.getByRole('button', { name: '行情交易' }).click();
         await page.getByRole('link', { name: route }).click();
+      }
       await page.getByRole('heading', { name: route, exact: true }).waitFor();
       await summary.getByText('Fixture · 示例数据').waitFor();
       assert.equal(
@@ -405,6 +497,7 @@ test('mobile options keeps evidence keyboard-accessible and contains wide input 
       .locator('.option-page-heading')
       .getByRole('combobox')
       .selectOption('SPY');
+    await page.getByRole('button', { name: '打开导航菜单' }).click();
     await page.getByRole('link', { name: '期权敞口' }).click();
     const inputs = page.getByRole('region', {
       name: '合约级 OI、IV 与 gamma',

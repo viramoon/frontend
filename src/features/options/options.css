@@ -81,7 +81,7 @@
 
 .option-field :is(select, input) {
   width: 100%;
-  min-height: 2.3rem;
+  min-height: var(--touch-target-height, 2.3rem);
   min-width: 0;
   padding: 0.35rem 0.5rem;
   border: 1px solid var(--line);
@@ -161,6 +161,10 @@
   overflow-x: auto;
 }
 
+.option-record .option-table-scroll {
+  --table-scroll-surface: #18162a;
+}
+
 .option-table {
   width: 100%;
   border-collapse: collapse;
@@ -218,5 +222,9 @@
 
   .option-summary .option-facts {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .option-table :is(td, th) {
+    padding-inline: 0.4rem;
   }
 }

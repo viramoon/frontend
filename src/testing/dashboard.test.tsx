@@ -3,17 +3,18 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   act,
   cleanup,
-  fireEvent,
   render,
   screen,
   waitFor,
   within,
 } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { BacktestSummary, SystemStatus } from '../api/generated/types.gen';
 import { AppRoutes } from '../app/routes/AppRoutes';
+import { openNavigationGroup } from './navigation';
 
 const statusPath = '/api/v1/system/status';
 const samplePath = '/api/v1/backtests/sample';
@@ -111,7 +112,8 @@ describe('仪表盘', () => {
     await act(async () => {
       release();
     });
-    expect(await screen.findByText(pnl)).toBeVisible();
+    const result = within(screen.getByRole('region', { name: '示例回测' }));
+    expect(await result.findByText(pnl)).toBeVisible();
     for (const name of ['Web 服务', '数据库', 'Finance 服务', '行情采集']) {
       expect(screen.getByRole('heading', { name })).toBeVisible();
     }
@@ -126,16 +128,12 @@ describe('仪表盘', () => {
       'ib-delayed',
       '2 / 1',
       '待恢复',
-      sample.strategy,
-      sample.instrument,
     ]) {
       expect(screen.getByText(value)).toBeVisible();
     }
-    expect(
-      within(screen.getByRole('region', { name: '示例回测' })).getByText(
-        sample.currency,
-      ),
-    ).toBeVisible();
+    for (const value of [sample.strategy, sample.instrument, sample.currency]) {
+      expect(result.getByText(value)).toBeVisible();
+    }
     expect(screen.queryByText(/正在加载/)).not.toBeInTheDocument();
     expect(requests.sort()).toEqual(
       [samplePath, statusPath].sort().map((p) => `GET ${location.origin}${p}`),
@@ -178,16 +176,18 @@ describe('仪表盘', () => {
 
   it('navigates to all four pages through the application links', async () => {
     mockWeb(healthy);
+    const user = userEvent.setup();
     mount('/trading');
-    for (const [name, path] of [
-      ['交易', '/trading'],
-      ['回测', '/backtests'],
-      ['仪表盘', '/dashboard'],
-      ['博客', '/blog'],
+    for (const [group, name, path] of [
+      ['行情交易', '交易', '/trading'],
+      ['量化研究', '回测', '/backtests'],
+      ['行情交易', '仪表盘', '/dashboard'],
+      ['系统运维', '博客', '/blog'],
     ]) {
-      const link = screen.getByRole('link', { name });
+      const nav = await openNavigationGroup(user, group);
+      const link = nav.getByRole('link', { name });
       expect(link).toHaveAttribute('href', path);
-      fireEvent.click(link);
+      await user.click(link);
       await waitFor(() =>
         expect(screen.getByRole('heading', { name, level: 1 })).toBeVisible(),
       );

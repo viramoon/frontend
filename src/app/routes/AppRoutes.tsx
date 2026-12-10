@@ -3,7 +3,6 @@ import { useContext, useState, type ReactNode } from 'react';
 import {
   Link,
   Navigate,
-  NavLink,
   Route,
   Routes,
   useLocation,
@@ -33,6 +32,7 @@ import {
 import { WebRecovery } from '../../features/system/WebRecovery';
 import { AdminProductAccess } from './AdminProductAccess';
 import { MarketRoute, OptionsMarketRoute } from './MarketRoutes';
+import { TerminalNavigation } from './TerminalNavigation';
 import {
   researchHref,
   type ResearchAdapter,
@@ -53,11 +53,10 @@ import {
 import { Trading } from '../../features/trading/Trading';
 
 import {
-  navigation,
-  navigationHref,
   routeIds,
   routeRegistry,
   showsSystemStatus,
+  terminalHref,
   type RouteId,
 } from './registry';
 
@@ -239,13 +238,7 @@ function TerminalRoutes({
     );
   }
 
-  const dashboardHref = navigationHref(
-    {
-      path: routeRegistry.dashboard.path,
-      ...routeRegistry.dashboard.navigation,
-    },
-    params,
-  );
+  const dashboardHref = terminalHref(routeRegistry.dashboard.path, search);
   const elements = {
     home: <Navigate to={dashboardHref} replace />,
     dashboard: (
@@ -332,7 +325,7 @@ function TerminalRoutes({
     unknown: (
       <>
         <h1>页面不存在</h1>
-        <Link to={routeRegistry.dashboard.path}>返回仪表盘</Link>
+        <Link to={dashboardHref}>返回仪表盘</Link>
       </>
     ),
   } satisfies Record<RouteId, ReactNode>;
@@ -342,36 +335,8 @@ function TerminalRoutes({
       <a className="skip-link" href="#workspace">
         跳至主要内容
       </a>
-      <header className="masthead">
-        <div className="masthead-inner">
-          <Link
-            to={routeRegistry.dashboard.path}
-            className="brand"
-            aria-label="Fertile 工作台首页"
-          >
-            <span className="brand-mark" aria-hidden="true">
-              <i />
-              <i />
-              <i />
-            </span>
-            <span lang="en">Fertile</span>
-          </Link>
-          <nav aria-label="主导航" className="navigation">
-            {navigation.map((entry) => (
-              <NavLink
-                key={entry.path}
-                to={navigationHref(entry, params)}
-                className={({ isActive }) =>
-                  isActive ? 'nav-link current' : 'nav-link'
-                }
-              >
-                {entry.label}
-              </NavLink>
-            ))}
-          </nav>
-        </div>
-        {showsSystemStatus(pathname) && <SystemStatusStrip />}
-      </header>
+      <TerminalNavigation />
+      {showsSystemStatus(pathname) && <SystemStatusStrip />}
       <main id="workspace" className="workspace" tabIndex={-1}>
         <Routes>
           {routeIds.map((id) => (
