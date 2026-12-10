@@ -7,6 +7,7 @@ import {
   type ResearchAdapter,
 } from '../../domain/research/adapter';
 import { FixtureNotice, LoadFailure } from './ResearchStates';
+import { decimalDifference } from './reviewMath';
 
 const stateLabel = {
   research_only: '研究专用 · 只读',
@@ -224,6 +225,7 @@ function EvaluationWindow({
                 <th scope="col">组合</th>
                 <th scope="col">费前收益</th>
                 <th scope="col">费后收益</th>
+                <th scope="col">相对基准（百分点）</th>
                 <th scope="col">换手</th>
               </tr>
             </thead>
@@ -233,6 +235,20 @@ function EvaluationWindow({
                   <th scope="row">{bucket.name}</th>
                   <td>{digits(bucket.grossReturn)}</td>
                   <td>{digits(bucket.netReturn)}</td>
+                  <td>
+                    <code>
+                      {digits(
+                        bucket.netReturn === null ||
+                          window.benchmarkNetReturn === null
+                          ? null
+                          : decimalDifference(
+                              bucket.netReturn,
+                              window.benchmarkNetReturn,
+                              2,
+                            ),
+                      )}
+                    </code>
+                  </td>
                   <td>{digits(bucket.turnover)}</td>
                 </tr>
               ))}
@@ -240,6 +256,7 @@ function EvaluationWindow({
                 <th scope="row">等权基准</th>
                 <td>—</td>
                 <td>{digits(window.benchmarkNetReturn)}</td>
+                <td>—</td>
                 <td>—</td>
               </tr>
             </tbody>
