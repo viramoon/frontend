@@ -8,7 +8,7 @@ import type {
   RunResult,
   Strategy,
   Version,
-} from './adapter';
+} from '../../domain/research/adapter';
 import {
   bundles,
   closeReturnReport,

@@ -13,7 +13,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
   DriveBackupObservation,
   NotificationsAdapter,
-} from '../api/operations';
+} from '../domain/operations';
 import {
   createOperationsFixture,
   operationsFixtureSeed,

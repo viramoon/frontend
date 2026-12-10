@@ -6,7 +6,7 @@ import {
   type CheckOutcome,
   type Delivery,
   type Severity,
-} from '../api/operations';
+} from '../domain/operations';
 import { DataState } from './TerminalStates';
 import './operations.css';
 

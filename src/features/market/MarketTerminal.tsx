@@ -6,10 +6,8 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { MarketChart } from '../../components/MarketChart';
-import {
-  DataClassLabel,
-  type DetailDateRange,
-} from '../../components/PanelDataClass';
+import { DataClassLabel } from '../../components/PanelDataClass';
+import type { DetailDateRange } from '../../domain/market/detailRange';
 import { DataBadges, DataState } from '../../components/TerminalStates';
 import { binanceReplayAdapter, fixtureAdapter } from './fixtureAdapter';
 import { useMarketDepth, WebSubscriptionBudget } from './MarketDepth';
@@ -22,7 +20,7 @@ import {
   type MarketDataAdapter,
   type MarketInstrument,
   type MarketReading,
-} from './marketData';
+} from '../../domain/market/marketData';
 import {
   readPreferences,
   writePreferences,

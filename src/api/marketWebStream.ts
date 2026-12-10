@@ -3,7 +3,7 @@ import {
   applyBookEvent,
   waitingForBook,
   type BookEvent,
-} from '../features/market/orderBook';
+} from '../domain/market/orderBook';
 import { bookEvent, matches, u64, type Track } from './marketWebModel';
 
 export function openMarketStream({

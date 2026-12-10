@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import type { Alert, AlertsAdapter } from '../../api/operations';
+import type { Alert, AlertsAdapter } from '../../domain/operations';
 import {
   conditionLabels,
   DeliveryDetails,

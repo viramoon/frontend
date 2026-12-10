@@ -8,7 +8,8 @@ import {
   within,
 } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MarketChart, type ChartBar } from '../components/MarketChart';
+import { MarketChart } from '../components/MarketChart';
+import type { ChartBar } from '../domain/market/chart';
 import { DataState, SourceDetails } from '../components/TerminalStates';
 
 const chartMock = vi.hoisted(() => {

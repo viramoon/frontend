@@ -1,5 +1,5 @@
 import { WebRequestError } from '../../api';
-import type { ResearchAdapter } from './adapter';
+import type { ResearchAdapter } from '../../domain/research/adapter';
 import type { RunSubmission } from './useRunSubmission';
 
 export function FixtureNotice({

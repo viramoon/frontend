@@ -1,6 +1,7 @@
-import type { ChartBar, ChartIndicator } from '../../components/MarketChart';
-import type { DetailDateRange } from '../../components/PanelDataClass';
-import type { BookEvent } from './orderBook';
+import type { ChartBar, ChartIndicator } from './chart';
+import type { DetailDateRange } from './detailRange';
+import type { BookEvent, Level } from './orderBook';
+export type { Level } from './orderBook';
 
 export const periods = [
   { id: '1h', label: '1 小时' },
@@ -26,8 +27,6 @@ export type MarketInstrument = {
   quantityUnit: string;
   timeZone: 'America/New_York' | 'UTC';
 };
-
-export type Level = { price: string; quantity: string };
 
 export type MarketQuote = {
   price: string;

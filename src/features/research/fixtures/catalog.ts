@@ -5,7 +5,7 @@ import type {
   Factor,
   FactorReport,
   Strategy,
-} from '../adapter';
+} from '../../../domain/research/adapter';
 import entryExit from './entry-exit.yaml?raw';
 import futureData from './future-data.yaml?raw';
 import targetWeights from './target-weights.yaml?raw';

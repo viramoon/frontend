@@ -1,3 +1,4 @@
+import type { ChartBar, ChartIndicator } from '../domain/market/chart';
 import { useEffect, useId, useRef, useState } from 'react';
 import {
   CandlestickSeries,
@@ -16,28 +17,6 @@ import {
   type DisplayTimeZone,
 } from './TerminalStates';
 import './market-chart.css';
-
-export type ChartBar = {
-  time: string;
-  open: string;
-  high: string;
-  low: string;
-  close: string;
-  volume: string;
-  provisional?: boolean;
-};
-
-type IndicatorPoint =
-  | { status: 'ready'; values: readonly string[] }
-  | { status: 'warmup' | 'undefined' };
-
-export type ChartIndicator = {
-  id: string;
-  label: string;
-  pane: 0 | 2;
-  lines: readonly { label: string; color: string; histogram?: boolean }[];
-  points: readonly IndicatorPoint[];
-};
 
 function chartTimes(timeZone: DisplayTimeZone) {
   const time = new Intl.DateTimeFormat('en-GB', {

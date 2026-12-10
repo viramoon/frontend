@@ -6,7 +6,7 @@ import {
   types,
   YAMLException,
 } from 'js-yaml/mapping-loader';
-import type { Diagnostic } from './adapter';
+import type { Diagnostic } from '../../domain/research/adapter';
 
 export const maxYamlBytes = 256 * 1024;
 

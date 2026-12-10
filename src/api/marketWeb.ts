@@ -39,14 +39,14 @@ import type {
   MarketReading,
   MarketRequest,
   WebMarketControls,
-} from '../features/market/marketData';
-import type { ChartIndicator } from '../components/MarketChart';
-import type { DetailDateRange } from '../components/PanelDataClass';
+} from '../domain/market/marketData';
+import type { ChartIndicator } from '../domain/market/chart';
+import type { DetailDateRange } from '../domain/market/detailRange';
 import {
   applyBookEvent,
   waitingForBook,
   type BookEvent,
-} from '../features/market/orderBook';
+} from '../domain/market/orderBook';
 import {
   barRows,
   bookState,

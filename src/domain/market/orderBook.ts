@@ -1,4 +1,4 @@
-import type { Level } from './marketData';
+export type Level = { price: string; quantity: string };
 
 type Side = 'bid' | 'ask';
 type Position = { epoch: bigint; seq: bigint };

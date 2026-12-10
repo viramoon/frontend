@@ -12,7 +12,7 @@ import {
   useParams,
   useSearchParams,
 } from 'react-router-dom';
-import type { OperationsAdapter } from '../../api/operations';
+import type { OperationsAdapter } from '../../domain/operations';
 import { webAlerts, webNotifications } from '../../api/notificationsWeb';
 import { webIntegrations } from '../../api/integrationsWeb';
 import { webRecovery } from '../../api/recoveryWeb';
@@ -36,7 +36,7 @@ import { MarketRoute, OptionsMarketRoute } from './MarketRoutes';
 import {
   researchHref,
   type ResearchAdapter,
-} from '../../features/research/adapter';
+} from '../../domain/research/adapter';
 import { webResearch } from '../../api/researchWeb';
 import { FactorCatalog } from '../../features/research/FactorCatalog';
 import {
@@ -52,20 +52,14 @@ import {
 } from '../../features/research/useRunSubmission';
 import { Trading } from '../../features/trading/Trading';
 
-const navigation = [
-  { path: '/dashboard', label: '仪表盘' },
-  { path: '/trading', label: '交易' },
-  { path: '/options/flow', label: '期权流水' },
-  { path: '/options/exposure', label: '期权敞口' },
-  { path: '/strategies', label: '策略' },
-  { path: '/factors', label: '因子' },
-  { path: '/backtests', label: '回测' },
-  { path: '/settings/integrations', label: '接口设置' },
-  { path: '/alerts', label: '事件' },
-  { path: '/settings/notifications', label: '通知设置' },
-  { path: '/system', label: '系统' },
-  { path: '/blog', label: '博客' },
-];
+import {
+  navigation,
+  navigationHref,
+  routeIds,
+  routeRegistry,
+  showsSystemStatus,
+  type RouteId,
+} from './registry';
 
 type ResearchProps = { adapter: ResearchAdapter; submission: RunSubmission };
 
@@ -78,7 +72,10 @@ function useResearchSubmission(adapter: ResearchAdapter) {
       queryKey: ['research', adapter.source, 'runs'],
     });
     void navigate(
-      researchHref(`/backtests?run=${encodeURIComponent(run)}`, search),
+      researchHref(
+        `${routeRegistry.backtests.path}?run=${encodeURIComponent(run)}`,
+        search,
+      ),
     );
   });
 }
@@ -135,11 +132,17 @@ function BacktestRoute({ adapter, submission }: ResearchProps) {
   return (
     <>
       <nav className="research-nav" aria-label="回测模式">
-        <Link to="/backtests" aria-current={configured ? undefined : 'page'}>
+        <Link
+          to={routeRegistry.backtests.path}
+          aria-current={configured ? undefined : 'page'}
+        >
           历史均线回测
         </Link>
         <Link
-          to={researchHref('/backtests?view=strategy', search)}
+          to={researchHref(
+            `${routeRegistry.backtests.path}?view=strategy`,
+            search,
+          )}
           aria-current={configured ? 'page' : undefined}
         >
           配置策略回测
@@ -171,10 +174,10 @@ export function AppRoutes({
 } = {}) {
   const [search] = useSearchParams();
   const example =
-    useMatch('/strategies/:id')?.params.id === 'example' &&
+    useMatch(routeRegistry.strategyDetail.path)?.params.id === 'example' &&
     !search.has('version');
   const fixtureRun =
-    useMatch('/backtests') &&
+    useMatch(routeRegistry.backtests.path) &&
     !search.has('job') &&
     /^fixture-[1-9]\d*$/.test(search.get('run') ?? '');
   const replay =
@@ -206,9 +209,8 @@ function TerminalRoutes({
   guarded: boolean;
 }) {
   const { pathname, search } = useLocation();
-  const replayInUrl = new URLSearchParams(search).get('market') === 'replay';
-  const replay = marketReplay || replayInUrl;
   const params = new URLSearchParams(search);
+  const replay = marketReplay || params.get('market') === 'replay';
   const submission = useResearchSubmission(research);
   const [emailTestKey, setEmailTestKey] = useState<string | null>(null);
 
@@ -237,7 +239,104 @@ function TerminalRoutes({
     );
   }
 
-  const showStatus = /^\/(?:dashboard|system)\/?$/i.test(pathname);
+  const dashboardHref = navigationHref(
+    {
+      path: routeRegistry.dashboard.path,
+      ...routeRegistry.dashboard.navigation,
+    },
+    params,
+  );
+  const elements = {
+    home: <Navigate to={dashboardHref} replace />,
+    dashboard: (
+      <>
+        <h1 className="terminal-title">仪表盘</h1>
+        <MarketRoute replay={replay} />
+        <SystemOverview />
+      </>
+    ),
+    trading: (
+      <Trading>
+        <MarketRoute replay={replay} trading />
+      </Trading>
+    ),
+    optionFlow: <OptionsMarketRoute replay={replay} page="flow" />,
+    optionExposure: <OptionsMarketRoute replay={replay} page="exposure" />,
+    strategies: researchAccess(
+      '策略',
+      <StrategyWorkbench adapter={research} submission={submission} />,
+    ),
+    strategyDetail: (
+      <StrategyDetail
+        adapter={research}
+        submission={submission}
+        guarded={guarded}
+      />
+    ),
+    factors: researchAccess('因子', <FactorCatalog adapter={research} />),
+    backtests: <BacktestRoute adapter={research} submission={submission} />,
+    integrations: operations ? (
+      <Integrations adapter={operations.integrations} fixture />
+    ) : (
+      <AdminProductAccess
+        title="接口设置"
+        product="integrations"
+        resetTest={resetTest}
+      >
+        <WebIntegrations adapter={webIntegrations} />
+      </AdminProductAccess>
+    ),
+    alerts: operations ? (
+      alerts
+    ) : (
+      <AdminProductAccess
+        title="事件"
+        product="notifications"
+        resetTest={resetTest}
+      >
+        {alerts}
+      </AdminProductAccess>
+    ),
+    notifications: operations ? (
+      notifications
+    ) : (
+      <AdminProductAccess
+        title="通知设置"
+        product="notifications"
+        resetTest={resetTest}
+      >
+        {notifications}
+      </AdminProductAccess>
+    ),
+    system: (
+      <>
+        <SystemOverview standalone />
+        {operations ? (
+          <SystemDetails read={operations.readSystem} fixture />
+        ) : (
+          <>
+            <WebSystemDetails />
+            <AdminProductAccess
+              title="备份与采集质量"
+              product="integrations"
+              heading="h2"
+              resetTest={resetTest}
+            >
+              <WebRecovery adapter={webRecovery} />
+            </AdminProductAccess>
+          </>
+        )}
+      </>
+    ),
+    blog: <Blog />,
+    unknown: (
+      <>
+        <h1>页面不存在</h1>
+        <Link to={routeRegistry.dashboard.path}>返回仪表盘</Link>
+      </>
+    ),
+  } satisfies Record<RouteId, ReactNode>;
+
   return (
     <>
       <a className="skip-link" href="#workspace">
@@ -246,7 +345,7 @@ function TerminalRoutes({
       <header className="masthead">
         <div className="masthead-inner">
           <Link
-            to="/dashboard"
+            to={routeRegistry.dashboard.path}
             className="brand"
             aria-label="Fertile 工作台首页"
           >
@@ -258,176 +357,30 @@ function TerminalRoutes({
             <span lang="en">Fertile</span>
           </Link>
           <nav aria-label="主导航" className="navigation">
-            {navigation.map(({ path, label }) => (
+            {navigation.map((entry) => (
               <NavLink
-                key={path}
-                to={
-                  replayInUrl &&
-                  /^(?:\/dashboard$|\/trading$|\/options\/)/.test(path)
-                    ? path + '?market=replay'
-                    : /^\/(?:strategies|factors)$/.test(path)
-                      ? researchHref(path, params)
-                      : path
-                }
+                key={entry.path}
+                to={navigationHref(entry, params)}
                 className={({ isActive }) =>
                   isActive ? 'nav-link current' : 'nav-link'
                 }
               >
-                {label}
+                {entry.label}
               </NavLink>
             ))}
           </nav>
         </div>
-        {showStatus && <SystemStatusStrip />}
+        {showsSystemStatus(pathname) && <SystemStatusStrip />}
       </header>
       <main id="workspace" className="workspace" tabIndex={-1}>
         <Routes>
-          <Route
-            path="/"
-            element={
-              <Navigate
-                to={replayInUrl ? '/dashboard?market=replay' : '/dashboard'}
-                replace
-              />
-            }
-          />
-          <Route
-            path="/dashboard"
-            element={
-              <>
-                <h1 className="terminal-title">仪表盘</h1>
-                <MarketRoute replay={replay} />
-                <SystemOverview />
-              </>
-            }
-          />
-          <Route
-            path="/trading"
-            element={
-              <Trading>
-                <MarketRoute replay={replay} trading />
-              </Trading>
-            }
-          />
-          <Route
-            path="/options/flow"
-            element={<OptionsMarketRoute replay={replay} page="flow" />}
-          />
-          <Route
-            path="/options/exposure"
-            element={<OptionsMarketRoute replay={replay} page="exposure" />}
-          />
-          <Route
-            path="/strategies"
-            element={researchAccess(
-              '策略',
-              <StrategyWorkbench adapter={research} submission={submission} />,
-            )}
-          />
-          <Route
-            path="/strategies/:id"
-            element={
-              <StrategyDetail
-                adapter={research}
-                submission={submission}
-                guarded={guarded}
-              />
-            }
-          />
-          <Route
-            path="/factors"
-            element={researchAccess(
-              '因子',
-              <FactorCatalog adapter={research} />,
-            )}
-          />
-          <Route
-            path="/backtests"
-            element={
-              <BacktestRoute adapter={research} submission={submission} />
-            }
-          />
-          <Route
-            path="/settings/integrations"
-            element={
-              operations ? (
-                <Integrations adapter={operations.integrations} fixture />
-              ) : (
-                <AdminProductAccess
-                  title="接口设置"
-                  product="integrations"
-                  resetTest={resetTest}
-                >
-                  <WebIntegrations adapter={webIntegrations} />
-                </AdminProductAccess>
-              )
-            }
-          />
-          <Route
-            path="/alerts"
-            element={
-              operations ? (
-                alerts
-              ) : (
-                <AdminProductAccess
-                  title="事件"
-                  product="notifications"
-                  resetTest={resetTest}
-                >
-                  {alerts}
-                </AdminProductAccess>
-              )
-            }
-          />
-          <Route
-            path="/settings/notifications"
-            element={
-              operations ? (
-                notifications
-              ) : (
-                <AdminProductAccess
-                  title="通知设置"
-                  product="notifications"
-                  resetTest={resetTest}
-                >
-                  {notifications}
-                </AdminProductAccess>
-              )
-            }
-          />
-          <Route
-            path="/system"
-            element={
-              <>
-                <SystemOverview standalone />
-                {operations ? (
-                  <SystemDetails read={operations.readSystem} fixture />
-                ) : (
-                  <>
-                    <WebSystemDetails />
-                    <AdminProductAccess
-                      title="备份与采集质量"
-                      product="integrations"
-                      heading="h2"
-                      resetTest={resetTest}
-                    >
-                      <WebRecovery adapter={webRecovery} />
-                    </AdminProductAccess>
-                  </>
-                )}
-              </>
-            }
-          />
-          <Route path="/blog" element={<Blog />} />
-          <Route
-            path="*"
-            element={
-              <>
-                <h1>页面不存在</h1>
-                <Link to="/dashboard">返回仪表盘</Link>
-              </>
-            }
-          />
+          {routeIds.map((id) => (
+            <Route
+              key={id}
+              path={routeRegistry[id].path}
+              element={elements[id]}
+            />
+          ))}
         </Routes>
       </main>
     </>

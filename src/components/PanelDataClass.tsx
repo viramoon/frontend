@@ -1,7 +1,9 @@
+import {
+  detailRangeCoverage,
+  type DetailDateRange,
+} from '../domain/market/detailRange';
 import type { ReactNode } from 'react';
 import { DataState } from './TerminalStates';
-
-export type DetailDateRange = { start: string; end: string };
 
 type DataClassProps =
   | { kind: 'price-volume' }
@@ -30,55 +32,29 @@ export function DataClassLabel(props: DataClassProps) {
   );
 }
 
-function isUtcDate(value: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const date = new Date(`${value}T00:00:00Z`);
-  return (
-    Number.isFinite(date.valueOf()) && date.toISOString().startsWith(value)
-  );
-}
-
-// Dates and adapter timestamps are normalized to UTC before comparison.
-export function includesDetailTime(
-  { start, end }: DetailDateRange,
-  time: string,
-  availableFrom: string,
-) {
-  const day = time.slice(0, 10);
-  return (
-    availableFrom <= day && (!start || start <= day) && (!end || day < end)
-  );
-}
-
 export function DetailPanelData({
   availableFrom,
-  range: { start, end },
+  range,
   children,
 }: {
   availableFrom: string;
   range: DetailDateRange;
   children: ReactNode;
 }) {
-  const invalid =
-    (start && !isUtcDate(start)) ||
-    (end && !isUtcDate(end)) ||
-    (start && end && start >= end);
-  const beforeCollection = end && end <= availableFrom;
-  // A blank start is unbounded if an end was set. Two blanks clear the filter.
-  const partial = start ? start < availableFrom : !!end;
+  const coverage = detailRangeCoverage(range, availableFrom);
   return (
     <>
       <DataClassLabel kind="detail" availableFrom={availableFrom} />
-      {invalid ? (
+      {coverage === 'invalid' ? (
         <DataState
           kind="empty"
           title="请输入有效的细节区间，结束日期须晚于起始日期"
         />
-      ) : beforeCollection ? (
+      ) : coverage === 'before' ? (
         <DataState kind="empty" title="采集开始前无细节数据" />
       ) : (
         <>
-          {partial && (
+          {coverage === 'partial' && (
             <DataState
               kind="empty"
               title="采集开始前无细节数据"

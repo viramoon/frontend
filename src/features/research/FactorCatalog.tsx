@@ -5,7 +5,7 @@ import {
   type Factor,
   type FactorReport,
   type ResearchAdapter,
-} from './adapter';
+} from '../../domain/research/adapter';
 import { FixtureNotice, LoadFailure } from './ResearchStates';
 
 const stateLabel = {

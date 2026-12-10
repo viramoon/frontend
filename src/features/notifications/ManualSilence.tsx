@@ -2,7 +2,7 @@ import type { FormEvent } from 'react';
 import {
   OperationError,
   type ManualSilenceActions,
-} from '../../api/operations';
+} from '../../domain/operations';
 import { UtcTime, type useOperation } from '../../components/OperationsStates';
 
 export function SilenceStatus({ until }: { until: string | null }) {

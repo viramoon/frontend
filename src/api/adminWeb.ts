@@ -1,7 +1,7 @@
 import { bearerAuth, WebRequestError } from './index';
 import { capabilities, createSession } from './generated/sdk.gen';
 import type { Product } from './generated/types.gen';
-import { OperationError } from './operations';
+import { OperationError } from '../domain/operations';
 
 export const privateOptions = {
   throwOnError: true,

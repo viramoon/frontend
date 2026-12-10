@@ -67,6 +67,28 @@ describe('终端路由', () => {
     ]);
   });
 
+  it('keeps the original navigation order and each replay option on its original links', () => {
+    mount('/blog?market=replay&research=replay');
+    const links = within(
+      screen.getByRole('navigation', { name: '主导航' }),
+    ).getAllByRole('link');
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/dashboard?market=replay',
+      '/trading?market=replay',
+      '/options/flow?market=replay',
+      '/options/exposure?market=replay',
+      '/strategies?research=replay',
+      '/factors?research=replay',
+      '/backtests',
+      '/settings/integrations',
+      '/alerts',
+      '/settings/notifications',
+      '/system',
+      '/blog',
+    ]);
+    expect(links[links.length - 1]).toHaveAttribute('aria-current', 'page');
+  });
+
   it.each([
     ['/options/flow', '期权流水', /^观察与核验记录$/, false],
     ['/options/exposure', '期权敞口', /^GEX 分布$/, false],

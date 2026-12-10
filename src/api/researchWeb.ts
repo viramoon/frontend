@@ -10,7 +10,7 @@ import type {
   RunRequest,
   RunResult,
   RunSummary,
-} from '../features/research/adapter';
+} from '../domain/research/adapter';
 import { adminMutationHeaders, privateOptions } from './adminWeb';
 import {
   isJobId,
