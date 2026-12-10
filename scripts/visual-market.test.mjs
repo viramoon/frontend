@@ -111,6 +111,40 @@ async function assertRendered(locator) {
   assert.ok(png.readUInt32BE(20) > 0);
 }
 
+test('mobile dashboard keeps the seven benchmark slots in a scrollable strip', async () => {
+  await withTerminal({ width: 390, height: 844 }, async (page) => {
+    const strip = page.getByRole('region', { name: '宏观基准' });
+    const list = strip.getByRole('list');
+    const cells = list.getByRole('listitem');
+    assert.deepEqual(await cells.locator('strong').allTextContents(), [
+      'SPX',
+      'NDX',
+      'VIX',
+      'US10Y',
+      'DXY',
+      'BTC',
+      'ETH',
+    ]);
+    assert.equal(await cells.nth(3).getByText('未接入').count(), 1);
+    assert.equal(
+      await cells.nth(5).getByText('67529.712500', { exact: false }).count(),
+      1,
+    );
+    assert.equal(await cells.nth(5).getByText(/延迟/).count(), 1);
+    assert.ok(
+      await list.evaluate(
+        (element) => element.scrollWidth > element.clientWidth,
+      ),
+    );
+    assert.ok(
+      await page.evaluate(() => {
+        const root = globalThis.document.documentElement;
+        return root.scrollWidth <= root.clientWidth;
+      }),
+    );
+  });
+});
+
 test('desktop chart captures only the seeded synthetic replay', async () => {
   await withTerminal(
     { width: 1440, height: 960 },

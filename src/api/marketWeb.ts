@@ -68,6 +68,11 @@ import {
   type ProductWindow,
 } from './marketWebModel';
 import { openMarketStream } from './marketWebStream';
+import { readMarketBenchmarks } from './marketBenchmarks';
+import type {
+  Benchmark,
+  BenchmarkReading,
+} from '../domain/market/benchmarkData';
 
 const path = { id: 'default' };
 const walPageSize = 4096;
@@ -526,6 +531,7 @@ type WatchOptions = Parameters<NonNullable<MarketDataAdapter['watch']>>[1];
 
 export function createWebMarketAdapter(): MarketDataAdapter & {
   start(): () => void;
+  benchmark(symbol: Benchmark): BenchmarkReading;
 } {
   const listeners = new Set<() => void>();
   let revision = 0;
@@ -539,6 +545,7 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
   let tracks: Track[] = [];
   const windows = new Map<string, ProductWindow>();
   let statuses = new Map<string, InstrumentStatus>();
+  let benchmarks = new Map<Benchmark, BenchmarkReading>();
   let watchlist: Watchlist | undefined;
   let focus: string | null | undefined;
   let focusWriteVersion = 0;
@@ -574,6 +581,7 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
     stopEvents?.();
     instruments = [];
     tracks = [];
+    benchmarks.clear();
     windows.clear();
     watchlist = undefined;
     focus = undefined;
@@ -709,6 +717,11 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
       instruments = [...view.instruments.values()];
       tracks = view.tracks;
       statuses = new Map(observed.map((item) => [item.instrument, item]));
+      benchmarks = readMarketBenchmarks(
+        tracks,
+        statuses,
+        discovered.some((item) => item.status === 'rejected'),
+      );
       if (!watchlist || saved.data.revision >= watchlist.revision)
         watchlist = saved.data;
       // A catalog reply can predate a focus write and its readback.
@@ -727,6 +740,7 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
       if (denied(error)) revoke();
       else {
         catalog = 'unavailable';
+        benchmarks.clear();
         clearSelection();
         instruments = [];
         publish();
@@ -1033,6 +1047,10 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
   };
 
   return {
+    benchmark(symbol) {
+      if (catalog === 'loading') return { status: 'loading' };
+      return benchmarks.get(symbol) ?? { status: 'unavailable' };
+    },
     get instruments() {
       return instruments;
     },
