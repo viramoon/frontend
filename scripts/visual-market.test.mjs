@@ -17,6 +17,7 @@ before(async () => {
   };
   responses = new Map([
     ['/dashboard', index],
+    ['/trading', index],
     ['/alerts', index],
     ['/settings/notifications', index],
     ['/options/flow', index],
@@ -164,6 +165,73 @@ test('mobile depth drawer explains dates before synthetic collection', async () 
     await drawer.getByRole('table', { name: 'L1 最优报价' }).waitFor();
   });
 });
+
+test('desktop trading shows exact cumulative depth only on a synchronized book', async () => {
+  await withOfflinePage(
+    { width: 1440, height: 900 },
+    '/trading',
+    async (page) => {
+      const terminal = page.getByRole('region', { name: '行情终端' });
+      await terminal.getByRole('button', { name: /AAPL/ }).first().click();
+      const depth = terminal.getByRole('region', { name: '盘口深度' });
+      const ladder = depth.getByRole('table', { name: '场所订单簿' });
+      const levels = ladder.getByRole('rowheader');
+      const mode = depth.getByRole('group', { name: '深度显示口径' });
+      const cumulative = mode.getByRole('button', { name: '累计深度' });
+      await ladder.waitFor();
+      assert.deepEqual(await levels.allTextContents(), [
+        '卖 4',
+        '卖 3',
+        '卖 2',
+        '卖 1',
+        '买 1',
+        '买 2',
+        '买 3',
+        '买 4',
+      ]);
+      await ladder.getByText('0.020000 USD', { exact: true }).waitFor();
+      assert.equal(
+        await mode
+          .getByRole('button', { name: '单档数量' })
+          .getAttribute('aria-pressed'),
+        'true',
+      );
+      await cumulative.focus();
+      await page.keyboard.press('Enter');
+      assert.equal(await cumulative.getAttribute('aria-pressed'), 'true');
+      const secondBid = ladder.getByRole('rowheader', { name: '买 2' });
+      assert.equal(
+        await secondBid.locator('..').getByRole('cell').last().textContent(),
+        '360',
+      );
+      assert.ok(
+        await ladder
+          .locator('tr[data-side="bid"]')
+          .first()
+          .evaluate((row) =>
+            row.ownerDocument.defaultView
+              .getComputedStyle(row)
+              .backgroundImage.includes('linear-gradient'),
+          ),
+      );
+      await assertRendered(depth);
+
+      await depth.getByRole('button', { name: '回放盘口断序' }).click();
+      await depth.getByText('当前盘口档位已隐藏。').waitFor();
+      assert.equal(await ladder.count(), 0);
+      assert.equal(await cumulative.count(), 0);
+      await depth.getByRole('button', { name: '回放后续增量' }).click();
+      assert.equal(await ladder.count(), 0);
+      await depth.getByRole('button', { name: '回放恢复快照' }).click();
+      await ladder.waitFor();
+      await terminal.getByLabel('起始日期').fill('2026-11-19');
+      await terminal.getByLabel('结束日期（不含）').fill('2026-11-20');
+      await depth.getByText('该区间没有返回盘口快照').waitFor();
+      assert.equal(await ladder.count(), 0);
+    },
+  );
+});
+
 test('desktop options routes distinguish observation, verification, hypothesis and OI date above the fold', async () => {
   const viewport = { width: 1440, height: 900 };
   await withOfflinePage(viewport, '/options/flow', async (page) => {
@@ -201,7 +269,26 @@ test('desktop options routes distinguish observation, verification, hypothesis a
     await page
       .getByRole('combobox', { name: '敞口情景' })
       .selectOption('callPositive');
-    await page.getByText('314.25', { exact: true }).waitFor();
+    const plot = page.getByRole('region', { name: '按行权价（USD）' });
+    await plot
+      .getByRole('listitem', { name: '行权价 312', exact: true })
+      .waitFor();
+    assert.ok(await plot.locator('.gamma-bar[data-sign="negative"]').count());
+    assert.ok(await plot.locator('.gamma-bar[data-sign="positive"]').count());
+    for (const marker of [
+      '现价 314.78',
+      'Gamma flip 314.25',
+      '正值 wall 316',
+      '负值 wall 312',
+    ]) {
+      await plot.getByText(marker, { exact: true }).waitFor();
+    }
+    await plot.getByText('其中 0DTE', { exact: true }).first().waitFor();
+    await assertRendered(plot);
+    await page
+      .getByRole('region', { name: 'Gamma flip' })
+      .getByText('314.25', { exact: true })
+      .waitFor();
     await page.getByText('后端情景网格的过零点（当前为合成样例）').waitFor();
     await page.getByText('查看情景网格点', { exact: true }).click();
     const grid = page.getByRole('table', { name: '情景网格点' });
@@ -215,46 +302,97 @@ test('desktop options routes distinguish observation, verification, hypothesis a
         gex,
       );
     }
+    await page
+      .locator('.option-page-heading')
+      .getByRole('combobox')
+      .selectOption('QQQ');
+    await page.getByText('暂无期权敞口数据').waitFor();
+    assert.equal(await plot.count(), 0);
   });
 });
 
 test('mobile options keeps evidence keyboard-accessible and contains wide input tables', async () => {
-  await withOfflinePage(
-    { width: 390, height: 844 },
-    '/options/flow',
-    async (page) => {
-      const volume = page.locator('summary').filter({ hasText: '累计放量' });
-      await volume.focus();
-      await page.keyboard.press('Enter');
-      await page.getByText(/单笔规模未知/).waitFor();
-      await page.getByText('无法回补逐笔').waitFor();
-      assert.equal(
-        await page.locator('html').evaluate((element) => element.scrollWidth),
-        390,
+  const viewport = { width: 320, height: 844 };
+  await withOfflinePage(viewport, '/options/flow', async (page) => {
+    const flow = page.getByRole('table', { name: '流水结果' });
+    const records = flow.locator('.flow-entry');
+    await records.first().waitFor();
+    for (const column of [
+      'time',
+      'contract',
+      'kind',
+      'direction',
+      'premium',
+      'status',
+    ]) {
+      const positions = await records
+        .locator(`.flow-cell-${column}`)
+        .evaluateAll((cells) =>
+          cells.map((cell) => cell.getBoundingClientRect().x),
+        );
+      assert.ok(
+        positions.length > 1 && positions.every((x) => x === positions[0]),
+        column,
       );
-      await page.getByRole('link', { name: '期权敞口' }).click();
-      const inputs = page.getByRole('region', {
-        name: '合约级 OI、IV 与 gamma',
-      });
-      await inputs.focus();
-      assert.equal(
-        await inputs.evaluate(
-          (element) => element === element.ownerDocument.activeElement,
-        ),
-        true,
-      );
-      assert.equal(
-        await inputs.evaluate(
-          (element) => element.scrollWidth > element.clientWidth,
-        ),
-        true,
-      );
-      assert.equal(
-        await page.locator('html').evaluate((element) => element.scrollWidth),
-        390,
-      );
-    },
-  );
+    }
+    for (const column of ['time', 'contract']) {
+      const dateFits = await records
+        .first()
+        .locator(`.flow-cell-${column} time`)
+        .evaluate((time) => {
+          const range = time.ownerDocument.createRange();
+          range.setStart(time.firstChild, 0);
+          range.setEnd(time.firstChild, 10);
+          return range.getClientRects().length === 1;
+        });
+      assert.ok(dateFits, column);
+    }
+    const volume = flow
+      .getByRole('row')
+      .filter({ hasText: '累计放量' })
+      .getByRole('button', { name: '证据', exact: true });
+    await volume.focus();
+    await page.keyboard.press('Enter');
+    await page.getByText(/单笔规模未知/).waitFor();
+    assert.equal(await volume.getAttribute('aria-expanded'), 'true');
+    await assertRendered(flow);
+    await page.getByText('无法回补逐笔').waitFor();
+    assert.equal(
+      await page.locator('html').evaluate((element) => element.scrollWidth),
+      viewport.width,
+    );
+    await page
+      .locator('.option-page-heading')
+      .getByRole('combobox')
+      .selectOption('QQQ');
+    await page.getByText('暂无期权流水数据').waitFor();
+    assert.equal(await flow.count(), 0);
+    await page
+      .locator('.option-page-heading')
+      .getByRole('combobox')
+      .selectOption('SPY');
+    await page.getByRole('link', { name: '期权敞口' }).click();
+    const inputs = page.getByRole('region', {
+      name: '合约级 OI、IV 与 gamma',
+    });
+    await inputs.focus();
+    assert.equal(
+      await inputs.evaluate(
+        (element) => element === element.ownerDocument.activeElement,
+      ),
+      true,
+    );
+    assert.equal(
+      await inputs.evaluate(
+        (element) => element.scrollWidth > element.clientWidth,
+      ),
+      true,
+    );
+    assert.equal(
+      await page.locator('html').evaluate((element) => element.scrollWidth),
+      viewport.width,
+    );
+  });
 });
 
 test('mobile W8 uses the live depth route and keeps the depth table keyboard accessible', async () => {

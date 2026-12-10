@@ -1,0 +1,106 @@
+.market-depth.market-order-book > p,
+.market-order-book .market-book-status > p,
+.market-order-book .terminal-data-class,
+.market-order-book .market-control {
+  font-size: 0.85rem;
+}
+
+.market-book-mode {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.market-book-mode button {
+  min-height: 2rem;
+  padding: 0.3rem 0.55rem;
+  border: 1px solid var(--market-divider);
+  border-radius: 0.35rem;
+  background: var(--paper);
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+.market-book-mode button:hover,
+.market-book-mode button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--surface-raised);
+  color: var(--accent);
+}
+
+.market-book-scroll {
+  min-width: 0;
+  overflow-x: auto;
+  border: 1px solid var(--market-divider);
+  border-radius: 0.45rem;
+  background: var(--paper);
+}
+
+.market-book-scroll:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.market-depth .market-book-ladder {
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.market-depth .market-book-ladder th,
+.market-depth .market-book-ladder td {
+  padding: 0.38rem 0.35rem;
+}
+
+.market-book-ladder thead {
+  border-bottom: 1px solid var(--market-divider);
+}
+
+.market-book-ladder [data-side='ask'] {
+  --book-side: var(--market-down);
+}
+
+.market-book-ladder [data-side='bid'] {
+  --book-side: var(--market-up);
+}
+
+.market-book-ladder tr[data-side] {
+  background: linear-gradient(
+    to left,
+    color-mix(in srgb, var(--book-side) 19%, transparent) var(--book-depth),
+    transparent var(--book-depth)
+  );
+}
+
+.market-book-ladder tr[data-side] th {
+  color: var(--book-side);
+}
+
+.market-depth .market-book-midpoint td {
+  padding: 0.48rem 0.35rem;
+  border-block: 1px solid var(--market-divider);
+  background: var(--surface-raised);
+}
+
+.market-book-midpoint dl {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+}
+
+.market-book-midpoint dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.market-book-midpoint dt {
+  color: var(--book-side, var(--muted));
+  font-family: inherit;
+  text-align: left;
+}
+
+.market-book-midpoint dd {
+  margin: 0;
+  font-family: var(--mono);
+}

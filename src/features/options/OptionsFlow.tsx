@@ -2,6 +2,7 @@ import { DataClassLabel } from '../../components/PanelDataClass';
 import { useState } from 'react';
 import { DataState, displayDataTime } from '../../components/TerminalStates';
 import { decimalKeys, readPremiumFilter } from './decimal';
+import { FlowTable } from './FlowTable';
 import type {
   FlowEntry,
   FlowReading,
@@ -69,8 +70,12 @@ function ContractLabel({
 }) {
   return (
     <span>
-      {contract.strike} {contract.right === 'call' ? 'Call' : 'Put'} ·{' '}
-      <time dateTime={contract.expiry}>{contract.expiry}</time>
+      <span className="flow-contract-number">{contract.strike}</span>{' '}
+      {contract.right === 'call' ? 'Call' : 'Put'}
+      <br />{' '}
+      <time className="flow-contract-number" dateTime={contract.expiry}>
+        {contract.expiry}
+      </time>
       {contract.expiry === sessionDate && ' · 0DTE'}
     </span>
   );
@@ -138,103 +143,61 @@ function HistoricalEvidence({ trade }: { trade: HistoricalTrade }) {
   );
 }
 
-function FlowRecord({
-  entry,
-  sessionDate,
-}: {
-  entry: FlowEntry;
-  sessionDate: string;
-}) {
+function FlowRecordEvidence({ entry }: { entry: FlowEntry }) {
   const observed = entry.kind === 'observation';
-  const premium = premiumOf(entry);
   return (
-    <li>
-      <details name="option-flow-evidence" className="option-record">
-        <summary>
-          <span className="option-record-main">
-            <span className={`terminal-badge ${observed ? 'delay' : ''}`}>
-              {entryStatus(entry)}
-            </span>
-            <ContractLabel
-              contract={entry.contract}
-              sessionDate={sessionDate}
-            />
-            <time className="option-note" dateTime={entry.eventTime}>
-              {displayDataTime(entry.eventTime)}
-            </time>
-            <span className="option-note">
-              {observed
-                ? entry.signal === 'volume'
-                  ? '累计放量'
-                  : '报价异动'
-                : `${conditionLabels[entry.condition]} · ${sideLabels[entry.side]}`}
-            </span>
-            <span className="option-number">
-              {observed ? '估计权利金额' : '权利金'}{' '}
-              {premium === null ? '—' : `${premium} USD`}
-            </span>
-          </span>
-          <span className="option-evidence-toggle">证据</span>
-        </summary>
-        <dl
-          className="option-facts option-evidence"
-          aria-label={`证据 ${entry.id}`}
-        >
+    <dl className="option-facts option-evidence">
+      <div>
+        <dt>记录 ID / 合约</dt>
+        <dd>
+          {entry.id} · {entry.contract.id}
+        </dd>
+      </div>
+      <div>
+        <dt>{observed ? '观察时间' : '成交时间'}</dt>
+        <dd>
+          <time dateTime={entry.eventTime}>
+            {displayDataTime(entry.eventTime)}
+          </time>
+        </dd>
+      </div>
+      <div>
+        <dt>{observed ? '接收时间' : '取得时间'}</dt>
+        <dd>
+          <time dateTime={entry.receivedAt}>
+            {displayDataTime(entry.receivedAt)}
+          </time>
+        </dd>
+      </div>
+      <div>
+        <dt>置信度</dt>
+        <dd>{confidenceLabels[entry.confidence]}</dd>
+      </div>
+      {observed ? (
+        <>
           <div>
-            <dt>记录 ID / 合约</dt>
+            <dt>订阅覆盖</dt>
+            <dd>{entry.coverage}</dd>
+          </div>
+          <div>
+            <dt>合约实际乘数</dt>
+            <dd>{entry.contract.multiplier}</dd>
+          </div>
+          <div>
+            <dt>线索依据</dt>
+            <dd>{entry.evidence}</dd>
+          </div>
+          <div>
+            <dt>观察窗口累计量差</dt>
             <dd>
-              {entry.id} · {entry.contract.id}
+              {entry.volumeDelta === null ? '未知' : `${entry.volumeDelta} 张`}
             </dd>
           </div>
-          <div>
-            <dt>{observed ? '观察时间' : '成交时间'}</dt>
-            <dd>
-              <time dateTime={entry.eventTime}>
-                {displayDataTime(entry.eventTime)}
-              </time>
-            </dd>
-          </div>
-          <div>
-            <dt>{observed ? '接收时间' : '取得时间'}</dt>
-            <dd>
-              <time dateTime={entry.receivedAt}>
-                {displayDataTime(entry.receivedAt)}
-              </time>
-            </dd>
-          </div>
-          <div>
-            <dt>置信度</dt>
-            <dd>{confidenceLabels[entry.confidence]}</dd>
-          </div>
-          {observed ? (
-            <>
-              <div>
-                <dt>订阅覆盖</dt>
-                <dd>{entry.coverage}</dd>
-              </div>
-              <div>
-                <dt>合约实际乘数</dt>
-                <dd>{entry.contract.multiplier}</dd>
-              </div>
-              <div>
-                <dt>线索依据</dt>
-                <dd>{entry.evidence}</dd>
-              </div>
-              <div>
-                <dt>观察窗口累计量差</dt>
-                <dd>
-                  {entry.volumeDelta === null
-                    ? '未知'
-                    : `${entry.volumeDelta} 张`}
-                </dd>
-              </div>
-            </>
-          ) : (
-            <HistoricalEvidence trade={entry} />
-          )}
-        </dl>
-      </details>
-    </li>
+        </>
+      ) : (
+        <HistoricalEvidence trade={entry} />
+      )}
+    </dl>
   );
 }
 
@@ -243,7 +206,10 @@ function FlowGaps({
   availableFrom,
 }: Pick<FlowReading, 'gaps' | 'availableFrom'>) {
   return (
-    <section className="option-panel" aria-labelledby="option-gaps">
+    <section
+      className="option-panel option-flow-panel"
+      aria-labelledby="option-gaps"
+    >
       <h2 id="option-gaps">未订阅时间段</h2>
       {availableFrom && (
         <DataClassLabel kind="detail" availableFrom={availableFrom} />
@@ -315,7 +281,10 @@ export function OptionsFlow({ reading }: { reading: FlowReading }) {
 
   return (
     <>
-      <section className="option-panel" aria-labelledby="option-flow-records">
+      <section
+        className="option-panel option-flow-panel"
+        aria-labelledby="option-flow-records"
+      >
         <header className="option-section-heading">
           <h2 id="option-flow-records">观察与核验记录</h2>
           {availableFrom && (
@@ -413,9 +382,6 @@ export function OptionsFlow({ reading }: { reading: FlowReading }) {
                 </select>
               </label>
             </div>
-            <p className="option-note" id="option-premium-note">
-              金额门槛含观察路径的估计值。0DTE 按回放交易业务日划分。
-            </p>
             {error ? (
               <p id="option-premium-error" role="alert">
                 请输入非负十进制金额。
@@ -423,16 +389,48 @@ export function OptionsFlow({ reading }: { reading: FlowReading }) {
             ) : visible.length === 0 ? (
               <DataState kind="empty" title="当前筛选无匹配记录" />
             ) : (
-              <ul className="option-list" aria-label="流水结果">
-                {visible.map((entry) => (
-                  <FlowRecord
-                    key={entry.id}
-                    entry={entry}
-                    sessionDate={sessionDate}
-                  />
-                ))}
-              </ul>
+              <FlowTable
+                label="流水结果"
+                entries={visible.map((entry) => ({
+                  id: entry.id,
+                  time: entry.eventTime,
+                  contract: (
+                    <ContractLabel
+                      contract={entry.contract}
+                      sessionDate={sessionDate}
+                    />
+                  ),
+                  kind:
+                    entry.kind === 'historical'
+                      ? conditionLabels[entry.condition]
+                      : entry.signal === 'volume'
+                        ? '累计放量'
+                        : '报价异动',
+                  direction:
+                    entry.kind === 'historical'
+                      ? sideLabels[entry.side]
+                      : sideLabels.unknown,
+                  premium: premiumOf(entry),
+                  estimated: entry.kind === 'observation',
+                  status: entryStatus(entry),
+                  marks:
+                    entry.kind === 'historical'
+                      ? entry.flags
+                          .filter((flag) => flag !== 'institutional')
+                          .map((flag) => flagLabels[flag])
+                      : undefined,
+                  largePremium:
+                    entry.kind === 'historical' &&
+                    entry.revision !== 'canceled' &&
+                    entry.flags.includes('institutional'),
+                  evidence: <FlowRecordEvidence entry={entry} />,
+                  evidenceLabel: `证据 ${entry.id}`,
+                }))}
+              />
             )}
+            <p className="option-note" id="option-premium-note">
+              金额门槛含观察路径的估计值。0DTE 按回放交易业务日划分。
+            </p>
           </>
         )}
       </section>

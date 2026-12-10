@@ -7,6 +7,7 @@ import {
   screen,
   within,
 } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../app/routes/AppRoutes';
@@ -187,6 +188,8 @@ describe('U2a 行情终端', () => {
     fireEvent.click(depth().getByRole('button', { name: '回放盘口断序' }));
     expect(depth().getByText(/盘口失同步/)).toBeVisible();
     expect(depth().queryByRole('table')).toBeNull();
+    expect(depth().queryByRole('button', { name: '累计深度' })).toBeNull();
+    expect(depth().queryByText('价差')).toBeNull();
     expect(quotes().getByRole('table', { name: 'L1 最优报价' })).toBeVisible();
     fireEvent.click(depth().getByRole('button', { name: '回放后续增量' }));
     expect(depth().queryByRole('table')).toBeNull();
@@ -197,6 +200,49 @@ describe('U2a 行情终端', () => {
         'cell',
       )[0].textContent,
     ).not.toBe(oldBestBid);
+  });
+
+  it('orders both sides around the spread and measures exact cumulative depth with the keyboard', async () => {
+    const user = userEvent.setup();
+    mountTrading();
+    choose('AAPL.XNAS');
+    const book = within(depth().getByRole('table', { name: '场所订单簿' }));
+    expect(
+      book.getAllByRole('rowheader').map((row) => row.textContent),
+    ).toEqual(['卖 4', '卖 3', '卖 2', '卖 1', '买 1', '买 2', '买 3', '买 4']);
+    expect(book.getByText('价差').nextElementSibling).toHaveTextContent(
+      '0.020000 USD',
+    );
+    expect(depth().getByRole('button', { name: '单档数量' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(book.queryByRole('columnheader', { name: '累计' })).toBeNull();
+
+    const toggle = depth().getByRole('button', { name: '累计深度' });
+    toggle.focus();
+    await user.keyboard('{Enter}');
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(book.getByRole('columnheader', { name: '累计' })).toBeVisible();
+    const askTwo = book.getByRole('row', { name: /^卖 2 / });
+    expect(
+      within(askTwo)
+        .getAllByRole('cell')
+        .slice(1)
+        .map((cell) => cell.textContent),
+    ).toEqual(['240', '360']);
+    expect(askTwo.style.getPropertyValue('--book-depth')).toBe(
+      'max(1px, 30.00%)',
+    );
+
+    choose('BTC-USD');
+    const cryptoBidTwo = depth().getByRole('row', { name: /^买 2 / });
+    expect(
+      within(cryptoBidTwo)
+        .getAllByRole('cell')
+        .slice(1)
+        .map((cell) => cell.textContent),
+    ).toEqual(['3.5782', '5.3673']);
   });
 
   it('disposes an old book subscription and discards late data when returning to a market', () => {
@@ -228,6 +274,11 @@ describe('U2a 行情终端', () => {
     choose('AAPL.XNAS');
     act(() => emitters[0](snapshot));
     expect(depth().getByText('9.0000100')).toBeVisible();
+    expect(depth().getByText('最优买').nextElementSibling).toHaveTextContent(
+      '12000.000012 USD',
+    );
+    expect(depth().queryByText('最优卖')).toBeNull();
+    expect(depth().queryByText('价差')).toBeNull();
 
     choose('MSFT.XNAS');
     expect(unsubscribe).toHaveBeenCalledOnce();

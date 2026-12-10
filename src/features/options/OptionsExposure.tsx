@@ -1,7 +1,7 @@
 import { DataClassLabel } from '../../components/PanelDataClass';
 import { useState } from 'react';
 import { DataState, displayDataTime } from '../../components/TerminalStates';
-import { decimalKeys, scaledDecimal } from './decimal';
+import { GammaExpiryTable, GammaStrikePlot } from './GammaDistribution';
 import {
   scenarioLabels,
   type ExposureReading,
@@ -10,76 +10,6 @@ import {
 } from './optionsData';
 
 type ReadyExposure = Extract<ExposureReading, { kind: 'ready' }>;
-type PlotRow = {
-  key: string;
-  label: string;
-  exposure: string;
-  zeroDte?: string | null;
-};
-
-function ExposureTable({
-  title,
-  rows,
-  showZeroDte,
-}: {
-  title: string;
-  rows: readonly PlotRow[];
-  showZeroDte?: boolean;
-}) {
-  const values = decimalKeys(rows.map(({ exposure }) => exposure));
-  const max = values.reduce((peak, value) => {
-    const magnitude = value < 0n ? -value : value;
-    return magnitude > peak ? magnitude : peak;
-  }, 0n);
-
-  return (
-    <div
-      className="option-table-scroll"
-      tabIndex={0}
-      role="region"
-      aria-label={title}
-    >
-      <table className="option-table">
-        <caption>{title}</caption>
-        <thead>
-          <tr>
-            <th scope="col">{showZeroDte ? '行权价' : '到期日'}</th>
-            <th scope="col">GEX（USD / 1%）</th>
-            {showZeroDte && <th scope="col">其中 0DTE</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row, index) => {
-            const value = values[index];
-            const negative = value < 0n;
-            const magnitude = negative ? -value : value;
-            const width =
-              max === 0n ? '0' : scaledDecimal((magnitude * 10000n) / max, 2);
-            return (
-              <tr key={row.key}>
-                <th scope="row">{row.label}</th>
-                <td className="option-number">
-                  <span className="option-plot" aria-hidden="true">
-                    <span className="option-plot-side negative">
-                      {negative && <i style={{ width: width + '%' }} />}
-                    </span>
-                    <span className="option-plot-side positive">
-                      {!negative && <i style={{ width: width + '%' }} />}
-                    </span>
-                  </span>
-                  {row.exposure}
-                </td>
-                {showZeroDte && (
-                  <td className="option-number">{row.zeroDte ?? '—'}</td>
-                )}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
-}
 
 function ExposureFlip({
   flip,
@@ -89,7 +19,7 @@ function ExposureFlip({
   fixture: boolean;
 }) {
   return (
-    <section className="option-panel" aria-labelledby="option-flip">
+    <section className="option-panel gamma-panel" aria-labelledby="option-flip">
       <h2 id="option-flip">Gamma flip</h2>
       <DataClassLabel kind="price-volume" />
       {flip.kind === 'not_evaluated' ? (
@@ -147,15 +77,21 @@ function ExposureFlip({
                 <caption className="option-visually-hidden">情景网格点</caption>
                 <thead>
                   <tr>
-                    <th scope="col">现货价格（USD）</th>
-                    <th scope="col">净 GEX（USD / 1%）</th>
+                    <th scope="col" className="gamma-number">
+                      现货价格（USD）
+                    </th>
+                    <th scope="col" className="gamma-number">
+                      净 GEX（USD / 1%）
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
                   {flip.grid.points.map(({ spot, exposure }) => (
                     <tr key={spot}>
-                      <th scope="row">{spot}</th>
-                      <td className="option-number">{exposure}</td>
+                      <th scope="row" className="gamma-number">
+                        {spot}
+                      </th>
+                      <td className="gamma-number">{exposure}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -174,7 +110,10 @@ function ExposureCoverage({ reading }: { reading: ReadyExposure }) {
     coverage.validContracts < coverage.candidateContracts ||
     coverage.totalOi === null;
   return (
-    <section className="option-panel" aria-labelledby="option-coverage">
+    <section
+      className="option-panel gamma-panel"
+      aria-labelledby="option-coverage"
+    >
       <header className="option-section-heading">
         <h2 id="option-coverage">覆盖与输入时间</h2>
         {partial && <span className="terminal-badge delay">局部估算</span>}
@@ -224,7 +163,10 @@ function ExposureCoverage({ reading }: { reading: ReadyExposure }) {
 
 function ExposureInputs({ reading }: { reading: ReadyExposure }) {
   return (
-    <section className="option-panel" aria-labelledby="option-contracts">
+    <section
+      className="option-panel gamma-panel"
+      aria-labelledby="option-contracts"
+    >
       <h2 id="option-contracts">合约级输入</h2>
       <DataClassLabel kind="price-volume" />
       <p className="option-note">OI 用张数，IV 用小数。— 表示缺值。</p>
@@ -241,12 +183,22 @@ function ExposureInputs({ reading }: { reading: ReadyExposure }) {
           <thead>
             <tr>
               <th scope="col">合约</th>
-              <th scope="col">行权价（USD）</th>
+              <th scope="col" className="gamma-number">
+                行权价（USD）
+              </th>
               <th scope="col">到期</th>
-              <th scope="col">乘数</th>
-              <th scope="col">OI</th>
-              <th scope="col">IV</th>
-              <th scope="col">gamma</th>
+              <th scope="col" className="gamma-number">
+                乘数
+              </th>
+              <th scope="col" className="gamma-number">
+                OI
+              </th>
+              <th scope="col" className="gamma-number">
+                IV
+              </th>
+              <th scope="col" className="gamma-number">
+                gamma
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -255,15 +207,15 @@ function ExposureInputs({ reading }: { reading: ReadyExposure }) {
                 <th scope="row">
                   {contract.id} · {contract.right === 'call' ? 'Call' : 'Put'}
                 </th>
-                <td>{contract.strike}</td>
+                <td className="gamma-number">{contract.strike}</td>
                 <td>
                   <time dateTime={contract.expiry}>{contract.expiry}</time>
                   {contract.expiry === reading.sessionDate && ' · 0DTE'}
                 </td>
-                <td>{contract.multiplier}</td>
-                <td>{contract.oi ?? '—'}</td>
-                <td>{contract.iv ?? '—'}</td>
-                <td>{contract.gamma ?? '—'}</td>
+                <td className="gamma-number">{contract.multiplier}</td>
+                <td className="gamma-number">{contract.oi ?? '—'}</td>
+                <td className="gamma-number">{contract.iv ?? '—'}</td>
+                <td className="gamma-number">{contract.gamma ?? '—'}</td>
               </tr>
             ))}
           </tbody>
@@ -295,7 +247,7 @@ export function OptionsExposure({
   return (
     <>
       <section
-        className="option-panel"
+        className="option-panel gamma-panel"
         aria-labelledby="option-exposure-series"
       >
         <header className="option-section-heading">
@@ -317,36 +269,42 @@ export function OptionsExposure({
             </select>
           </label>
         </header>
-        <p className="option-note">
+        <p className="gamma-summary">
           {scenarioLabels[scenario]} · 模型 {reading.modelVersion} · 标的价格{' '}
           {reading.spot} USD · 估值时点{' '}
           <time dateTime={reading.asOf}>{displayDataTime(reading.asOf)}</time>
         </p>
+        <GammaStrikePlot
+          title="按行权价（USD）"
+          concentration={scenario === 'absolute'}
+          references={{
+            spot: reading.spot,
+            walls: series.walls,
+            flips:
+              series.flip.kind === 'crossings'
+                ? series.flip.spots.map((lower) => ({ lower }))
+                : [],
+          }}
+          buckets={series.byStrike.map(({ strike, exposure, zeroDte }) => ({
+            label: strike,
+            exposure,
+            plotValue: exposure,
+            zeroDte,
+          }))}
+          showZeroDte
+        />
+        <GammaExpiryTable
+          title="按到期日"
+          buckets={series.byExpiry.map(({ expiry, exposure }) => ({
+            label: expiry === reading.sessionDate ? `${expiry} · 0DTE` : expiry,
+            exposure,
+            plotValue: exposure,
+          }))}
+        />
         <p className="option-note">
           每项表示标的变动 1% 对应的美元 delta 变化。方向由持仓假设给定。0DTE
           按估值交易业务日划分，— 表示没有有效的 0DTE 分量。
         </p>
-        <div className="option-columns">
-          <ExposureTable
-            title="按行权价（USD）"
-            rows={series.byStrike.map(({ strike, exposure, zeroDte }) => ({
-              key: strike,
-              label: strike,
-              exposure,
-              zeroDte,
-            }))}
-            showZeroDte
-          />
-          <ExposureTable
-            title="按到期日"
-            rows={series.byExpiry.map(({ expiry, exposure }) => ({
-              key: expiry,
-              label:
-                expiry === reading.sessionDate ? `${expiry} · 0DTE` : expiry,
-              exposure,
-            }))}
-          />
-        </div>
         <dl
           className="option-facts option-grid-facts option-walls"
           aria-label="Wall 行权价（USD）"
