@@ -135,29 +135,6 @@
   background: var(--surface-raised);
 }
 
-.option-record-main {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.35rem 0.7rem;
-  min-width: 0;
-  font-size: 0.85rem;
-}
-
-.option-evidence-toggle {
-  flex: none;
-  color: var(--accent);
-  font-size: 0.8rem;
-}
-
-.option-evidence-toggle::after {
-  content: ' ＋';
-}
-
-.option-record[open] .option-evidence-toggle::after {
-  content: ' −';
-}
-
 .option-evidence {
   padding: 0.75rem;
   border-top: 1px solid var(--line);
@@ -205,36 +182,6 @@
 
 .option-table thead {
   color: var(--muted);
-}
-
-.option-plot {
-  display: flex;
-  width: 100%;
-  min-width: 4rem;
-  align-items: center;
-  height: 0.65rem;
-  margin-bottom: 0.18rem;
-  background: #161428;
-}
-
-.option-plot-side {
-  display: flex;
-  width: 50%;
-  height: 100%;
-}
-
-.option-plot-side.negative {
-  justify-content: end;
-  border-inline-end: 1px solid var(--muted);
-}
-
-.option-plot-side i {
-  height: 100%;
-  background: #a9e5d6;
-}
-
-.option-plot-side.negative i {
-  background: #e9bcdf;
 }
 
 .option-walls {

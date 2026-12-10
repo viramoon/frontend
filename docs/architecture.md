@@ -27,10 +27,12 @@
 
 web 行情和合成回放都保留十进制源字符串。图表仅在传入 Lightweight Charts 时转成近似坐标，报价、成交、档位及主图读数使用原始精度。行情类别、时间、来源与时效见[行情终端](../src/features/market/README.md)，图表署名见[共享组件](../src/components/README.md)。
 
-陈旧的 L1 与历史 K 线可保留并标记陈旧。场所订单簿在断序、重置、陈旧或权限撤回时立即清空，等新快照恢复。窄屏使用自选和报价深度抽屉。顶部系统状态条继续使用 web 接口，使用 `?market=replay` 时行情面板显示 Fixture 标记。
+陈旧的 L1 与历史 K 线可保留并标记陈旧。场所盘口的双侧价格梯子按单档或累计数量显示深度。订单簿在断序、重置、陈旧、断开或权限撤回时立即清空档位与深度条，等新快照恢复。窄屏使用自选和报价深度抽屉。顶部系统状态条继续使用 web 接口，使用 `?market=replay` 时行情面板显示 Fixture 标记。
 
 主图、自选行情、L1 和永续摘要使用「价量历史」类别。盘口与逐笔使用「订单簿细节」类别，按标的、场所、产品及细节流分别读取采集起点，标出返回样本的时间范围或快照时点。[面板接入与筛选语义](../src/components/README.md#行情数据类别)
-期权与行情共享状态、来源与时间展示组件。期权合成回放继续展示观察、核验、缺口及敞口输入。[期权功能](../src/features/options/README.md) · [适配层](../src/api/README.md#期权视图适配层)
+期权与行情共享状态、来源与时间展示组件。期权流表将时间、合约和记录状态分列并提供行内证据。GEX 的行权价分布使用带正负轴和精确读数的横柱，0DTE 仍可独立读取。合成回放继续展示观察、核验、缺口及敞口输入。[期权功能](../src/features/options/README.md) · [适配层](../src/api/README.md#期权视图适配层)
+
+盘口梯子、GEX 横柱和期权流水只参考外部页面的公开布局，在现有 React 与 CSS 中独立实现。盘口参考交易所梯子和累计深度，GEX 参考按行权价分组的正负柱，流水参考列对齐和行内详情。此次没有引入 git submodule、fork、第三方源码或样式文件，也没有新增图表依赖。K 线继续使用 TradingView Lightweight Charts 5.3.0，保留可见署名和链接。[Binance](https://academy.binance.com/en/articles/what-is-an-order-book-and-how-does-it-work) · [Orderbook](https://github.com/mihailgaberov/orderbook) · [SpotGamma TRACE](https://spotgamma.com/trace/) · [Gex-Multi](https://github.com/itsfabtrading/Gex-Multi) · [Cheddar Flow](https://www.cheddarflow.com/)
 
 ## 请求、状态与刷新
 

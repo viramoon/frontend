@@ -25,7 +25,12 @@ function mount(page: 'flow' | 'exposure') {
 
 const summary = () =>
   within(screen.getByRole('region', { name: '期权数据摘要' }));
-const results = () => within(screen.getByRole('list', { name: '流水结果' }));
+const results = () => within(screen.getByRole('table', { name: '流水结果' }));
+const flowRow = (cell: HTMLElement) => within(cell.closest('tr')!);
+const flowRows = () =>
+  results()
+    .getAllByRole('row')
+    .filter((row) => within(row).queryByRole('button', { name: '证据' }));
 const choose = (name: string, value: string) =>
   fireEvent.change(screen.getByRole('combobox', { name }), {
     target: { value },
@@ -39,6 +44,17 @@ function row(table: string, label: string) {
     .map((cell) => cell.textContent);
 }
 
+function strike(label: string) {
+  const chart = within(screen.getByRole('region', { name: '按行权价（USD）' }));
+  return chart.getByRole('listitem', { name: `行权价 ${label}` });
+}
+
+function strikeValues(label: string) {
+  return within(strike(label))
+    .getAllByRole('definition')
+    .map((cell) => cell.textContent);
+}
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -47,7 +63,7 @@ afterEach(() => {
 describe('U2b 期权终端', () => {
   it('labels replay flow with the collection date and exposure panels as price-volume', async () => {
     const flow = mount('flow');
-    await screen.findByRole('list', { name: '流水结果' });
+    await screen.findByRole('table', { name: '流水结果' });
     for (const name of ['观察与核验记录', '未订阅时间段']) {
       const panel = within(screen.getByRole('region', { name }));
       const label = panel.getByText('数据类别 · 订单簿细节').parentElement!;
@@ -118,20 +134,18 @@ describe('U2b 期权终端', () => {
 
   it('keeps a cumulative volume clue and a quote anomaly separate from single-trade evidence', async () => {
     mount('flow');
-    await screen.findByRole('list', { name: '流水结果' });
+    await screen.findByRole('table', { name: '流水结果' });
     choose('记录类型', 'observation');
 
     expect(results().getAllByText('观察 · 待核验')).toHaveLength(2);
     const volume = results().getByText('累计放量');
     const quote = results().getByText('报价异动');
     expect(
-      within(volume.closest('summary')!).getByText('估计权利金额 90250 USD'),
+      flowRow(volume).getByRole('cell', { name: '90250 估计' }),
     ).toBeVisible();
-    expect(
-      within(quote.closest('summary')!).getByText('估计权利金额 —'),
-    ).toBeVisible();
+    expect(flowRow(quote).getByRole('cell', { name: '— 估计' })).toBeVisible();
 
-    fireEvent.click(volume.closest('summary')!);
+    fireEvent.click(flowRow(volume).getByRole('button', { name: '证据' }));
     const evidence = within(screen.getByLabelText('证据 sim-volume'));
     expect(evidence.getByText('轮换订阅 · 局部观察')).toBeVisible();
     expect(evidence.getByText('475 张')).toBeVisible();
@@ -141,13 +155,16 @@ describe('U2b 期权终端', () => {
 
   it('shows paired quote provenance, distinct same-second prints, and only suspected sweep or block labels', async () => {
     mount('flow');
-    await screen.findByRole('list', { name: '流水结果' });
+    await screen.findByRole('table', { name: '流水结果' });
     choose('记录类型', 'historical');
     choose('置信度', 'high');
 
-    const samePrice = results().getAllByText('权利金 64030 USD');
+    const samePrice = results().getAllByText('64030');
     expect(samePrice).toHaveLength(2);
-    fireEvent.click(samePrice[0].closest('summary')!);
+    const firstRow = flowRow(samePrice[0]);
+    expect(firstRow.getByText('疑似 block')).toBeVisible();
+    expect(firstRow.getByText('大额权利金')).toBeVisible();
+    fireEvent.click(firstRow.getByRole('button', { name: '证据' }));
     const first = within(screen.getByLabelText('证据 sim-verified-1'));
     expect(first.getByText('1.9 USD × 337 张 × 100 乘数')).toBeVisible();
     expect(first.getByText('成交时间')).toBeVisible();
@@ -156,19 +173,27 @@ describe('U2b 期权终端', () => {
     expect(first.getByText('SIM-SINGLE · 单腿')).toBeVisible();
     expect(first.getByText('fixture-conditions-v1')).toBeVisible();
     expect(first.getByText(/疑似 block、疑似机构规模/)).toBeVisible();
-    fireEvent.click(samePrice[1].closest('summary')!);
+    const secondRow = flowRow(samePrice[1]);
+    expect(secondRow.getByText('疑似 sweep')).toBeVisible();
+    fireEvent.click(secondRow.getByRole('button', { name: '证据' }));
     const second = within(screen.getByLabelText('证据 sim-verified-2'));
     expect(second.getByText(/疑似 sweep · 缺少可确认关联的证据/)).toBeVisible();
-    expect(results().getByText('单腿 · 推测主动卖')).toBeVisible();
+    expect(
+      results().getByRole('row', {
+        name: /单腿.*推测主动卖/,
+      }),
+    ).toBeVisible();
   });
 
   it('exposes missing or stale quotes, explicit multi-leg conditions, corrections and cancellations', async () => {
     mount('flow');
-    await screen.findByRole('list', { name: '流水结果' });
+    await screen.findByRole('table', { name: '流水结果' });
     choose('记录类型', 'unknown');
     expect(results().getAllByText('历史逐笔 · 已核验')).toHaveLength(2);
     fireEvent.click(
-      results().getByText('明确多腿 · 方向未知').closest('summary')!,
+      within(
+        results().getByRole('row', { name: /明确多腿.*方向未知/ }),
+      ).getByRole('button', { name: '证据' }),
     );
     const complex = within(screen.getByLabelText('证据 sim-complex-2'));
     expect(complex.getByText('无可用报价')).toBeVisible();
@@ -176,17 +201,19 @@ describe('U2b 期权终端', () => {
     expect(complex.getByText('已更正 · 关联 sim-complex-1')).toBeVisible();
 
     fireEvent.click(
-      results().getByText('未映射或缺失 · 方向未知').closest('summary')!,
+      within(
+        results().getByRole('row', { name: /未映射或缺失.*方向未知/ }),
+      ).getByRole('button', { name: '证据' }),
     );
     const stale = within(screen.getByLabelText('证据 sim-stale'));
     expect(stale.getByText(/报价陈旧/)).toBeVisible();
     expect(stale.getByText('1.9 USD × 11 张 × 50 乘数')).toBeVisible();
-    expect(results().getByText('权利金 1045 USD')).toBeVisible();
+    expect(results().getByRole('cell', { name: '1045' })).toBeVisible();
 
     choose('记录类型', 'canceled');
     const canceled = results().getByText('历史记录 · 已取消');
-    expect(results().getByText('权利金 —')).toBeVisible();
-    fireEvent.click(canceled.closest('summary')!);
+    expect(flowRow(canceled).getByRole('cell', { name: '—' })).toBeVisible();
+    fireEvent.click(flowRow(canceled).getByRole('button', { name: '证据' }));
     expect(
       screen.getByText('已取消 · 关联 sim-canceled-original'),
     ).toBeVisible();
@@ -195,34 +222,39 @@ describe('U2b 期权终端', () => {
 
   it('filters by trade condition independently of other filters', async () => {
     mount('flow');
-    await screen.findByRole('list', { name: '流水结果' });
+    await screen.findByRole('table', { name: '流水结果' });
     choose('成交条件', 'complex');
 
-    const rows = results().getAllByRole('listitem');
+    const rows = flowRows();
     expect(rows).toHaveLength(1);
-    expect(within(rows[0]).getByText('明确多腿 · 方向未知')).toBeVisible();
+    expect(
+      within(rows[0]).getByRole('cell', { name: '明确多腿' }),
+    ).toBeVisible();
+    expect(
+      within(rows[0]).getByRole('cell', { name: '方向未知' }),
+    ).toBeVisible();
   });
 
   it('filters by confidence independently of other filters', async () => {
     mount('flow');
-    await screen.findByRole('list', { name: '流水结果' });
+    await screen.findByRole('table', { name: '流水结果' });
     choose('置信度', 'high');
 
-    expect(results().getAllByRole('listitem')).toHaveLength(3);
-    expect(results().getAllByText('权利金 64030 USD')).toHaveLength(2);
-    expect(results().getByText('权利金 4940 USD')).toBeVisible();
+    expect(flowRows()).toHaveLength(3);
+    expect(results().getAllByText('64030')).toHaveLength(2);
+    expect(results().getByRole('cell', { name: '4940' })).toBeVisible();
   });
 
   it('combines expiry, 0DTE, condition, confidence and exact premium filters', async () => {
     mount('flow');
-    await screen.findByRole('list', { name: '流水结果' });
+    await screen.findByRole('table', { name: '流水结果' });
 
     choose('成交条件', 'single');
     choose('置信度', 'high');
     choose('到期日', '2026-11-19');
     choose('期限分组', 'zero');
     expect(results().getAllByText('历史逐笔 · 已核验')).toHaveLength(1);
-    expect(results().getByText('权利金 4940 USD')).toBeVisible();
+    expect(results().getByRole('cell', { name: '4940' })).toBeVisible();
 
     const premium = screen.getByRole('textbox', {
       name: '最低权利金额（USD）',
@@ -230,7 +262,7 @@ describe('U2b 期权终端', () => {
     fireEvent.change(premium, { target: { value: '4940.0000000000000001' } });
     expect(screen.getByText('当前筛选无匹配记录')).toBeVisible();
     fireEvent.change(premium, { target: { value: '4940.0000000000000000' } });
-    expect(results().getByText('权利金 4940 USD')).toBeVisible();
+    expect(results().getByRole('cell', { name: '4940' })).toBeVisible();
     fireEvent.change(premium, { target: { value: '1e5' } });
     expect(screen.getByRole('alert')).toHaveTextContent('请输入非负十进制金额');
     expect(premium).toHaveAttribute('aria-invalid', 'true');
@@ -241,7 +273,7 @@ describe('U2b 期权终端', () => {
 
   it('shows unfillable gaps outside the record filters and distinguishes a truly empty flow', async () => {
     mount('flow');
-    await screen.findByRole('list', { name: '流水结果' });
+    await screen.findByRole('table', { name: '流水结果' });
     choose('记录类型', 'observation');
     const gaps = within(screen.getByRole('region', { name: '未订阅时间段' }));
     expect(gaps.getByText('无法回补逐笔')).toBeVisible();
@@ -258,15 +290,36 @@ describe('U2b 期权终端', () => {
 
   it('renders precise signed strike and expiry buckets, walls and separate 0DTE values', async () => {
     mount('exposure');
-    const strikeName = '按行权价（USD）';
-    await screen.findByRole('table', { name: strikeName });
+    const figure = await screen.findByRole('region', {
+      name: '按行权价（USD）',
+    });
+    const chart = within(figure);
     const walls = within(screen.getByLabelText('Wall 行权价（USD）'));
 
-    expect(row(strikeName, '316')).toEqual([
+    expect(chart.queryByRole('table')).toBeNull();
+    expect(
+      chart
+        .getAllByRole('listitem', { name: /^行权价 / })
+        .map((item) => item.getAttribute('aria-label')),
+    ).toEqual(['行权价 312', '行权价 314', '行权价 316']);
+    expect(chart.getByText('现价').parentElement).toHaveTextContent(
+      '现价 314.78',
+    );
+    expect(chart.getByText('绝对 wall').parentElement).toHaveTextContent(
+      '绝对 wall 316',
+    );
+    expect(strikeValues('316')).toEqual([
       '981462.666343566',
       '67949.027422542',
     ]);
-    expect(row(strikeName, '314')).toEqual(['0', '0']);
+    expect(strike('316').querySelector('.gamma-bar-fill')).toHaveStyle({
+      width: '100%',
+    });
+    expect(strikeValues('314')).toEqual(['0', '0']);
+    expect(strike('314').querySelector('.gamma-bar')).toHaveAttribute(
+      'data-sign',
+      'neutral',
+    );
     expect(row('按到期日', '2026-11-19 · 0DTE')).toEqual(['426291.204603206']);
     expect(row('按到期日', '2026-11-27')).toEqual(['913513.638921024']);
     expect(
@@ -274,30 +327,44 @@ describe('U2b 期权终端', () => {
     ).toEqual(['316', '无', '无']);
 
     choose('敞口情景', 'dealerShort');
-    expect(row(strikeName, '316')).toEqual([
+    expect(strikeValues('316')).toEqual([
       '-981462.666343566',
       '-67949.027422542',
     ]);
+    expect(strike('316').querySelector('.gamma-bar')).toHaveAttribute(
+      'data-sign',
+      'negative',
+    );
+    expect(chart.getByText('负值 wall').parentElement).toHaveTextContent(
+      '负值 wall 316',
+    );
     expect(
       walls.getAllByRole('definition').map((item) => item.textContent),
     ).toEqual(['316', '无', '316']);
     choose('敞口情景', 'dealerLong');
-    expect(row(strikeName, '316')).toEqual([
+    expect(strikeValues('316')).toEqual([
       '981462.666343566',
       '67949.027422542',
     ]);
+    expect(strike('316').querySelector('.gamma-bar')).toHaveAttribute(
+      'data-sign',
+      'positive',
+    );
     expect(
       walls.getAllByRole('definition').map((item) => item.textContent),
     ).toEqual(['316', '316', '无']);
     choose('敞口情景', 'callPositive');
-    expect(row(strikeName, '312')).toEqual([
+    expect(strikeValues('312')).toEqual([
       '-358342.177180664',
       '-358342.177180664',
     ]);
-    expect(row(strikeName, '316')).toEqual([
+    expect(strikeValues('316')).toEqual([
       '620667.108700518',
       '67949.027422542',
     ]);
+    expect(chart.getByText('Gamma flip').parentElement).toHaveTextContent(
+      'Gamma flip 314.25',
+    );
     expect(
       walls.getAllByRole('definition').map((item) => item.textContent),
     ).toEqual(['316', '316', '312']);

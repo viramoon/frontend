@@ -247,10 +247,21 @@ it('pushes exact evidence, retains applied observations, and resumes by opaque I
   const newFrame = observation(newest, '18446744073709551613', 1);
   const oldFrame = observation(older, '18446744073709551612', 2);
   await first.send(newFrame + oldFrame + newFrame);
-  const pushed = await screen.findAllByText(/累计放量.*待历史核验/);
+  const pushed = await screen.findAllByRole('row', {
+    name: /累计放量.*待历史核验/,
+  });
   expect(pushed).toHaveLength(2);
-  fireEvent.click(pushed[1]);
-  const evidence = within(pushed[1].closest('details')!);
+  const pushedRow = within(pushed[1]);
+  expect(
+    pushedRow.getByRole('cell', {
+      name: '1000000.000000000000000001 估计',
+    }),
+  ).toBeVisible();
+  const disclose = pushedRow.getByRole('button', { name: '证据' });
+  fireEvent.click(disclose);
+  const evidence = within(
+    document.getElementById(disclose.getAttribute('aria-controls')!)!,
+  );
   expect(evidence.getByText(/实测累计量差 9007199254740993/)).toBeVisible();
   expect(
     evidence.getByText(/估计权利金额 1000000\.000000000000000001/),
@@ -263,7 +274,9 @@ it('pushes exact evidence, retains applied observations, and resumes by opaque I
 
   await first.close();
   expect(await screen.findByText(/观察流已断开，正在续传/)).toBeVisible();
-  expect(screen.getAllByText(/累计放量.*待历史核验/)).toHaveLength(2);
+  expect(
+    screen.getAllByRole('row', { name: /累计放量.*待历史核验/ }),
+  ).toHaveLength(2);
   await waitFor(() => expect(calls).toHaveLength(2), { timeout: 3000 });
   expect(calls[1].headers.get('Last-Event-ID')).toBe(newest);
   await second.send(
@@ -271,8 +284,12 @@ it('pushes exact evidence, retains applied observations, and resumes by opaque I
       oldFrame +
       observation(cursor('following'), '18446744073709551615', 3),
   );
-  expect(await screen.findByText(/13:30:03.*待历史核验/)).toBeVisible();
-  expect(screen.getAllByText(/累计放量.*待历史核验/)).toHaveLength(3);
+  expect(
+    await screen.findByRole('row', { name: /13:30:03.*待历史核验/ }),
+  ).toBeVisible();
+  expect(
+    screen.getAllByRole('row', { name: /累计放量.*待历史核验/ }),
+  ).toHaveLength(3);
   expect(screen.getByText('正在接收实时观察')).toBeVisible();
 });
 
@@ -295,7 +312,9 @@ it('discards the old view and stream on reset, then uses the same-contract REST 
   await first.send(
     live(cursor('base')) + observation(cursor('obsolete'), '4', 1),
   );
-  expect(await screen.findByText(/13:30:01.*待历史核验/)).toBeVisible();
+  expect(
+    await screen.findByRole('row', { name: /13:30:01.*待历史核验/ }),
+  ).toBeVisible();
   await first.send(reset + observation(cursor('late-old-frame'), '5', 2));
   expect(await screen.findByText(/观察流已重置/)).toBeVisible();
   expect(screen.queryByText(/累计放量/)).toBeNull();
@@ -308,11 +327,15 @@ it('discards the old view and stream on reset, then uses the same-contract REST 
   await act(async () =>
     pending.resolve(snapshotResponse(recoveryUrl, acquired, [clue(3)])),
   );
-  expect(await screen.findByText(/13:30:03.*待历史核验/)).toBeVisible();
+  expect(
+    await screen.findByRole('row', { name: /13:30:03.*待历史核验/ }),
+  ).toBeVisible();
   await waitFor(() => expect(calls).toHaveLength(3));
   expect(calls[2].headers.get('Last-Event-ID')).toBe(acquired);
   await second.send(live(acquired) + observation(cursor('fresh'), '7', 4));
-  expect(await screen.findByText(/13:30:04.*待历史核验/)).toBeVisible();
+  expect(
+    await screen.findByRole('row', { name: /13:30:04.*待历史核验/ }),
+  ).toBeVisible();
   expect(screen.getAllByText(/累计放量/)).toHaveLength(2);
 });
 
@@ -504,14 +527,18 @@ it('reselects the original chain row after a manual contract subscription', asyn
         cursor('manual-observation'),
       ),
   );
-  expect(await screen.findByText(/13:30:01.*待历史核验/)).toBeVisible();
+  expect(
+    await screen.findByRole('row', { name: /13:30:01.*待历史核验/ }),
+  ).toBeVisible();
 
   fireEvent.click(chainRow);
   expect(screen.getByLabelText('流水合约 IBKR ConId')).toHaveValue(contract);
   expect(
     screen.queryByRole('region', { name: '实时观察 · 合约 9002' }),
   ).toBeNull();
-  expect(screen.queryByText(/13:30:01.*待历史核验/)).toBeNull();
+  expect(
+    screen.queryByRole('row', { name: /13:30:01.*待历史核验/ }),
+  ).toBeNull();
   expect(manualRequest.signal.aborted).toBe(true);
   await waitFor(() => expect(manualStream.cancel).toHaveBeenCalledOnce());
   expect(calls).toHaveLength(2);
@@ -524,10 +551,14 @@ it('reselects the original chain row after a manual contract subscription', asyn
   await chainStream.send(
     live(cursor('chain-base')) + observation(cursor('chain-clue'), '1', 2),
   );
-  expect(await screen.findByText(/13:30:02.*待历史核验/)).toBeVisible();
+  expect(
+    await screen.findByRole('row', { name: /13:30:02.*待历史核验/ }),
+  ).toBeVisible();
 
   fireEvent.click(chainRow);
-  expect(screen.getByText(/13:30:02.*待历史核验/)).toBeVisible();
+  expect(
+    screen.getByRole('row', { name: /13:30:02.*待历史核验/ }),
+  ).toBeVisible();
   expect(chainRequest.signal.aborted).toBe(false);
   expect(calls).toHaveLength(3);
 });

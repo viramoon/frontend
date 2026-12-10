@@ -21,11 +21,11 @@ export type BookState =
   | ({ kind: 'current'; asOf: string } & Position & Levels)
   | { kind: 'waiting'; position?: Position; reason: string };
 
-// The adapter validates wire-level decimals. Scale only for comparison and
-// price identity, keeping the original strings for display.
-function priceKey(value: string) {
+// The adapter validates wire-level decimals. Keep the original strings for
+// display and convert to scaled integers for comparison and arithmetic.
+export function bookDecimal(value: string, places = 28) {
   const [whole, fraction = ''] = value.split('.');
-  return BigInt(whole + fraction.padEnd(28, '0'));
+  return BigInt(whole + fraction.padEnd(places, '0'));
 }
 
 function updateLevels(
@@ -34,12 +34,12 @@ function updateLevels(
   side: Side,
 ) {
   const levels = new Map(
-    current.map((level) => [priceKey(level.price), level]),
+    current.map((level) => [bookDecimal(level.price), level]),
   );
   for (const update of updates) {
     if (update.side !== side) continue;
-    const key = priceKey(update.price);
-    if (priceKey(update.quantity) === 0n) levels.delete(key);
+    const key = bookDecimal(update.price);
+    if (bookDecimal(update.quantity) === 0n) levels.delete(key);
     else levels.set(key, { price: update.price, quantity: update.quantity });
   }
   return Array.from(levels)

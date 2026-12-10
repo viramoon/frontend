@@ -18,6 +18,7 @@ import type {
   OptionFlowObservationPage,
   OptionFlowVerificationPage,
   ProductPolicy,
+  VerifiedTrade,
 } from '../../api/generated/types.gen';
 import {
   watchOptionFlow,
@@ -26,6 +27,9 @@ import {
 } from '../../api/optionsFlowWeb';
 import { DataClassLabel } from '../../components/PanelDataClass';
 import { DataState, displayDataTime } from '../../components/TerminalStates';
+import { decimalKeys } from './decimal';
+import { FlowTable, type FlowTableEntry } from './FlowTable';
+import { GammaExpiryTable, GammaStrikePlot } from './GammaDistribution';
 import './options.css';
 
 const unknown = '未知';
@@ -40,9 +44,9 @@ const depthSymbols: DepthSymbol[] = [
   'TSLA',
 ];
 const scenarios: Record<DealerScenario, string> = {
-  absolute: '绝对集中度',
-  dealer_short: '做市商净卖假设',
-  dealer_long: '做市商净买假设',
+  absolute: '绝对 gamma 集中度',
+  dealer_short: '客户净买 · 做市商净卖',
+  dealer_long: '客户净卖 · 做市商净买',
   call_long_put_short: 'Call 正 / Put 负假设',
 };
 
@@ -349,7 +353,10 @@ function Flow({
     setRequest(query);
   }
   return (
-    <section className="option-panel" aria-labelledby="live-option-flow">
+    <section
+      className="option-panel option-flow-panel"
+      aria-labelledby="live-option-flow"
+    >
       <h2 id="live-option-flow">观察与历史核验</h2>
       <DataClassLabel kind="detail" />
       <form className="option-filters" onSubmit={load}>
@@ -476,9 +483,14 @@ function LiveFlow({ conId }: { conId: number }) {
       {view.status === 'live' && view.rows.length === 0 && (
         <DataState kind="empty" title="暂无实时观察线索" />
       )}
-      {view.rows.map(({ id, observation, access }) => (
-        <ObservationDetails key={id} item={observation} access={access} />
-      ))}
+      {view.rows.length > 0 && (
+        <FlowTable
+          label="实时观察流水"
+          entries={view.rows.map(({ id, observation, access }) =>
+            observationTableEntry(id, observation, access),
+          )}
+        />
+      )}
     </section>
   );
 }
@@ -486,24 +498,52 @@ function LiveFlow({ conId }: { conId: number }) {
 function ObservationRows({ page }: { page: OptionFlowObservationPage }) {
   return (
     <>
-      <Source access={page.access} at={page.as_of} />
-      {!page.items.length && (
+      {page.items.length === 0 ? (
         <DataState kind="empty" title="所选区间暂无观察线索" />
+      ) : (
+        <FlowTable
+          label="观察流水"
+          entries={page.items.map((item, index) => {
+            const { clue } = item;
+            return observationTableEntry(
+              `${clue.generation}/${clue.observed_at}/${clue.observation.kind}/${index}`,
+              item,
+            );
+          })}
+        />
       )}
-      {page.items.map((item, index) => {
-        const { clue } = item;
-        return (
-          <ObservationDetails
-            key={`${clue.generation}/${clue.observed_at}/${clue.observation.kind}/${index}`}
-            item={item}
-          />
-        );
-      })}
+      <Source access={page.access} at={page.as_of} />
     </>
   );
 }
 
-function ObservationDetails({
+function observationTableEntry(
+  id: string,
+  item: OptionFlowObservation,
+  access?: ProductPolicy,
+): FlowTableEntry {
+  const { clue } = item;
+  const evidence = clue.observation;
+  const volume = evidence.kind === 'volume_increase';
+  return {
+    id,
+    time: clue.observed_at,
+    contract: (
+      <span className="flow-contract-number">
+        ConId {clue.con_id}
+        <br /> <time dateTime={clue.cohort.expiry}>{clue.cohort.expiry}</time>
+      </span>
+    ),
+    kind: volume ? '累计放量' : '报价异动',
+    direction: '方向未知',
+    premium: volume ? (evidence.evidence.estimated_premium ?? null) : null,
+    estimated: true,
+    status: '待历史核验',
+    evidence: <ObservationEvidence item={item} access={access} />,
+  };
+}
+
+function ObservationEvidence({
   item: { clue, coverage, budget },
   access,
 }: {
@@ -511,12 +551,15 @@ function ObservationDetails({
   access?: ProductPolicy;
 }) {
   return (
-    <details>
-      <summary>
-        {clue.observation.kind === 'volume_increase' ? '累计放量' : '报价异动'}{' '}
-        · {displayDataTime(clue.observed_at)} · 待历史核验
-      </summary>
+    <>
       {access && <Source access={access} />}
+      <p>
+        观察代次 {clue.generation} · 观察时间{' '}
+        <time dateTime={clue.observed_at}>
+          {displayDataTime(clue.observed_at)}
+        </time>{' '}
+        · 置信度未知
+      </p>
       <p>
         规则 {clue.rule_version} · 乘数 {clue.multiplier} · 调度状态{' '}
         {budget.phase}
@@ -533,76 +576,95 @@ function ObservationDetails({
           {clue.observation.evidence.typical_spread}
         </p>
       )}
-      <p>
-        {coverage
-          ? `订阅区间 ${coverage.covered.length} · 未订阅 ${coverage.uncovered.length} · 覆盖未知 ${coverage.unknown.length}`
-          : '订阅覆盖未知'}
-      </p>
-    </details>
+      <CoverageEvidence coverage={coverage} />
+    </>
   );
+}
+
+function CoverageEvidence({
+  coverage,
+}: {
+  coverage: OptionFlowObservation['coverage'];
+}) {
+  if (!coverage) return <p>订阅覆盖未知</p>;
+  return (
+    <>
+      <p>
+        订阅区间 {coverage.covered.length} · 未订阅 {coverage.uncovered.length}{' '}
+        · 覆盖未知 {coverage.unknown.length}
+      </p>
+      {coverage.uncovered.length > 0 && (
+        <ul aria-label="未订阅时间段">
+          {coverage.uncovered.map(({ start, end }) => (
+            <li key={`${start}/${end}`}>
+              {displayDataTime(start)} 至 {displayDataTime(end)}（不含末端）
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+const verificationStatuses = {
+  active: '已核验',
+  pending_verification: '待历史核验',
+  superseded: '已被替换',
+  cancelled: '已取消',
+  applied_cancellation: '取消已应用',
+  unresolved_amendment: '更正待解析',
+  non_trade_marker: '非成交标记',
+} satisfies Record<VerifiedTrade['status'], string>;
+
+const verificationDirections = {
+  estimated_buy: '推测主动买',
+  estimated_sell: '推测主动卖',
+  unknown: '方向未知',
+} satisfies Record<VerifiedTrade['inference']['direction'], string>;
+
+const verificationConditions = {
+  regular: '普通成交',
+  complex_leg: '明确多腿',
+  provider_sweep: '成交条件',
+  provider_block: '成交条件',
+  correction: '更正',
+  cancellation: '取消',
+} as const;
+
+function reachesThreshold(
+  value: string | null,
+  threshold: string | null | undefined,
+) {
+  if (value === null || threshold == null) return false;
+  const [amount, floor] = decimalKeys([value, threshold]);
+  return amount >= floor;
 }
 
 function VerificationRows({ page }: { page: OptionFlowVerificationPage }) {
   return (
     <>
-      <Source access={page.access} at={page.verified_at} />
       <p>
         已核验 {page.counts.verified} · 方向未知 {page.counts.unknown} ·
         不可用区间 {page.counts.unavailable_intervals} · 待核验区间{' '}
         {page.counts.pending_intervals}
       </p>
-      {!page.trades.length && (
+      {page.trades.length === 0 ? (
         <DataState kind="empty" title="所选区间暂无核验成交" />
+      ) : (
+        <FlowTable
+          label="核验流水"
+          entries={page.trades.map((entry) =>
+            verificationTableEntry(
+              entry,
+              page.con_id,
+              page.observation_coverage,
+            ),
+          )}
+        />
       )}
-      {page.trades.map(
-        ({
-          trade,
-          status,
-          inference,
-          condition,
-          premium,
-          link,
-          suspected_scale,
-        }) => (
-          <details
-            key={`${trade.batch.requested_start}/${trade.batch.page}/${trade.row.occurred_at}/${trade.occurrence}`}
-          >
-            <summary>
-              核验成交 · {displayDataTime(trade.row.occurred_at)} ·{' '}
-              {trade.row.price} × {trade.row.quantity} · {status}
-            </summary>
-            <p>
-              场所 {trade.row.exchange} · 取得时间{' '}
-              {displayDataTime(trade.batch.obtained_at)} · 权利金额{' '}
-              {premium ?? unknown}
-            </p>
-            <p>
-              方向 {inference.direction} · 置信度 {inference.confidence} ·{' '}
-              {inference.reason} · 规则 {inference.rule_version}
-            </p>
-            <p>
-              原始条件 {trade.row.special_conditions || '无'} · 映射{' '}
-              {condition.mapping_version} ·{' '}
-              {condition.meaning.status === 'mapped'
-                ? condition.meaning.condition
-                : condition.meaning.status}
-            </p>
-            {inference.quote && (
-              <p>
-                报价证据 {inference.quote.quote.row.bid ?? unknown} /{' '}
-                {inference.quote.quote.row.ask ?? unknown} ·{' '}
-                {inference.quote.age_ms} ms
-              </p>
-            )}
-            {link && <p>成交关联 {link.action.kind}</p>}
-            <p>
-              规模判定 {suspected_scale.block_contracts_threshold ?? unknown}
-              （大宗合约阈值） /{' '}
-              {suspected_scale.institution_scale_premium_threshold ?? unknown}
-              （机构规模金额阈值）
-            </p>
-          </details>
-        ),
+      <Source access={page.access} at={page.verified_at} />
+      {page.trades.length === 0 && (
+        <CoverageEvidence coverage={page.observation_coverage} />
       )}
       {page.issues.length > 0 && (
         <ul aria-label="核验缺口">
@@ -614,6 +676,115 @@ function VerificationRows({ page }: { page: OptionFlowVerificationPage }) {
           ))}
         </ul>
       )}
+    </>
+  );
+}
+
+function verificationTableEntry(
+  entry: VerifiedTrade,
+  conId: number,
+  coverage: OptionFlowVerificationPage['observation_coverage'],
+): FlowTableEntry {
+  const { trade, status, inference, condition, suspected_scale } = entry;
+  const mapped =
+    condition.meaning.status === 'mapped'
+      ? condition.meaning.condition
+      : undefined;
+  const canceled = status === 'cancelled' || status === 'applied_cancellation';
+  const premium = canceled ? null : (entry.premium ?? null);
+  const marks: string[] = [];
+  if (mapped === 'provider_sweep') marks.push('sweep 条件');
+  if (mapped === 'provider_block') marks.push('block 条件');
+  else if (
+    status === 'active' &&
+    reachesThreshold(
+      trade.row.quantity,
+      suspected_scale.block_contracts_threshold,
+    )
+  )
+    marks.push('疑似 block');
+  return {
+    id: `${trade.batch.requested_start}/${trade.batch.page}/${trade.row.occurred_at}/${trade.occurrence}`,
+    time: trade.row.occurred_at,
+    contract: <span className="flow-contract-number">ConId {conId}</span>,
+    kind: mapped ? verificationConditions[mapped] : '未映射或缺失',
+    direction: verificationDirections[inference.direction],
+    premium,
+    status: verificationStatuses[status],
+    marks,
+    largePremium:
+      status === 'active' &&
+      reachesThreshold(
+        premium,
+        suspected_scale.institution_scale_premium_threshold,
+      ),
+    evidence: <VerificationEvidence entry={entry} coverage={coverage} />,
+  };
+}
+
+function VerificationEvidence({
+  entry,
+  coverage,
+}: {
+  entry: VerifiedTrade;
+  coverage: OptionFlowVerificationPage['observation_coverage'];
+}) {
+  const {
+    trade,
+    status,
+    inference,
+    condition,
+    premium,
+    link,
+    suspected_scale,
+  } = entry;
+  return (
+    <>
+      <p>
+        记录定位 · 第 {trade.batch.page} 页 · 同秒第 {trade.occurrence} 笔
+      </p>
+      <p>
+        成交时间 {displayDataTime(trade.row.occurred_at)} · 成交{' '}
+        {trade.row.price} × {trade.row.quantity} · 记录状态 {status}
+      </p>
+      <p>
+        场所 {trade.row.exchange} · 取得时间{' '}
+        {displayDataTime(trade.batch.obtained_at)} · 原报权利金额{' '}
+        {premium ?? unknown}
+      </p>
+      <p>
+        方向 {inference.direction} · 置信度 {inference.confidence} ·{' '}
+        {inference.reason} · 规则 {inference.rule_version}
+      </p>
+      <CoverageEvidence coverage={coverage} />
+      <p>
+        原始条件 {trade.row.special_conditions || '无'} · 映射{' '}
+        {condition.mapping_version} ·{' '}
+        {condition.meaning.status === 'mapped'
+          ? condition.meaning.condition
+          : condition.meaning.status}
+      </p>
+      {inference.quote && (
+        <p>
+          报价证据 {inference.quote.quote.row.bid ?? unknown} /{' '}
+          {inference.quote.quote.row.ask ?? unknown} · {inference.quote.age_ms}{' '}
+          ms
+        </p>
+      )}
+      {link && (
+        <p>
+          成交关联 {link.action.kind} ·{' '}
+          {link.action.kind === 'original'
+            ? link.action.native_id
+            : `关联 ${link.action.target_native_id} · 修订 ${link.action.revision}`}
+        </p>
+      )}
+      <p>
+        规模判定 {suspected_scale.block_contracts_threshold ?? unknown}
+        （大宗合约阈值） /{' '}
+        {suspected_scale.institution_scale_premium_threshold ?? unknown}
+        （机构规模金额阈值）
+      </p>
     </>
   );
 }
@@ -635,9 +806,21 @@ function Exposure() {
       ).data,
   });
   const data = read.isError ? undefined : read.data;
+  const report = data?.report;
   return (
-    <section className="option-panel" aria-labelledby="live-option-exposure">
+    <section
+      className="option-panel gamma-panel"
+      aria-labelledby="live-option-exposure"
+    >
       <h2 id="live-option-exposure">Gamma 敞口</h2>
+      {report && (
+        <p className="gamma-summary">
+          {report.underlying_id} · 估值时点{' '}
+          <time dateTime={report.as_of}>{displayDataTime(report.as_of)}</time> ·
+          交易日 {report.session_date} ·{' '}
+          {report[slice].coverage.partial ? '局部覆盖' : '完整覆盖'}
+        </p>
+      )}
       <DataClassLabel kind="price-volume" />
       <form
         className="option-filters"
@@ -687,43 +870,118 @@ function Exposure() {
         </label>
       </form>
       <ReadState read={read} title="敞口" />
-      {data && (
+      {data && report && (
         <>
-          <Source access={data.access} at={data.report.as_of} />
-          <p>
-            {data.report.underlying_id} · 交易日 {data.report.session_date} ·
-            模型 {data.report.model_version}
-          </p>
-          <p>
-            假设 · {scenarios[data.report.scenario]} · 实测现货{' '}
-            {data.report.spot.value} @{' '}
-            {displayDataTime(data.report.spot.observed_at)}
-          </p>
-          <ExposureReadings view={data.report[slice]} />
-          {data.report.gamma_grid && (
+          <ExposureReadings
+            view={report[slice]}
+            concentration={report.scenario === 'absolute'}
+            spot={report.spot?.value}
+            sessionDate={report.session_date}
+          />
+          {report.gamma_grid && (
             <details>
               <summary>查看情景网格口径</summary>
               <p>
-                {data.report.gamma_grid.model} ·{' '}
-                {displayDataTime(data.report.gamma_grid.as_of)} · 年化利率{' '}
-                {data.report.gamma_grid.annual_risk_free_rate} · 年化股息率{' '}
-                {data.report.gamma_grid.annual_dividend_yield}
+                {report.gamma_grid.model} ·{' '}
+                {displayDataTime(report.gamma_grid.as_of)} · 年化利率{' '}
+                {report.gamma_grid.annual_risk_free_rate} · 年化股息率{' '}
+                {report.gamma_grid.annual_dividend_yield}
               </p>
-              <p>评估现货点 {data.report.gamma_grid.spots.join('、')}</p>
+              <p>评估现货点 {report.gamma_grid.spots.join('、')}</p>
             </details>
           )}
+          <p className="gamma-summary">
+            模型 {report.model_version} · 假设 {scenarios[report.scenario]} ·
+            实测现货 {report.spot?.value ?? unknown}
+            {report.spot?.observed_at &&
+              ` @ ${displayDataTime(report.spot.observed_at)}`}
+          </p>
+          <Source access={data.access} at={report.as_of} />
         </>
       )}
     </section>
   );
 }
 
-function ExposureReadings({ view }: { view: ExposureView }) {
+function ExposureReadings({
+  view,
+  concentration,
+  spot,
+  sessionDate,
+}: {
+  view: ExposureView;
+  concentration: boolean;
+  spot?: string | null;
+  sessionDate: string;
+}) {
   const { coverage, totals, walls, flip } = view;
   const wall = (value: ExposureView['walls']['largest_absolute']) =>
     value ? `${value.strike}（${value.exposure}）` : unknown;
   return (
     <>
+      <p className="gamma-summary">
+        绝对集中度 {totals.absolute ?? unknown} · 净 GEX {totals.gex ?? unknown}
+        （USD delta / 1%）
+      </p>
+      {coverage.valid_contracts === 0 && (
+        <DataState kind="empty" title="所选范围暂无有效敞口输入" />
+      )}
+      {view.by_strike.length > 0 && (
+        <GammaStrikePlot
+          title="按行权价敞口"
+          concentration={concentration}
+          showAbsolute
+          references={{
+            spot,
+            walls: {
+              absolute: walls.largest_absolute?.strike,
+              positive: walls.largest_positive?.strike,
+              negative: walls.most_negative?.strike,
+            },
+            flips:
+              flip.status === 'crossings'
+                ? flip.crossings.map(({ lower_spot, upper_spot }) => ({
+                    lower: lower_spot,
+                    upper: upper_spot,
+                  }))
+                : [],
+          }}
+          buckets={view.by_strike.map(({ strike, totals }) => ({
+            label: strike,
+            exposure: totals.gex ?? null,
+            absolute: totals.absolute,
+            plotValue: (concentration ? totals.absolute : totals.gex) ?? null,
+          }))}
+        />
+      )}
+      {view.by_expiry.length > 0 && (
+        <GammaExpiryTable
+          title="按到期日敞口"
+          showAbsolute
+          buckets={view.by_expiry.map(({ expiry, totals }) => ({
+            label: expiry === sessionDate ? `${expiry} · 0DTE` : expiry,
+            exposure: totals.gex ?? null,
+            absolute: totals.absolute,
+            plotValue: (concentration ? totals.absolute : totals.gex) ?? null,
+          }))}
+        />
+      )}
+      <p>
+        绝对集中 wall {wall(walls.largest_absolute)} · 最大正 wall{' '}
+        {wall(walls.largest_positive)} · 最大负 wall {wall(walls.most_negative)}
+      </p>
+      <p>
+        Gamma flip ·{' '}
+        {flip.status === 'crossings'
+          ? flip.crossings
+              .map(
+                ({ lower_spot, upper_spot }) => `${lower_spot}–${upper_spot}`,
+              )
+              .join('、')
+          : flip.status === 'no_flip'
+            ? '网格内无过零点'
+            : `未评估（${flip.reason}）`}
+      </p>
       <p>
         {coverage.partial ? '局部覆盖' : '完整覆盖'} · 有效合约{' '}
         {coverage.valid_contracts} / {coverage.candidate_contracts} ·{' '}
@@ -752,57 +1010,6 @@ function ExposureReadings({ view }: { view: ExposureView }) {
         {coverage.exclusions.stale_spot} · 时间偏差{' '}
         {coverage.exclusions.spot_gamma_skew}
       </p>
-      <p>
-        绝对集中度 {totals.absolute ?? unknown} · 净 GEX {totals.gex ?? unknown}
-        （USD delta / 1%）
-      </p>
-      {coverage.valid_contracts === 0 && (
-        <DataState kind="empty" title="所选范围暂无有效敞口输入" />
-      )}
-      <p>
-        绝对集中 wall {wall(walls.largest_absolute)} · 最大正 wall{' '}
-        {wall(walls.largest_positive)} · 最大负 wall {wall(walls.most_negative)}
-      </p>
-      <p>
-        Gamma flip ·{' '}
-        {flip.status === 'crossings'
-          ? flip.crossings
-              .map(
-                ({ lower_spot, upper_spot }) => `${lower_spot}–${upper_spot}`,
-              )
-              .join('、')
-          : flip.status === 'no_flip'
-            ? '网格内无过零点'
-            : `未评估（${flip.reason}）`}
-      </p>
-      {view.by_strike.length > 0 && (
-        <Table
-          label="按行权价敞口"
-          headers={['行权价', '绝对集中度', '净 GEX']}
-        >
-          {view.by_strike.map(({ strike, totals }) => (
-            <tr key={strike}>
-              <th scope="row">{strike}</th>
-              <td>{totals.absolute ?? unknown}</td>
-              <td>{totals.gex ?? unknown}</td>
-            </tr>
-          ))}
-        </Table>
-      )}
-      {view.by_expiry.length > 0 && (
-        <Table
-          label="按到期日敞口"
-          headers={['到期日', '绝对集中度', '净 GEX']}
-        >
-          {view.by_expiry.map(({ expiry, totals }) => (
-            <tr key={expiry}>
-              <th scope="row">{expiry}</th>
-              <td>{totals.absolute ?? unknown}</td>
-              <td>{totals.gex ?? unknown}</td>
-            </tr>
-          ))}
-        </Table>
-      )}
     </>
   );
 }

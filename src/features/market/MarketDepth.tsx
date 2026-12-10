@@ -1,4 +1,4 @@
-import { useMemo, useSyncExternalStore } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import {
   DetailPanelData,
   includesDetailTime,
@@ -22,6 +22,7 @@ import {
   type BookEvent,
   type BookState,
 } from './orderBook';
+import { OrderBookLadder, type DepthMeasure } from './OrderBookLadder';
 
 function createBookStore(source?: BookSource) {
   let state: BookState = waitingForBook;
@@ -118,6 +119,7 @@ export function MarketDepth({
   timeZone: DisplayTimeZone;
   detailRange: DetailDateRange;
 }) {
+  const [measure, setMeasure] = useState<DepthMeasure>('quantity');
   const { availableFrom } = source;
   if (!availableFrom) return null;
 
@@ -126,13 +128,12 @@ export function MarketDepth({
     state.kind === 'current' &&
     includesDetailTime(detailRange, state.asOf, availableFrom);
   return (
-    <section className="market-depth" aria-label="盘口深度">
+    <section className="market-depth market-order-book" aria-label="盘口深度">
       <h3>盘口深度</h3>
       <p>
         {source.instrument} · {source.venue} 场所深度
       </p>
       <DetailPanelData availableFrom={availableFrom} range={detailRange}>
-        {source.coverage && <p>{source.coverage}</p>}
         <div className="market-book-status" aria-live="polite">
           {state.kind === 'current' ? (
             inRange ? (
@@ -161,12 +162,13 @@ export function MarketDepth({
               · 盘口时效 {source.timeliness}
             </p>
             {state.bids.length + state.asks.length > 0 ? (
-              <DepthTable
+              <OrderBookLadder
                 bids={state.bids}
                 asks={state.asks}
                 currency={currency}
                 unit={unit}
-                label="场所订单簿"
+                measure={measure}
+                setMeasure={setMeasure}
               />
             ) : (
               <p>快照为空</p>
@@ -182,6 +184,7 @@ export function MarketDepth({
                 : '回放后续增量'}
           </button>
         )}
+        {source.coverage && <p>{source.coverage}</p>}
       </DetailPanelData>
     </section>
   );

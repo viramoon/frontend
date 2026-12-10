@@ -300,7 +300,15 @@ it('loads W8 paged chains, exact venue depth, and backend GEX scenarios with 0DT
   );
   expect(screen.getByText(/Gamma flip · 未评估/)).toBeVisible();
   const strike = screen.getByRole('region', { name: '按行权价敞口' });
-  expect(within(strike).getByText('130.25000000001')).toBeVisible();
+  const strikeRow = within(strike).getByRole('listitem', {
+    name: '行权价 130.25000000001',
+  });
+  expect(within(strikeRow).getByText('130.25000000001')).toBeVisible();
+  expect(within(strikeRow).getByText(exact)).toBeVisible();
+  expect(within(strike).getByText('现价')).toHaveTextContent('现价 123.55');
+  expect(within(strike).getByText('绝对 wall')).toHaveTextContent(
+    '绝对 wall 130.25000000001',
+  );
   expect(strike).toHaveAttribute('tabindex', '0');
   expect(screen.getByText(/绝对集中 wall/)).toHaveTextContent(
     `绝对集中 wall 130.25000000001（${exact}） · 最大正 wall 未知 · 最大负 wall 未知`,
@@ -311,8 +319,20 @@ it('loads W8 paged chains, exact venue depth, and backend GEX scenarios with 0DT
   expect(screen.getByText(/绝对集中 wall/)).toHaveTextContent(
     `绝对集中 wall 130.25000000001（${exact}） · 最大正 wall 125.12500000001（90.000000000001） · 最大负 wall 140.87500000001（-100.000000000002）`,
   );
+  const signedChart = within(
+    screen.getByRole('region', { name: '按行权价敞口' }),
+  );
+  expect(signedChart.getByText('正值 wall')).toHaveTextContent(
+    '正值 wall 125.12500000001',
+  );
+  expect(signedChart.getByText('负值 wall')).toHaveTextContent(
+    '负值 wall 140.87500000001',
+  );
   await user.selectOptions(screen.getByLabelText('到期范围'), 'zero_dte');
-  expect(screen.getByText(/120.01–120.02/)).toBeVisible();
+  expect(screen.getByText(/Gamma flip · 120.01–120.02/)).toBeVisible();
+  expect(signedChart.getByText('Gamma flip')).toHaveTextContent(
+    'Gamma flip 120.01–120.02',
+  );
 
   typeInput('标的 IBKR ConId', '9000');
   await user.click(screen.getByRole('button', { name: '读取期权链' }));
@@ -455,7 +475,7 @@ it('reads W9 observation evidence and independently shows verification errors an
             },
             condition: {
               mapping_version: 'synthetic-condition-v1',
-              meaning: { status: 'mapped', condition: 'regular' },
+              meaning: { status: 'mapped', condition: 'provider_sweep' },
             },
             identity: 'unknown',
             inference: {
@@ -484,10 +504,32 @@ it('reads W9 observation evidence and independently shows verification errors an
               },
             },
             status: 'active',
-            suspected_scale: {},
+            premium: exact,
+            suspected_scale: {
+              block_contracts_threshold: '2.000000000000001',
+              institution_scale_premium_threshold: exact,
+            },
           },
         ],
       };
+      const original = verified.trades[0];
+      verified.trades.push({
+        ...original,
+        trade: { ...original.trade, occurrence: 2 },
+        condition: {
+          ...original.condition,
+          meaning: { status: 'mapped', condition: 'cancellation' },
+        },
+        status: 'cancelled',
+        link: {
+          action: {
+            kind: 'cancellation',
+            target_native_id: 'synthetic-original',
+            revision: '2',
+          },
+          occurrence: { occurred_at: time, occurrence: 1, page: 1 },
+        },
+      });
       return Response.json(verified);
     }
     throw new Error('Unexpected options flow request');
@@ -498,24 +540,54 @@ it('reads W9 observation evidence and independently shows verification errors an
   typeInput('开始时间（UTC）', '2026-11-19T13:30');
   typeInput('结束时间（UTC，不含）', '2026-11-19T14:00');
   await user.click(screen.getByRole('button', { name: '读取流水' }));
-  const observation = await screen.findByText(/累计放量.*待历史核验/);
-  await user.click(observation);
+  const observation = await screen.findByRole('row', {
+    name: /累计放量.*待历史核验/,
+  });
+  await user.click(within(observation).getByRole('button', { name: '证据' }));
   expect(screen.getByText(new RegExp(`估计权利金额 ${exact}`))).toBeVisible();
   await user.selectOptions(screen.getByLabelText('流水类型'), 'verified');
   expect(
     await screen.findByText('HTTP 502 · finance_upstream_error'),
   ).toBeVisible();
-  expect(screen.queryByText(/累计放量.*待历史核验/)).toBeNull();
+  expect(
+    screen.queryByRole('row', { name: /累计放量.*待历史核验/ }),
+  ).toBeNull();
   await user.click(screen.getByRole('button', { name: '重新读取核验流水' }));
   expect(
     await screen.findByText(/已核验 1 · 方向未知 1 · 不可用区间 1/),
   ).toBeVisible();
-  await user.click(screen.getByText(/核验成交 ·/));
+  const verification = screen.getByRole('table', { name: '核验流水' });
+  const verifiedRow = within(
+    within(verification).getByRole('row', { name: /sweep 条件.*已核验/ }),
+  );
+  expect(
+    within(verification).getByRole('columnheader', { name: '时间（UTC）' }),
+  ).toBeVisible();
+  expect(verifiedRow.getByText('2026-11-19 13:30:00.000')).toHaveAttribute(
+    'datetime',
+    time,
+  );
+  expect(verifiedRow.getByText(exact)).toBeVisible();
+  expect(verifiedRow.getByText('大额权利金')).toBeVisible();
+  expect(verifiedRow.queryByText('疑似 block')).toBeNull();
+  await user.click(verifiedRow.getByRole('button', { name: '证据' }));
   expect(
     screen.getByText(/原始条件 SYN · 映射 synthetic-condition-v1/),
   ).toBeVisible();
   expect(
     screen.getByText(`报价证据 ${quoteBid} / ${quoteAsk} · 1000 ms`),
+  ).toBeVisible();
+  expect(screen.getByText('订阅覆盖未知')).toBeVisible();
+  const canceledRow = within(
+    within(verification).getByRole('row', { name: /取消.*已取消/ }),
+  );
+  expect(canceledRow.getByRole('cell', { name: '—' })).toBeVisible();
+  expect(canceledRow.queryByText('大额权利金')).toBeNull();
+  await user.click(canceledRow.getByRole('button', { name: '证据' }));
+  expect(
+    screen.getByText(
+      /成交关联 cancellation · 关联 synthetic-original · 修订 2/,
+    ),
   ).toBeVisible();
   const gaps = screen.getByRole('list', { name: '核验缺口' });
   expect(within(gaps).getByRole('listitem')).toHaveTextContent(

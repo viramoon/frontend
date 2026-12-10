@@ -68,19 +68,19 @@ describe('终端路由', () => {
   });
 
   it.each([
-    ['/options/flow', '期权流水', 'U2'],
-    ['/options/exposure', '期权敞口', 'U2'],
-    ['/factors', '因子', 'U3'],
-    ['/settings/integrations', '接口设置', 'U4'],
-    ['/alerts', '事件', 'U4'],
-    ['/settings/notifications', '通知设置', 'U4'],
+    ['/options/flow', '期权流水', /^观察与核验记录$/, false],
+    ['/options/exposure', '期权敞口', /^GEX 分布$/, false],
+    ['/factors', '因子', /后续 U3/, false],
+    ['/settings/integrations', '接口设置', /后续 U4/, true],
+    ['/alerts', '事件', /后续 U4/, true],
+    ['/settings/notifications', '通知设置', /后续 U4/, true],
   ])(
-    'opens %s with Tab and Enter and shows its planned issue',
-    async (path, label, issue) => {
+    'opens %s with Tab and Enter and renders the destination content',
+    async (path, label, expectedContent, operationsFixture) => {
       const http = vi.fn();
       vi.stubGlobal('fetch', http);
       const user = userEvent.setup();
-      mount('/blog', issue === 'U4');
+      mount('/blog', operationsFixture);
 
       const nav = screen.getByRole('navigation', { name: '主导航' });
       const link = within(nav).getByRole('link', { name: label });
@@ -102,7 +102,7 @@ describe('终端路由', () => {
       expect(
         screen.getByRole('heading', { name: label, level: 1 }),
       ).toBeVisible();
-      expect(screen.getByText(new RegExp(`后续 ${issue}`))).toBeVisible();
+      expect(await screen.findByText(expectedContent)).toBeVisible();
       expect(http).not.toHaveBeenCalled();
     },
   );

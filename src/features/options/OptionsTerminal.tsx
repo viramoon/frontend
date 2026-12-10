@@ -146,10 +146,7 @@ export function OptionsTerminal({
   return (
     <div className="options-terminal">
       <header className="option-page-heading">
-        <div>
-          <h1>{page === 'flow' ? '期权流水' : '期权敞口'}</h1>
-          <p className="option-note">后续 U2 实接依赖 W2a 网关契约。</p>
-        </div>
+        <h1>{page === 'flow' ? '期权流水' : '期权敞口'}</h1>
         <label className="option-field">
           标的
           <select
