@@ -40,12 +40,13 @@ function setDetailDates(start: string, end: string) {
   });
 }
 
-function mountTrading() {
-  return render(
+async function mountTrading() {
+  render(
     <MemoryRouter initialEntries={['/trading']}>
       <AppRoutes marketReplay />
     </MemoryRouter>,
   );
+  await screen.findByRole('region', { name: '行情终端' });
 }
 
 function expectDetailLabel(panel: ReturnType<typeof within>, date: string) {
@@ -74,7 +75,7 @@ afterEach(() => {
 
 describe('U5 面板数据类别', () => {
   it('labels price-volume panels and keeps K-line and L1 readable before depth collection', () => {
-    render(<MarketTerminal />);
+    render(<MarketTerminal adapter={fixtureAdapter} />);
     expect(chart().getByText('数据类别 · 价量历史')).toBeVisible();
     expect(watchlist().getByText('数据类别 · 价量历史')).toBeVisible();
     expect(quotes().getByText('数据类别 · 价量历史')).toBeVisible();
@@ -91,8 +92,8 @@ describe('U5 面板数据类别', () => {
     expect(screen.queryByLabelText('起始日期')).toBeNull();
   });
 
-  it('treats the collection day as exclusive at the end and inclusive at the start', () => {
-    mountTrading();
+  it('treats the collection day as exclusive at the end and inclusive at the start', async () => {
+    await mountTrading();
     choose('AAPL.XNAS');
     expectDetailLabel(depth(), '2026-11-18');
     expectDetailLabel(prints(), '2026-11-18');
@@ -126,8 +127,8 @@ describe('U5 面板数据类别', () => {
     ).toBeNull();
   });
 
-  it('distinguishes reversed or empty date ranges from valid windows with no samples', () => {
-    mountTrading();
+  it('distinguishes reversed or empty date ranges from valid windows with no samples', async () => {
+    await mountTrading();
     choose('AAPL.XNAS');
     for (const start of ['2026-11-18', '2026-11-19']) {
       setDetailDates(start, '2026-11-18');
@@ -146,8 +147,8 @@ describe('U5 面板数据类别', () => {
     }
   });
 
-  it('explains collection coverage when only the exclusive end date is set', () => {
-    mountTrading();
+  it('explains collection coverage when only the exclusive end date is set', async () => {
+    await mountTrading();
     choose('AAPL.XNAS');
 
     setDetailDates('', '2026-11-18');
@@ -169,8 +170,8 @@ describe('U5 面板数据类别', () => {
     }
   });
 
-  it('reads separate stream start dates and updates them when the venue or product changes', () => {
-    mountTrading();
+  it('reads separate stream start dates and updates them when the venue or product changes', async () => {
+    await mountTrading();
     const derivatives = within(
       quotes().getByRole('region', { name: '永续合约指标' }),
     );

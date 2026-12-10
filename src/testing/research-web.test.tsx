@@ -320,7 +320,9 @@ it.each([
     const detail = await screen.findByRole('region', {
       name: `配置作业 ${jobId}`,
     });
-    expect(await within(detail).findByText(exact)).toBeVisible();
+    expect(
+      await within(detail).findByText(exact, {}, { timeout: 3000 }),
+    ).toBeVisible();
     expect(within(detail).getByText('c'.repeat(64))).toBeVisible();
     expect(within(detail).getByText('123.04000000123')).toBeVisible();
     expect(within(detail).getByText('0.000000123456789')).toBeVisible();

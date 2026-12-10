@@ -142,8 +142,14 @@ export type RunDetail = RunSummary &
 
 export type RunLookup = { kind: 'found'; id: string } | { kind: 'missing' };
 
+type StrategyExampleFile = { filename: string; yaml: string };
+
 export interface ResearchAdapter {
   readonly source: 'fixture' | 'web';
+  readonly examples?: {
+    forVersion(selection: Version): StrategyExampleFile | undefined;
+    invalidYaml: StrategyExampleFile;
+  };
   listStrategies(): Promise<Strategy[]>;
   compile(source: StrategySource): Promise<Compilation>;
   register?(content: string): Promise<Revision>;

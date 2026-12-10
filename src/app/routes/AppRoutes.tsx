@@ -1,5 +1,5 @@
 import { QueryClientContext } from '@tanstack/react-query';
-import { useContext, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useContext, useState, type ReactNode } from 'react';
 import {
   Link,
   Navigate,
@@ -8,50 +8,24 @@ import {
   useLocation,
   useMatch,
   useNavigate,
-  useParams,
   useSearchParams,
 } from 'react-router-dom';
 import type { OperationsAdapter } from '../../domain/operations';
-import { webAlerts, webNotifications } from '../../api/notificationsWeb';
-import { webIntegrations } from '../../api/integrationsWeb';
-import { webRecovery } from '../../api/recoveryWeb';
-import { Backtests } from '../../features/backtest/Backtests';
-import { Blog } from '../../features/blog/Blog';
+import { webResearch } from '../../api/researchWeb';
 import {
   SystemOverview,
   SystemStatusStrip,
 } from '../../features/dashboard/Dashboard';
-import { Integrations } from '../../features/integrations/Integrations';
-import { WebIntegrations } from '../../features/integrations/WebIntegrations';
-import { Alerts } from '../../features/notifications/Alerts';
-import { Notifications } from '../../features/notifications/Notifications';
-import {
-  SystemDetails,
-  WebSystemDetails,
-} from '../../features/system/SystemDetails';
-import { WebRecovery } from '../../features/system/WebRecovery';
-import { AdminProductAccess } from './AdminProductAccess';
-import { MarketRoute, OptionsMarketRoute } from './MarketRoutes';
-import { TerminalNavigation } from './TerminalNavigation';
 import {
   researchHref,
   type ResearchAdapter,
 } from '../../domain/research/adapter';
-import { webResearch } from '../../api/researchWeb';
-import { FactorCatalog } from '../../features/research/FactorCatalog';
-import {
-  fixtureResearch,
-  hasFixtureStrategy,
-} from '../../features/research/fixtureAdapter';
-import { RunWorkbench } from '../../features/research/RunWorkbench';
-import { StrategyWorkbench } from '../../features/research/StrategyWorkbench';
-import '../../features/research/research.css';
-import {
-  useRunSubmission,
-  type RunSubmission,
-} from '../../features/research/useRunSubmission';
-import { Trading } from '../../features/trading/Trading';
-
+import { useRunSubmission } from '../../features/research/useRunSubmission';
+import { AdminProductAccess } from './AdminProductAccess';
+import { MarketRoute } from './MarketRoutes';
+import { ResearchReplayRedirect } from './ResearchReplayRedirect';
+import { RouteSkeleton } from './RouteSkeleton';
+import { TerminalNavigation } from './TerminalNavigation';
 import {
   routeIds,
   routeRegistry,
@@ -60,7 +34,72 @@ import {
   type RouteId,
 } from './registry';
 
-type ResearchProps = { adapter: ResearchAdapter; submission: RunSubmission };
+const loadResearchRoutes = () => import('./ResearchRoutes');
+const StrategyWorkbench = lazy(() =>
+  loadResearchRoutes().then(({ StrategyWorkbench }) => ({
+    default: StrategyWorkbench,
+  })),
+);
+const StrategyDetail = lazy(() =>
+  loadResearchRoutes().then(({ StrategyDetail }) => ({
+    default: StrategyDetail,
+  })),
+);
+const FactorCatalog = lazy(() =>
+  loadResearchRoutes().then(({ FactorCatalog }) => ({
+    default: FactorCatalog,
+  })),
+);
+const BacktestRoute = lazy(() =>
+  loadResearchRoutes().then(({ BacktestRoute }) => ({
+    default: BacktestRoute,
+  })),
+);
+
+const loadOperationsRoutes = () => import('./OperationsRoutes');
+const IntegrationsRoute = lazy(() =>
+  loadOperationsRoutes().then(({ IntegrationsRoute }) => ({
+    default: IntegrationsRoute,
+  })),
+);
+const AlertsRoute = lazy(() =>
+  loadOperationsRoutes().then(({ AlertsRoute }) => ({ default: AlertsRoute })),
+);
+const NotificationsRoute = lazy(() =>
+  loadOperationsRoutes().then(({ NotificationsRoute }) => ({
+    default: NotificationsRoute,
+  })),
+);
+const SystemRoute = lazy(() =>
+  loadOperationsRoutes().then(({ SystemRoute }) => ({ default: SystemRoute })),
+);
+
+const OptionsMarketRoute = lazy(() =>
+  import('./OptionsMarketRoute').then(({ OptionsMarketRoute }) => ({
+    default: OptionsMarketRoute,
+  })),
+);
+const Trading = lazy(() =>
+  import('../../features/trading/Trading').then(({ Trading }) => ({
+    default: Trading,
+  })),
+);
+const Blog = lazy(() =>
+  import('../../features/blog/Blog').then(({ Blog }) => ({ default: Blog })),
+);
+
+type TerminalProps = { operations?: OperationsAdapter; marketReplay: boolean };
+
+const ReplayRoutes = lazy(async () => {
+  const { fixtureResearch } = await import(
+    '../../features/research/fixtureAdapter'
+  );
+  return {
+    default: (props: TerminalProps) => (
+      <TerminalRoutes {...props} research={fixtureResearch} guarded={false} />
+    ),
+  };
+});
 
 function useResearchSubmission(adapter: ResearchAdapter) {
   const [search] = useSearchParams();
@@ -79,89 +118,6 @@ function useResearchSubmission(adapter: ResearchAdapter) {
   });
 }
 
-function FixtureStrategyDetail({ id }: { id: string }) {
-  const submission = useResearchSubmission(fixtureResearch);
-  return (
-    <StrategyWorkbench
-      adapter={fixtureResearch}
-      routeId={id}
-      submission={submission}
-    />
-  );
-}
-
-function StrategyDetail({
-  adapter,
-  submission,
-  guarded,
-}: ResearchProps & { guarded: boolean }) {
-  const { id } = useParams();
-  const [search] = useSearchParams();
-  const fallback =
-    guarded && id && hasFixtureStrategy(id, search.get('version')) ? (
-      <FixtureStrategyDetail key={id} id={id} />
-    ) : undefined;
-  const workbench = (
-    <StrategyWorkbench
-      key={id}
-      adapter={adapter}
-      routeId={id}
-      submission={submission}
-      missingVersion={fallback}
-    />
-  );
-  return guarded ? (
-    <AdminProductAccess
-      title="策略详情"
-      product="strategy_research"
-      deniedFallback={fallback}
-    >
-      {workbench}
-    </AdminProductAccess>
-  ) : (
-    workbench
-  );
-}
-
-function BacktestRoute({ adapter, submission }: ResearchProps) {
-  const [search] = useSearchParams();
-  const configured =
-    !search.has('job') &&
-    (search.has('run') || search.get('view') === 'strategy');
-  return (
-    <>
-      <nav className="research-nav" aria-label="回测模式">
-        <Link
-          to={routeRegistry.backtests.path}
-          aria-current={configured ? undefined : 'page'}
-        >
-          历史均线回测
-        </Link>
-        <Link
-          to={researchHref(
-            `${routeRegistry.backtests.path}?view=strategy`,
-            search,
-          )}
-          aria-current={configured ? 'page' : undefined}
-        >
-          配置策略回测
-        </Link>
-      </nav>
-      {configured ? (
-        adapter === webResearch ? (
-          <AdminProductAccess title="配置回测" product="strategy_research">
-            <RunWorkbench adapter={adapter} submission={submission} />
-          </AdminProductAccess>
-        ) : (
-          <RunWorkbench adapter={adapter} submission={submission} />
-        )
-      ) : (
-        <Backtests />
-      )}
-    </>
-  );
-}
-
 export function AppRoutes({
   research,
   operations,
@@ -171,6 +127,7 @@ export function AppRoutes({
   operations?: OperationsAdapter;
   marketReplay?: boolean;
 } = {}) {
+  const { pathname } = useLocation();
   const [search] = useSearchParams();
   const example =
     useMatch(routeRegistry.strategyDetail.path)?.params.id === 'example' &&
@@ -179,20 +136,40 @@ export function AppRoutes({
     useMatch(routeRegistry.backtests.path) &&
     !search.has('job') &&
     /^fixture-[1-9]\d*$/.test(search.get('run') ?? '');
-  const replay =
-    marketReplay ||
-    search.get('research') === 'replay' ||
-    example ||
-    fixtureRun;
-  const adapter = research ?? (replay ? fixtureResearch : webResearch);
+  const replay = search.get('research') === 'replay';
+  const researchPage = /^\/(?:strategies|factors|backtests)(?:\/|$)/i.test(
+    pathname,
+  );
+  const replayResearch =
+    !research && (replay || (marketReplay && researchPage));
   return (
-    <TerminalRoutes
-      key={adapter.source}
-      research={adapter}
-      guarded={!research && adapter.source === 'web'}
-      operations={operations}
-      marketReplay={marketReplay}
-    />
+    <>
+      <a className="skip-link" href="#workspace">
+        跳至主要内容
+      </a>
+      <TerminalNavigation />
+      {showsSystemStatus(pathname) && <SystemStatusStrip />}
+      <main id="workspace" className="workspace" tabIndex={-1}>
+        <Suspense
+          key={replayResearch ? 'replay' : 'live'}
+          fallback={<RouteSkeleton />}
+        >
+          {!research && !replay && (example || fixtureRun) ? (
+            <ResearchReplayRedirect />
+          ) : replayResearch ? (
+            <ReplayRoutes operations={operations} marketReplay={marketReplay} />
+          ) : (
+            <TerminalRoutes
+              key={research?.source ?? 'web'}
+              research={research ?? webResearch}
+              guarded={!research}
+              operations={operations}
+              marketReplay={marketReplay}
+            />
+          )}
+        </Suspense>
+      </main>
+    </>
   );
 }
 
@@ -201,33 +178,17 @@ function TerminalRoutes({
   operations,
   marketReplay,
   guarded,
-}: {
-  research: ResearchAdapter;
-  operations?: OperationsAdapter;
-  marketReplay: boolean;
-  guarded: boolean;
-}) {
+}: TerminalProps & { research: ResearchAdapter; guarded: boolean }) {
   const { pathname, search } = useLocation();
-  const params = new URLSearchParams(search);
-  const replay = marketReplay || params.get('market') === 'replay';
+  const replay =
+    marketReplay || new URLSearchParams(search).get('market') === 'replay';
   const submission = useResearchSubmission(research);
   const [emailTestKey, setEmailTestKey] = useState<string | null>(null);
 
-  const resetTest = () => setEmailTestKey(null);
-  const alerts = (
-    <Alerts
-      adapter={operations?.alerts ?? webAlerts}
-      fixture={Boolean(operations)}
-    />
-  );
-  const notifications = (
-    <Notifications
-      adapter={operations?.notifications ?? webNotifications}
-      fixture={Boolean(operations)}
-      testKey={emailTestKey}
-      setTestKey={setEmailTestKey}
-    />
-  );
+  const operationsProps = {
+    operations,
+    resetTest: () => setEmailTestKey(null),
+  };
   function researchAccess(title: string, body: ReactNode) {
     return guarded ? (
       <AdminProductAccess title={title} product="strategy_research">
@@ -267,58 +228,28 @@ function TerminalRoutes({
       />
     ),
     factors: researchAccess('因子', <FactorCatalog adapter={research} />),
-    backtests: <BacktestRoute adapter={research} submission={submission} />,
-    integrations: operations ? (
-      <Integrations adapter={operations.integrations} fixture />
-    ) : (
-      <AdminProductAccess
-        title="接口设置"
-        product="integrations"
-        resetTest={resetTest}
-      >
-        <WebIntegrations adapter={webIntegrations} />
-      </AdminProductAccess>
+    backtests: (
+      <BacktestRoute
+        adapter={research}
+        submission={submission}
+        guarded={research === webResearch}
+      />
     ),
-    alerts: operations ? (
-      alerts
-    ) : (
-      <AdminProductAccess
-        title="事件"
-        product="notifications"
-        resetTest={resetTest}
-      >
-        {alerts}
-      </AdminProductAccess>
-    ),
-    notifications: operations ? (
-      notifications
-    ) : (
-      <AdminProductAccess
-        title="通知设置"
-        product="notifications"
-        resetTest={resetTest}
-      >
-        {notifications}
-      </AdminProductAccess>
+    integrations: <IntegrationsRoute {...operationsProps} />,
+    alerts: <AlertsRoute {...operationsProps} />,
+    notifications: (
+      <NotificationsRoute
+        {...operationsProps}
+        testKey={emailTestKey}
+        setTestKey={setEmailTestKey}
+      />
     ),
     system: (
       <>
         <SystemOverview standalone />
-        {operations ? (
-          <SystemDetails read={operations.readSystem} fixture />
-        ) : (
-          <>
-            <WebSystemDetails />
-            <AdminProductAccess
-              title="备份与采集质量"
-              product="integrations"
-              heading="h2"
-              resetTest={resetTest}
-            >
-              <WebRecovery adapter={webRecovery} />
-            </AdminProductAccess>
-          </>
-        )}
+        <Suspense fallback={<RouteSkeleton />}>
+          <SystemRoute {...operationsProps} />
+        </Suspense>
       </>
     ),
     blog: <Blog />,
@@ -331,23 +262,19 @@ function TerminalRoutes({
   } satisfies Record<RouteId, ReactNode>;
 
   return (
-    <>
-      <a className="skip-link" href="#workspace">
-        跳至主要内容
-      </a>
-      <TerminalNavigation />
-      {showsSystemStatus(pathname) && <SystemStatusStrip />}
-      <main id="workspace" className="workspace" tabIndex={-1}>
-        <Routes>
-          {routeIds.map((id) => (
-            <Route
-              key={id}
-              path={routeRegistry[id].path}
-              element={elements[id]}
-            />
-          ))}
-        </Routes>
-      </main>
-    </>
+    <Suspense
+      key={pathname.split('/')[1]?.toLowerCase()}
+      fallback={<RouteSkeleton />}
+    >
+      <Routes>
+        {routeIds.map((id) => (
+          <Route
+            key={id}
+            path={routeRegistry[id].path}
+            element={elements[id]}
+          />
+        ))}
+      </Routes>
+    </Suspense>
   );
 }

@@ -12,9 +12,8 @@ import {
   type Strategy,
   type StrategySource,
 } from '../../domain/research/adapter';
-import { fixtureStrategyId } from './fixtureAdapter';
-import { bundles, errorFile } from './fixtures/catalog';
-import { InvalidYaml, maxYamlBytes } from './fixtureYaml';
+import { replayStrategyId } from './legacyStrategyLinks';
+import { InvalidYaml, maxYamlBytes } from './yamlValidation';
 import {
   FixtureNotice,
   LoadFailure,
@@ -87,8 +86,7 @@ export function StrategyWorkbench({
     queryKey: ['research', adapter.source, 'strategies'],
     queryFn: () => adapter.listStrategies(),
   });
-  const id =
-    adapter.source === 'fixture' ? fixtureStrategyId(routeId) : routeId;
+  const id = adapter.source === 'fixture' ? replayStrategyId(routeId) : routeId;
   const versions = (catalog.data ?? []).filter(
     (strategy) => strategy.id === id,
   );
@@ -248,13 +246,9 @@ function CompileForm({
   const strategy = choice
     ? registered.find((option) => versionKey(option) === choice)
     : registered[0];
-  const fixtureFile =
-    adapter.source === 'fixture' &&
-    bundles.find(
-      ({ plan }) =>
-        plan.revision.id === strategy?.id &&
-        plan.revision.version === strategy?.version,
-    );
+  const examples = adapter.source === 'fixture' ? adapter.examples : undefined;
+  const fixtureFile = strategy && examples?.forVersion(strategy);
+  const errorFile = examples?.invalidYaml;
 
   function reset() {
     setCompilation(undefined);
@@ -450,7 +444,7 @@ function CompileForm({
                 <button type="submit" disabled={!file}>
                   校验并预览文件
                 </button>
-                {adapter.source === 'fixture' && (
+                {errorFile && (
                   <a
                     download={errorFile.filename}
                     href={downloadHref(errorFile.yaml)}

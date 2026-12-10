@@ -7,6 +7,7 @@ import {
   within,
 } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fixtureAdapter } from '../features/market/fixtureAdapter';
 import { MarketTerminal } from '../features/market/MarketTerminal';
 import { hasQuote, marketFixtures } from '../features/market/marketFixture';
 
@@ -29,7 +30,7 @@ function watchlist() {
 
 describe('行情终端', () => {
   it('renders the versioned synthetic seed on the terminal', () => {
-    render(<MarketTerminal />);
+    render(<MarketTerminal adapter={fixtureAdapter} />);
     const terminal = screen.getByRole('region', { name: '行情终端' });
     expect(terminal).toHaveAttribute('data-fixture-seed', 'market-terminal-v1');
     expect(
@@ -40,7 +41,7 @@ describe('行情终端', () => {
   it('labels fixture replay, simulated delay, source time and exact quotes without a request', () => {
     const request = vi.fn();
     vi.stubGlobal('fetch', request);
-    render(<MarketTerminal />);
+    render(<MarketTerminal adapter={fixtureAdapter} />);
 
     expect(chart().getByText('Fixture · 示例数据')).toBeVisible();
     expect(chart().getByText('回放')).toBeVisible();
@@ -58,7 +59,7 @@ describe('行情终端', () => {
   });
 
   it('filters the watchlist, switches the active instrument and selects a chart period', () => {
-    render(<MarketTerminal />);
+    render(<MarketTerminal adapter={fixtureAdapter} />);
 
     const search = watchlist().getByRole('searchbox', { name: '搜索自选标的' });
     fireEvent.change(search, { target: { value: 'eth' } });
@@ -85,7 +86,7 @@ describe('行情终端', () => {
   });
 
   it('identifies stale data and clears the previous quote for denied or empty fixtures', () => {
-    render(<MarketTerminal />);
+    render(<MarketTerminal adapter={fixtureAdapter} />);
 
     fireEvent.click(watchlist().getByRole('button', { name: /QQQ\.XNAS/ }));
     expect(chart().getByText('行情陈旧')).toBeVisible();
@@ -124,7 +125,7 @@ describe('行情终端', () => {
     });
 
     try {
-      render(<MarketTerminal />);
+      render(<MarketTerminal adapter={fixtureAdapter} />);
       const showWatchlist = screen.getByRole('button', { name: '自选与搜索' });
       fireEvent.click(showWatchlist);
       const choose = screen.getByRole('dialog', { name: '自选与搜索' });

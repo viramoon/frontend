@@ -294,6 +294,20 @@ a {
 .workspace:focus {
   outline: none;
 }
+.route-skeleton {
+  display: grid;
+  gap: 1rem;
+  padding: clamp(16px, 3vw, 32px);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--paper);
+  color: var(--muted);
+}
+.route-skeleton > div {
+  min-height: clamp(120px, 36vh, 360px);
+  border-radius: 0.35rem;
+  background: var(--surface-raised);
+}
 h1,
 h2,
 h3,

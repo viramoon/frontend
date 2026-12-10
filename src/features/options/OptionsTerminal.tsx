@@ -2,7 +2,6 @@ import { DataClassLabel } from '../../components/PanelDataClass';
 import { useEffect, useState } from 'react';
 import { DataState, SourceDetails } from '../../components/TerminalStates';
 import type { OptionsDataAdapter, OptionsReading } from './optionsData';
-import { optionsFixtureAdapter } from './optionsFixture';
 import { OptionsExposure } from './OptionsExposure';
 import { OptionsFlow } from './OptionsFlow';
 import './options.css';
@@ -135,10 +134,10 @@ function OptionsReadingView({
 
 export function OptionsTerminal({
   page,
-  adapter = optionsFixtureAdapter,
+  adapter,
 }: {
   page: Page;
-  adapter?: OptionsDataAdapter;
+  adapter: OptionsDataAdapter;
 }) {
   const [selected, setSelected] = useState(adapter.underlyings[0]);
   const underlying = adapter.underlyings.includes(selected)

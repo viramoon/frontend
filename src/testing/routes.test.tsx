@@ -152,7 +152,7 @@ describe('终端路由', () => {
         'page',
       );
       expect(
-        screen.getByRole('heading', { name: label, level: 1 }),
+        await screen.findByRole('heading', { name: label, level: 1 }),
       ).toBeVisible();
       expect(await screen.findByText(expectedContent)).toBeVisible();
       expect(http).not.toHaveBeenCalled();
@@ -216,26 +216,28 @@ describe('终端路由', () => {
     }
   });
 
-  it('provides the strategy detail route from the strategy list and as a deep link', () => {
+  it('provides the strategy detail route from the strategy list and as a deep link', async () => {
     const { unmount } = mount('/strategies');
     expect(
-      screen.getByRole('heading', { name: '策略', level: 1 }),
+      await screen.findByRole('heading', { name: '策略', level: 1 }),
     ).toBeVisible();
-    fireEvent.click(screen.getByRole('link', { name: '查看示例策略详情' }));
-    expect(screen.getByLabelText('当前地址')).toHaveTextContent(
-      '/strategies/example',
+    fireEvent.click(
+      await screen.findByRole('link', { name: '查看示例策略详情' }),
     );
     expect(
-      screen.getByRole('heading', { name: '策略详情', level: 1 }),
+      await screen.findByRole('heading', { name: '策略详情', level: 1 }),
     ).toBeVisible();
+    expect(screen.getByLabelText('当前地址')).toHaveTextContent(
+      '/strategies/example?research=replay',
+    );
     fireEvent.click(screen.getByRole('link', { name: '返回策略' }));
     expect(
-      screen.getByRole('heading', { name: '策略', level: 1 }),
+      await screen.findByRole('heading', { name: '策略', level: 1 }),
     ).toBeVisible();
     unmount();
 
     mount('/strategies/sma-review');
-    expect(screen.getByText(/sma-review.*合成策略目录/)).toBeVisible();
+    expect(await screen.findByText(/sma-review.*合成策略目录/)).toBeVisible();
   });
 
   it.each([404, 503])(
@@ -263,7 +265,7 @@ describe('终端路由', () => {
       });
       mount('/system');
       expect(
-        screen.getByRole('heading', { name: '系统', level: 1 }),
+        await screen.findByRole('heading', { name: '系统', level: 1 }),
       ).toBeVisible();
       const system = within(screen.getByRole('region', { name: '系统状态' }));
       const error = await system.findByRole('alert');
@@ -311,7 +313,7 @@ describe('终端路由', () => {
       '/backtests?job=71',
     );
     expect(
-      screen.getByRole('heading', { name: '回测', level: 1 }),
+      await screen.findByRole('heading', { name: '回测', level: 1 }),
     ).toBeVisible();
     expect(await screen.findByText(/日期范围内缺失交易日数据/)).toBeVisible();
     expect(

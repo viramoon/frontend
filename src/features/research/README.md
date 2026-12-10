@@ -4,7 +4,7 @@
 
 ## 前端适配层
 
-[ResearchAdapter](../../domain/research/adapter.ts) 是页面侧的 TypeScript 接口。app 默认注入 [W2b 适配层](../../api/researchWeb.ts)，使用 `?research=replay` 时注入 [合成适配层](fixtureAdapter.ts)。配置回测走 `/backtests?view=strategy` 和 `/backtests?run=<id>`。无 `version` 参数的旧 `/strategies/example` 示例链接和 `/backtests?run=fixture-<序号>` 作业链接直接使用合成适配层，可读取当前会话已有的作业。旧目录生成的版本链接优先匹配 W2b 登记。在无研究访问权限或已确认无匹配登记时，如果 ID 与版本存在于合成目录，则显示标有 Fixture 的示例。使用 `?research=replay` 可在离线环境直接查看示例。历史均线回测使用已有 web 客户端和 `/backtests?job=<id>`。
+[ResearchAdapter](../../domain/research/adapter.ts) 是页面侧的 TypeScript 接口。app 默认注入 [W2b 适配层](../../api/researchWeb.ts)，使用 `?research=replay` 时按需加载 [合成适配层](fixtureAdapter.ts)、示例 YAML 与本地解析器。配置回测走 `/backtests?view=strategy` 和 `/backtests?run=<id>`。无 `version` 参数的旧 `/strategies/example` 示例链接和 `/backtests?run=fixture-<序号>` 作业链接会自动补上 `research=replay`，可读取当前会话已有的作业。旧目录生成的版本链接优先匹配 W2b 登记。在无研究访问权限或已确认无匹配登记时，如果 ID 与版本存在于合成目录，应用补上 `research=replay` 并显示标有 Fixture 的示例。历史均线回测使用已有 web 客户端和 `/backtests?job=<id>`。
 
 | 操作 | 前端所需语义 |
 | --- | --- |
@@ -14,7 +14,7 @@
 | `submit`、`byKey` | web 提交策略类型、已登记版本引用和 UTC 半开时间窗，幂等键放在请求头。客户端待确认记录还保存预览哈希及日线来源。结果未知时先按键查询。只有明确查无原作业时才能重试，重试使用原参数与原键。 |
 | `listRuns`、`run` | 列出作业与状态并按 ID 查询。成功详情显示返回的运行清单与模拟成交。合成回放另有示例基准。排队及运行中的详情继续轮询。 |
 
-静态应用已加载时，显式回放的目录、报告和作业查询在断网及空查询缓存下可运行。web 适配使用在线查询模式。两种模式分别保存未确认作业。YAML 内容和客户端诊断不写入浏览器存储。会话存储保留待确认请求的不可变引用、时间窗、数据集与幂等键，合成适配层还保存演示作业元数据。通过两个入口提交同一版本和时间窗时，结果可比较，两次主动提交各有自己的作业 ID。对同一作业键重试会确认或返回原作业。
+对应页面与合成适配层的静态资源可用时，回放的目录、报告和作业查询在断网及空查询缓存下可运行。web 适配使用在线查询模式。两种模式分别保存未确认作业。YAML 内容和客户端诊断不写入浏览器存储。会话存储保留待确认请求的不可变引用、时间窗、数据集与幂等键，合成适配层还保存演示作业元数据。通过两个入口提交同一版本和时间窗时，结果可比较，两次主动提交各有自己的作业 ID。对同一作业键重试会确认或返回原作业。
 
 ## 合成来源与校验
 

@@ -265,7 +265,8 @@ export function SystemDetails({
 }
 
 export function WebSystemDetails() {
-  const system = useQuery(statusOptions());
+  // The overview owns polling even when the details finish loading later.
+  const system = useQuery({ ...statusOptions(), enabled: false });
   const health = system.isSuccess ? system.data.notifications : undefined;
 
   return (

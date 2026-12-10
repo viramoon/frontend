@@ -7,14 +7,7 @@ import {
   YAMLException,
 } from 'js-yaml/mapping-loader';
 import type { Diagnostic } from '../../domain/research/adapter';
-
-export const maxYamlBytes = 256 * 1024;
-
-export class InvalidYaml extends Error {
-  constructor(readonly diagnostic: Diagnostic) {
-    super(diagnostic.code);
-  }
-}
+import { InvalidYaml, maxYamlBytes } from './yamlValidation';
 
 function location(content: string, offset: number) {
   const lines = content.slice(0, offset).split(/\r\n|\r|\n/);
