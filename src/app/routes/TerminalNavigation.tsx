@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, matchPath, useLocation } from 'react-router-dom';
 
 import { navigationGroups, routeRegistry, terminalHref } from './registry';
 
-export function TerminalNavigation() {
+export function TerminalNavigation({ actions }: { actions?: ReactNode }) {
   const location = useLocation();
   const [open, setOpen] = useState<{
     id: string;
@@ -148,6 +148,7 @@ export function TerminalNavigation() {
             );
           })}
         </nav>
+        {actions}
         <button
           className="nav-menu-toggle"
           type="button"

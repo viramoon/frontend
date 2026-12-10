@@ -5,11 +5,12 @@ import {
   binanceReplayAdapter,
   fixtureAdapter,
 } from '../../features/market/fixtureAdapter';
+import type { MarketView } from './MarketRoutes';
 
-export default function MarketReplay({ trading }: { trading?: boolean }) {
+export default function MarketReplay(props: MarketView) {
   return (
     <>
-      {!trading && (
+      {!props.trading && (
         <BenchmarkStrip
           read={(symbol) => replayBenchmark(fixtureAdapter, symbol)}
         />
@@ -17,7 +18,7 @@ export default function MarketReplay({ trading }: { trading?: boolean }) {
       <MarketTerminal
         adapter={fixtureAdapter}
         binanceDemoAdapter={binanceReplayAdapter}
-        trading={trading}
+        {...props}
       />
     </>
   );

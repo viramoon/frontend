@@ -18,10 +18,13 @@ import {
   cryptoMarkets,
   hasReading,
   periods,
+  watchlistGroups,
   type CryptoMarket,
   type MarketDataAdapter,
   type MarketInstrument,
   type MarketReading,
+  type WatchlistGroup,
+  type WatchlistGroupRead,
 } from '../../domain/market/marketData';
 import {
   readPreferences,
@@ -38,6 +41,7 @@ function Watchlist({
   prefs,
   query,
   saveDisabled,
+  group,
   readQuote,
   onQueryChange,
   onSelect,
@@ -47,6 +51,15 @@ function Watchlist({
   prefs: MarketPreferences;
   query: string;
   saveDisabled: boolean;
+  group:
+    | {
+        id: WatchlistGroup;
+        status?: WatchlistGroupRead['state'];
+        change: (id: WatchlistGroup) => void;
+        retry: () => void;
+        message?: string;
+      }
+    | undefined;
   readQuote: (instrument: MarketInstrument) => MarketReading;
   onQueryChange: (query: string) => void;
   onSelect: (id: string) => void;
@@ -60,6 +73,7 @@ function Watchlist({
       `${id} ${name} ${product}`.toLowerCase().includes(search),
   );
   const isSaved = prefs.saved.includes(prefs.selected);
+  const full = prefs.saved.length >= 64 && !isSaved;
   const editable = instruments.some(
     ({ id, kind }) => id === prefs.selected && kind !== 'diagnostic',
   );
@@ -67,6 +81,23 @@ function Watchlist({
     <div className="market-watchlist-content">
       <h2>自选</h2>
       <DataClassLabel kind="price-volume" />
+      {group && (
+        <label className="market-field-label market-watchlist-group">
+          自选分组
+          <select
+            value={group.id}
+            onChange={(event) =>
+              group.change(event.currentTarget.value as WatchlistGroup)
+            }
+          >
+            {watchlistGroups.map(({ id, label }) => (
+              <option key={id} value={id}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <label htmlFor={searchId} className="market-field-label">
         搜索自选标的
       </label>
@@ -92,7 +123,7 @@ function Watchlist({
           <button
             type="button"
             className="market-control"
-            disabled={saveDisabled}
+            disabled={saveDisabled || full}
             onClick={() =>
               onPreferencesChange({
                 saved: isSaved
@@ -101,12 +132,45 @@ function Watchlist({
               })
             }
           >
-            {isSaved ? '移出自选' : '保存到自选'}
+            {group && group.id !== 'default'
+              ? isSaved
+                ? '移出当前组'
+                : '加入当前组'
+              : isSaved
+                ? '移出自选'
+                : '保存到自选'}
           </button>
         )}
       </div>
-      {matches.length === 0 ? (
-        <DataState kind="empty" title="没有匹配的标的" />
+      {full && <p className="market-quote-label">每组最多保存 64 个标的。</p>}
+      {group?.message && <p role="status">{group.message}</p>}
+      {group?.status === 'loading' ? (
+        <DataState kind="loading" title="正在读取自选分组" />
+      ) : group?.status === 'denied' ? (
+        <DataState kind="denied" title="当前会话无权读取该分组" />
+      ) : group?.status === 'unavailable' ? (
+        <>
+          <p role="status">自选分组暂不可用。</p>
+          <button
+            type="button"
+            className="market-control"
+            onClick={group.retry}
+          >
+            重读自选分组
+          </button>
+        </>
+      ) : matches.length === 0 ? (
+        <DataState
+          kind="empty"
+          title={
+            group &&
+            group.id !== 'default' &&
+            prefs.onlySaved &&
+            !prefs.saved.length
+              ? '此分组暂无已保存标的'
+              : '没有匹配的标的'
+          }
+        />
       ) : (
         <ul className="market-instruments">
           {matches.map((instrument) => {
@@ -165,10 +229,14 @@ export function MarketTerminal({
   adapter: defaultAdapter,
   binanceDemoAdapter,
   trading = false,
+  instrument,
+  clearInstrument,
 }: {
   adapter: MarketDataAdapter;
   binanceDemoAdapter?: MarketDataAdapter;
   trading?: boolean;
+  instrument?: string;
+  clearInstrument?: () => void;
 }) {
   const [binanceDemo, setBinanceDemo] = useState(false);
   const adapter =
@@ -183,6 +251,7 @@ export function MarketTerminal({
   const [jobInput, setJobInput] = useState('');
   const [jobId, setJobId] = useState('');
   const [query, setQuery] = useState('');
+  const [groupId, setGroupId] = useState<WatchlistGroup>('default');
   const [detailRange, setDetailRange] = useState<DetailDateRange>({
     start: '',
     end: '',
@@ -191,16 +260,35 @@ export function MarketTerminal({
   const [showDetails, setShowDetails] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
+  const chartPanel = useRef<HTMLElement>(null);
   const dialogId = useId();
   const detailsId = useId();
   const web = adapter.web;
-  const prefs = web
-    ? { ...localPrefs, saved: [...(web.saved ?? [])] }
-    : localPrefs;
+  const named = groupId === 'default' ? undefined : groupId;
+  const namedReading = web && named ? web.group?.(named) : undefined;
+  const saved = web
+    ? named
+      ? namedReading?.state === 'ready'
+        ? namedReading.instruments
+        : undefined
+      : web.saved
+    : named
+      ? (localPrefs.replayGroups[named] ?? [])
+      : localPrefs.saved;
+  const prefs = {
+    ...localPrefs,
+    selected: instrument ?? localPrefs.selected,
+    saved: [...(saved ?? [])],
+  };
 
   const selected =
-    adapter.instruments.find(({ id }) => id === prefs.selected) ??
-    adapter.instruments[0];
+    instrument !== undefined
+      ? (
+          adapter.searchInstruments ??
+          adapter.instruments.filter(({ kind }) => kind !== 'diagnostic')
+        ).find(({ id }) => id === instrument)
+      : (adapter.instruments.find(({ id }) => id === prefs.selected) ??
+        adapter.instruments[0]);
   const requestId = selected?.id ?? '';
   const cryptoMarket =
     selected?.kind === 'crypto' ? prefs.cryptoMarket : 'hyperliquid-perp';
@@ -315,6 +403,11 @@ export function MarketTerminal({
     if (dialog && !dialog.open) dialog.showModal();
   }, [drawer]);
 
+  useEffect(() => {
+    if (instrument !== undefined && requestId === instrument && !trading)
+      chartPanel.current?.focus();
+  }, [instrument, requestId, trading]);
+
   function closeDrawer() {
     if (dialogRef.current?.open) dialogRef.current.close();
     setDrawer(null);
@@ -323,14 +416,45 @@ export function MarketTerminal({
 
   function updatePreferences(changes: Partial<MarketPreferences>) {
     if (web && changes.saved) {
-      void web.save(changes.saved);
+      void web.save(changes.saved, groupId);
+      return;
+    }
+    if (named && changes.saved) {
+      const items = changes.saved;
+      setPreferences((previous) => ({
+        ...previous,
+        replayGroups: { ...previous.replayGroups, [named]: items },
+      }));
       return;
     }
     setPreferences((previous) => ({ ...previous, ...changes }));
   }
 
+  function changeGroup(id: WatchlistGroup) {
+    setGroupId(id);
+    setQuery('');
+    if (id !== 'default') {
+      updatePreferences({ onlySaved: true });
+      void web?.readGroup?.(id);
+    }
+  }
+
   if (!selected) {
-    const emptyCatalog = <DataState kind="empty" title="暂无标的" />;
+    const emptyCatalog =
+      instrument === undefined ? (
+        <DataState kind="empty" title="暂无标的" />
+      ) : (
+        <>
+          <DataState kind="empty" title="当前行情目录无此已授权标的" />
+          <button
+            type="button"
+            className="market-control"
+            onClick={clearInstrument}
+          >
+            返回行情工作台
+          </button>
+        </>
+      );
     if (!web) return emptyCatalog;
     return (
       <section aria-label="行情终端" className="market-terminal">
@@ -366,7 +490,20 @@ export function MarketTerminal({
       instruments={adapter.instruments}
       prefs={prefs}
       query={query}
-      saveDisabled={!!web && (web.saved === undefined || web.busy)}
+      saveDisabled={!!web && (saved === undefined || web.busy)}
+      group={
+        !web || (web.group && web.readGroup)
+          ? {
+              id: groupId,
+              status: namedReading?.state,
+              change: changeGroup,
+              retry: () => {
+                if (named) void web?.readGroup?.(named);
+              },
+              message: named ? web?.groupMessage?.(named) : undefined,
+            }
+          : undefined
+      }
       readQuote={({ id, kind }) =>
         adapter.read({
           id,
@@ -377,6 +514,7 @@ export function MarketTerminal({
       onQueryChange={setQuery}
       onSelect={(id) => {
         updatePreferences({ selected: id });
+        clearInstrument?.();
         if (drawer) closeDrawer();
       }}
       onPreferencesChange={updatePreferences}
@@ -431,6 +569,9 @@ export function MarketTerminal({
           <section
             aria-label={trading ? '市场选择' : '主 K 线与成交量'}
             className="market-panel"
+            id={trading ? undefined : 'market-chart'}
+            tabIndex={trading ? undefined : -1}
+            ref={chartPanel}
           >
             <header className="market-chart-header">
               <div className="market-chart-heading">

@@ -115,6 +115,19 @@ export type MarketHistory = {
 
 export type MarketRequest = { id: string; cryptoMarket: CryptoMarket };
 
+export const watchlistGroups = [
+  { id: 'default', label: '默认自选' },
+  { id: 'us-stocks', label: '美股观察' },
+  { id: 'crypto-perps', label: '加密永续' },
+  { id: 'option-anomalies', label: '期权异动' },
+] as const;
+
+export type WatchlistGroup = (typeof watchlistGroups)[number]['id'];
+export type NamedWatchlistGroup = Exclude<WatchlistGroup, 'default'>;
+export type WatchlistGroupRead =
+  | { state: 'loading' | 'denied' | 'unavailable' }
+  | { state: 'ready'; instruments: readonly string[] };
+
 export type BrokerLineBudget = {
   stocks: number;
   hotOptions: number;
@@ -136,7 +149,10 @@ export type WebMarketControls = {
   brokerBudget?: BrokerLineBudget | 'unavailable';
   busy: boolean;
   message?: string;
-  save(instrumentIds: readonly string[]): Promise<void>;
+  group?(id: NamedWatchlistGroup): WatchlistGroupRead;
+  readGroup?(id: NamedWatchlistGroup): Promise<void>;
+  groupMessage?(id: NamedWatchlistGroup): string | undefined;
+  save(instrumentIds: readonly string[], group?: WatchlistGroup): Promise<void>;
   setFocus(instrumentId: string | null): Promise<void>;
   refresh(): void;
 };
@@ -145,6 +161,7 @@ export type WebMarketControls = {
 // this view asynchronously and notify React through subscribe.
 export interface MarketDataAdapter {
   instruments: readonly MarketInstrument[];
+  searchInstruments?: readonly MarketInstrument[];
   fixture?: { seed: string; replayTime: string };
   web?: WebMarketControls;
   replayBudget?: ReplaySubscriptionBudget;

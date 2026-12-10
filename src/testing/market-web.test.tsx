@@ -9,6 +9,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import webOpenApi from '../../openapi/web.openapi.json?raw';
@@ -188,6 +189,10 @@ function mockWeb(
 ) {
   let ids: string[] = [];
   let revision = 3;
+  const namedGroups = new Map<
+    string,
+    { revision: number; instrument_ids: string[] }
+  >();
   let focus: string | null = null;
   const forwardDemand = vi.fn<() => Response | undefined>();
   const calls: Call[] = [];
@@ -416,6 +421,24 @@ function mockWeb(
           if (failure) return failure;
         }
         return Response.json({ id: 'default', revision, instrument_ids: ids });
+      case '/api/v1/watchlists/us-stocks':
+      case '/api/v1/watchlists/crypto-perps': {
+        const id = path.split('/').at(-1)!;
+        const current = namedGroups.get(id) ?? {
+          revision: 0,
+          instrument_ids: [],
+        };
+        if (request.method === 'GET') return Response.json({ id, ...current });
+        const body = await request.clone().json();
+        if (body.revision !== current.revision)
+          return Response.json({}, { status: 409 });
+        const next = {
+          revision: current.revision + 1,
+          instrument_ids: body.instrument_ids,
+        };
+        namedGroups.set(id, next);
+        return Response.json({ id, ...next });
+      }
       case '/api/v1/options/flow/observations':
         return Response.json(
           { error: { code: 'finance_contract_pending' } },
@@ -427,7 +450,7 @@ function mockWeb(
     }
   }
   vi.stubGlobal('fetch', vi.fn(mock));
-  return { calls, unexpected, forwardDemand };
+  return { calls, unexpected, forwardDemand, namedGroups };
 }
 
 function mount(path: string) {
@@ -461,6 +484,68 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
+
+it('saves independent watchlist groups and reconciles only the group with a stale revision', async () => {
+  const { calls, namedGroups, unexpected } = mockWeb();
+  const user = userEvent.setup();
+  mount('/dashboard');
+  const list = within(
+    await screen.findByRole(
+      'complementary',
+      { name: '自选列表' },
+      { timeout: 3000 },
+    ),
+  );
+  const selector = list.getByLabelText('自选分组');
+
+  async function add(id: string) {
+    await user.selectOptions(selector, id);
+    expect(await list.findByText('此分组暂无已保存标的')).toBeVisible();
+    await user.click(list.getByRole('button', { name: '加入当前组' }));
+    expect(
+      await list.findByRole('button', { name: '移出当前组' }),
+    ).toBeVisible();
+  }
+
+  await add('us-stocks');
+  await add('crypto-perps');
+  expect(namedGroups.get('us-stocks')).toEqual({
+    revision: 1,
+    instrument_ids: [instrument],
+  });
+  expect(namedGroups.get('crypto-perps')).toEqual({
+    revision: 1,
+    instrument_ids: [instrument],
+  });
+
+  await user.selectOptions(selector, 'us-stocks');
+  const remove = await list.findByRole('button', { name: '移出当前组' });
+  await waitFor(() => expect(remove).toBeEnabled());
+  namedGroups.set('us-stocks', {
+    revision: 2,
+    instrument_ids: [instrument, 'SECOND-SYNTH.XNAS'],
+  });
+  await user.click(remove);
+  expect(
+    await list.findByText('自选已在其他页面更新，请核对后重试。'),
+  ).toBeVisible();
+  await waitFor(() => expect(remove).toBeEnabled());
+  await user.click(remove);
+  await waitFor(() =>
+    expect(namedGroups.get('us-stocks')).toEqual({
+      revision: 3,
+      instrument_ids: ['SECOND-SYNTH.XNAS'],
+    }),
+  );
+  expect(namedGroups.get('crypto-perps')?.instrument_ids).toEqual([instrument]);
+  expect(
+    calls.some(
+      ({ path, request }) =>
+        path.endsWith('/watchlists/default') && request.method === 'PUT',
+    ),
+  ).toBe(false);
+  expect(unexpected).toEqual([]);
+}, 15000);
 
 it('defaults dashboard to the W2a catalog, bars, indicators and policy-approved quote', async () => {
   const { calls, unexpected } = mockWeb();

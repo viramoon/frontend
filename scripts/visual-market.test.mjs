@@ -439,6 +439,89 @@ test('mobile chart and exact quote are visible before scrolling', async () => {
   });
 });
 
+test('keyboard symbol search opens the exact replay chart and restores focus on cancel', async () => {
+  await withOfflinePage(
+    { width: 1440, height: 900 },
+    '/dashboard',
+    async (page) => {
+      const trigger = page.getByRole('button', { name: '搜索标的' });
+      await trigger.focus();
+      await page.keyboard.press('Control+k');
+      const dialog = page.getByRole('dialog', { name: '搜索行情标的' });
+      const input = dialog.getByRole('combobox');
+      await input.waitFor();
+      assert.equal(
+        await input.evaluate(
+          (node) => node === node.ownerDocument.activeElement,
+        ),
+        true,
+      );
+      await input.fill('不存在的合成标的');
+      await dialog.getByText('没有匹配的行情标的。').waitFor();
+      await input.fill('aapl');
+      await dialog.getByRole('option', { name: /AAPL\.XNAS/ }).waitFor();
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Enter');
+      const chart = page.getByRole('region', { name: '主 K 线与成交量' });
+      await chart.getByRole('heading', { name: 'AAPL.XNAS' }).waitFor();
+      await chart.locator('canvas').first().waitFor();
+      const { hash, searchParams } = new URL(page.url());
+      assert.equal(hash, '#market-chart');
+      assert.equal(searchParams.get('market'), 'replay');
+      assert.equal(searchParams.get('research'), 'replay');
+      assert.equal(searchParams.get('instrument'), 'AAPL.XNAS');
+      assert.equal(
+        await chart.evaluate(
+          (node) => node === node.ownerDocument.activeElement,
+        ),
+        true,
+      );
+      await trigger.focus();
+      await page.keyboard.press('Meta+k');
+      await input.waitFor();
+      assert.equal(
+        await input.evaluate(
+          (node) => node === node.ownerDocument.activeElement,
+        ),
+        true,
+      );
+      await page.keyboard.press('Escape');
+      await dialog.waitFor({ state: 'hidden' });
+      assert.equal(
+        await trigger.evaluate(
+          (node) => node === node.ownerDocument.activeElement,
+        ),
+        true,
+      );
+    },
+    { search: '?market=replay&research=replay' },
+  );
+});
+
+test('anonymous symbol search does not fetch a restricted market catalog', async () => {
+  await withOfflinePage(
+    { width: 820, height: 1180 },
+    '/dashboard',
+    async (page) => {
+      await page.getByRole('button', { name: '搜索标的' }).waitFor();
+      await page.keyboard.press('Control+k');
+      const dialog = page.getByRole('dialog', { name: '搜索行情标的' });
+      await dialog.getByText('当前会话无权搜索行情标的。').waitFor();
+      assert.equal(await dialog.getByRole('option').count(), 0);
+      assert.equal(await dialog.getByRole('combobox').count(), 0);
+    },
+    {
+      search: '',
+      api: new Map([
+        [
+          '/api/v1/me/capabilities',
+          { json: { subject: 'anonymous', products: ['system'] } },
+        ],
+      ]),
+    },
+  );
+});
+
 test('mobile quote drawer captures only the seeded synthetic replay', async () => {
   await withTerminal({ width: 390, height: 844 }, async (page, terminal) => {
     await terminal.getByRole('button', { name: '自选与搜索' }).click();
