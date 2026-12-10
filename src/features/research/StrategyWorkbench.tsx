@@ -11,7 +11,7 @@ import {
   type ResearchAdapter,
   type Strategy,
   type StrategySource,
-} from './adapter';
+} from '../../domain/research/adapter';
 import { fixtureStrategyId } from './fixtureAdapter';
 import { bundles, errorFile } from './fixtures/catalog';
 import { InvalidYaml, maxYamlBytes } from './fixtureYaml';

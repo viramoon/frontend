@@ -16,7 +16,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { queryClient } from '../api';
 import { AppRoutes } from '../app/routes/AppRoutes';
-import type { ResearchAdapter } from '../features/research/adapter';
+import type { ResearchAdapter } from '../domain/research/adapter';
 import { fixtureResearch } from '../features/research/fixtureAdapter';
 import {
   bundles,

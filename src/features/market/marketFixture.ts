@@ -3,7 +3,7 @@ import type {
   MarketInstrument,
   MarketPeriod,
   MarketQuote,
-} from './marketData';
+} from '../../domain/market/marketData';
 
 export const replayTime = '2026-11-18T12:15:00Z';
 export const marketFixtureSeed = 'market-terminal-v1';

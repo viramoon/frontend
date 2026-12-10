@@ -4,7 +4,7 @@ import type {
   Integration,
   IntegrationChange,
   IntegrationsAdapter,
-} from '../../api/operations';
+} from '../../domain/operations';
 import {
   CheckStatus,
   FixtureNotice,

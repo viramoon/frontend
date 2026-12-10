@@ -3,7 +3,7 @@ import { type FormEvent, useRef, useState } from 'react';
 import type {
   NotificationRule,
   NotificationsAdapter,
-} from '../../api/operations';
+} from '../../domain/operations';
 import {
   conditionLabels,
   DeliveryDetails,

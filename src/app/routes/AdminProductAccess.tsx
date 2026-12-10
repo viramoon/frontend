@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { FormEvent, ReactNode } from 'react';
 import { hasAdminProduct, openAdminSession } from '../../api/adminWeb';
 import type { Product } from '../../api/generated/types.gen';
-import { OperationError } from '../../api/operations';
+import { OperationError } from '../../domain/operations';
 import {
   OperationsReadState,
   useOperation,

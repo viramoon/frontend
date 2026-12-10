@@ -5,7 +5,7 @@ import {
   type DriveBackup,
   type OperationsAdapter,
   type SystemDetails as Details,
-} from '../../api/operations';
+} from '../../domain/operations';
 import {
   attemptLabels,
   CheckStatus,

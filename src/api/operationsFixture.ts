@@ -12,10 +12,10 @@ import {
   type IntegrationVersion,
   type NotificationRule,
   type OperationsAdapter,
-} from './operations';
+} from '../domain/operations';
 
 // Hand-authored scenarios, independent of any account, provider or production snapshot.
-export { operationsFixtureSeed } from './operations';
+export { operationsFixtureSeed } from '../domain/operations';
 const start = Date.parse('2000-01-03T12:00:00Z');
 const minute = 60_000;
 const mailCompletedAfterMs = 1000;

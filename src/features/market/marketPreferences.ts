@@ -4,7 +4,7 @@ import {
   type CryptoMarket,
   type MarketInstrument,
   type MarketPeriod,
-} from './marketData';
+} from '../../domain/market/marketData';
 
 const storageKey = 'fertile.market.preferences.v1';
 

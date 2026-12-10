@@ -37,7 +37,7 @@ import {
   type ManualSilenceActions,
   type NotificationRule,
   type NotificationsAdapter,
-} from './operations';
+} from '../domain/operations';
 import { webRecovery } from './recoveryWeb';
 
 async function allPages<T>(

@@ -1,9 +1,9 @@
 import { useMemo, useState, useSyncExternalStore } from 'react';
+import { DetailPanelData } from '../../components/PanelDataClass';
 import {
-  DetailPanelData,
   includesDetailTime,
   type DetailDateRange,
-} from '../../components/PanelDataClass';
+} from '../../domain/market/detailRange';
 import {
   DataState,
   displayDataTime,
@@ -15,13 +15,13 @@ import type {
   Level,
   ReplaySubscriptionBudget,
   WebMarketControls,
-} from './marketData';
+} from '../../domain/market/marketData';
 import {
   applyBookEvent,
   waitingForBook,
   type BookEvent,
   type BookState,
-} from './orderBook';
+} from '../../domain/market/orderBook';
 import { OrderBookLadder, type DepthMeasure } from './OrderBookLadder';
 
 function createBookStore(source?: BookSource) {

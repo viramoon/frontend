@@ -25,7 +25,7 @@ import type {
   TestView,
   VersionView,
 } from './generated/types.gen';
-import { OperationError } from './operations';
+import { OperationError } from '../domain/operations';
 
 type ManagedVersion = {
   version: VersionView['version'];

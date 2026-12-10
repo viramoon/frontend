@@ -1,4 +1,4 @@
-import type { ChartBar, ChartIndicator } from '../../components/MarketChart';
+import type { ChartBar, ChartIndicator } from '../../domain/market/chart';
 import {
   binanceFixtures,
   formatFixed,
@@ -15,8 +15,8 @@ import {
   type MarketHistory,
   type MarketReading,
   type MarketRequest,
-} from './marketData';
-import type { BookEvent } from './orderBook';
+} from '../../domain/market/marketData';
+import type { BookEvent } from '../../domain/market/orderBook';
 
 function fixedPrice(price: string) {
   return BigInt(price.replace('.', ''));

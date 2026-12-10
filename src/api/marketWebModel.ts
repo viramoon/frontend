@@ -8,18 +8,18 @@ import type {
   WalCoverage,
   WalRecord,
 } from './generated/types.gen';
-import type { ChartBar } from '../components/MarketChart';
+import type { ChartBar } from '../domain/market/chart';
 import type {
   MarketInstrument,
   MarketPeriod,
   Trade,
-} from '../features/market/marketData';
+} from '../domain/market/marketData';
 import {
   applyBookEvent,
   waitingForBook,
   type BookEvent,
   type BookState,
-} from '../features/market/orderBook';
+} from '../domain/market/orderBook';
 
 export type Partition = {
   source: string;

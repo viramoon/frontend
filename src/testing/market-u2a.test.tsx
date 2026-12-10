@@ -13,9 +13,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../app/routes/AppRoutes';
 import { fixtureAdapter } from '../features/market/fixtureAdapter';
 import { MarketTerminal } from '../features/market/MarketTerminal';
-import { hasReading, type BookSource } from '../features/market/marketData';
+import { hasReading, type BookSource } from '../domain/market/marketData';
 import { hasQuote, marketFixtures } from '../features/market/marketFixture';
-import type { BookEvent } from '../features/market/orderBook';
+import type { BookEvent } from '../domain/market/orderBook';
 
 const watchlist = () =>
   within(screen.getByRole('complementary', { name: '自选列表' }));

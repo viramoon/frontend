@@ -3,7 +3,7 @@ import {
   applyBookEvent,
   waitingForBook,
   type BookEvent,
-} from '../features/market/orderBook';
+} from '../domain/market/orderBook';
 
 const epoch = 3n;
 const seq = 9_007_199_254_740_993n;

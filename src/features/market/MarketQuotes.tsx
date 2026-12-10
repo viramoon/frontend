@@ -1,9 +1,11 @@
 import {
   DataClassLabel,
   DetailPanelData,
+} from '../../components/PanelDataClass';
+import {
   includesDetailTime,
   type DetailDateRange,
-} from '../../components/PanelDataClass';
+} from '../../domain/market/detailRange';
 import {
   DataState,
   SourceDetails,
@@ -24,7 +26,7 @@ import {
   type MarketQuote,
   type MarketReading,
   type WebMarketControls,
-} from './marketData';
+} from '../../domain/market/marketData';
 import type { ComponentProps } from 'react';
 
 export function Change({ quote }: { quote: Partial<MarketQuote> }) {

@@ -1,7 +1,7 @@
 import { privateOptions, privateRequest } from './adminWeb';
 import { backupStatus, qualityGaps } from './generated/sdk.gen';
 import type { QualityGapsPage } from './generated/types.gen';
-import { backupMaxAgeSeconds, type DriveBackup } from './operations';
+import { backupMaxAgeSeconds, type DriveBackup } from '../domain/operations';
 
 export type RecoveryAdapter = {
   backup(signal?: AbortSignal): Promise<DriveBackup>;

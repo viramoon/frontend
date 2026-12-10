@@ -9,7 +9,7 @@ import {
   type RunRequest,
   type RunResult,
   type RunStatus,
-} from './adapter';
+} from '../../domain/research/adapter';
 import {
   FixtureNotice,
   LoadFailure,

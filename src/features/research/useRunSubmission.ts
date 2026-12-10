@@ -1,7 +1,10 @@
 import { useRef, useState } from 'react';
 import { WebRequestError } from '../../api';
-import { OperationError } from '../../api/operations';
-import type { ResearchAdapter, RunRequest } from './adapter';
+import { OperationError } from '../../domain/operations';
+import type {
+  ResearchAdapter,
+  RunRequest,
+} from '../../domain/research/adapter';
 
 export type PendingRun = { key: string; request: RunRequest };
 export const pendingRunKey = 'fertile.pending-strategy-run.v1';

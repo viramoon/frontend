@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
-import type { Level } from './marketData';
-import { bookDecimal } from './orderBook';
+import type { Level } from '../../domain/market/marketData';
+import { bookDecimal } from '../../domain/market/orderBook';
 import './order-book.css';
 
 export type DepthMeasure = 'quantity' | 'cumulative';

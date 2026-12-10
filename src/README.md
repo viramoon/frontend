@@ -6,6 +6,7 @@ React、TypeScript 与 Vite 组成单页应用。入口安装 BrowserRouter 与 
 | --- | --- |
 | [app](app/README.md) | 主导航、路由、布局及响应式样式 |
 | [features](features/README.md) | 行情、交易、回测、系统状态和博客的业务数据及界面 |
+| [domain](domain/README.md) | 行情、研究和运维的共享契约与纯计算 |
 | [api](api/README.md) | 配置一个同源客户端、导出已生成的查询选项与类型 |
 | [components](components/README.md)、[hooks](hooks/README.md) | 公共 UI 与 hooks 的组织位置 |
 | [stores](stores/README.md)、[config](config/README.md) | 共享客户端状态和公开配置的组织位置 |

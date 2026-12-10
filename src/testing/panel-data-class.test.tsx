@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../app/routes/AppRoutes';
 import { fixtureAdapter } from '../features/market/fixtureAdapter';
 import { MarketTerminal } from '../features/market/MarketTerminal';
-import { hasReading } from '../features/market/marketData';
+import { hasReading } from '../domain/market/marketData';
 
 const chart = () =>
   within(screen.getByRole('region', { name: '主 K 线与成交量' }));
