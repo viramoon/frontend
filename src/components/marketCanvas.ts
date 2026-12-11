@@ -150,9 +150,8 @@ function chartIndicatorPoint(
   point: IndicatorPoint | undefined,
   column: number,
 ) {
-  return point?.status === 'ready'
-    ? { time, value: Number(point.values[column]) }
-    : { time };
+  const value = point?.status === 'ready' ? point.values[column] : null;
+  return value == null ? { time } : { time, value: Number(value) };
 }
 
 export function createMarketCanvas(
@@ -212,7 +211,9 @@ export function createMarketCanvas(
       .flatMap(([indicatorIndex, indicator]) =>
         indicator.lines.map(({ color, histogram }, column) => {
           const pane =
-            indicator.pane === 0 ? 0 : panes.indexOf(indicator.pane) + 2;
+            indicator.pane < 2
+              ? indicator.pane
+              : panes.indexOf(indicator.pane) + 2;
           const options = {
             ...seriesOptions,
             color: isChartLineToken(color)

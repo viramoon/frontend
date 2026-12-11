@@ -1,4 +1,4 @@
-import { marketChart } from './generated/sdk.gen';
+import { marketChart, marketChartIndicators } from './generated/sdk.gen';
 import type { ChartValue } from './generated/types.gen';
 import { privateOptions } from './adminWeb';
 import { WebRequestError } from './index';
@@ -6,77 +6,25 @@ import { decimal, matches, wireTime, type Track } from './marketWebModel';
 import { periodMilliseconds } from '../domain/market/marketPeriods';
 import type { MarketHistory, MarketPeriod } from '../domain/market/marketData';
 import type { ChartIndicator, IndicatorPoint } from '../domain/market/chart';
+import {
+  alignChartStudyPoints,
+  chartPresets,
+  maxChartStudies,
+  type ChartStudy,
+  type ChartStudyRequest,
+  type StudyDefinition,
+} from '../domain/market/chartStudies';
 
-const indicators = [
-  {
-    id: 'sma20',
-    use: 'indicator.sma@1.0.0',
-    params: { period: 20 },
-    label: 'SMA (20)',
-    pane: 0,
-    lines: [{ field: 'value', label: 'SMA 20', color: '#edcb87' }],
-  },
-  {
-    id: 'sma50',
-    use: 'indicator.sma@1.0.0',
-    params: { period: 50 },
-    label: 'SMA (50)',
-    pane: 0,
-    lines: [{ field: 'value', label: 'SMA 50', color: '#b99aee' }],
-  },
-  {
-    id: 'ema20',
-    use: 'indicator.ema@1.0.0',
-    params: { period: 20 },
-    label: 'EMA (20)',
-    pane: 0,
-    lines: [{ field: 'value', label: 'EMA 20', color: '--chart-line-primary' }],
-  },
-  {
-    id: 'bollinger20',
-    use: 'indicator.bollinger@1.0.0',
-    params: { period: 20 },
-    label: '布林带 (20)',
-    pane: 0,
-    lines: [
-      { field: 'upper', label: '上轨', color: '#bea5e0' },
-      { field: 'middle', label: '中轨', color: '#8984bc' },
-      { field: 'lower', label: '下轨', color: '#bea5e0' },
-    ],
-  },
-  {
-    id: 'vwap',
-    use: 'indicator.vwap@1.0.0',
-    params: {},
-    label: 'VWAP',
-    pane: 0,
-    lines: [{ field: 'value', label: 'VWAP', color: '#e9bcdf' }],
-  },
-  {
-    id: 'rsi14',
-    use: 'indicator.rsi_wilder@1.0.0',
-    params: { period: 14, field: 'close' },
-    label: 'Wilder RSI (14)',
-    pane: 2,
-    lines: [{ field: 'value', label: 'RSI', color: '#edcb87' }],
-  },
-  {
-    id: 'macd',
-    use: 'indicator.macd@1.0.0',
-    params: { fast_period: 12, slow_period: 26, signal_period: 9 },
-    label: 'MACD (12, 26, 9)',
-    pane: 3,
-    lines: [
-      { field: 'macd', label: 'MACD', color: '#e9bcdf' },
-      { field: 'signal', label: '信号线', color: '--chart-line-primary' },
-      { field: 'histogram', label: '柱值', color: '#83d8bd', histogram: true },
-    ],
-  },
-] as const;
+export async function readMarketChartIndicators(
+  signal: AbortSignal,
+): Promise<readonly StudyDefinition[]> {
+  const { data } = await marketChartIndicators({ ...privateOptions, signal });
+  return data.definitions;
+}
 
 function point(
   value: ChartValue | undefined,
-  indicator: (typeof indicators)[number],
+  indicator: ChartStudy,
 ): IndicatorPoint {
   if (value?.status === 'warmup') return { status: 'warmup' };
   if (value?.status !== 'ready') return { status: 'undefined' };
@@ -103,7 +51,7 @@ function projectedWindowTime(track: Track) {
 export async function readProjectedMarketChart(
   track: Track,
   period: MarketPeriod,
-  includeIndicators: boolean,
+  includeIndicators: ChartStudyRequest,
   signal: AbortSignal,
 ): Promise<MarketHistory | undefined> {
   if (period === '1w') return;
@@ -113,7 +61,10 @@ export async function readProjectedMarketChart(
   if (!Number.isFinite(observed)) return;
   const end = new Date(observed + size).toISOString();
   const start = new Date(observed - size * 750).toISOString();
-  const definitions = includeIndicators ? indicators : [];
+  const definitions =
+    includeIndicators === true ? chartPresets : includeIndicators || [];
+  if (definitions.length > maxChartStudies)
+    throw new RangeError('Too many chart indicators');
   try {
     const { data } = await marketChart({
       ...privateOptions,
@@ -187,7 +138,11 @@ export async function readProjectedMarketChart(
       label: indicator.label,
       pane: indicator.pane,
       lines: indicator.lines,
-      points: rows.map((row) => point(row.indicator_values[index], indicator)),
+      points: alignChartStudyPoints(
+        rows.map((row) => point(row.indicator_values[index], indicator)),
+        indicator.lines,
+        rows.at(-1)?.provisional ? rows.length - 1 : undefined,
+      ),
     }));
     return {
       bars,

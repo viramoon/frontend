@@ -35,7 +35,10 @@ import {
 import type { InstrumentStatus, Watchlist } from '../generated/types.gen';
 import { WebRequestError } from '../index';
 import { readMarketBenchmarks } from '../marketBenchmarks';
-import { readProjectedMarketChart } from '../marketChartWeb';
+import {
+  readMarketChartIndicators,
+  readProjectedMarketChart,
+} from '../marketChartWeb';
 import {
   marketTracks,
   selectionTracks,
@@ -695,6 +698,14 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
       request.id === key && current?.options.period === period
         ? history
         : undefined,
+    async readIndicatorCatalog(signal) {
+      try {
+        return await readMarketChartIndicators(http(signal).signal);
+      } catch (error) {
+        if (!signal.aborted && denied(error)) revoke();
+        throw error;
+      }
+    },
     async publishedHistory(request, period, { indicators, signal }) {
       const instrument = instruments.find(({ id }) => id === request.id);
       if (!instrument || catalog !== 'ready') return;

@@ -1,5 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { readProjectedMarketChart } from '../api/marketChartWeb';
+import {
+  readMarketChartIndicators,
+  readProjectedMarketChart,
+} from '../api/marketChartWeb';
 import type { Track } from '../api/marketWebModel';
 
 const source = 'synthetic';
@@ -26,6 +29,33 @@ const track: Track = {
 };
 
 afterEach(() => vi.unstubAllGlobals());
+
+it('reads chart metadata from the versioned catalog endpoint independently of bars', async () => {
+  const definition = {
+    id: 'indicator.synthetic_flow@1.0.0',
+    label: '合成流量',
+    description: '合成测试用的双输出指标',
+    parameters: [
+      { name: 'period', rule: { type: 'period', min: 2, max: 2520 } },
+    ],
+    defaults: { period: 14 },
+    pane: 'separate',
+    outputs: ['value', 'signal'],
+  };
+  const fetch = vi.fn(async (request: Request) => {
+    const url = new URL(request.url);
+    expect(url.origin).toBe(window.location.origin);
+    expect(request.method).toBe('GET');
+    expect(url.pathname).toBe('/api/v1/market/chart/indicators');
+    expect(url.search).toBe('');
+    return Response.json({ definitions: [definition] });
+  });
+  vi.stubGlobal('fetch', fetch);
+  await expect(
+    readMarketChartIndicators(new AbortController().signal),
+  ).resolves.toEqual([definition]);
+  expect(fetch).toHaveBeenCalledOnce();
+});
 
 it('reads finance indicator columns through the generated same-origin chart API', async () => {
   const exactPrice = '100.000000000000000001';

@@ -1,4 +1,5 @@
 import type { ChartBar, ChartIndicator } from './chart';
+import type { ChartStudyRequest, StudyDefinition } from './chartStudies';
 import type { DetailDateRange } from './detailRange';
 import type { BookEvent, Level } from './orderBook';
 import type { StrategyWatchlist } from './watchlist';
@@ -186,9 +187,12 @@ export interface MarketDataAdapter {
     request: MarketRequest,
     period: MarketPeriod,
   ): MarketHistory | undefined;
+  readIndicatorCatalog?(
+    signal: AbortSignal,
+  ): Promise<readonly StudyDefinition[]>;
   publishedHistory?(
     request: MarketRequest,
     period: MarketPeriod,
-    options: { indicators: boolean; signal: AbortSignal },
+    options: { indicators: ChartStudyRequest; signal: AbortSignal },
   ): Promise<MarketHistory | undefined>;
 }

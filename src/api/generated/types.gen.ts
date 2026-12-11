@@ -1180,6 +1180,47 @@ export type HistoricalTickHistoryTrade = {
     };
 };
 
+export type IndicatorCatalog = {
+    definitions: Array<IndicatorDefinition>;
+};
+
+export type IndicatorDefault = number | string;
+
+export type IndicatorDefinition = {
+    ddof?: number | null;
+    decimal_places: number;
+    defaults: {
+        [key: string]: IndicatorDefault;
+    };
+    description: string;
+    /**
+     * Stable component identifier with an explicit algorithm version.
+     */
+    id: string;
+    inputs: Array<string>;
+    label: string;
+    missing_bar: string;
+    outputs: Array<string>;
+    pane: IndicatorPane;
+    parameters: Array<IndicatorParameter>;
+    price_basis: string;
+    reset?: string | null;
+    rounding: string;
+    seed?: string | null;
+    unit: string;
+    /**
+     * Number of earlier observed bars required before the current bar can yield a value.
+     */
+    warmup: string;
+};
+
+export type IndicatorPane = 'price' | 'volume' | 'separate';
+
+export type IndicatorParameter = {
+    name: string;
+    rule: ParameterRule;
+};
+
 export type IndicatorRequest = {
     params: {
         [key: string]: unknown;
@@ -1744,6 +1785,15 @@ export type Parameter = {
 } | {
     kind: 'decimal';
     value: FactorDecimal;
+};
+
+export type ParameterRule = {
+    max: number;
+    min: number;
+    type: 'period';
+} | {
+    type: 'text_literal';
+    value: string;
 };
 
 export type ParticipantIdentity = 'unknown';
@@ -4193,6 +4243,48 @@ export type MarketChartResponses = {
 };
 
 export type MarketChartResponse = MarketChartResponses[keyof MarketChartResponses];
+
+export type MarketChartIndicatorsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/market/chart/indicators';
+};
+
+export type MarketChartIndicatorsErrors = {
+    /**
+     * Authentication required
+     */
+    401: ErrorBody;
+    /**
+     * Product access denied
+     */
+    403: ErrorBody;
+    /**
+     * Read rate limit exceeded
+     */
+    429: ErrorBody;
+    /**
+     * Finance response error
+     */
+    502: ErrorBody;
+    /**
+     * Finance unavailable
+     */
+    503: ErrorBody;
+    /**
+     * Finance read timed out
+     */
+    504: ErrorBody;
+};
+
+export type MarketChartIndicatorsError = MarketChartIndicatorsErrors[keyof MarketChartIndicatorsErrors];
+
+export type MarketChartIndicatorsResponses = {
+    200: IndicatorCatalog;
+};
+
+export type MarketChartIndicatorsResponse = MarketChartIndicatorsResponses[keyof MarketChartIndicatorsResponses];
 
 export type MarketVenueDepthData = {
     body?: never;

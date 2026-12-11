@@ -289,6 +289,53 @@
   margin-block: 0.5rem;
 }
 
+.market-study-tools {
+  margin-block: 0.5rem;
+}
+
+.market-study-form,
+.market-study-list,
+.market-study-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.market-study-description {
+  max-width: 70ch;
+  margin-block: 0.4rem;
+  line-height: 1.45;
+}
+
+.market-study-form input {
+  max-width: 7rem;
+  margin-inline-start: 0.3rem;
+  padding: 0.35rem;
+  color: var(--ink);
+  background: var(--market-highlight);
+  border: 1px solid var(--market-divider);
+  border-radius: 0.3rem;
+}
+
+.market-study-list {
+  padding: 0;
+  list-style: none;
+}
+
+.market-study-action {
+  padding: 0.38rem 0.52rem;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--market-divider);
+  border-radius: 0.35rem;
+}
+
+.market-study-action:hover:enabled {
+  background: var(--market-highlight);
+  border-color: var(--market-selected-border);
+}
+
 .market-chart-job {
   display: flex;
   flex-wrap: wrap;
