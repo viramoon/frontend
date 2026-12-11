@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { memo, useId, useState } from 'react';
 import { DataClassLabel } from '../../components/PanelDataClass';
 import { DataState, displayDataTime } from '../../components/TerminalStates';
 import type { ChartBar } from '../../domain/market/chart';
@@ -109,10 +109,22 @@ function Sparkline({ bars }: { bars: readonly ChartBar[] }) {
 
 type Radar = ReturnType<typeof watchlistRadarMetrics>;
 
-function RadarReadout({
+const seriesMetrics = new WeakMap<WatchlistRadarSeries, Radar>();
+
+function readMetrics(series: WatchlistRadarSeries) {
+  const cached = seriesMetrics.get(series);
+  if (cached) return cached;
+  const metrics = watchlistRadarMetrics(series);
+  seriesMetrics.set(series, metrics);
+  return metrics;
+}
+
+const RadarReadout = memo(function RadarReadout({
+  id,
   series,
   metrics,
 }: {
+  id: string;
   series?: WatchlistRadarSeries;
   metrics?: Radar;
 }) {
@@ -127,6 +139,7 @@ function RadarReadout({
         : undefined;
   return (
     <span
+      id={id}
       className="market-radar-readout"
       title={
         series && latest
@@ -163,7 +176,7 @@ function RadarReadout({
       )}
     </span>
   );
-}
+});
 
 const quoteStates = {
   denied: '无权',
@@ -226,7 +239,7 @@ export function MarketWatchlist({
       reading?.availability !== 'region_restricted'
         ? readRadar(instrument)
         : undefined;
-    const metrics = series && watchlistRadarMetrics(series);
+    const metrics = series && readMetrics(series);
     return { id, instrument, reading, series, metrics };
   });
   if (sort !== 'default')
@@ -340,19 +353,24 @@ export function MarketWatchlist({
           />
         ) : (
           <ul className="market-instruments">
-            {rows.map(({ id, instrument, reading, series, metrics }) => (
+            {rows.map(({ id, instrument, reading, series, metrics }, index) => (
               <li key={id}>
                 <button
                   type="button"
                   disabled={!instrument}
                   aria-pressed={id === prefs.selected}
+                  aria-label={`${id === 'SPY.ARCA' ? 'SPY · Arca' : id} ${instrument?.product ?? '目录无可用行情'}`}
+                  aria-describedby={`${panel}-quote-${index} ${panel}-radar-${index}`}
                   onClick={() => onSelect(id)}
                 >
                   <span className="market-instrument-name">
                     <strong>{id === 'SPY.ARCA' ? 'SPY · Arca' : id}</strong>
                     <span>{instrument?.product ?? '目录无可用行情'}</span>
                   </span>
-                  <span className="market-instrument-price">
+                  <span
+                    id={`${panel}-quote-${index}`}
+                    className="market-instrument-price"
+                  >
                     {reading && hasReading(reading) ? (
                       <>
                         <span>
@@ -377,7 +395,11 @@ export function MarketWatchlist({
                       </span>
                     )}
                   </span>
-                  <RadarReadout series={series} metrics={metrics} />
+                  <RadarReadout
+                    id={`${panel}-radar-${index}`}
+                    series={series}
+                    metrics={metrics}
+                  />
                 </button>
               </li>
             ))}

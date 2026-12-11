@@ -18,6 +18,7 @@ import {
   type MarketRequest,
 } from '../../domain/market/marketData';
 import type { BookEvent } from '../../domain/market/orderBook';
+import type { WatchlistRadarSeries } from '../../domain/market/watchlistRadar';
 import {
   aggregateMarketBars,
   finerPeriods,
@@ -287,6 +288,7 @@ function createFixtureAdapter(binanceDemo = false): MarketDataAdapter {
   );
   const readings = new Map<string, MarketReading>();
   const histories = new Map<string, MarketHistory>();
+  const radarSeries = new Map<string, WatchlistRadarSeries>();
   const key = ({ id, cryptoMarket }: MarketRequest) => {
     const instrument = instruments.find((candidate) => candidate.id === id);
     return instrument?.kind === 'crypto' ? `${id}/${cryptoMarket}` : id;
@@ -327,16 +329,21 @@ function createFixtureAdapter(binanceDemo = false): MarketDataAdapter {
       return reading;
     },
     watchlistRadar(request) {
-      if (key(request).includes('/binance') && !binanceDemo) return;
+      const marketKey = key(request);
+      const cached = radarSeries.get(marketKey);
+      if (cached) return cached;
+      if (marketKey.includes('/binance') && !binanceDemo) return;
       const fixture = findFixture(request);
       if (!fixture || !hasQuote(fixture)) return;
       const bars = nativeBars(fixture, '1h');
       if (!bars?.length) return;
-      return {
+      const series: WatchlistRadarSeries = {
         bars,
         freshness: fixture.availability === 'stale' ? 'stale' : 'current',
         source: '合成回放',
       };
+      radarSeries.set(marketKey, series);
+      return series;
     },
     history(request, period) {
       const historyKey = `${key(request)}/${period}`;
