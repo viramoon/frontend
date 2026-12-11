@@ -1,0 +1,95 @@
+.portfolio-page,
+.portfolio-panel,
+.portfolio-columns {
+  display: grid;
+  min-width: 0;
+  gap: 1rem;
+}
+
+.portfolio-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.portfolio-heading a {
+  margin-inline-start: auto;
+}
+
+.portfolio-columns {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr));
+}
+
+.portfolio-columns > * {
+  min-width: 0;
+}
+
+.portfolio-panel {
+  align-content: start;
+  padding: clamp(0.85rem, 2vw, 1.3rem);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--paper);
+}
+
+.portfolio-panel details > summary {
+  padding-block: 0.6rem;
+  cursor: pointer;
+}
+
+.portfolio-note,
+.portfolio-metrics dt {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.portfolio-note time,
+.portfolio-table time,
+.portfolio-number {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.portfolio-number[data-tone='gain'] {
+  color: #83d8bd;
+}
+
+.portfolio-number[data-tone='loss'] {
+  color: #f3a2bd;
+}
+
+.portfolio-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.85rem 1.15rem;
+}
+
+.portfolio-metrics dd {
+  margin-block-start: 0.25rem;
+  overflow-wrap: anywhere;
+}
+
+.portfolio-chart {
+  height: clamp(12rem, 34vh, 21rem);
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 0.35rem;
+}
+
+.portfolio-table {
+  white-space: nowrap;
+}
+
+.portfolio-table :is(th, td):first-child {
+  text-align: start;
+}
+
+.portfolio-table :is(th, td) {
+  text-align: end;
+}
+
+.portfolio-retry {
+  justify-self: start;
+}

@@ -20,6 +20,7 @@ before(async () => {
     ['/trading', index],
     ['/strategies', index],
     ['/blog', index],
+    ['/portfolio', index],
     ['/alerts', index],
     ['/settings/notifications', index],
     ['/options/flow', index],
@@ -119,16 +120,30 @@ test('production routes defer non-entry pages and fetch fixtures only for replay
       {
         json: {
           subject: 'admin',
-          products: ['restricted_market_data', 'strategy_research'],
+          products: [
+            'restricted_market_data',
+            'strategy_research',
+            'portfolio',
+          ],
         },
       },
     ],
     ['/api/v1/strategies', { json: { items: [] } }],
+    [
+      '/api/v1/portfolio',
+      {
+        json: {
+          state: 'disconnected',
+          reason: 'account_source_unconfigured',
+        },
+      },
+    ],
   ]);
   const fixtureScripts = [
     'market-terminal-v1',
     'options-terminal-v1',
     'fertile.fixture-strategy-runs.v1',
+    'account-portfolio-synthetic-v1',
   ].map(scriptsContaining);
   const blogScript = scriptsContaining('暂无文章');
   const loaded = (scripts, assets) => assets.some((path) => scripts.has(path));
@@ -168,6 +183,7 @@ test('production routes defer non-entry pages and fetch fixtures only for replay
   for (const [path, expected] of [
     ['/options/flow', '流水合约 IBKR ConId'],
     ['/strategies', '暂无登记的策略版本。'],
+    ['/portfolio', '账户数据源尚未接入'],
   ]) {
     await withOfflinePage(
       viewport,
@@ -187,6 +203,7 @@ test('production routes defer non-entry pages and fetch fixtures only for replay
     [0, '/dashboard', '?market=replay', 'Fixture · 示例数据'],
     [1, '/options/flow', '?market=replay', 'Fixture · 示例数据'],
     [2, '/strategies', '?research=replay', '查看示例策略详情'],
+    [3, '/portfolio', '?portfolio=replay', '合成回放 · 示例数据'],
   ]) {
     await withOfflinePage(
       viewport,
@@ -412,6 +429,39 @@ test('mobile quote drawer captures only the seeded synthetic replay', async () =
       'none',
     );
   });
+});
+
+test('mobile portfolio replay renders the equity curve and contains wide holdings', async () => {
+  const viewport = { width: 390, height: 844 };
+  await withOfflinePage(
+    viewport,
+    '/portfolio',
+    async (page) => {
+      const portfolio = page.getByRole('region', {
+        name: '账户与组合',
+        exact: true,
+      });
+      await portfolio.getByText('合成回放 · 示例数据').waitFor();
+      assert.equal(
+        await portfolio.getAttribute('data-fixture-seed'),
+        'account-portfolio-synthetic-v1',
+      );
+      const equity = portfolio.getByRole('region', { name: '净权益曲线' });
+      await equity.locator('canvas').first().waitFor();
+      await equity.getByText('200000.000000000000000001 USD').waitFor();
+      const positions = portfolio.getByRole('region', { name: '持仓表' });
+      assert.ok(
+        await positions.evaluate(
+          (element) => element.scrollWidth > element.clientWidth,
+        ),
+      );
+      assert.equal(
+        await page.locator('html').evaluate((element) => element.scrollWidth),
+        viewport.width,
+      );
+    },
+    { search: '?portfolio=replay' },
+  );
 });
 
 test('mobile depth drawer explains dates before synthetic collection', async () => {

@@ -64,6 +64,10 @@ const fixtureSources = new Map([
     '// Seeded synthetic options and evidence; no vendor or historical observations.',
   ],
   [
+    'src/features/portfolio/portfolioFixture.ts',
+    '// Hand-authored synthetic account values, independent of any broker or production snapshot.',
+  ],
+  [
     'src/testing/market-web.test.tsx',
     '// A fixed clock and literals generate each mock WAL row. No provider samples are used.',
   ],
