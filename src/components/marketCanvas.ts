@@ -311,23 +311,27 @@ export function createMarketCanvas(
           markerPlugin?.setMarkers(
             (markers ?? [])
               .filter(({ barTime }) => positions.has(canvasTime(barTime)))
-              .map<SeriesMarker<UTCTimestamp>>(({ barTime, side, label }) => ({
-                time: canvasTime(barTime),
-                position: side === 'buy' ? 'belowBar' : 'aboveBar',
-                shape:
-                  side === 'buy'
-                    ? 'arrowUp'
-                    : side === 'sell'
-                      ? 'arrowDown'
-                      : 'circle',
-                color:
-                  side === 'buy'
-                    ? colors.up
-                    : side === 'sell'
-                      ? colors.down
-                      : comparisonColor,
-                text: label,
-              }))
+              .map<SeriesMarker<UTCTimestamp>>(
+                ({ barTime, side, label, highlighted }) => ({
+                  time: canvasTime(barTime),
+                  position: side === 'buy' ? 'belowBar' : 'aboveBar',
+                  shape:
+                    side === 'buy'
+                      ? 'arrowUp'
+                      : side === 'sell'
+                        ? 'arrowDown'
+                        : 'circle',
+                  color: highlighted
+                    ? comparisonColor
+                    : side === 'buy'
+                      ? colors.up
+                      : side === 'sell'
+                        ? colors.down
+                        : comparisonColor,
+                  text: label,
+                  size: highlighted ? 2 : undefined,
+                }),
+              )
               .sort((a, b) => a.time - b.time),
           );
         }

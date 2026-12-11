@@ -1,47 +1,116 @@
 import { LineChart, type LineSeriesOption } from 'echarts/charts';
 import {
   GridComponent,
+  LegendComponent,
   TooltipComponent,
   type GridComponentOption,
+  type LegendComponentOption,
   type TooltipComponentOption,
 } from 'echarts/components';
-import { init, use, type ComposeOption } from 'echarts/core';
+import {
+  connect,
+  disconnect,
+  init,
+  use,
+  type ComposeOption,
+} from 'echarts/core';
 import { SVGRenderer } from 'echarts/renderers';
-import type { AnalysisPoint } from './AnalysisChart';
+import type {
+  AnalysisPoint,
+  AnalysisSeries,
+  AnalysisTone,
+} from './AnalysisChart';
 
-use([LineChart, GridComponent, TooltipComponent, SVGRenderer]);
+use([LineChart, GridComponent, LegendComponent, TooltipComponent, SVGRenderer]);
 
 const colors = {
   accent: '#e9bcdf',
   warning: '#f1c588',
   positive: '#a9e5d6',
 };
+const overlayColors = ['#a9e5d6', '#a9caff', '#f1c588', '#f6aeb1', '#c6b5ff'];
 const muted = '#beb5d2';
 const line = '#44405b';
 const mono = 'IBM Plex Mono, ui-monospace, monospace';
 type AnalysisOption = ComposeOption<
-  LineSeriesOption | GridComponentOption | TooltipComponentOption
+  | LineSeriesOption
+  | GridComponentOption
+  | LegendComponentOption
+  | TooltipComponentOption
 >;
+const linkedCharts = new Map<string, number>();
+
+function link(chart: ReturnType<typeof init>, group: string) {
+  chart.group = group;
+  const instances = linkedCharts.get(group) ?? 0;
+  if (instances === 0) connect(group);
+  linkedCharts.set(group, instances + 1);
+  return () => {
+    const remaining = (linkedCharts.get(group) ?? 1) - 1;
+    if (remaining > 0) {
+      linkedCharts.set(group, remaining);
+    } else {
+      linkedCharts.delete(group);
+      disconnect(group);
+    }
+  };
+}
 
 export function renderAnalysisChart(
   host: HTMLDivElement,
-  points: readonly AnalysisPoint[],
-  unit: string | undefined,
-  tone: keyof typeof colors,
+  {
+    points,
+    unit,
+    tone,
+    seriesName,
+    overlays = [],
+    linkGroup,
+    area,
+  }: {
+    points: readonly AnalysisPoint[];
+    unit?: string;
+    tone: AnalysisTone;
+    seriesName?: string;
+    overlays?: readonly AnalysisSeries[];
+    linkGroup?: string;
+    area: boolean;
+  },
 ) {
-  const numericHorizon = points.every(({ horizon }) => horizon !== undefined);
-  // Only plot geometry uses floating point. The tooltip reads the original text.
-  const coordinates = points.map(({ value }) => {
-    if (value === null) return null;
-    const coordinate = Number(value);
-    return Number.isFinite(coordinate) ? coordinate : null;
-  });
+  const numericHorizon =
+    overlays.length === 0 &&
+    points.every(({ horizon }) => horizon !== undefined);
+  const labels = points.map(({ label }) => label);
+  const series = [
+    { name: seriesName, values: points.map(({ value }) => value) },
+  ];
+  for (const overlay of overlays) {
+    const values = new Map(
+      overlay.points.map(({ label, value }) => [label, value]),
+    );
+    series.push({
+      name: overlay.name,
+      values: labels.map((label) => values.get(label) ?? null),
+    });
+  }
   const tickLabel = { color: muted, fontFamily: mono, hideOverlap: true };
   const axisLine = { lineStyle: { color: line } };
   const options: AnalysisOption = {
     animation: false,
-    color: [colors[tone]],
-    grid: { left: 10, right: 14, top: 18, bottom: 10, containLabel: true },
+    color: [colors[tone], ...overlayColors],
+    grid: {
+      left: 10,
+      right: 14,
+      top: overlays.length ? 38 : 18,
+      bottom: 10,
+      containLabel: true,
+    },
+    legend: overlays.length
+      ? {
+          type: 'scroll',
+          textStyle: { color: muted },
+          pageTextStyle: { color: muted },
+        }
+      : undefined,
     xAxis: numericHorizon
       ? {
           type: 'value',
@@ -54,7 +123,7 @@ export function renderAnalysisChart(
         }
       : {
           type: 'category',
-          data: points.map(({ label }) => label),
+          data: labels,
           boundaryGap: false,
           axisLabel: { ...tickLabel, showMinLabel: true, showMaxLabel: true },
           axisLine,
@@ -75,14 +144,25 @@ export function renderAnalysisChart(
       textStyle: { color: '#f0edf9', fontFamily: mono },
       formatter: (params) => {
         const index = (Array.isArray(params) ? params[0] : params)?.dataIndex;
-        const point = points[index];
-        return point
-          ? `${point.label}\n${point.value === null ? '不可用' : [point.value, unit].filter(Boolean).join(' ')}`
-          : '';
+        if (index === undefined || labels[index] === undefined) return '';
+        const readings = series.map(({ name, values }) => {
+          const value = values[index];
+          const reading =
+            value === null ? '不可用' : [value, unit].filter(Boolean).join(' ');
+          return name ? `${name}  ${reading}` : reading;
+        });
+        return [labels[index], ...readings].join('\n');
       },
     },
-    series: [
-      {
+    series: series.map(({ name, values }, index) => {
+      // Only plot geometry uses floating point. The tooltip reads the original text.
+      const coordinates = values.map((value) => {
+        if (value === null) return null;
+        const coordinate = Number(value);
+        return Number.isFinite(coordinate) ? coordinate : null;
+      });
+      return {
+        name,
         type: 'line',
         data: numericHorizon
           ? points.map(({ horizon }, index) => [horizon!, coordinates[index]])
@@ -90,13 +170,18 @@ export function renderAnalysisChart(
         showSymbol: coordinates.filter((value) => value !== null).length <= 12,
         connectNulls: false,
         symbolSize: 6,
-        lineStyle: { width: 2 },
-      },
-    ],
+        lineStyle: {
+          width: 2,
+          type: index > overlayColors.length ? 'dashed' : 'solid',
+        },
+        areaStyle: area ? { opacity: 0.18 } : undefined,
+      };
+    }),
   };
 
   const chart = init(host, undefined, { renderer: 'svg' });
   let observer: ResizeObserver | undefined;
+  const unlink = linkGroup && link(chart, linkGroup);
   try {
     chart.setOption(options);
     observer = new ResizeObserver(() => chart.resize());
@@ -104,10 +189,12 @@ export function renderAnalysisChart(
   } catch (error) {
     observer?.disconnect();
     chart.dispose();
+    if (unlink) unlink();
     throw error;
   }
   return () => {
     observer?.disconnect();
     chart.dispose();
+    if (unlink) unlink();
   };
 }

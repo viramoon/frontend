@@ -102,7 +102,9 @@ K 线发布序列经生成客户端读取 `GET /api/v1/market/chart`。浏览器
 
 [W2b 适配层](researchWeb.ts) 使用生成 SDK 映射策略计划、因子、作业与报告。W2b 的 `BundleSubmission.source` 支持 `inline` 和 `registered`。前端发送 `strategy: "StrategyBundle"`、`source: { kind: "registered", id, version }`、`start` 与 `end`，并通过 `Idempotency-Key` 请求头传递作业键。版本内容与回放输入由 finance 固定。旧公开均线列表向 web 匿名读取，使用服务提供的 int64 游标。由于 JavaScript `number` 无法精确承载全部 int64，读取作业相关 JSON 时保留游标和作业 ID 的数字原文，并按十进制文本构造同源请求。浏览器需要支持 JSON 解析器的原始数字文本才能读取超出安全整数范围的 ID。[研究工作台接口](../features/research/README.md)
 
-已发布作业的复盘使用同一详情读取。适配层保留 `strategy_report.equity` 的缺值、`windows` 的最长完整绩效窗和 `fills[].fill_ts` 的纳秒字符串。成交上下文通过[现有行情只读操作](fillMarketContext.ts)读取获准的产品和同标的 `marketBars` 视图。取消选择或离开详情时终止上下文读取。无可用授权 K 线时保留模拟成交精确读数与数据状态。[复盘口径](../features/research/README.md#复盘已发布结果)
+已发布作业仍通过详情接口读取汇总、最长完整绩效窗和旧版成交审计。带 `review_schema` 的作业通过[复盘读取适配层](backtestReview.ts)调用 `/api/v1/backtests/{id}/review` 及其 `/fills`、`/blocked`、`/bars` 子路由。适配层保留精确十进制文本与缺值，按作业保存的游标读取完整成交或限制记录，按会话和实际日线行数定位图表。复盘日线沿用行情授权，取自该作业记录的获准研究数据。授权失败、旧作业、无行情和数据源限制各自呈现。[复盘口径](../features/research/README.md#复盘已发布结果)
+
+决策快照的 `reason` 可记录触发信号的原因，也可记录订单受限的原因。拦截与削减记录单独提供状态和可用于筛选的原因。
 
 ## U4 适配层
 

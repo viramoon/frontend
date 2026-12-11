@@ -160,6 +160,7 @@ type MarketChartProps = {
   markers?: readonly ChartMarker[];
   events?: readonly ChartTimeEvent[];
   priceLevels?: readonly ChartPriceLevel[];
+  focusTime?: string;
 };
 
 const noIndicators: readonly ChartIndicator[] = [];
@@ -176,6 +177,7 @@ export function MarketChart({
   markers,
   events = [],
   priceLevels,
+  focusTime,
 }: MarketChartProps) {
   const host = useRef<HTMLDivElement>(null);
   const active = useRef<{
@@ -192,6 +194,7 @@ export function MarketChart({
     timeZone,
     comparison?.label,
     comparison?.currency,
+    focusTime,
     selectedIndicators.map(({ id, label, pane, lines }) => [
       id,
       label,
@@ -200,7 +203,15 @@ export function MarketChart({
     ]),
   ]);
   const last = bars.length - 1;
-  const [selection, setSelection] = useState({ identity, bars, index: last });
+  const focus = focusTime
+    ? bars.findIndex((bar) => canvasTime(bar.time) === canvasTime(focusTime))
+    : -1;
+  const initial = focus < 0 ? last : focus;
+  const [selection, setSelection] = useState({
+    identity,
+    bars,
+    index: initial,
+  });
   const [unavailableBars, setUnavailableBars] = useState<readonly ChartBar[]>();
   const index =
     selection.identity === identity &&
@@ -209,7 +220,7 @@ export function MarketChart({
         selection.index < selection.bars.length - 1 &&
         bars[selection.index]?.time === selection.bars[selection.index].time))
       ? selection.index
-      : last;
+      : initial;
   const bar = bars[index];
   const canvasUnavailable = unavailableBars === bars;
 
@@ -267,10 +278,11 @@ export function MarketChart({
         setSelection((previous) =>
           previous.identity === identity &&
           previous.bars === bars &&
-          previous.index === last
+          previous.index === initial
             ? previous
-            : { identity, bars, index: last },
+            : { identity, bars, index: initial },
         );
+        if (focus >= 0) active.current.view.moveCrosshair(focus);
       }
       setUnavailableBars(undefined);
     } catch {
@@ -281,8 +293,9 @@ export function MarketChart({
   }, [
     bars,
     comparison,
+    focus,
     identity,
-    last,
+    initial,
     markers,
     priceLevels,
     selectedIndicators,

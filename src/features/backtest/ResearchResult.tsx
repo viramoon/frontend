@@ -1,4 +1,6 @@
 import type { BacktestSummary, ResearchReport } from '../../api';
+import { backtestReviewSchema } from '../../api/backtestReview';
+import { HistoricalReview } from './HistoricalReview';
 
 const blockedReasons: Record<string, string> = {
   zero_volume: '零成交量',
@@ -11,7 +13,13 @@ const coverageReasons = new Map([
   ['calendar_unavailable', '交易日历不可用'],
 ]);
 
-export function ResearchResult({ summary }: { summary: BacktestSummary }) {
+export function ResearchResult({
+  jobId,
+  summary,
+}: {
+  jobId: string;
+  summary: BacktestSummary;
+}) {
   const report = summary.research;
   if (!report) {
     return (
@@ -24,6 +32,7 @@ export function ResearchResult({ summary }: { summary: BacktestSummary }) {
       </>
     );
   }
+  const supportsReview = summary.review_schema === backtestReviewSchema;
   return (
     <div className="research-result">
       <div className="result-lead">
@@ -61,7 +70,18 @@ export function ResearchResult({ summary }: { summary: BacktestSummary }) {
           </div>
         </dl>
       </div>
-      <MissingEquitySeries />
+      {supportsReview ? (
+        <HistoricalReview
+          key={jobId}
+          id={jobId}
+          instrument={summary.instrument}
+          lastSession={report.actual_end}
+          currency={summary.currency}
+          source={report.dataset.source}
+        />
+      ) : (
+        <MissingEquitySeries legacy />
+      )}
       {!report.metrics && <p className="job-note">服务未提供整体绩效指标。</p>}
       <dl className="research-facts">
         <div>
@@ -118,16 +138,21 @@ export function ResearchResult({ summary }: { summary: BacktestSummary }) {
         <code>{report.dataset.source_sha256}</code>
       </details>
       <Coverage report={report} />
-      <Execution report={report} />
+      <Execution report={report} showRecent={!supportsReview} />
     </div>
   );
 }
 
-function MissingEquitySeries() {
+function MissingEquitySeries({ legacy = false }: { legacy?: boolean }) {
   return (
     <section className="result-section">
       <h3>净值与回撤</h3>
       <p className="job-note">此作业未提供可用的逐会话净值。</p>
+      <p className="job-note">
+        {legacy
+          ? '旧作业未保存逐会话基准、K 线回放与全量成交明细。'
+          : '示例未提供逐会话基准、K 线回放与全量成交明细。'}
+      </p>
     </section>
   );
 }
@@ -247,7 +272,13 @@ function CoverageRow({
   );
 }
 
-function Execution({ report }: { report: ResearchReport }) {
+function Execution({
+  report,
+  showRecent,
+}: {
+  report: ResearchReport;
+  showRecent: boolean;
+}) {
   const audit = report.audit;
   return (
     <section className="result-section">
@@ -259,7 +290,7 @@ function Execution({ report }: { report: ResearchReport }) {
           audit.blocked_insufficient_cash}{' '}
         笔
       </p>
-      {audit.recent_fills.length > 0 && (
+      {showRecent && audit.recent_fills.length > 0 && (
         <div className="result-table-wrap">
           <table className="result-table">
             <caption>最近成交</caption>
@@ -286,7 +317,7 @@ function Execution({ report }: { report: ResearchReport }) {
           </table>
         </div>
       )}
-      {audit.recent_blocked.length > 0 && (
+      {showRecent && audit.recent_blocked.length > 0 && (
         <details className="result-provenance">
           <summary>最近阻止成交的记录</summary>
           <ul>

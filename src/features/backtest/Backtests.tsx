@@ -443,7 +443,7 @@ function JobDetail({ job }: { job: WebJob }) {
             '作业未完成。请检查参数或将作业编号交给管理员。'}
         </p>
       )}
-      {job.summary && <ResearchResult summary={job.summary} />}
+      {job.summary && <ResearchResult jobId={job.id} summary={job.summary} />}
     </>
   );
 }

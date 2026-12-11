@@ -7,6 +7,13 @@ export type AnalysisPoint = {
   horizon?: number;
 };
 
+export type AnalysisSeries = {
+  name: string;
+  points: readonly AnalysisPoint[];
+};
+
+export type AnalysisTone = 'accent' | 'warning' | 'positive';
+
 export function AnalysisChartCredits() {
   const notices = `${import.meta.env.BASE_URL}third-party/`;
   return (
@@ -24,16 +31,30 @@ export function AnalysisChart({
   points,
   unit,
   tone = 'accent',
+  seriesName,
+  overlays,
+  linkGroup,
+  area = false,
 }: {
   title: string;
   points: readonly AnalysisPoint[];
   unit?: string;
-  tone?: 'accent' | 'warning' | 'positive';
+  tone?: AnalysisTone;
+  seriesName?: string;
+  overlays?: readonly AnalysisSeries[];
+  linkGroup?: string;
+  area?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const [failedPoints, setFailedPoints] = useState<readonly AnalysisPoint[]>();
   const failed = failedPoints === points;
-  const hasValues = points.some(({ value }) => value !== null);
+  const hasValues =
+    points.some(({ value }) => value !== null) ||
+    Boolean(
+      overlays?.some((series) =>
+        series.points.some(({ value }) => value !== null),
+      ),
+    );
 
   useEffect(() => {
     const node = host.current;
@@ -43,7 +64,16 @@ export function AnalysisChart({
     let destroy = () => {};
     void import('./analysisChartRenderer')
       .then(({ renderAnalysisChart }) => {
-        if (!disposed) destroy = renderAnalysisChart(node, points, unit, tone);
+        if (!disposed)
+          destroy = renderAnalysisChart(node, {
+            points,
+            unit,
+            tone,
+            seriesName,
+            overlays,
+            linkGroup,
+            area,
+          });
       })
       .catch(() => {
         if (!disposed) setFailedPoints(points);
@@ -52,7 +82,7 @@ export function AnalysisChart({
       disposed = true;
       destroy();
     };
-  }, [points, unit, tone, hasValues]);
+  }, [points, unit, tone, seriesName, overlays, linkGroup, area, hasValues]);
 
   return (
     <figure className="analysis-chart">

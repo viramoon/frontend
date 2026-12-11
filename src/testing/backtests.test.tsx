@@ -219,7 +219,10 @@ describe('historical backtests', () => {
   });
 });
 
-function showResearch(overrides: Partial<ResearchReport>) {
+function showResearch(
+  overrides: Partial<ResearchReport>,
+  review?: (url: URL) => Response,
+) {
   const result: Job = {
     ...job('succeeded'),
     summary: {
@@ -233,6 +236,7 @@ function showResearch(overrides: Partial<ResearchReport>) {
       pnl: '0.00',
       currency: 'USD',
       generated_at: '2026-01-01T00:00:00Z',
+      ...(review && { review_schema: 'fertile.finance/backtest-review/v1' }),
       research: {
         dataset,
         requested_start: '2024-01-02',
@@ -263,9 +267,11 @@ function showResearch(overrides: Partial<ResearchReport>) {
     },
   };
   setup((request) => {
-    const path = new URL(request.url).pathname;
+    const url = new URL(request.url);
+    const path = url.pathname;
     if (path === prefix + '/datasets') return json({ items: [dataset] });
     if (path === prefix + '/71') return json(result);
+    if (path.startsWith(prefix + '/71/review') && review) return review(url);
     return json({ items: [result] });
   });
   mount('/backtests?job=71');
@@ -404,4 +410,176 @@ describe('research results', () => {
     minimal.getByText('服务未提供窗口指标');
     expect(minimal.getAllByText('不可用')).toHaveLength(2);
   });
+
+  it('keeps the recent audit slice for an older job without loading review routes', async () => {
+    showResearch({
+      audit: {
+        fills: 22,
+        zero_volume_bars: 0,
+        blocked_zero_volume: 0,
+        blocked_insufficient_volume: 0,
+        blocked_insufficient_cash: 0,
+        recent_fills: [
+          {
+            order_id: 'legacy-22',
+            side: 'buy',
+            signal_session: '2024-03-01',
+            execution_session: '2024-03-04',
+            executed_at: '2024-03-04T21:00:00Z',
+            shares: 10,
+            price: '129.1234567890123',
+            commission: '0',
+          },
+        ],
+        recent_blocked: [],
+      },
+    });
+    await screen.findByText('旧作业未保存逐会话基准、K 线回放与全量成交明细。');
+    expect(
+      within(screen.getByRole('table', { name: '最近成交' })).getByText(
+        '129.1234567890123',
+      ),
+    ).not.toBeNull();
+    for (const [request] of vi.mocked(fetch).mock.calls) {
+      expect((request as Request).url).not.toContain('/71/review');
+    }
+  });
+
+  it('pages fills independently of the visible range and focuses the selected decision', async () => {
+    const sessions = ['2024-04-03', '2025-12-31'];
+    const precise = '113.20000000000001';
+    const rows = sessions.map((execution_session, index) => ({
+      sequence: index ? 51 : 1,
+      order_id: `synthetic-order-${index}`,
+      instrument_id: dataset.instrument,
+      side: index ? 'sell' : 'buy',
+      execution_session,
+      quantity: '10',
+      price: precise,
+      decision: { execution_price: precise },
+    }));
+    const barRequests: string[] = [];
+    const tableCursors: string[] = [];
+    const markerRanges: string[] = [];
+    showResearch({}, (url) => {
+      const params = url.searchParams;
+      const suffix = url.pathname.slice((prefix + '/71/review').length);
+      const state = 'available';
+      if (suffix === '/bars') {
+        const session = params.get('start')!;
+        expect(params.get('padding')).toBe('20');
+        expect(params.get('end')).toBe(session);
+        barRequests.push(session);
+        return json({
+          state,
+          instrument_id: dataset.instrument,
+          bars: [
+            {
+              session,
+              open: precise,
+              high: precise,
+              low: precise,
+              close: precise,
+              volume: '17',
+            },
+          ],
+        });
+      }
+      if (suffix === '/fills') {
+        const cursor = params.get('cursor')!;
+        const markerStart = params.get('start');
+        const row = cursor === '0' ? rows[0] : rows[1];
+        if (markerStart) {
+          markerRanges.push(markerStart);
+          return json({
+            state,
+            items: rows.filter(
+              (fill) => fill.execution_session === markerStart,
+            ),
+            next_cursor: null,
+          });
+        }
+        tableCursors.push(cursor);
+        return json({
+          state,
+          items: [row],
+          next_cursor: cursor === '0' ? 50 : null,
+        });
+      }
+      if (suffix === '/blocked')
+        return json({ state, items: [], next_cursor: null });
+      return json({
+        state,
+        benchmark_reason: 'not_configured',
+        equity: [
+          {
+            session: sessions[0],
+            net_equity: '10000.23',
+            drawdown_pct: '-1.2',
+          },
+        ],
+      });
+    });
+    await screen.findByText('本次回测未配置基准。');
+    const initialMarkers = within(
+      await screen.findByRole('list', { name: 'K 线标记' }),
+    );
+    expect(initialMarkers.getByText(/卖出/)).not.toBeNull();
+    const first = await screen.findByRole('row', {
+      name: new RegExp(sessions[0]),
+    });
+    fireEvent.click(within(first).getByRole('button'));
+    const snapshot = within(
+      await screen.findByRole('region', { name: '成交决策快照' }),
+    );
+    expect(snapshot.getByText('目标权重').nextElementSibling?.textContent).toBe(
+      '不可用',
+    );
+    await waitFor(() => expect(markerRanges).toContain(sessions[0]));
+    const selectedMarkers = within(
+      await screen.findByRole('list', { name: 'K 线标记' }),
+    );
+    expect(selectedMarkers.getByText(/买入（已选）/)).not.toBeNull();
+    expect(barRequests).toEqual([sessions[1], sessions[0]]);
+    fireEvent.click(screen.getByRole('button', { name: '下一页成交' }));
+    await screen.findByText('第 2 页');
+    expect(
+      (screen.getByRole('button', { name: '下一页成交' }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: '上一页成交' }));
+    await screen.findByText('第 1 页');
+    expect(tableCursors.slice(0, 2)).toEqual(['0', '50']);
+  });
+
+  it.each([
+    ['no_bars', 200, '所选区间没有可用的回测日线。'],
+    ['source_not_allowed', 200, '数据源许可不允许在复盘中展示日线。'],
+    [null, 403, '当前会话无权读取此回测日线。'],
+    [null, 503, '读取回测日线失败。'],
+  ])(
+    'shows distinct states for unavailable review bars (%s, %s)',
+    async (reason, status, message) => {
+      showResearch({}, (url) => {
+        if (url.pathname.endsWith('/bars')) {
+          return json(
+            {
+              state: 'unavailable',
+              reason,
+              instrument_id: dataset.instrument,
+              bars: [],
+            },
+            status,
+          );
+        }
+        if (url.pathname.endsWith('/review')) {
+          return json({ state: 'available', equity: [] });
+        }
+        return json({ state: 'available', items: [], next_cursor: null });
+      });
+      await screen.findByText(message);
+      expect(screen.queryByRole('figure', { name: /K 线和成交量/ })).toBeNull();
+      await screen.findByText('暂无模拟成交。');
+    },
+  );
 });

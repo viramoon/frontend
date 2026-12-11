@@ -6,6 +6,11 @@ import {
 import { useMemo } from 'react';
 import { requestStatus } from '../../api/adminWeb';
 import {
+  AnalysisChart,
+  AnalysisChartCredits,
+} from '../../components/AnalysisChart';
+import { BacktestReviewNotice } from '../../components/BacktestReviewNotice';
+import {
   researchNetworkMode,
   type ResearchAdapter,
   type RunDetail,
@@ -14,6 +19,7 @@ import {
   type RunPerformance,
 } from '../../domain/research/adapter';
 import { decimalDifference, monthlyReturns } from './reviewMath';
+import { runReviewQuery } from './runReviewQuery';
 import './run-review.css';
 
 const rows = [
@@ -65,6 +71,83 @@ function coverageCell(
   );
 }
 
+type EquityRun = {
+  id: string;
+  currency: string;
+  account: 'cash' | 'margin';
+  priceBasis: string;
+  equity: RunResult['equity'];
+};
+
+export const accountLabels = { cash: '现金账户', margin: '保证金账户' };
+
+function basisLabel({ account, priceBasis, currency }: EquityRun) {
+  return `${accountLabels[account]} · ${priceBasis} · ${currency}`;
+}
+
+function EquityOverlay({ runs }: { runs: EquityRun[] }) {
+  const sessions = [
+    ...new Set(
+      runs.flatMap(({ equity }) => equity.map(({ session }) => session)),
+    ),
+  ].sort();
+  const series = runs.map(({ id, equity }) => {
+    const values = new Map(
+      equity.map(({ session, value }) => [session, value]),
+    );
+    return {
+      name: id,
+      points: sessions.map((label) => ({
+        label,
+        value: values.get(label) ?? null,
+      })),
+    };
+  });
+  return (
+    <AnalysisChart
+      title={`多 Run 净值对比 · ${basisLabel(runs[0])}`}
+      unit={runs[0].currency}
+      points={series[0].points}
+      seriesName={series[0].name}
+      overlays={series.slice(1)}
+    />
+  );
+}
+
+function EquityComparison({ runs }: { runs: readonly EquityRun[] }) {
+  const groups = new Map<string, EquityRun[]>();
+  for (const run of runs) {
+    const key = JSON.stringify([run.account, run.priceBasis, run.currency]);
+    const group = groups.get(key) ?? [];
+    if (run.equity.some(({ value }) => value !== null)) group.push(run);
+    groups.set(key, group);
+  }
+  const plotted = [...groups.entries()].filter(
+    ([, group]) => group.length >= 2,
+  );
+  return (
+    <div className="analysis-result result-section">
+      {groups.size > 1 && (
+        <p className="job-note">
+          所选作业包含不同口径，按账户类型、价格口径和币种查看各组。
+        </p>
+      )}
+      {plotted.length === 0 ? (
+        <p className="job-note">
+          至少选择两个口径一致且提供逐会话净值的作业，即可叠加曲线。
+        </p>
+      ) : (
+        <>
+          {plotted.map(([key, group]) => (
+            <EquityOverlay key={key} runs={group} />
+          ))}
+          <AnalysisChartCredits />
+        </>
+      )}
+    </div>
+  );
+}
+
 export function RunComparison({
   adapter,
   ids,
@@ -86,9 +169,50 @@ export function RunComparison({
           : false,
     })),
   });
+  const reviews = useQueries({
+    queries: ids.map((id, index) => {
+      const run = details[index].data;
+      return runReviewQuery(
+        id,
+        run?.status === 'succeeded' && run.result?.reviewAvailable === true,
+      );
+    }),
+  });
+  const equityRuns: EquityRun[] = [];
+  const basis = new Map<string, string>();
+  for (const [index, detail] of details.entries()) {
+    const id = ids[index];
+    const result =
+      detail.isSuccess &&
+      !detail.isPaused &&
+      detail.data?.status === 'succeeded'
+        ? detail.data.result
+        : undefined;
+    if (!result) continue;
+    const review = reviews[index];
+    const published =
+      review.data?.state === 'available' ? review.data : undefined;
+    const account = published?.account_kind ?? result.manifest.accountKind;
+    const priceBasis = published?.price_basis ?? result.manifest.priceBasis;
+    const equity =
+      published?.equity.map(({ session, net_equity }) => ({
+        session,
+        value: net_equity ?? null,
+      })) ?? (result.reviewAvailable ? [] : result.equity);
+    if (!account || !priceBasis || priceBasis === '未提供') continue;
+    const run = { id, currency: result.currency, account, priceBasis, equity };
+    basis.set(id, basisLabel(run));
+    equityRuns.push(run);
+  }
   const columns = details.map((detail, index) => ({
     id: ids[index],
     detail,
+    review:
+      detail.isSuccess &&
+      detail.data?.status === 'succeeded' &&
+      detail.data.result?.reviewAvailable
+        ? reviews[index]
+        : undefined,
     request:
       detail.isSuccess && !detail.isPaused ? detail.data?.request : undefined,
     performance:
@@ -107,82 +231,108 @@ export function RunComparison({
       {ids.length === 0 ? (
         <p className="job-note">在配置作业列表勾选要比较的作业。</p>
       ) : (
-        <div
-          className="result-table-wrap"
-          role="region"
-          aria-label="已有作业绩效表"
-          tabIndex={0}
-        >
-          <table className="result-table run-comparison">
-            <thead>
-              <tr>
-                <th scope="col">读数</th>
-                {columns.map(({ id }) => (
-                  <th scope="col" key={id}>
-                    <code>{id}</code>
-                    <button
-                      type="button"
-                      aria-label={`移除比较 ${id}`}
-                      onClick={() => remove(id)}
-                    >
-                      移除
-                    </button>
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <th scope="row">策略版本</th>
-                {columns.map(({ id, request }) => (
-                  <td key={id}>
-                    {request ? (
-                      <code>
-                        {request.revision.id}@{request.revision.version}
-                      </code>
-                    ) : (
-                      '不可用'
-                    )}
-                  </td>
-                ))}
-              </tr>
-              <tr>
-                <th scope="row">数据集</th>
-                {columns.map(({ id, request }) => (
-                  <td key={id}>{request?.datasetId ?? '不可用'}</td>
-                ))}
-              </tr>
-              <tr>
-                <th scope="row">请求时间窗（结束日不含）</th>
-                {columns.map(({ id, request }) => (
-                  <td key={id}>
-                    {request ? `${request.start} 至 ${request.end}` : '不可用'}
-                  </td>
-                ))}
-              </tr>
-              <tr>
-                <th scope="row">数据覆盖</th>
-                {columns.map(({ id, detail, performance }) => (
-                  <td key={id}>{coverageCell(id, detail, performance)}</td>
-                ))}
-              </tr>
-              {rows.map(({ key, label }) => (
-                <tr key={key}>
-                  <th scope="row">{label}</th>
-                  {columns.map(({ id, performance }) => (
-                    <td key={id}>{performance?.[key] ?? '不可用'}</td>
+        <>
+          <div
+            className="result-table-wrap"
+            role="region"
+            aria-label="已有作业绩效表"
+            tabIndex={0}
+          >
+            <table className="result-table run-comparison">
+              <thead>
+                <tr>
+                  <th scope="col">读数</th>
+                  {columns.map(({ id }) => (
+                    <th scope="col" key={id}>
+                      <code>{id}</code>
+                      <button
+                        type="button"
+                        aria-label={`移除比较 ${id}`}
+                        onClick={() => remove(id)}
+                      >
+                        移除
+                      </button>
+                    </th>
                   ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">策略版本</th>
+                  {columns.map(({ id, request }) => (
+                    <td key={id}>
+                      {request ? (
+                        <code>
+                          {request.revision.id}@{request.revision.version}
+                        </code>
+                      ) : (
+                        '不可用'
+                      )}
+                    </td>
+                  ))}
+                </tr>
+                <tr>
+                  <th scope="row">数据集</th>
+                  {columns.map(({ id, request }) => (
+                    <td key={id}>{request?.datasetId ?? '不可用'}</td>
+                  ))}
+                </tr>
+                <tr>
+                  <th scope="row">请求时间窗（结束日不含）</th>
+                  {columns.map(({ id, request }) => (
+                    <td key={id}>
+                      {request
+                        ? `${request.start} 至 ${request.end}`
+                        : '不可用'}
+                    </td>
+                  ))}
+                </tr>
+                <tr>
+                  <th scope="row">数据覆盖</th>
+                  {columns.map(({ id, detail, performance }) => (
+                    <td key={id}>{coverageCell(id, detail, performance)}</td>
+                  ))}
+                </tr>
+                <tr>
+                  <th scope="row">净值口径</th>
+                  {columns.map(({ id, review }) => (
+                    <td key={id}>
+                      {basis.get(id) ?? '不可用'}
+                      {review && (
+                        <BacktestReviewNotice
+                          query={review}
+                          label={`作业 ${id} 的逐会话净值`}
+                          status={requestStatus(review.error)}
+                        />
+                      )}
+                    </td>
+                  ))}
+                </tr>
+                {rows.map(({ key, label }) => (
+                  <tr key={key}>
+                    <th scope="row">{label}</th>
+                    {columns.map(({ id, performance }) => (
+                      <td key={id}>{performance?.[key] ?? '不可用'}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <EquityComparison runs={equityRuns} />
+        </>
       )}
     </section>
   );
 }
 
-export function RunRelativeBenchmark({ result }: { result: RunResult }) {
+export function RunRelativeBenchmark({
+  result,
+  hasSessionBenchmark = false,
+}: {
+  result: RunResult;
+  hasSessionBenchmark?: boolean;
+}) {
   const difference = result.benchmark
     ? decimalDifference(result.finalEquity, result.benchmark.finalEquity)
     : null;
@@ -201,9 +351,11 @@ export function RunRelativeBenchmark({ result }: { result: RunResult }) {
         </p>
       )}
       <p className="job-note">
-        {result.benchmark
-          ? '已提供期末基准权益。逐会话基准净值不可用。'
-          : '此作业未提供基准权益或逐会话基准序列。'}
+        {hasSessionBenchmark
+          ? '逐会话基准净值已叠加在净值曲线中。'
+          : result.benchmark
+            ? '已提供期末基准权益。逐会话基准净值不可用。'
+            : '此作业未提供基准权益或逐会话基准序列。'}
       </p>
     </section>
   );

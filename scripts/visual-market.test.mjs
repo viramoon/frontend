@@ -1441,6 +1441,163 @@ test('configured backtests render the returned equity and drawdown on desktop an
   }
 });
 
+test('configured backtest review locates a synthetic round trip on audited daily bars', async () => {
+  const instrument = 'SYNTH.XNYS';
+  const sessions = ['2000-01-03', '2000-01-04', '2000-01-05'];
+  const [entry, , exit] = sessions;
+  const start = `${entry}T00:00:00Z`;
+  const end = '2000-01-06T00:00:00Z';
+  const path = '/api/v1/backtests/43';
+  const windowRequests = [];
+  const fills = [
+    { execution_session: entry, side: 'buy', price: '100' },
+    { execution_session: exit, side: 'sell', price: '110' },
+  ].map((fill, index) => ({
+    ...fill,
+    instrument_id: instrument,
+    sequence: index + 1,
+    order_id: `synthetic-${index + 1}`,
+    quantity: '2',
+    commission: '1',
+    slippage_cost: '0.50',
+    decision: {
+      execution_price: fill.price,
+      filled_quantity: '2',
+      indicators: { synthetic_momentum: '0.123456789012345678' },
+      claims: [],
+    },
+  }));
+  const bars = sessions.map((session) => ({
+    session,
+    open: '100',
+    high: '115',
+    low: '95',
+    close: '106',
+    volume: '1000',
+  }));
+  const api = new Map([
+    [
+      '/api/v1/me/capabilities',
+      {
+        json: {
+          subject: 'admin',
+          products: ['strategy_research', 'restricted_market_data'],
+        },
+      },
+    ],
+    ['/api/v1/backtests', { json: { items: [] } }],
+    [
+      path,
+      {
+        json: {
+          id: 43,
+          status: 'succeeded',
+          request: {
+            strategy: 'StrategyBundle',
+            source: {
+              kind: 'registered',
+              id: 'synthetic.review',
+              version: '1.0.0',
+            },
+            content_sha256: 'e'.repeat(64),
+            start,
+            end,
+          },
+          summary: {
+            currency: 'USD',
+            review_schema: 'fertile.finance/backtest-review/v1',
+            run_manifest: {
+              data: { price_basis: 'synthetic_raw' },
+              account: { account_type: 'cash' },
+            },
+            strategy_report: { pnl_as_of: exit, equity: {}, fills: [] },
+          },
+        },
+      },
+    ],
+    [
+      `${path}/review`,
+      {
+        json: {
+          state: 'available',
+          account_kind: 'cash',
+          price_basis: 'synthetic_raw',
+          benchmark_title: '合成基准',
+          equity: sessions.map((session, index) => ({
+            session,
+            net_equity: ['1000', '990', '1018'][index],
+            drawdown_pct: ['0', '-1', '0'][index],
+            benchmark_equity: ['1000', '998', '1001'][index],
+          })),
+        },
+      },
+    ],
+    [`${path}/review/fills`, { json: { state: 'available', items: fills } }],
+    [`${path}/review/blocked`, { json: { state: 'available', items: [] } }],
+    [
+      `${path}/review/bars`,
+      { json: { state: 'available', instrument_id: instrument, bars } },
+    ],
+  ]);
+
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 320, height: 700 },
+  ]) {
+    windowRequests.length = 0;
+    await withOfflinePage(
+      viewport,
+      '/backtests',
+      async (page) => {
+        page.on('request', (request) => {
+          const url = new URL(request.url());
+          if (url.pathname === `${path}/review/bars`)
+            windowRequests.push(url.searchParams);
+        });
+        const series = page.getByRole('region', { name: '净值与回撤' });
+        await series.getByText('查看逐会话净值与回撤').click();
+        await series.getByRole('columnheader', { name: /合成基准/ }).waitFor();
+        const trade = page.getByRole('button', {
+          name: /定位交易 SYNTH\.XNYS/,
+        });
+        await page.mouse.move(1, 1);
+        await trade.press('Enter');
+        assert.equal(await trade.getAttribute('aria-pressed'), 'true');
+        await page
+          .getByRole('region', { name: '开仓决策快照' })
+          .getByText('0.123456789012345678', { exact: true })
+          .waitFor();
+        const chart = page.getByRole('figure', {
+          name: `${instrument} K 线和成交量`,
+        });
+        await chart.locator('canvas').first().waitFor();
+        await chart
+          .getByRole('list', { name: 'K 线标记' })
+          .getByText('卖出（已选）', { exact: false })
+          .waitFor();
+        await chart.getByRole('slider', { name: 'K 线时间' }).press('Home');
+        await chart
+          .getByRole('list', { name: 'K 线标记' })
+          .getByText('买入（已选）', { exact: false })
+          .waitFor();
+        assert.ok(
+          windowRequests.some(
+            (query) =>
+              query.get('start') === entry &&
+              query.get('end') === exit &&
+              query.get('padding') === '20',
+          ),
+        );
+        assert.equal(
+          await page.locator('html').evaluate((element) => element.scrollWidth),
+          viewport.width,
+        );
+      },
+      { search: '?run=43', api },
+    );
+  }
+});
+
 test('factor replay renders the published horizon chart, keeps missing values, and clears an absent report', async () => {
   for (const viewport of [
     { width: 1440, height: 900 },

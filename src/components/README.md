@@ -4,6 +4,8 @@
 
 - `MarketChart` 绘制 K 线和成交量。移动十字光标或用键盘操作历史选择控件，可查看选中时间的开、高、低、收和成交量原始十进制字符串。Canvas 不可用时，仍可键盘查看精确读数。[图表组件](MarketChart.tsx)
 - `TerminalStates` 提供加载、陈旧、无权、空态及来源、新鲜度、回放、延迟、fixture 标记。状态采用可辨识的文字，空态可使用原创简笔元素。`SourceDetails` 仅在调用方确认实时、数据新鲜且无回放或延迟标记时为状态圆点添加呼吸效果。系统减少动态效果设置会关闭过渡和动画。[状态组件](TerminalStates.tsx)
+- `BacktestSeriesCharts` 使用共享 `AnalysisChart` 显示联动净值与回撤、可选基准和逐会话精确读数。`AnalysisChart` 也支持为多个 Run 叠加已按会话对齐的净值曲线。[回测序列](BacktestSeriesCharts.tsx) · [分析图](AnalysisChart.tsx)
+- `BacktestTradeReview` 提供带成交箭头的复盘日线、配对交易、成交账本、受阻订单和决策快照。`BacktestReviewNotice` 展示回测复盘的离线、无权限、旧作业和读取失败状态。[成交复盘](BacktestTradeReview.tsx) · [读取状态](BacktestReviewNotice.tsx)
 
 应用主题色统一在 [tokens.css](../app/tokens.css) 定义，由 [styles.css](../app/styles.css) 加载。图表指标可用 `--chart-line-*` 键传入配色，图表从容器样式读取 Canvas 所需色值，精确读数也使用同一变量。指标仍接受字面 CSS 颜色。
 

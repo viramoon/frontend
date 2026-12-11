@@ -41,6 +41,7 @@ export type ChartMarker = {
   side?: 'buy' | 'sell';
   price?: string;
   quantity?: string;
+  highlighted?: boolean;
 };
 
 export type ChartTimeEvent = {

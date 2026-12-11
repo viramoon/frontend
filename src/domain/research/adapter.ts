@@ -166,12 +166,14 @@ export type RunResult = {
     timezone: string;
     warmupSessions: number | '未提供';
     priceBasis: string;
+    accountKind?: 'cash' | 'margin';
     commissionBps: DecimalText;
     slippageBps: DecimalText;
   };
   currency: string;
   finalEquity: DecimalText;
   equity: readonly { session: string; value: DecimalText | null }[];
+  reviewAvailable?: boolean;
   benchmark?: { title: string; finalEquity: DecimalText };
   performance?: RunPerformance;
   ledger: {

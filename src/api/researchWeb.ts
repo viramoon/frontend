@@ -13,6 +13,7 @@ import type {
   RunSummary,
 } from '../domain/research/adapter';
 import { adminMutationHeaders, privateOptions } from './adminWeb';
+import { backtestReviewSchema } from './backtestReview';
 import {
   isJobId,
   lookupBacktest,
@@ -255,9 +256,11 @@ function resultView(report: BacktestSummary): RunResult | null {
   const data = object(manifest.data);
   const calendar = object(manifest.calendar);
   const costs = object(manifest.costs);
+  const { account_type: accountKind } = object(manifest.account);
   const equity = object(result.equity);
   return {
     currency: report.currency,
+    reviewAvailable: report.review_schema === backtestReviewSchema,
     finalEquity: decimal(equity[text(result.pnl_as_of) ?? '']),
     equity: Object.entries(equity)
       .filter(([session]) => sessionDate(session) !== undefined)
@@ -273,6 +276,10 @@ function resultView(report: BacktestSummary): RunResult | null {
       timezone: text(calendar.timezone) ?? '未提供',
       warmupSessions: sessionCount(object(manifest.interval).warmup_sessions),
       priceBasis: text(data.price_basis) ?? '未提供',
+      accountKind:
+        accountKind === 'cash' || accountKind === 'margin'
+          ? accountKind
+          : undefined,
       commissionBps: decimal(costs.commission_bps),
       slippageBps: decimal(costs.slippage_bps),
     },
