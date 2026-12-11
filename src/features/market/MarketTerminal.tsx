@@ -1,6 +1,7 @@
 import {
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -12,6 +13,7 @@ import { DataBadges, DataState } from '../../components/TerminalStates';
 import { useMarketDepth, WebSubscriptionBudget } from './MarketDepth';
 import { Change, MarketQuotes, TradePrints, Unavailable } from './MarketQuotes';
 import { MarketTick } from './MarketTick';
+import { useBacktestMarkers, usePublishedHistory } from './marketChartOptions';
 import {
   cryptoMarkets,
   hasReading,
@@ -176,6 +178,10 @@ export function MarketTerminal({
     readPreferences(adapter.instruments),
   );
   const [indicatorId, setIndicatorId] = useState('');
+  const [technical, showTechnical] = useState(false);
+  const [compare, showComparison] = useState(false);
+  const [jobInput, setJobInput] = useState('');
+  const [jobId, setJobId] = useState('');
   const [query, setQuery] = useState('');
   const [detailRange, setDetailRange] = useState<DetailDateRange>({
     start: '',
@@ -212,8 +218,54 @@ export function MarketTerminal({
         ? ' · 时效未知'
         : '';
   const unavailable = hasReading(reading) ? undefined : reading.availability;
-  const history =
+  const primaryHistory =
     quoted && !trading ? adapter.history(request, prefs.period) : undefined;
+  const published = usePublishedHistory(
+    adapter,
+    requestId,
+    cryptoMarket,
+    prefs.period,
+    !trading && !!quoted && technical,
+    true,
+  );
+  const history = published?.history ?? primaryHistory;
+  const benchmark = adapter.instruments.find(
+    ({ id }) => id === 'SPY.ARCA' && id !== requestId,
+  );
+  const benchmarkEnabled = !trading && compare && !!quoted && !!benchmark;
+  const benchmarkResult = usePublishedHistory(
+    adapter,
+    benchmark?.id ?? '',
+    'hyperliquid-perp',
+    prefs.period,
+    benchmarkEnabled,
+    false,
+  );
+  const reference = benchmarkEnabled
+    ? adapter.publishedHistory
+      ? benchmarkResult?.history
+      : adapter.history(
+          { id: 'SPY.ARCA', cryptoMarket: 'hyperliquid-perp' },
+          prefs.period,
+        )
+    : undefined;
+  const comparisonBars = useMemo(() => {
+    if (!reference || !history?.bars.length) return [];
+    const start = Date.parse(history.bars[0].time);
+    const end = Date.parse(history.bars.at(-1)!.time);
+    return reference.bars.filter(({ time }) => {
+      const position = Date.parse(time);
+      return start <= position && position <= end;
+    });
+  }, [history?.bars, reference]);
+  const backtest = useBacktestMarkers(
+    jobId,
+    quoted?.instrument ?? '',
+    quoted?.currency ?? '',
+    history?.bars,
+    prefs.period,
+    !trading && !!web && !!quoted,
+  );
   const book = selected?.kind === 'l1-only' ? undefined : quoted?.book;
   const depth = useMarketDepth(book?.availableFrom ? book : undefined);
   const replayBudget = adapter.replayBudget;
@@ -229,6 +281,8 @@ export function MarketTerminal({
   const timeZone =
     prefs.timeZone === 'market' ? (selected?.timeZone ?? 'UTC') : 'UTC';
   const indicator = history?.indicators.find(({ id }) => id === indicatorId);
+  const selectedIndicators =
+    technical && (!web || history?.projected) ? history?.indicators : undefined;
 
   const period = trading ? null : prefs.period;
   useEffect(() => {
@@ -553,12 +607,24 @@ export function MarketTerminal({
                     <p className="market-chart-provenance">
                       K 线来源 {history.source} · {history.adjustment} ·{' '}
                       {history.coverage}
+                      {history.aggregation && (
+                        <>
+                          {' '}
+                          · 由{' '}
+                          {
+                            periods.find(({ id }) => id === history.aggregation)
+                              ?.short
+                          }{' '}
+                          聚合
+                        </>
+                      )}
                     </p>
-                    {indicator && adapter.fixture && (
-                      <p className="market-chart-provenance">
-                        指标值为合成示意
-                      </p>
-                    )}
+                    {(indicator || selectedIndicators?.length) &&
+                      adapter.fixture && (
+                        <p className="market-chart-provenance">
+                          指标值为合成示意
+                        </p>
+                      )}
                   </div>
                 )}
               </div>
@@ -568,19 +634,104 @@ export function MarketTerminal({
                     role="group"
                     aria-label="K 线周期"
                     className="market-periods"
+                    onKeyDown={(event) => {
+                      const indices: Record<string, number> = {
+                        ArrowLeft:
+                          (periods.findIndex(({ id }) => id === prefs.period) +
+                            periods.length -
+                            1) %
+                          periods.length,
+                        ArrowRight:
+                          (periods.findIndex(({ id }) => id === prefs.period) +
+                            1) %
+                          periods.length,
+                        Home: 0,
+                        End: periods.length - 1,
+                      };
+                      const index = indices[event.key];
+                      if (index === undefined) return;
+                      event.preventDefault();
+                      const buttons =
+                        event.currentTarget.querySelectorAll('button');
+                      buttons[index]?.focus();
+                      updatePreferences({ period: periods[index].id });
+                    }}
                   >
-                    {periods.map(({ id, label }) => (
+                    {periods.map(({ id, label, short }) => (
                       <button
                         type="button"
                         key={id}
                         aria-pressed={prefs.period === id}
-                        disabled={!quoted}
+                        disabled={
+                          reading.availability === 'denied' ||
+                          reading.availability === 'empty'
+                        }
+                        aria-label={label}
                         onClick={() => updatePreferences({ period: id })}
                       >
-                        {label}
+                        {short}
                       </button>
                     ))}
                   </div>
+                  <details className="market-chart-tools">
+                    <summary>叠加与标记</summary>
+                    <label className="market-field-label">
+                      <input
+                        type="checkbox"
+                        checked={technical}
+                        onChange={(event) =>
+                          showTechnical(event.target.checked)
+                        }
+                      />
+                      均线、布林带、VWAP、RSI 与 MACD
+                    </label>
+                    <label className="market-field-label">
+                      <input
+                        type="checkbox"
+                        checked={compare && !!benchmark}
+                        disabled={!benchmark}
+                        onChange={(event) =>
+                          showComparison(event.target.checked)
+                        }
+                      />
+                      基准 SPY（左轴）
+                    </label>
+                    {web && (
+                      <form
+                        className="market-chart-job"
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          setJobId(jobInput.trim());
+                        }}
+                      >
+                        <label className="market-field-label">
+                          已有回测作业 ID
+                          <input
+                            value={jobInput}
+                            onChange={(event) =>
+                              setJobInput(event.target.value)
+                            }
+                          />
+                        </label>
+                        <button
+                          type="submit"
+                          className="market-control"
+                          disabled={!jobInput.trim()}
+                        >
+                          读取成交
+                        </button>
+                        {jobId && (
+                          <button
+                            type="button"
+                            className="market-control"
+                            onClick={() => setJobId('')}
+                          >
+                            清除标记
+                          </button>
+                        )}
+                      </form>
+                    )}
+                  </details>
                 </div>
               )}
             </header>
@@ -595,17 +746,53 @@ export function MarketTerminal({
                 )}
                 {quoted ? (
                   history ? (
-                    <MarketChart
-                      key={`${quoted.instrument}/${prefs.period}`}
-                      bars={history.bars}
-                      instrument={selected.id}
-                      currency={quoted.currency}
-                      quantityUnit={selected.quantityUnit}
-                      timeZone={timeZone}
-                      indicator={indicator}
-                    />
+                    <>
+                      {technical && web && !selectedIndicators?.length && (
+                        <p className="market-chart-provenance" role="status">
+                          {published
+                            ? '该来源或周期暂无已发布技术指标'
+                            : '正在读取技术指标…'}
+                        </p>
+                      )}
+                      {benchmarkEnabled && (
+                        <p className="market-chart-provenance">
+                          {reference && comparisonBars.length > 0
+                            ? `SPY 基准 · ${reference.source} · ${reference.adjustment}`
+                            : '该周期暂无可比较的 SPY 报价'}
+                        </p>
+                      )}
+                      {backtest.status && (
+                        <p className="market-chart-provenance" role="status">
+                          {backtest.status}
+                        </p>
+                      )}
+                      <MarketChart
+                        key={`${quoted.instrument}/${prefs.period}`}
+                        bars={history.bars}
+                        instrument={selected.id}
+                        currency={quoted.currency}
+                        quantityUnit={selected.quantityUnit}
+                        timeZone={timeZone}
+                        indicator={indicator}
+                        indicators={selectedIndicators}
+                        comparison={
+                          comparisonBars.length > 0
+                            ? {
+                                label: 'SPY',
+                                currency: benchmark?.currency ?? 'USD',
+                                bars: comparisonBars,
+                              }
+                            : undefined
+                        }
+                        markers={backtest.markers}
+                      />
+                    </>
                   ) : (
-                    <DataState kind="empty" title="暂无 K 线" />
+                    <DataState
+                      kind="empty"
+                      title="暂无 K 线"
+                      detail="该周期暂无来源数据或可核验的完整聚合区间。"
+                    />
                   )
                 ) : (
                   <Unavailable kind={unavailable ?? 'empty'} fixture={!web} />

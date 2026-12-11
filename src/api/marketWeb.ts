@@ -73,6 +73,11 @@ import type {
   Benchmark,
   BenchmarkReading,
 } from '../domain/market/benchmarkData';
+import { readProjectedMarketChart } from './marketChartWeb';
+import {
+  aggregateMarketBars,
+  finerPeriods,
+} from '../domain/market/marketPeriods';
 
 const path = { id: 'default' };
 const walPageSize = 4096;
@@ -364,6 +369,162 @@ async function readBook(
   };
 }
 
+async function readWalChartHistory(
+  track: Track,
+  indicators: readonly ('close' | 'volume')[],
+  signal: AbortSignal,
+): Promise<MarketHistory | undefined> {
+  const options = http(signal);
+  const window = viewWindow(track);
+  const { data } = await marketBars({ ...options, query: window });
+  checkView(data, track);
+  const bars = barRows(data.records, track);
+  if (!bars.length) return;
+  const values = await Promise.allSettled(
+    indicators.map(async (indicator): Promise<ChartIndicator> => {
+      const { data: column } = await marketIndicatorValues({
+        ...options,
+        query: {
+          ...window,
+          after: data.coverage.after,
+          through: data.coverage.through,
+          indicator,
+        },
+      });
+      checkView(column, track);
+      const points = new Map<string, string>();
+      for (const item of column.items) {
+        const [barValue] = barRows([item.record], track);
+        if (barValue) points.set(barValue.time, decimal(item.value));
+      }
+      return {
+        id: indicator,
+        label: indicator === 'close' ? '收盘价' : '成交量',
+        pane: indicator === 'close' ? 0 : 2,
+        lines: [{ label: indicator, color: '#91b8f6' }],
+        points: bars.map(({ time }) => {
+          const value = points.get(time);
+          return value === undefined
+            ? { status: 'undefined' as const }
+            : { status: 'ready' as const, values: [value] };
+        }),
+      };
+    }),
+  );
+  return {
+    bars,
+    source: `${data.access.source} · ${data.access.product}`,
+    adjustment: '复权口径未提供',
+    coverage: coverageText(data.coverage),
+    indicators: values.flatMap((value) =>
+      value.status === 'fulfilled' ? [value.value] : [],
+    ),
+  };
+}
+
+function projectionTrack(tracks: ReturnType<typeof selectionTracks>) {
+  return (
+    tracks.bar ??
+    tracks.finerBars[0]?.track ??
+    tracks.anyBar ??
+    tracks.quote ??
+    tracks.trade
+  );
+}
+
+function chartAccessError(error: unknown, signal: AbortSignal) {
+  return (
+    signal.aborted ||
+    (error instanceof WebRequestError &&
+      (error.status === 401 || error.status === 403))
+  );
+}
+
+async function readChartHistory(
+  instrument: MarketInstrument,
+  tracks: ReturnType<typeof selectionTracks>,
+  period: MarketPeriod,
+  indicators: readonly ('close' | 'volume')[],
+  signal: AbortSignal,
+): Promise<MarketHistory | undefined> {
+  if (tracks.bar) {
+    try {
+      const native = await readWalChartHistory(tracks.bar, indicators, signal);
+      if (native) return native;
+    } catch (error) {
+      if (chartAccessError(error, signal)) throw error;
+    }
+  }
+  const track = projectionTrack(tracks);
+  if (track) {
+    try {
+      const published = await readProjectedMarketChart(
+        track,
+        period,
+        false,
+        http(signal).signal,
+      );
+      if (published) return published;
+    } catch (error) {
+      if (chartAccessError(error, signal)) throw error;
+    }
+  }
+  for (const { track, period: source } of tracks.finerBars) {
+    const bars = aggregateMarketBars(
+      barRows(track.window.records, track),
+      source,
+      period,
+      instrument.kind === 'crypto',
+    );
+    if (bars.length) {
+      return {
+        bars,
+        indicators: [],
+        source: `${track.partition.source} · ${track.partition.product}`,
+        adjustment: '复权口径未提供',
+        coverage: `在已验证 WAL 内返回 ${bars.length} 个完整时间桶`,
+        aggregation: source,
+      };
+    }
+  }
+  // Some licensed periods are published as chart snapshots without a WAL
+  // partition at the same frequency. Reuse their explicit close boundaries.
+  if (
+    track &&
+    (instrument.kind === 'crypto' || (period !== '1d' && period !== '1w'))
+  ) {
+    const publishedSignal = http(signal).signal;
+    try {
+      for (const source of finerPeriods(period)) {
+        const published = await readProjectedMarketChart(
+          track,
+          source,
+          false,
+          publishedSignal,
+        );
+        if (!published) continue;
+        const bars = aggregateMarketBars(
+          published.bars,
+          source,
+          period,
+          instrument.kind === 'crypto',
+        );
+        if (!bars.length) continue;
+        return {
+          bars,
+          source: published.source,
+          adjustment: published.adjustment,
+          coverage: `在授权发布序列内返回 ${bars.length} 个完整时间桶`,
+          indicators: [],
+          aggregation: source,
+        };
+      }
+    } catch (error) {
+      if (chartAccessError(error, signal)) throw error;
+    }
+  }
+}
+
 async function readSelection(
   instrument: MarketInstrument,
   status: InstrumentStatus | undefined,
@@ -417,54 +578,8 @@ async function readSelection(
       ),
     book && allowBook ? readBook(book, until, asOf, signal) : undefined,
     trade && allowTrades ? readTrades(trade, dates, signal) : undefined,
-    bar && period
-      ? marketBars({ ...options, query: viewWindow(bar) }).then(
-          async ({ data }) => {
-            checkView(data, bar);
-            const bars = barRows(data.records, bar);
-            if (bars.length === 0) return;
-            const values = await Promise.allSettled(
-              indicators.map(async (indicator): Promise<ChartIndicator> => {
-                const { data: column } = await marketIndicatorValues({
-                  ...options,
-                  query: {
-                    ...viewWindow(bar),
-                    after: data.coverage.after,
-                    through: data.coverage.through,
-                    indicator,
-                  },
-                });
-                checkView(column, bar);
-                const points = new Map<string, string>();
-                for (const item of column.items) {
-                  const [barValue] = barRows([item.record], bar);
-                  if (barValue) points.set(barValue.time, decimal(item.value));
-                }
-                return {
-                  id: indicator,
-                  label: indicator === 'close' ? '收盘价' : '成交量',
-                  pane: indicator === 'close' ? 0 : 2,
-                  lines: [{ label: indicator, color: '#91b8f6' }],
-                  points: bars.map(({ time }) => {
-                    const value = points.get(time);
-                    return value === undefined
-                      ? { status: 'undefined' as const }
-                      : { status: 'ready' as const, values: [value] };
-                  }),
-                };
-              }),
-            );
-            return {
-              bars,
-              source: `${data.access.source} · ${data.access.product}`,
-              adjustment: '复权口径未提供',
-              coverage: coverageText(data.coverage),
-              indicators: values.flatMap((value) =>
-                value.status === 'fulfilled' ? [value.value] : [],
-              ),
-            } satisfies MarketHistory;
-          },
-        )
+    period
+      ? readChartHistory(instrument, tracks, period, indicators, signal)
       : undefined,
     derivative &&
       marketDerivatives({ ...options, query: viewWindow(derivative) }).then(
@@ -522,7 +637,7 @@ async function readSelection(
       tradeResult.reason instanceof WebRequestError &&
       tradeResult.reason.status === 403,
     tradesUnavailable: tradeResult.status === 'rejected',
-    source: quote ?? book ?? trade ?? bar ?? derivative,
+    source: quote ?? book ?? trade ?? bar ?? derivative ?? tracks.anyBar,
     instrument,
   };
 }
@@ -1079,7 +1194,37 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
       request.id === key
         ? reading
         : { availability: catalog === 'denied' ? 'denied' : 'empty' },
-    history: (request) => (request.id === key ? history : undefined),
+    history: (request, period) =>
+      request.id === key && current?.options.period === period
+        ? history
+        : undefined,
+    async publishedHistory(request, period, { indicators, signal }) {
+      const instrument = instruments.find(({ id }) => id === request.id);
+      if (!instrument || catalog !== 'ready') return;
+      const selection = selectionTracks(tracks, request.id, period);
+      try {
+        const source = projectionTrack(selection);
+        if (source) {
+          try {
+            const published = await readProjectedMarketChart(
+              source,
+              period,
+              indicators,
+              http(signal).signal,
+            );
+            if (published || indicators) return published;
+          } catch (error) {
+            if (indicators || chartAccessError(error, signal)) throw error;
+          }
+        }
+        return indicators
+          ? undefined
+          : await readChartHistory(instrument, selection, period, [], signal);
+      } catch (error) {
+        if (!signal.aborted && denied(error)) revoke();
+        throw error;
+      }
+    },
     watch(request, options) {
       const selection = { request, options };
       current = selection;

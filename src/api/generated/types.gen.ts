@@ -133,6 +133,25 @@ export type BackupUpdate = {
 
 export type BarIndicator = 'close' | 'volume';
 
+export type BarProvenance = {
+    calendar_id: CalendarId;
+    delay_tier: DelayTier;
+    display: DisplayPolicy;
+    license: Token;
+    /**
+     * Market timezone label assigned by the publisher. Query times are UTC RFC3339.
+     */
+    market_timezone: string;
+};
+
+export type BarSeriesKey = {
+    adjustment: Token;
+    instrument_id: InstrumentId;
+    product: Token;
+    source: Token;
+    timeframe: Token;
+};
+
 export type Bars = {
     asset: string;
     available_at: Availability;
@@ -224,6 +243,8 @@ export type BundleSubmission = {
 
 export type Calendar = 'XNYS';
 
+export type CalendarId = string;
+
 export type Capabilities = {
     csrf_token?: string | null;
     products: Array<Product>;
@@ -259,6 +280,59 @@ export type ChannelTestDelivery = {
     last_outcome?: null | AttemptOutcome;
     status: DeliveryStatus;
     updated_at: string;
+};
+
+export type ChartBar = {
+    bar: ProjectedBar;
+    indicator_values: Array<ChartValue>;
+    provisional: boolean;
+};
+
+export type ChartBars = ChartContext & {
+    rows: Array<ChartBar>;
+};
+
+export type ChartContext = {
+    /**
+     * Publication time of the latest revision-resolved snapshot.
+     */
+    as_of: string;
+    coverage: ChartCoverage;
+    /**
+     * In request order, with the same indexes as each row's indicator values.
+     */
+    indicators: Array<IndicatorRequest>;
+    /**
+     * Inclusive start time for the next page, or null when exhausted.
+     */
+    next_start: string | null;
+    provenance: BarProvenance;
+    series: BarSeriesKey;
+};
+
+export type ChartCoverage = {
+    closed_bars: number;
+    /**
+     * Earliest closed bar in the snapshot, if any. Internal gaps may exist.
+     */
+    first_closed_open_ts: string | null;
+    /**
+     * All closed observations from the publisher's declared calculation origin.
+     */
+    history_complete: boolean;
+    last_closed_end_ts: string | null;
+    returned_closed_bars: number;
+    returned_provisional: boolean;
+};
+
+export type ChartValue = {
+    status: ValueStatus;
+    /**
+     * Named exact decimal strings. Empty while warming up or when undefined.
+     */
+    values: {
+        [key: string]: string;
+    };
 };
 
 export type Check = {
@@ -424,6 +498,8 @@ export type DecimalText = string;
 
 export type DeferReason = 'quiet_hours' | 'cooldown' | 'rate_limit';
 
+export type DelayTier = 'realtime' | 'delayed' | 'replay';
+
 export type Delivery = {
     attempts: Array<DeliveryAttempt>;
     available_at: string;
@@ -518,6 +594,8 @@ export type DepthPermissions = {
 };
 
 export type DepthSymbol = 'QQQ' | 'AAPL' | 'MSFT' | 'NVDA' | 'AMZN' | 'GOOGL' | 'META' | 'TSLA';
+
+export type DisplayPolicy = 'authorized_display';
 
 export type Disposition = 'observed' | 'pending' | 'in_app' | 'ignored';
 
@@ -1037,6 +1115,13 @@ export type HistoricalTickHistoryTrade = {
         special_conditions: string;
         unreported: boolean;
     };
+};
+
+export type IndicatorRequest = {
+    params: {
+        [key: string]: unknown;
+    };
+    use: string;
 };
 
 export type InferenceConfidence = 'estimate' | 'unknown';
@@ -1668,6 +1753,21 @@ export type ProductToken = string;
 
 export type Profile = 'primary' | 'secondary';
 
+export type ProjectedBar = {
+    close: DecimalText;
+    end_ts: string;
+    /**
+     * Availability of this bar revision, independent of the derived chart values.
+     */
+    first_available_ts: string;
+    high: DecimalText;
+    low: DecimalText;
+    open: DecimalText;
+    open_ts: string;
+    trading_day: string;
+    volume: DecimalText;
+};
+
 export type ProjectedMarketEvent = {
     access: ProductPolicy;
     /**
@@ -2161,6 +2261,8 @@ export type UpdateWatchlist = {
     instrument_ids: Array<InstrumentId>;
     revision: number;
 };
+
+export type ValueStatus = 'warmup' | 'ready' | 'undefined';
 
 export type Venue = string;
 
@@ -3545,6 +3647,77 @@ export type MarketBookResponses = {
 };
 
 export type MarketBookResponse = MarketBookResponses[keyof MarketBookResponses];
+
+export type MarketChartData = {
+    body?: never;
+    path?: never;
+    query: {
+        instrument_id: InstrumentId;
+        source: Token;
+        product: Token;
+        /**
+         * Existing projected period, e.g. `1m`, `1h`, or `1d`.
+         */
+        timeframe: Token;
+        /**
+         * Exact registered price-basis label used by the publisher.
+         */
+        adjustment: Token;
+        /**
+         * Inclusive lower bound on bar open time, RFC3339.
+         */
+        start: string;
+        /**
+         * Exclusive upper bound on bar open time, RFC3339.
+         */
+        end: string;
+        include_provisional?: boolean;
+        limit?: number;
+        /**
+         * Percent-encoded JSON array of use and params objects.
+         */
+        indicators?: string;
+    };
+    url: '/api/v1/market/chart';
+};
+
+export type MarketChartErrors = {
+    400: ErrorBody;
+    /**
+     * Authentication required
+     */
+    401: ErrorBody;
+    /**
+     * Product access denied
+     */
+    403: ErrorBody;
+    404: ErrorBody;
+    422: ErrorBody;
+    /**
+     * Read rate limit exceeded
+     */
+    429: ErrorBody;
+    /**
+     * Finance response error
+     */
+    502: ErrorBody;
+    /**
+     * Finance unavailable
+     */
+    503: ErrorBody;
+    /**
+     * Finance read timed out
+     */
+    504: ErrorBody;
+};
+
+export type MarketChartError = MarketChartErrors[keyof MarketChartErrors];
+
+export type MarketChartResponses = {
+    200: ChartBars;
+};
+
+export type MarketChartResponse = MarketChartResponses[keyof MarketChartResponses];
 
 export type MarketVenueDepthData = {
     body?: never;

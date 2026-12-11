@@ -1,5 +1,6 @@
 export type ChartBar = {
   time: string;
+  end?: string;
   open: string;
   high: string;
   low: string;
@@ -8,14 +9,30 @@ export type ChartBar = {
   provisional?: boolean;
 };
 
-type IndicatorPoint =
+export type IndicatorPoint =
   | { status: 'ready'; values: readonly string[] }
   | { status: 'warmup' | 'undefined' };
 
 export type ChartIndicator = {
   id: string;
   label: string;
-  pane: 0 | 2;
+  pane: 0 | 2 | 3;
   lines: readonly { label: string; color: string; histogram?: boolean }[];
   points: readonly IndicatorPoint[];
+};
+
+export type ChartComparison = {
+  label: string;
+  currency: string;
+  bars: readonly ChartBar[];
+};
+
+export type ChartMarker = {
+  id: string;
+  time: string;
+  barTime: string;
+  label: string;
+  side?: 'buy' | 'sell';
+  price?: string;
+  quantity?: string;
 };

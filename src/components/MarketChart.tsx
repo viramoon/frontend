@@ -1,61 +1,21 @@
-import type { ChartBar, ChartIndicator } from '../domain/market/chart';
+import type {
+  ChartBar,
+  ChartComparison,
+  ChartIndicator,
+  ChartMarker,
+} from '../domain/market/chart';
 import { useEffect, useId, useRef, useState } from 'react';
-import {
-  CandlestickSeries,
-  ColorType,
-  createChart,
-  CrosshairMode,
-  HistogramSeries,
-  LineSeries,
-  TickMarkType,
-  type Time,
-  type UTCTimestamp,
-} from 'lightweight-charts';
 import {
   DataState,
   displayDataTime,
   type DisplayTimeZone,
 } from './TerminalStates';
+import {
+  canvasTime,
+  candleDirection,
+  createMarketCanvas,
+} from './marketCanvas';
 import './market-chart.css';
-
-function chartTimes(timeZone: DisplayTimeZone) {
-  const time = new Intl.DateTimeFormat('en-GB', {
-    timeZone,
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-  const month = new Intl.DateTimeFormat('en-GB', {
-    timeZone,
-    month: 'short',
-  });
-  const day = new Intl.DateTimeFormat('en-GB', {
-    timeZone,
-    day: '2-digit',
-  });
-  const year = new Intl.DateTimeFormat('en-GB', {
-    timeZone,
-    year: 'numeric',
-  });
-  const formatters = {
-    [TickMarkType.Year]: year,
-    [TickMarkType.Month]: month,
-    [TickMarkType.DayOfMonth]: day,
-    [TickMarkType.Time]: time,
-    [TickMarkType.TimeWithSeconds]: new Intl.DateTimeFormat('en-GB', {
-      timeZone,
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    }),
-  };
-  return (value: Time, type: TickMarkType) =>
-    typeof value === 'number' ? formatters[type].format(value * 1000) : null;
-}
-
-const background = '#15172a';
-const upColor = '#70d6ba';
-const downColor = '#f3a2bd';
-const flatColor = '#b6b3ca';
 
 const directionLabels = {
   up: '收涨',
@@ -63,53 +23,15 @@ const directionLabels = {
   flat: '平盘',
 };
 
-function candleDirection(open: string, close: string) {
-  const [openInteger, openFraction = ''] = open.split('.');
-  const [closeInteger, closeFraction = ''] = close.split('.');
-  const scale = Math.max(openFraction.length, closeFraction.length);
-  const scaledOpen = BigInt(openInteger + openFraction.padEnd(scale, '0'));
-  const scaledClose = BigInt(closeInteger + closeFraction.padEnd(scale, '0'));
-  if (scaledClose > scaledOpen) return 'up';
-  if (scaledClose < scaledOpen) return 'down';
-  return 'flat';
-}
-
-function canvasData(bars: readonly ChartBar[]) {
-  // Canvas coordinates are approximate. The displayed values come from ChartBar.
-  return bars.map((bar) => {
-    const [open, high, low, close, volume] = [
-      bar.open,
-      bar.high,
-      bar.low,
-      bar.close,
-      bar.volume,
-    ].map(Number);
-    const time = (Date.parse(bar.time) / 1000) as UTCTimestamp;
-    const direction = candleDirection(bar.open, bar.close);
-    const color = { up: upColor, down: downColor, flat: flatColor }[direction];
-    return {
-      candle: {
-        time,
-        open,
-        high,
-        low,
-        close,
-        color: direction === 'down' ? background : color,
-        borderColor: color,
-        wickColor: color,
-      },
-      volume: { time, value: volume, color: `${color}a0` },
-    };
-  });
-}
-
 type TooltipProps = {
   id: string;
   bar: ChartBar;
   currency: string;
   quantityUnit?: string;
   timeZone: DisplayTimeZone;
-  indicator?: ChartIndicator;
+  indicators: readonly ChartIndicator[];
+  comparison?: ChartComparison;
+  markers?: readonly ChartMarker[];
   index: number;
 };
 
@@ -119,11 +41,18 @@ function ExactValueTooltip({
   currency,
   quantityUnit,
   timeZone,
-  indicator,
+  indicators,
+  comparison,
+  markers,
   index,
 }: TooltipProps) {
   const direction = candleDirection(bar.open, bar.close);
-  const point = indicator?.points[index];
+  const comparisonBar = comparison?.bars.find(
+    (row) => canvasTime(row.time) === canvasTime(bar.time),
+  );
+  const activeMarkers = markers?.filter(
+    ({ barTime }) => canvasTime(barTime) === canvasTime(bar.time),
+  );
   return (
     <div className="market-chart-reading" id={id}>
       <div className="market-chart-reading-heading">
@@ -147,22 +76,61 @@ function ExactValueTooltip({
           </div>
         ))}
       </dl>
-      {indicator && (
-        <div className="market-chart-indicator">
-          <strong>{indicator.label}</strong>
-          {point?.status === 'ready' ? (
-            <dl className="market-chart-values" aria-label="指标精确读数">
-              {indicator.lines.map(({ label, color }, column) => (
-                <div key={label}>
-                  <dt style={{ color }}>{label}</dt>
-                  <dd>{point.values[column]}</dd>
-                </div>
-              ))}
-            </dl>
-          ) : (
-            <span>{point?.status === 'warmup' ? '预热中' : '指标不可用'}</span>
-          )}
-        </div>
+      {indicators.map((indicator) => {
+        const point = indicator.points[index];
+        return (
+          <div className="market-chart-indicator" key={indicator.id}>
+            <strong>{indicator.label}</strong>
+            {point?.status === 'ready' ? (
+              <dl className="market-chart-values" aria-label="指标精确读数">
+                {indicator.lines.map(({ label, color }, column) => (
+                  <div key={label}>
+                    <dt style={{ color }}>{label}</dt>
+                    <dd>{point.values[column]}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : (
+              <span>
+                {point?.status === 'warmup' ? '预热中' : '指标不可用'}
+              </span>
+            )}
+          </div>
+        );
+      })}
+      {comparison && (
+        <dl className="market-chart-values market-chart-comparison">
+          <div>
+            <dt>
+              {comparison.label} · 收盘（{comparison.currency}，左轴）
+            </dt>
+            <dd>{comparisonBar?.close ?? '该时间无基准报价'}</dd>
+          </div>
+        </dl>
+      )}
+      {!!activeMarkers?.length && (
+        <ul className="market-chart-markers" aria-label="K 线标记">
+          {activeMarkers.map((marker) => (
+            <li key={marker.id}>
+              {marker.label} ·{' '}
+              <time dateTime={marker.time}>
+                {displayDataTime(marker.time, timeZone)}
+              </time>
+              {marker.price !== undefined && (
+                <>
+                  {' '}
+                  · 成交价 {marker.price} {currency}
+                </>
+              )}
+              {marker.quantity !== undefined && (
+                <>
+                  {' '}
+                  · 数量 {marker.quantity} {quantityUnit}
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );
@@ -175,7 +143,12 @@ type MarketChartProps = {
   quantityUnit?: string;
   timeZone?: DisplayTimeZone;
   indicator?: ChartIndicator;
+  indicators?: readonly ChartIndicator[];
+  comparison?: ChartComparison;
+  markers?: readonly ChartMarker[];
 };
+
+const noIndicators: readonly ChartIndicator[] = [];
 
 export function MarketChart({
   bars,
@@ -184,140 +157,111 @@ export function MarketChart({
   quantityUnit,
   timeZone = 'UTC',
   indicator,
+  indicators,
+  comparison,
+  markers,
 }: MarketChartProps) {
   const host = useRef<HTMLDivElement>(null);
-  const moveCrosshair = useRef<(index: number) => void>(null);
+  const active = useRef<{
+    identity: string;
+    view: ReturnType<typeof createMarketCanvas>;
+  }>(null);
   const tooltipId = useId();
-  const [selection, setSelection] = useState({ bars, index: bars.length - 1 });
+  const selectedIndicators =
+    indicators ?? (indicator ? [indicator] : noIndicators);
+  const identity = JSON.stringify([
+    instrument,
+    currency,
+    quantityUnit,
+    timeZone,
+    comparison?.label,
+    comparison?.currency,
+    selectedIndicators.map(({ id, label, pane, lines }) => [
+      id,
+      label,
+      pane,
+      lines,
+    ]),
+  ]);
+  const last = bars.length - 1;
+  const [selection, setSelection] = useState({ identity, bars, index: last });
   const [unavailableBars, setUnavailableBars] = useState<readonly ChartBar[]>();
-  const index = selection.bars === bars ? selection.index : bars.length - 1;
+  const index =
+    selection.identity === identity &&
+    (selection.bars === bars ||
+      (selection.index >= 0 &&
+        selection.index < selection.bars.length - 1 &&
+        bars[selection.index]?.time === selection.bars[selection.index].time))
+      ? selection.index
+      : last;
   const bar = bars[index];
   const canvasUnavailable = unavailableBars === bars;
 
+  function removeView() {
+    active.current?.view.remove();
+    active.current = null;
+  }
+
+  useEffect(() => removeView, []);
+
   useEffect(() => {
     const container = host.current;
-    if (!container) return;
+    if (!container) {
+      removeView();
+      return;
+    }
     if (
       typeof ResizeObserver !== 'function' ||
       typeof CanvasRenderingContext2D !== 'function'
     ) {
+      removeView();
       setUnavailableBars(bars);
       return;
     }
 
-    let chart: ReturnType<typeof createChart> | undefined;
     try {
-      const data = canvasData(bars);
-      chart = createChart(container, {
-        autoSize: true,
-        layout: {
-          attributionLogo: false,
-          background: { type: ColorType.Solid, color: background },
-          textColor: '#ccc9e0',
-          panes: { separatorColor: '#3e3b58' },
-        },
-        grid: {
-          horzLines: { color: '#2c2e46' },
-          vertLines: { color: '#2c2e46' },
-        },
-        crosshair: { mode: CrosshairMode.Magnet },
-        rightPriceScale: { borderColor: '#44415d' },
-        localization: {
-          timeFormatter: (time: Time) =>
-            typeof time === 'number'
-              ? displayDataTime(new Date(time * 1000).toISOString(), timeZone)
-              : String(time),
-        },
-        timeScale: {
-          borderColor: '#44415d',
-          timeVisible: true,
-          tickMarkFormatter: chartTimes(timeZone),
-        },
-        handleScroll: { vertTouchDrag: false },
-      });
-      const candles = chart.addSeries(CandlestickSeries, {
-        priceLineVisible: false,
-        lastValueVisible: false,
-      });
-      const volume = chart.addSeries(
-        HistogramSeries,
-        {
-          priceFormat: { type: 'volume' },
-          priceLineVisible: false,
-          lastValueVisible: false,
-        },
-        1,
-      );
-      candles.setData(data.map(({ candle }) => candle));
-      volume.setData(data.map(({ volume }) => volume));
-      candles.getPane().setStretchFactor(3);
-      volume.getPane().setStretchFactor(1);
-      if (indicator) {
-        for (const [column, line] of indicator.lines.entries()) {
-          const options = {
-            color: line.color,
-            priceLineVisible: false,
-            lastValueVisible: false,
-          };
-          const series = line.histogram
-            ? chart.addSeries(HistogramSeries, options, indicator.pane)
-            : chart.addSeries(
-                LineSeries,
-                { ...options, lineWidth: 1 },
-                indicator.pane,
-              );
-          series.setData(
-            data.map(({ candle: { time } }, index) => {
-              const point = indicator.points[index];
-              return point?.status === 'ready'
-                ? { time, value: Number(point.values[column]) }
-                : { time };
-            }),
-          );
-          if (indicator.pane === 2) series.getPane().setStretchFactor(1);
-        }
+      if (active.current?.identity !== identity) {
+        removeView();
+        active.current = {
+          identity,
+          view: createMarketCanvas(
+            container,
+            timeZone,
+            selectedIndicators,
+            comparison,
+            (source, index) =>
+              setSelection((previous) =>
+                previous.identity === identity &&
+                previous.bars === source &&
+                previous.index === index
+                  ? previous
+                  : { identity, bars: source, index },
+              ),
+          ),
+        };
       }
-      const timescale = chart.timeScale();
-      timescale.fitContent();
-
-      const candleIndexes = new Map(
-        data.map(({ candle }, index) => [candle.time, index]),
-      );
-      chart.subscribeCrosshairMove(({ time }) => {
-        if (typeof time !== 'number') return;
-        const index = candleIndexes.get(time);
-        if (index === undefined) return;
+      if (
+        active.current.view.setData(
+          { bars, indicators: selectedIndicators },
+          comparison,
+          markers,
+        ) === 'reset'
+      ) {
         setSelection((previous) =>
-          previous.bars === bars && previous.index === index
+          previous.identity === identity &&
+          previous.bars === bars &&
+          previous.index === last
             ? previous
-            : { bars, index },
+            : { identity, bars, index: last },
         );
-      });
-
-      const currentChart = chart;
-      moveCrosshair.current = (index) => {
-        const { close, time } = data[index].candle;
-        const range = timescale.getVisibleLogicalRange();
-        if (range && (index < range.from || index > range.to)) {
-          const width = range.to - range.from;
-          const from = Math.max(0, index - width / 2);
-          timescale.setVisibleLogicalRange({ from, to: from + width });
-        }
-        currentChart.setCrosshairPosition(close, time, candles);
-      };
+      }
       setUnavailableBars(undefined);
     } catch {
-      chart?.remove();
+      removeView();
       container.replaceChildren();
       setUnavailableBars(bars);
-      return;
     }
-
-    return () => {
-      moveCrosshair.current = null;
-      chart.remove();
-    };
-  }, [bars, indicator, timeZone]);
+  }, [bars, comparison, identity, last, markers, selectedIndicators, timeZone]);
 
   if (!bar) return <DataState kind="empty" title="暂无 K 线" />;
 
@@ -329,7 +273,9 @@ export function MarketChart({
         currency={currency}
         quantityUnit={quantityUnit}
         timeZone={timeZone}
-        indicator={indicator}
+        indicators={selectedIndicators}
+        comparison={comparison}
+        markers={markers}
         index={index}
       />
       <div
@@ -356,8 +302,8 @@ export function MarketChart({
               value={index}
               onChange={(event) => {
                 const index = event.currentTarget.valueAsNumber;
-                setSelection({ bars, index });
-                moveCrosshair.current?.(index);
+                setSelection({ identity, bars, index });
+                active.current?.view.moveCrosshair(index);
               }}
             />
           </label>

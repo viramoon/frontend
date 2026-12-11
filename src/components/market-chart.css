@@ -116,3 +116,16 @@
 .market-chart-indicator dl {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
+
+.market-chart-comparison dt {
+  color: #edcb87;
+}
+
+.market-chart-markers {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0;
+  padding-inline-start: 1rem;
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}

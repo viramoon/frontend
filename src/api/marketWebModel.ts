@@ -14,6 +14,7 @@ import type {
   MarketPeriod,
   Trade,
 } from '../domain/market/marketData';
+import { finerPeriods } from '../domain/market/marketPeriods';
 import {
   applyBookEvent,
   waitingForBook,
@@ -185,19 +186,27 @@ export function selectionTracks(
   );
   const find = (kind: Kind) => candidates.find((track) => track.kind === kind);
   const book = find('book');
-  const bar = period
-    ? candidates.find(
-        (track) =>
-          track.kind === 'bar_closed' &&
-          track.partition.channel.split(/[-_.]/).includes(period),
-      )
-    : undefined;
+  const findBar = (period: MarketPeriod) =>
+    candidates.find(
+      (track) =>
+        track.kind === 'bar_closed' &&
+        track.partition.channel.toLowerCase().split(/[-_.]/).includes(period),
+    );
+  const bar = period ? findBar(period) : undefined;
+  const finerBars = period
+    ? finerPeriods(period).flatMap((period) => {
+        const track = findBar(period);
+        return track ? [{ period, track }] : [];
+      })
+    : [];
   return {
     quote: find('quote') ?? book,
     book: id === 'SPY.ARCA' ? undefined : book,
     trade: id === 'SPY.ARCA' ? undefined : find('trade'),
     derivative: find('perpetual_context'),
     bar,
+    finerBars,
+    anyBar: find('bar_closed'),
   };
 }
 

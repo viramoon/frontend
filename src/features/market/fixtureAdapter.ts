@@ -13,10 +13,20 @@ import {
   type BookSource,
   type MarketDataAdapter,
   type MarketHistory,
+  type MarketPeriod,
   type MarketReading,
   type MarketRequest,
 } from '../../domain/market/marketData';
 import type { BookEvent } from '../../domain/market/orderBook';
+import {
+  aggregateMarketBars,
+  finerPeriods,
+} from '../../domain/market/marketPeriods';
+
+function nativeBars(fixture: QuotedFixture, period: MarketPeriod) {
+  if (period === '1m' || period === '1h' || period === '4h')
+    return fixture.bars[period];
+}
 
 function fixedPrice(price: string) {
   return BigInt(price.replace('.', ''));
@@ -26,6 +36,9 @@ function fixedPrice(price: string) {
 // synthetic points, independent of the production indicator algorithms.
 function indicatorSamples(bars: readonly ChartBar[]): ChartIndicator[] {
   const wave = (index: number) => BigInt(((index * 11 + 17) % 31) - 15);
+  let vwapDay = '';
+  let vwapWeighted = 0n;
+  let vwapVolume = 0n;
   const definitions: (Omit<ChartIndicator, 'points'> & {
     warmup: number;
     sample: (bar: ChartBar, index: number) => readonly string[];
@@ -80,7 +93,7 @@ function indicatorSamples(bars: readonly ChartBar[]): ChartIndicator[] {
     {
       id: 'indicator.macd@1.0.0',
       label: 'MACD (3, 6, 3)',
-      pane: 2,
+      pane: 3,
       warmup: 7,
       lines: [
         { label: 'MACD', color: '#91b8f6' },
@@ -91,6 +104,27 @@ function indicatorSamples(bars: readonly ChartBar[]): ChartIndicator[] {
         [137n, 103n, 34n].map((coefficient) =>
           formatFixed(wave(index) * coefficient, 6),
         ),
+    },
+    {
+      id: 'indicator.vwap@1.0.0',
+      label: 'VWAP',
+      pane: 0,
+      warmup: 0,
+      lines: [{ label: 'VWAP', color: '#e9bcdf' }],
+      sample: (bar) => {
+        const day = bar.time.slice(0, 10);
+        if (day !== vwapDay) {
+          vwapDay = day;
+          vwapWeighted = 0n;
+          vwapVolume = 0n;
+        }
+        const volume = fixedPrice(bar.volume);
+        vwapVolume += volume;
+        vwapWeighted +=
+          volume *
+          (fixedPrice(bar.high) + fixedPrice(bar.low) + fixedPrice(bar.close));
+        return [formatFixed(vwapWeighted / (3n * vwapVolume), 6)];
+      },
     },
   ];
   return definitions.map(({ warmup, sample, ...definition }) => ({
@@ -299,9 +333,22 @@ function createFixtureAdapter(binanceDemo = false): MarketDataAdapter {
       if (historyKey.includes('/binance') && !binanceDemo) return;
       const fixture = findFixture(request);
       if (!fixture || !hasQuote(fixture)) return;
-      const closed = fixture.bars[period];
+      let closed = nativeBars(fixture, period);
+      let aggregation: MarketPeriod | undefined;
+      if (!closed) {
+        for (const source of finerPeriods(period)) {
+          const input = nativeBars(fixture, source);
+          if (!input) continue;
+          const aggregated = aggregateMarketBars(input, source, period, true);
+          if (aggregated.length === 0) continue;
+          closed = aggregated;
+          aggregation = source;
+          break;
+        }
+      }
+      if (!closed?.length) return;
       const preview =
-        fixture.id === 'AAPL.XNAS'
+        fixture.id === 'AAPL.XNAS' && (period === '1h' || period === '4h')
           ? {
               ...closed[closed.length - 1],
               time: fixture.asOf,
@@ -324,6 +371,7 @@ function createFixtureAdapter(binanceDemo = false): MarketDataAdapter {
           (fixture.kind === 'crypto' ? venue : '美国综合') + ' · 合成回放',
         adjustment: '未复权',
         coverage: `已返回 ${closed.length} 根闭合 K 线${preview ? '和 1 根预览' : ''} · 合成窗口`,
+        aggregation,
       };
       histories.set(historyKey, history);
       return history;

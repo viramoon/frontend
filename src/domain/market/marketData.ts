@@ -4,8 +4,13 @@ import type { BookEvent, Level } from './orderBook';
 export type { Level } from './orderBook';
 
 export const periods = [
-  { id: '1h', label: '1 小时' },
-  { id: '4h', label: '4 小时' },
+  { id: '1m', label: '1 分钟', short: '1m' },
+  { id: '5m', label: '5 分钟', short: '5m' },
+  { id: '15m', label: '15 分钟', short: '15m' },
+  { id: '1h', label: '1 小时', short: '1h' },
+  { id: '4h', label: '4 小时', short: '4h' },
+  { id: '1d', label: '日线', short: '1D' },
+  { id: '1w', label: '周线', short: '1W' },
 ] as const;
 
 export type MarketPeriod = (typeof periods)[number]['id'];
@@ -104,6 +109,8 @@ export type MarketHistory = {
   source: string;
   adjustment: string;
   coverage: string;
+  aggregation?: MarketPeriod;
+  projected?: boolean;
 };
 
 export type MarketRequest = { id: string; cryptoMarket: CryptoMarket };
@@ -157,4 +164,9 @@ export interface MarketDataAdapter {
     request: MarketRequest,
     period: MarketPeriod,
   ): MarketHistory | undefined;
+  publishedHistory?(
+    request: MarketRequest,
+    period: MarketPeriod,
+    options: { indicators: boolean; signal: AbortSignal },
+  ): Promise<MarketHistory | undefined>;
 }
