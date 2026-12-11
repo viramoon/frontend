@@ -1,8 +1,11 @@
 import { WebRequestError } from '../../api';
 import { useQuery } from '@tanstack/react-query';
-import { useRef, useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { canReadFillContext } from '../../api/fillMarketContext';
+import { requestStatus } from '../../api/adminWeb';
+import { backtestReviewSeries } from '../../api/backtestReview';
+import { BacktestReviewNotice } from '../../components/BacktestReviewNotice';
+import { BacktestSeriesCharts } from '../../components/BacktestSeriesCharts';
 import { SymbolBadge } from '../../components/SymbolBadge';
 import {
   researchHref,
@@ -17,11 +20,12 @@ import {
   LoadFailure,
   PendingSubmission,
 } from './ResearchStates';
-import { RunCharts } from './RunCharts';
+import { AuditedRunReview } from './AuditedRunReview';
 import { CloneRunSetup } from './CloneRunSetup';
 import type { RunSubmission } from './useRunSubmission';
-import { FillReview } from './FillReview';
+import { runReviewQuery } from './runReviewQuery';
 import {
+  accountLabels,
   MonthlyHeatmap,
   RunComparison,
   RunRelativeBenchmark,
@@ -236,6 +240,7 @@ export function RunWorkbench({
                 (detail.data.result ? (
                   <Result
                     key={id}
+                    id={id}
                     result={detail.data.result}
                     request={detail.data.request}
                     source={adapter.source}
@@ -341,18 +346,36 @@ function RunParameters({ request }: { request: RunRequest }) {
 }
 
 function Result({
+  id,
   result,
   request,
   source,
 }: {
+  id: string;
   result: RunResult;
   request: RunRequest;
   source: ResearchAdapter['source'];
 }) {
-  const [selected, setSelected] = useState<number>();
-  const opener = useRef<HTMLButtonElement>(null);
-  const fill = selected === undefined ? undefined : result.ledger[selected];
+  const isAuditedReview = source === 'web' && result.reviewAvailable === true;
+  const review = useQuery(runReviewQuery(id, isAuditedReview));
+  const series = useMemo(
+    () =>
+      review.data?.state === 'available'
+        ? backtestReviewSeries(review.data)
+        : undefined,
+    [review.data],
+  );
+  const sessions = useMemo(
+    () => (series?.equity ?? result.equity).map(({ session }) => session),
+    [series?.equity, result.equity],
+  );
+  const benchmark = series?.benchmark?.equity.some(
+    ({ value }) => value !== null,
+  )
+    ? series.benchmark
+    : undefined;
   const manifest = result.manifest;
+  const account = review.data?.account_kind ?? manifest.accountKind;
   return (
     <>
       <div className="result-lead">
@@ -374,7 +397,27 @@ function Result({
           </dl>
         )}
       </div>
-      <RunCharts currency={result.currency} equity={result.equity} />
+      {isAuditedReview && (
+        <BacktestReviewNotice
+          query={review}
+          label="逐会话复盘序列"
+          status={requestStatus(review.error)}
+        />
+      )}
+      <BacktestSeriesCharts
+        currency={result.currency}
+        equity={series?.equity ?? result.equity}
+        drawdown={series?.drawdown}
+        benchmark={benchmark}
+      />
+      {isAuditedReview && review.data?.state === 'available' && (
+        <AuditedRunReview
+          id={id}
+          currency={result.currency}
+          dataset={request.datasetId}
+          sessions={sessions}
+        />
+      )}
       <section className="result-section" aria-labelledby="strategy-manifest">
         <h3 id="strategy-manifest">运行清单</h3>
         <dl className="research-facts">
@@ -412,6 +455,10 @@ function Result({
             </dd>
           </div>
           <div>
+            <dt>账户类型</dt>
+            <dd>{account ? accountLabels[account] : '不可用'}</dd>
+          </div>
+          <div>
             <dt>手续费 / 滑点</dt>
             <dd>
               {manifest.commissionBps} / {manifest.slippageBps} bp
@@ -419,82 +466,78 @@ function Result({
           </div>
         </dl>
       </section>
-      <RunRelativeBenchmark result={result} />
-      <MonthlyHeatmap result={result} request={request} />
-      <section className="result-section" aria-labelledby="strategy-ledger">
-        <h3 id="strategy-ledger">模拟成交账本</h3>
-        {result.ledger.length === 0 ? (
-          <p className="job-note">所选时间窗内没有模拟成交。</p>
-        ) : (
-          <div
-            className="result-table-wrap"
-            role="region"
-            aria-label="模拟成交账本表"
-            tabIndex={0}
-          >
-            <table className="result-table">
-              <caption>金额单位 {result.currency}，数量单位为股</caption>
-              <thead>
-                <tr>
-                  <th scope="col">会话</th>
-                  <th scope="col">标的</th>
-                  <th scope="col">{result.benchmark ? '配方' : '方向'}</th>
-                  <th scope="col">数量</th>
-                  <th scope="col">成交价</th>
-                  <th scope="col">费用</th>
-                  {result.benchmark && <th scope="col">剩余现金</th>}
-                  <th scope="col">K 线上下文</th>
-                </tr>
-              </thead>
-              <tbody>
-                {result.ledger.map((fill, index) => (
-                  <tr key={index}>
-                    <td>{fill.session}</td>
-                    <td>
-                      <SymbolBadge instrument={fill.instrument} />
-                    </td>
-                    <td>
-                      <code>{fill.recipe ?? fill.side ?? '未提供'}</code>
-                    </td>
-                    <td>{fill.quantity}</td>
-                    <td>{fill.price}</td>
-                    <td>{fill.fee}</td>
-                    {result.benchmark && <td>{fill.cashAfter}</td>}
-                    <td>
-                      {canReadFillContext(fill) ? (
-                        <button
-                          type="button"
-                          aria-label={`定位第 ${index + 1} 笔成交 ${fill.instrument} ${fill.session}`}
-                          aria-pressed={selected === index}
-                          onClick={(event) => {
-                            opener.current = event.currentTarget;
-                            setSelected(index);
-                          }}
-                        >
-                          定位 K 线
-                        </button>
-                      ) : (
-                        '缺少标的或日期'
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {fill && (
-          <FillReview
-            fill={fill}
-            source={source}
-            currency={result.currency}
-            close={() => {
-              setSelected(undefined);
-              opener.current?.focus();
-            }}
-          />
-        )}
-      </section>
+      {(!isAuditedReview || review.data?.state === 'available') && (
+        <RunRelativeBenchmark
+          result={result}
+          hasSessionBenchmark={Boolean(benchmark)}
+        />
+      )}
+      <MonthlyHeatmap
+        result={series ? { ...result, equity: series.equity } : result}
+        request={request}
+      />
+      {!isAuditedReview && <LegacyLedger result={result} source={source} />}
     </>
+  );
+}
+
+function LegacyLedger({
+  result,
+  source,
+}: {
+  result: RunResult;
+  source: ResearchAdapter['source'];
+}) {
+  return (
+    <section className="result-section" aria-labelledby="strategy-ledger">
+      <h3 id="strategy-ledger">模拟成交账本</h3>
+      <p className="job-note">
+        {source === 'fixture'
+          ? '此合成作业未提供审计成交快照和日线回放。'
+          : '旧作业未保存可分页的审计成交、决策快照、受阻订单和研究日线。'}
+      </p>
+      {result.ledger.length === 0 ? (
+        <p className="job-note">所选时间窗内没有模拟成交。</p>
+      ) : (
+        <div
+          className="result-table-wrap"
+          role="region"
+          aria-label="模拟成交账本表"
+          tabIndex={0}
+        >
+          <table className="result-table">
+            <caption>金额单位 {result.currency}，数量单位为股</caption>
+            <thead>
+              <tr>
+                <th scope="col">会话</th>
+                <th scope="col">标的</th>
+                <th scope="col">{result.benchmark ? '配方' : '方向'}</th>
+                <th scope="col">数量</th>
+                <th scope="col">成交价</th>
+                <th scope="col">费用</th>
+                {result.benchmark && <th scope="col">剩余现金</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {result.ledger.map((fill, index) => (
+                <tr key={index}>
+                  <td>{fill.session}</td>
+                  <td>
+                    <SymbolBadge instrument={fill.instrument} />
+                  </td>
+                  <td>
+                    <code>{fill.recipe ?? fill.side ?? '未提供'}</code>
+                  </td>
+                  <td>{fill.quantity}</td>
+                  <td>{fill.price}</td>
+                  <td>{fill.fee}</td>
+                  {result.benchmark && <td>{fill.cashAfter}</td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }

@@ -1,0 +1,111 @@
+.backtest-review-block {
+  display: grid;
+  min-width: 0;
+  gap: 0.65rem;
+}
+
+.backtest-review-block > :is(h4, p) {
+  margin: 0;
+}
+
+.backtest-review-scroll {
+  max-width: 100%;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+}
+
+.backtest-review-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+  text-align: start;
+}
+
+.backtest-review-table :is(td, th) {
+  padding: 0.45rem 0.65rem;
+  border-bottom: 1px solid var(--line);
+  text-align: start;
+  white-space: nowrap;
+}
+
+.backtest-review-table td {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.backtest-review-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.backtest-review-table tr[data-selected] {
+  background: var(--surface-raised);
+}
+
+.backtest-review-table tr[data-selected] td:first-child {
+  box-shadow: inset 3px 0 var(--accent);
+}
+
+.backtest-review-table button {
+  padding: 0.35rem 0.45rem;
+  border: 1px solid var(--line);
+  border-radius: 0.3rem;
+  background: var(--paper);
+  color: var(--accent);
+  font: inherit;
+}
+
+.backtest-review-cost {
+  display: block;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.backtest-review-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.45rem 0.7rem;
+  font-size: 0.85rem;
+}
+
+.backtest-review-controls label {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.backtest-review-controls :is(input, select) {
+  max-width: 100%;
+  min-height: 2.15rem;
+  padding: 0.25rem 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: 0.3rem;
+  background: var(--paper);
+  color: inherit;
+  font: inherit;
+}
+
+.backtest-review-controls input[inputmode='decimal'] {
+  width: 6rem;
+}
+
+.backtest-review-readings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 0.65rem;
+  margin: 0;
+  padding: 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+}
+
+.backtest-review-readings dt {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.backtest-review-readings dd {
+  margin: 0.1rem 0 0;
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+}

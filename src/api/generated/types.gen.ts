@@ -64,6 +64,37 @@ export type AuthKind = 'none' | 'api_token';
  */
 export type Availability = 'session_open' | 'session_close' | 'after_session_close' | 'next_session_close';
 
+export type BacktestReview = {
+    account_kind?: null | ReviewAccountKind;
+    benchmark_reason?: null | BenchmarkUnavailable;
+    benchmark_title?: string | null;
+    equity: Array<ReviewEquityPoint>;
+    price_basis?: string | null;
+    reason?: null | ReviewUnavailable;
+    state: ReviewState;
+};
+
+export type BacktestReviewBars = {
+    bars: Array<ReviewBar>;
+    instrument_id: string;
+    reason?: null | ReviewUnavailable;
+    state: ReviewState;
+};
+
+export type BacktestReviewBlocked = {
+    items: Array<ReviewBlockedOrder>;
+    next_cursor?: number | null;
+    reason?: null | ReviewUnavailable;
+    state: ReviewState;
+};
+
+export type BacktestReviewFills = {
+    items: Array<ReviewFill>;
+    next_cursor?: number | null;
+    reason?: null | ReviewUnavailable;
+    state: ReviewState;
+};
+
 export type BacktestSummary = {
     currency: string;
     end: string;
@@ -74,6 +105,7 @@ export type BacktestSummary = {
      */
     pnl: string;
     research?: null | ResearchReport;
+    review_schema?: null | ReviewSchema;
     run_id: string;
     /**
      * Immutable inputs, versions, cutoff, and economics for a StrategyBundle run.
@@ -178,6 +210,8 @@ export type BaselineVolumeRate = {
     contracts: string;
     elapsed_millis: number;
 };
+
+export type BenchmarkUnavailable = 'not_configured';
 
 export type BlockedOrder = {
     bar_volume: string;
@@ -2004,6 +2038,101 @@ export type ResolvedInputs = {
     universe: Universe;
 };
 
+export type ReviewAccountKind = 'cash' | 'margin';
+
+export type ReviewBar = {
+    close: ReviewDecimal;
+    high: ReviewDecimal;
+    low: ReviewDecimal;
+    open: ReviewDecimal;
+    session: string;
+    volume: ReviewDecimal;
+};
+
+export type ReviewBlockedOrder = {
+    available_volume?: null | ReviewDecimal;
+    cash_shortfall?: null | ReviewDecimal;
+    execution_session?: string | null;
+    filled_quantity?: null | ReviewDecimal;
+    instrument_id: string;
+    reason: string;
+    requested_quantity?: null | ReviewDecimal;
+    sequence: number;
+    signal_session?: string | null;
+    status: ReviewOrderStatus;
+};
+
+export type ReviewClaim = {
+    factor_rank?: null | ReviewDecimal;
+    filled_quantity?: null | ReviewDecimal;
+    indicators?: {
+        [key: string]: string | null;
+    } | null;
+    reason?: string | null;
+    recipe: string;
+    requested_quantity?: null | ReviewDecimal;
+    signal_at?: string | null;
+    signal_close_price?: null | ReviewDecimal;
+    signal_session?: string | null;
+    target_quantity?: null | ReviewDecimal;
+};
+
+export type ReviewDecimal = string;
+
+export type ReviewDecision = {
+    /**
+     * Recorded recipe contributions to an aggregated external fill.
+     */
+    claims?: Array<ReviewClaim>;
+    close_price?: null | ReviewDecimal;
+    commission?: null | ReviewDecimal;
+    execution_price?: null | ReviewDecimal;
+    factor_rank?: null | ReviewDecimal;
+    filled_quantity?: null | ReviewDecimal;
+    indicators?: {
+        [key: string]: string | null;
+    } | null;
+    reason?: string | null;
+    requested_quantity?: null | ReviewDecimal;
+    signal_at?: string | null;
+    signal_close_price?: null | ReviewDecimal;
+    signal_session?: string | null;
+    slippage_cost?: null | ReviewDecimal;
+    target_quantity?: null | ReviewDecimal;
+    target_weight?: null | ReviewDecimal;
+};
+
+export type ReviewEquityPoint = {
+    benchmark_equity?: null | ReviewDecimal;
+    drawdown_pct?: null | ReviewDecimal;
+    net_equity?: null | ReviewDecimal;
+    session: string;
+};
+
+export type ReviewFill = {
+    commission: ReviewDecimal;
+    decision: ReviewDecision;
+    executed_at?: string | null;
+    execution_session: string;
+    instrument_id: string;
+    order_id: string;
+    price: ReviewDecimal;
+    quantity: ReviewDecimal;
+    sequence: number;
+    side: ReviewSide;
+    slippage_cost?: null | ReviewDecimal;
+};
+
+export type ReviewOrderStatus = 'blocked' | 'reduced';
+
+export type ReviewSchema = 'fertile.finance/backtest-review/v1';
+
+export type ReviewSide = 'buy' | 'sell';
+
+export type ReviewState = 'available' | 'unavailable';
+
+export type ReviewUnavailable = 'legacy_job' | 'job_not_succeeded' | 'source_not_allowed' | 'no_bars';
+
 export type Rollback = {
     version: number;
 };
@@ -2907,6 +3036,169 @@ export type DetailResponses = {
 };
 
 export type DetailResponse = DetailResponses[keyof DetailResponses];
+
+export type BacktestReviewData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/backtests/{id}/review';
+};
+
+export type BacktestReviewErrors = {
+    404: ErrorBody;
+    422: ErrorBody;
+    /**
+     * Finance response error
+     */
+    502: ErrorBody;
+    /**
+     * Finance unavailable
+     */
+    503: ErrorBody;
+    /**
+     * Finance request timed out
+     */
+    504: ErrorBody;
+};
+
+export type BacktestReviewError = BacktestReviewErrors[keyof BacktestReviewErrors];
+
+export type BacktestReviewResponses = {
+    200: BacktestReview;
+};
+
+export type BacktestReviewResponse = BacktestReviewResponses[keyof BacktestReviewResponses];
+
+export type BacktestReviewBarsData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query: {
+        instrument_id: string;
+        start?: string;
+        end?: string;
+        padding?: number;
+    };
+    url: '/api/v1/backtests/{id}/review/bars';
+};
+
+export type BacktestReviewBarsErrors = {
+    /**
+     * Authentication required
+     */
+    401: ErrorBody;
+    /**
+     * Access denied
+     */
+    403: ErrorBody;
+    404: ErrorBody;
+    422: ErrorBody;
+    /**
+     * Market read rate limit exceeded
+     */
+    429: ErrorBody;
+    /**
+     * Finance response error
+     */
+    502: ErrorBody;
+    /**
+     * Finance unavailable
+     */
+    503: ErrorBody;
+    /**
+     * Finance request timed out
+     */
+    504: ErrorBody;
+};
+
+export type BacktestReviewBarsError = BacktestReviewBarsErrors[keyof BacktestReviewBarsErrors];
+
+export type BacktestReviewBarsResponses = {
+    200: BacktestReviewBars;
+};
+
+export type BacktestReviewBarsResponse = BacktestReviewBarsResponses[keyof BacktestReviewBarsResponses];
+
+export type BacktestReviewBlockedData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: {
+        cursor?: number;
+        limit?: number;
+        reason?: string;
+    };
+    url: '/api/v1/backtests/{id}/review/blocked';
+};
+
+export type BacktestReviewBlockedErrors = {
+    404: ErrorBody;
+    422: ErrorBody;
+    /**
+     * Finance response error
+     */
+    502: ErrorBody;
+    /**
+     * Finance unavailable
+     */
+    503: ErrorBody;
+    /**
+     * Finance request timed out
+     */
+    504: ErrorBody;
+};
+
+export type BacktestReviewBlockedError = BacktestReviewBlockedErrors[keyof BacktestReviewBlockedErrors];
+
+export type BacktestReviewBlockedResponses = {
+    200: BacktestReviewBlocked;
+};
+
+export type BacktestReviewBlockedResponse = BacktestReviewBlockedResponses[keyof BacktestReviewBlockedResponses];
+
+export type BacktestReviewFillsData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: {
+        cursor?: number;
+        limit?: number;
+        instrument_id?: string;
+        start?: string;
+        end?: string;
+    };
+    url: '/api/v1/backtests/{id}/review/fills';
+};
+
+export type BacktestReviewFillsErrors = {
+    404: ErrorBody;
+    422: ErrorBody;
+    /**
+     * Finance response error
+     */
+    502: ErrorBody;
+    /**
+     * Finance unavailable
+     */
+    503: ErrorBody;
+    /**
+     * Finance request timed out
+     */
+    504: ErrorBody;
+};
+
+export type BacktestReviewFillsError = BacktestReviewFillsErrors[keyof BacktestReviewFillsErrors];
+
+export type BacktestReviewFillsResponses = {
+    200: BacktestReviewFills;
+};
+
+export type BacktestReviewFillsResponse = BacktestReviewFillsResponses[keyof BacktestReviewFillsResponses];
 
 export type BackupStatusData = {
     body?: never;
