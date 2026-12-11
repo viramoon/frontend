@@ -17,7 +17,8 @@ import {
   factors,
   researchOnly,
 } from './fixtures/catalog';
-import { fixtureFingerprint, InvalidYaml, readYaml } from './fixtureYaml';
+import { fixtureFingerprint, readYaml } from './fixtureYaml';
+import { InvalidYaml } from './yamlValidation';
 
 const compiled = bundles.map(({ plan, yaml }) => ({
   plan,
@@ -35,19 +36,6 @@ const strategies: Strategy[] = [
   })),
   researchOnly,
 ];
-
-export function fixtureStrategyId(id: string | undefined) {
-  return id === 'example' ? bundles[0].plan.revision.id : id;
-}
-
-export function hasFixtureStrategy(id: string, version: string | null) {
-  const fixtureId = fixtureStrategyId(id);
-  return strategies.some(
-    (strategy) =>
-      strategy.id === fixtureId &&
-      (version === null || strategy.version === version),
-  );
-}
 
 const sameVersion = (left: Version, right: Version) =>
   left.id === right.id && left.version === right.version;
@@ -209,6 +197,12 @@ function runDetail({ id, request, created }: StoredRun): RunDetail {
 
 export const fixtureResearch: ResearchAdapter = {
   source: 'fixture',
+  examples: {
+    forVersion(selection) {
+      return bundles.find(({ plan }) => sameVersion(plan.revision, selection));
+    },
+    invalidYaml: errorFile,
+  },
   async listStrategies() {
     return strategies;
   },

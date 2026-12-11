@@ -317,13 +317,15 @@ it.each([
       await user.click(
         await screen.findByRole('button', { name: '用原参数重试' }),
       );
-    const detail = await screen.findByRole('region', {
-      name: `配置作业 ${jobId}`,
+    const name = `配置作业 ${jobId}`;
+    await screen.findByRole('region', { name });
+    await waitFor(() => {
+      const detail = within(screen.getByRole('region', { name }));
+      expect(detail.getByText(exact)).toBeVisible();
+      expect(detail.getByText('c'.repeat(64))).toBeVisible();
+      expect(detail.getByText('123.04000000123')).toBeVisible();
+      expect(detail.getByText('0.000000123456789')).toBeVisible();
     });
-    expect(await within(detail).findByText(exact)).toBeVisible();
-    expect(within(detail).getByText('c'.repeat(64))).toBeVisible();
-    expect(within(detail).getByText('123.04000000123')).toBeVisible();
-    expect(within(detail).getByText('0.000000123456789')).toBeVisible();
     expect(
       sessionStorage.getItem('fertile.pending-strategy-run.v1.web'),
     ).toBeNull();

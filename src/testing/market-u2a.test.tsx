@@ -33,12 +33,13 @@ const choose = (name: string) =>
     }),
   );
 
-function mountTrading() {
-  return render(
+async function mountTrading() {
+  render(
     <MemoryRouter initialEntries={['/trading']}>
       <AppRoutes marketReplay />
     </MemoryRouter>,
   );
+  await screen.findByRole('region', { name: '行情终端' });
 }
 
 const snapshot: BookEvent = {
@@ -109,7 +110,7 @@ describe('U2a 行情终端', () => {
   ] as const)(
     'switches all nine US equities and three crypto assets with exact L1 and $period readings',
     ({ period, label }) => {
-      render(<MarketTerminal />);
+      render(<MarketTerminal adapter={fixtureAdapter} />);
       const selectedChart = chart();
       const selectedQuotes = quotes();
       const instruments = watchlist();
@@ -187,8 +188,8 @@ describe('U2a 行情终端', () => {
     },
   );
 
-  it('shows only consolidated L1 for SPY and keeps order books separate from prints on the trading route', () => {
-    mountTrading();
+  it('shows only consolidated L1 for SPY and keeps order books separate from prints on the trading route', async () => {
+    await mountTrading();
     expect(
       screen.getByRole('heading', { name: '交易', level: 1 }),
     ).toBeVisible();
@@ -214,7 +215,7 @@ describe('U2a 行情终端', () => {
   });
 
   it('distinguishes callbacks 2, 3 and 4 from independently stale data', () => {
-    render(<MarketTerminal />);
+    render(<MarketTerminal adapter={fixtureAdapter} />);
     for (const [id, label] of [
       ['MSFT.XNAS', 'marketDataType 2 · 冻结'],
       ['NVDA.XNAS', 'marketDataType 3 · 延迟'],
@@ -233,7 +234,7 @@ describe('U2a 行情终端', () => {
   });
 
   it('immediately hides the old book on a gap and waits for a new snapshot', () => {
-    render(<MarketTerminal />);
+    render(<MarketTerminal adapter={fixtureAdapter} />);
     choose('AAPL.XNAS');
     const oldBestBid = within(
       depth().getByRole('row', { name: /^买 1 / }),
@@ -257,7 +258,7 @@ describe('U2a 行情终端', () => {
 
   it('orders both sides around the spread and measures exact cumulative depth with the keyboard', async () => {
     const user = userEvent.setup();
-    mountTrading();
+    await mountTrading();
     choose('AAPL.XNAS');
     const book = within(depth().getByRole('table', { name: '场所订单簿' }));
     expect(
@@ -346,14 +347,14 @@ describe('U2a 行情终端', () => {
     expect(depth().getByText('连接中断')).toBeVisible();
   });
 
-  it('keeps Binance disabled by default and distinguishes venue, spot and perpetual fixtures', () => {
+  it('keeps Binance disabled by default and distinguishes venue, spot and perpetual fixtures', async () => {
     const fetch = vi.fn();
     const socket = vi.fn();
     const events = vi.fn();
     vi.stubGlobal('fetch', fetch);
     vi.stubGlobal('WebSocket', socket);
     vi.stubGlobal('EventSource', events);
-    mountTrading();
+    await mountTrading();
 
     const venue = screen.getByRole('combobox', { name: '加密场所与产品' });
     expect(venue).toHaveValue('hyperliquid-perp');
@@ -416,7 +417,7 @@ describe('U2a 行情终端', () => {
   });
 
   it('caps fixed Nasdaq focus at two and deduplicates the one following slot', () => {
-    render(<MarketTerminal />);
+    render(<MarketTerminal adapter={fixtureAdapter} />);
     choose('NVDA.XNAS');
     expect(budget().getByText('IBKR L1 预算 100 行')).toBeVisible();
     expect(
@@ -441,7 +442,7 @@ describe('U2a 行情终端', () => {
   });
 
   it('persists saved instruments, the selected period and the market timezone', () => {
-    const view = render(<MarketTerminal />);
+    const view = render(<MarketTerminal adapter={fixtureAdapter} />);
     choose('NVDA.XNAS');
     fireEvent.click(watchlist().getByRole('button', { name: '移出自选' }));
     fireEvent.click(watchlist().getByRole('checkbox', { name: '仅看已保存' }));
@@ -451,7 +452,7 @@ describe('U2a 行情终端', () => {
     });
     view.unmount();
 
-    render(<MarketTerminal />);
+    render(<MarketTerminal adapter={fixtureAdapter} />);
     expect(chart().getByRole('heading', { name: 'NVDA.XNAS' })).toBeVisible();
     expect(chart().getByRole('button', { name: '4 小时' })).toHaveAttribute(
       'aria-pressed',
@@ -471,7 +472,7 @@ describe('U2a 行情终端', () => {
   });
 
   it('shows history provenance, indicator columns and warmup on the selected bar', () => {
-    render(<MarketTerminal />);
+    render(<MarketTerminal adapter={fixtureAdapter} />);
     choose('AAPL.XNAS');
     expect(chart().getByText('数据类别 · 价量历史')).toBeVisible();
     expect(

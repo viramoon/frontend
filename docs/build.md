@@ -11,6 +11,7 @@ pnpm lint
 pnpm format:check
 pnpm test
 pnpm build
+pnpm test:visual
 ```
 
 Git 防护和离线浏览器用例的检查命令见[行情样本与截图防护](data-guard.md#本地复测)。
@@ -30,6 +31,10 @@ pnpm check:client
 ## 将 dist 交给 web
 
 `pnpm build` 产出 dist/index.html 和 dist/assets 中带摘要的脚本与样式。将完整 dist 作为同一批构建交给 web 的 WEB_STATIC_ROOT。web 对首页和 SPA 回落使用 no-cache，对带摘要的资源使用一年 immutable 缓存，缺失的资源返回 404。代码库只保存输入、源码和锁文件。
+
+仪表盘和它与系统页共用的状态概览随入口加载。期权、策略、因子、回测、设置、事件、系统详情和博客按访问路由加载。构建将 Lightweight Charts、React 与路由、TanStack Query、js-yaml 拆为独立依赖包。行情和期权合成数据在对应页面启用 `?market=replay` 时加载，研究合成数据在 URL 启用 `?research=replay` 时加载。使用离线回放前，浏览器需要先获取应用、对应路由和回放资源。
+
+查看 `pnpm build` 输出中 `dist/index.html` 引用的入口脚本体积及各 chunk 的 500 kB 告警。入口体积按构建产物未 gzip 的大小统计。离线视觉检查从同一份 dist 提供页面和隔离合成响应，验证普通页面与显式回放的脚本加载范围。
 
 行情终端使用 Apache-2.0 的 TradingView Lightweight Charts，图表区域显示 TradingView 署名。构建产物中的 `third-party/` 包含随库发布的许可证和声明。[Lightweight Charts 声明](../public/third-party/lightweight-charts/NOTICE)
 

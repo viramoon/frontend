@@ -5,6 +5,7 @@ import {
   type BookEvent,
 } from '../domain/market/orderBook';
 import { bookEvent, matches, u64, type Track } from './marketWebModel';
+import { streamNeedsCheck, streamRetry } from './streamRetry';
 
 export function openMarketStream({
   track,
@@ -30,13 +31,14 @@ export function openMarketStream({
     ? applyBookEvent(waitingForBook, initial)
     : waitingForBook;
   let stopped = false;
-  let reconnect: ReturnType<typeof setTimeout> | undefined;
   let socket: WebSocket | undefined;
-  let delay = 1000;
+  let lastActivity = Date.now();
+  let checking = false;
+  const retry = streamRetry(connect, checkForeground);
 
   function stop() {
     stopped = true;
-    clearTimeout(reconnect);
+    retry.stop();
     socket?.close();
   }
 
@@ -45,14 +47,23 @@ export function openMarketStream({
     onReset();
   }
 
+  function checkForeground() {
+    if (!socket || checking || !streamNeedsCheck(lastActivity)) return;
+    checking = true;
+    // Wait for this connection to release its subscription slot before
+    // reopening at the same checkpoint. Keep the already applied book.
+    socket.close();
+  }
+
   function connect() {
     const url = new URL('/api/v1/stream/market', window.location.origin);
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     const connection = new WebSocket(url);
     let confirmed = false;
     socket = connection;
+    lastActivity = Date.now();
     connection.onopen = () => {
-      if (stopped) return;
+      if (stopped || checking || socket !== connection) return;
       const command: MarketStreamCommand = {
         type: 'subscribe',
         ...track.partition,
@@ -61,14 +72,19 @@ export function openMarketStream({
       connection.send(JSON.stringify(command));
     };
     connection.onclose = () => {
-      if (stopped) return;
+      if (stopped || socket !== connection) return;
+      socket = undefined;
+      if (checking) {
+        checking = false;
+        connect();
+        return;
+      }
       state = waitingForBook;
       onUnavailable();
-      reconnect = setTimeout(connect, delay);
-      delay = Math.min(delay * 2, 15_000);
+      retry.schedule();
     };
     connection.onmessage = ({ data }) => {
-      if (stopped) return;
+      if (stopped || socket !== connection) return;
       try {
         if (typeof data !== 'string') throw new Error('Unexpected frame');
         const message = JSON.parse(data);
@@ -76,7 +92,8 @@ export function openMarketStream({
           const checkpoint = u64(message.after);
           if (checkpoint < after) throw new Error('Regressed checkpoint');
           after = checkpoint;
-          delay = 1000;
+          lastActivity = Date.now();
+          retry.reset();
           if (!confirmed) {
             confirmed = true;
             onSubscribed();
@@ -108,7 +125,10 @@ export function openMarketStream({
         if (!next) return;
         state = applyBookEvent(state, next);
         if (state.kind === 'waiting') reset();
-        else onBook(next);
+        else {
+          lastActivity = Date.now();
+          onBook(next);
+        }
       } catch {
         reset();
       }

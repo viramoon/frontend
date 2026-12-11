@@ -24,7 +24,7 @@ import {
   errorFile,
   researchOnly,
 } from '../features/research/fixtures/catalog';
-import { maxYamlBytes } from '../features/research/fixtureYaml';
+import { maxYamlBytes } from '../features/research/yamlValidation';
 import { pendingRunKey } from '../features/research/useRunSubmission';
 
 const sample = bundles[0];
@@ -127,7 +127,7 @@ describe('配置策略与因子工作台', () => {
   it('runs an uploaded YAML and the registered file with the same plan, version and result', async () => {
     const user = userEvent.setup();
     mount('/strategies');
-    expect(screen.getByText('Fixture · 合成示例')).toBeVisible();
+    expect(await screen.findByText('Fixture · 合成示例')).toBeVisible();
 
     const registered = within(await previewRegistered(user));
     expect(

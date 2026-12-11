@@ -1,13 +1,18 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { createWebMarketAdapter } from '../../api/marketWeb';
 import { DataState } from '../../components/TerminalStates';
-import { MarketTerminal } from '../../features/market/MarketTerminal';
 import { BenchmarkStrip } from '../../features/market/BenchmarkStrip';
-import { replayBenchmark } from '../../domain/market/benchmarkData';
-import { fixtureAdapter } from '../../features/market/fixtureAdapter';
-import { WebOptions } from '../../features/options/WebOptions';
-import { OptionsTerminal } from '../../features/options/OptionsTerminal';
+import { MarketTerminal } from '../../features/market/MarketTerminal';
 import { AdminProductAccess } from './AdminProductAccess';
+import { RouteSkeleton } from './RouteSkeleton';
+
+const MarketReplay = lazy(() => import('./MarketReplay'));
 
 function LiveMarket({ trading }: { trading?: boolean }) {
   const [adapter] = useState(createWebMarketAdapter);
@@ -34,14 +39,9 @@ export function MarketRoute({
 }) {
   if (replay)
     return (
-      <>
-        {!trading && (
-          <BenchmarkStrip
-            read={(symbol) => replayBenchmark(fixtureAdapter, symbol)}
-          />
-        )}
-        <MarketTerminal trading={trading} />
-      </>
+      <Suspense fallback={<RouteSkeleton />}>
+        <MarketReplay trading={trading} />
+      </Suspense>
     );
   return (
     <AdminProductAccess
@@ -50,24 +50,6 @@ export function MarketRoute({
       product="restricted_market_data"
     >
       <LiveMarket trading={trading} />
-    </AdminProductAccess>
-  );
-}
-
-export function OptionsMarketRoute({
-  replay,
-  page,
-}: {
-  replay: boolean;
-  page: 'flow' | 'exposure';
-}) {
-  if (replay) return <OptionsTerminal page={page} />;
-  return (
-    <AdminProductAccess
-      title={page === 'flow' ? '期权流水' : '期权敞口'}
-      product="restricted_market_data"
-    >
-      <WebOptions page={page} />
     </AdminProductAccess>
   );
 }

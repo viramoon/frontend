@@ -9,7 +9,6 @@ import { MarketChart } from '../../components/MarketChart';
 import { DataClassLabel } from '../../components/PanelDataClass';
 import type { DetailDateRange } from '../../domain/market/detailRange';
 import { DataBadges, DataState } from '../../components/TerminalStates';
-import { binanceReplayAdapter, fixtureAdapter } from './fixtureAdapter';
 import { useMarketDepth, WebSubscriptionBudget } from './MarketDepth';
 import { Change, MarketQuotes, TradePrints, Unavailable } from './MarketQuotes';
 import { MarketTick } from './MarketTick';
@@ -161,15 +160,17 @@ function Watchlist({
 }
 
 export function MarketTerminal({
-  adapter: providedAdapter,
+  adapter: defaultAdapter,
+  binanceDemoAdapter,
   trading = false,
 }: {
-  adapter?: MarketDataAdapter;
+  adapter: MarketDataAdapter;
+  binanceDemoAdapter?: MarketDataAdapter;
   trading?: boolean;
 }) {
   const [binanceDemo, setBinanceDemo] = useState(false);
   const adapter =
-    providedAdapter ?? (binanceDemo ? binanceReplayAdapter : fixtureAdapter);
+    binanceDemo && binanceDemoAdapter ? binanceDemoAdapter : defaultAdapter;
   useSyncExternalStore(adapter.subscribe, adapter.revision);
   const [localPrefs, setPreferences] = useState(() =>
     readPreferences(adapter.instruments),
@@ -477,7 +478,7 @@ export function MarketTerminal({
                           ))}
                         </select>
                       </label>
-                      {!providedAdapter &&
+                      {binanceDemoAdapter &&
                         prefs.cryptoMarket !== 'hyperliquid-perp' && (
                           <label className="market-field-label">
                             <input

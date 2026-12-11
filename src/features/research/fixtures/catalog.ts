@@ -6,6 +6,7 @@ import type {
   FactorReport,
   Strategy,
 } from '../../../domain/research/adapter';
+import { legacyStrategies } from '../legacyStrategyLinks';
 import entryExit from './entry-exit.yaml?raw';
 import futureData from './future-data.yaml?raw';
 import targetWeights from './target-weights.yaml?raw';
@@ -32,8 +33,7 @@ export const bundles: { filename: string; yaml: string; plan: CompiledPlan }[] =
       plan: {
         ...commonPlan,
         revision: {
-          id: 'example.equity-momentum',
-          version: '1.0.0',
+          ...legacyStrategies.momentum,
           contentSha256:
             '605b4867eda1d9f5116f3f981ebb403cc40d4e250ab0ba2111719a6573e1922a',
         },
@@ -59,8 +59,7 @@ export const bundles: { filename: string; yaml: string; plan: CompiledPlan }[] =
       plan: {
         ...commonPlan,
         revision: {
-          id: 'example.equity-top-five',
-          version: '1.0.0',
+          ...legacyStrategies.topFive,
           contentSha256:
             '96e4b3d55fd2ae813959c24fce20e373bbb5b37f6b0f013930a55534f3c89009',
         },
@@ -85,8 +84,7 @@ export const errorFile = {
 
 export const researchOnly: Strategy = {
   kind: 'research_only',
-  id: 'research.factor-momentum',
-  version: '1.0.0',
+  ...legacyStrategies.factorMomentum,
   title: '月频因子动量',
   definition:
     '月频因子动量的历史研究登记示例。评审比较相同成本下各窗口的风险调整表现。',

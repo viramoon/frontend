@@ -7,6 +7,7 @@ import type {
   OptionsFlowSnapshotData,
   ProductPolicy,
 } from './generated/types.gen';
+import { streamNeedsCheck, streamRetry } from './streamRetry';
 
 type LiveObservation = {
   id: string;
@@ -36,8 +37,8 @@ const snapshotWindow = {
 };
 const snapshotPath =
   '/api/v1/options/flow/snapshot' satisfies OptionsFlowSnapshotData['url'];
-const firstRetryMs = 1000;
-const maxRetryMs = 15_000;
+
+type FeedOutcome = 'closed' | 'reset' | 'pending' | 'refresh';
 
 function isCursor(value: unknown): value is string {
   return typeof value === 'string' && /^[!-~]{1,512}$/.test(value);
@@ -135,8 +136,13 @@ export function watchOptionFlow(
   let rows: LiveObservation[] = [];
   const applied = new Set<string>();
   let recovering = false;
-  let retry: ReturnType<typeof setTimeout> | undefined;
-  let delay = firstRetryMs;
+  let active: { lastActivity: number; refresh(): void } | undefined;
+  const retry = streamRetry(
+    () => void run(),
+    () => {
+      if (active && streamNeedsCheck(active.lastActivity)) active.refresh();
+    },
+  );
 
   function publish(status: OptionFlowStatus) {
     if (!signal.aborted) update({ status, rows });
@@ -145,8 +151,7 @@ export function watchOptionFlow(
   function schedule(status: OptionFlowStatus) {
     if (signal.aborted) return;
     publish(status);
-    retry = setTimeout(() => void run(), delay);
-    delay = Math.min(delay * 2, maxRetryMs);
+    retry.schedule();
   }
 
   async function restore() {
@@ -176,11 +181,20 @@ export function watchOptionFlow(
     publish('connecting');
   }
 
-  async function connect(): Promise<'closed' | 'reset' | 'pending'> {
+  async function connect(): Promise<FeedOutcome> {
     const connection = new AbortController();
     const streamSignal = AbortSignal.any([signal, connection.signal]);
     let live = false;
-    let outcome: 'closed' | 'reset' | 'pending' = 'closed';
+    const attempt = {
+      outcome: 'closed' as FeedOutcome,
+      lastActivity: Date.now(),
+      refresh() {
+        if (connection.signal.aborted) return;
+        attempt.outcome = 'refresh';
+        connection.abort();
+      },
+    };
+    active = attempt;
     let failure: unknown;
     const { stream } = await optionsFlowSse({
       ...privateOptions,
@@ -194,7 +208,11 @@ export function watchOptionFlow(
         failure = error;
       },
       onSseEvent: ({ event, id, data }) => {
-        if (streamSignal.aborted || !event) return; // Includes keepalives.
+        if (streamSignal.aborted) return;
+        if (!event) {
+          if (live && data === undefined) attempt.lastActivity = Date.now();
+          return;
+        }
         const frame = data as {
           schema_version?: string;
           con_id?: number;
@@ -209,7 +227,7 @@ export function watchOptionFlow(
 
         if (event === 'status' && frame.con_id === conId && !live) {
           if (frame.state === 'disabled') {
-            outcome = 'pending';
+            attempt.outcome = 'pending';
             connection.abort();
             return;
           }
@@ -220,7 +238,8 @@ export function watchOptionFlow(
           ) {
             live = true;
             cursor = id;
-            delay = firstRetryMs;
+            attempt.lastActivity = Date.now();
+            retry.reset();
             publish('live');
             return;
           }
@@ -230,7 +249,7 @@ export function watchOptionFlow(
           frame.con_id === conId &&
           frame.snapshot === snapshotPath
         ) {
-          outcome = 'reset';
+          attempt.outcome = 'reset';
           connection.abort();
           return;
         }
@@ -245,6 +264,7 @@ export function watchOptionFlow(
           frame.observation &&
           isObservation(frame.observation, conId)
         ) {
+          attempt.lastActivity = Date.now();
           if (id === cursor || applied.has(id)) return;
           rows = [
             {
@@ -274,8 +294,12 @@ export function watchOptionFlow(
       connection.abort();
       await stream.return();
     }
-    if (failure) throw failure;
-    return outcome;
+    if (
+      failure &&
+      (attempt.outcome !== 'refresh' || failure instanceof WebRequestError)
+    )
+      throw failure;
+    return attempt.outcome;
   }
 
   async function run() {
@@ -283,7 +307,9 @@ export function watchOptionFlow(
     try {
       if (restoring) await restore();
       if (signal.aborted) return;
-      const outcome = await connect();
+      const outcome = await connect().finally(() => {
+        active = undefined;
+      });
       if (signal.aborted) return;
       if (outcome === 'reset') {
         recovering = true;
@@ -294,8 +320,12 @@ export function watchOptionFlow(
         if (restoring) schedule('recovering');
         else void run();
       } else if (outcome === 'pending') {
+        retry.stop();
         rows = [];
         publish('pending');
+      } else if (outcome === 'refresh') {
+        publish('connecting');
+        void run();
       } else {
         schedule('reconnecting');
       }
@@ -303,11 +333,13 @@ export function watchOptionFlow(
       if (signal.aborted) return;
       if (error instanceof WebRequestError) {
         if (error.status === 401 || error.status === 403) {
+          retry.stop();
           rows = [];
           publish('denied');
           return;
         }
         if (error.code === 'finance_contract_pending') {
+          retry.stop();
           rows = [];
           publish('pending');
           return;
@@ -324,7 +356,7 @@ export function watchOptionFlow(
   publish('connecting');
   void run();
   return () => {
+    retry.stop();
     lifetime.abort();
-    clearTimeout(retry);
   };
 }

@@ -106,6 +106,7 @@ describe('仪表盘', () => {
     const requests = mockWeb(healthy, pending);
     mount();
 
+    await screen.findByRole('region', { name: '行情终端' });
     expect(screen.getAllByRole('status')).toHaveLength(2);
     expect(screen.getByText(/正在加载系统状态/)).toBeVisible();
     expect(screen.getByText(/正在加载示例回测/)).toBeVisible();
