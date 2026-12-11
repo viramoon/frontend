@@ -3,7 +3,7 @@
   gap: 0.65rem;
   min-width: 0;
   margin: 0;
-  color: #eceafa;
+  color: var(--chart-ink);
 }
 
 .market-chart-reading {
@@ -11,9 +11,9 @@
   gap: 0.4rem;
   min-width: 0;
   padding: 0.6rem 0.75rem;
-  border: 1px solid #3e3b58;
+  border: 1px solid var(--chart-border);
   border-radius: 0.4rem;
-  background: #1b1c32;
+  background: var(--chart-tooltip-surface);
 }
 
 .market-chart-reading-heading {
@@ -21,16 +21,16 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0.6rem;
-  color: #ccc9e0;
+  color: var(--chart-muted-ink);
   font-size: 0.75rem;
 }
 
 .market-chart-direction.up {
-  color: #70d6ba;
+  color: var(--chart-gain-ink);
 }
 
 .market-chart-direction.down {
-  color: #f3a2bd;
+  color: var(--color-down);
 }
 
 .market-chart-values {
@@ -42,7 +42,7 @@
 }
 
 .market-chart-values dt {
-  color: #ccc9e0;
+  color: var(--chart-muted-ink);
 }
 
 .market-chart-values dd {
@@ -57,11 +57,11 @@
   height: clamp(19rem, 47vh, 26rem);
   overflow: hidden;
   border-radius: 0.4rem;
-  background: #15172a;
+  background: var(--chart-canvas-surface);
 }
 
 .market-chart-fallback {
-  color: #ccc9e0;
+  color: var(--chart-muted-ink);
   font-size: 0.82rem;
   line-height: 1.55;
 }
@@ -84,12 +84,12 @@
 .market-chart-range input {
   width: clamp(4rem, 16vw, 9rem);
   cursor: pointer;
-  accent-color: #d7bde8;
+  accent-color: var(--accent-soft);
 }
 
 .market-chart-range input:focus-visible,
 .market-chart-attribution a:focus-visible {
-  outline: 2px solid #ebc7f1;
+  outline: 2px solid var(--chart-focus-ring);
   outline-offset: 3px;
 }
 
@@ -97,11 +97,11 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.2rem 0.5rem;
-  color: #d9cde7;
+  color: var(--chart-attribution-ink);
 }
 
 .market-chart-attribution a {
-  color: #d9cde7;
+  color: var(--chart-attribution-ink);
   text-underline-offset: 0.24em;
 }
 
@@ -109,7 +109,7 @@
   display: grid;
   gap: 0.25rem;
   margin-top: 0.5rem;
-  color: #ccc9e0;
+  color: var(--chart-muted-ink);
   font-size: 0.75rem;
 }
 
@@ -118,7 +118,7 @@
 }
 
 .market-chart-comparison dt {
-  color: #edcb87;
+  color: var(--chart-line-benchmark);
 }
 
 .market-chart-markers {

@@ -1,0 +1,71 @@
+:root {
+  --bg-canvas: #111022;
+  --paper: #1b1931;
+  --surface-raised: #28233f;
+  --surface-recessed: #161428;
+  --surface-record: #18162a;
+  --surface-input: #151327;
+  --ink: #f0edf9;
+  --muted: #beb5d2;
+  --line: #44405b;
+  --accent: #e9bcdf;
+  --accent-ink: #21162f;
+  --accent-soft: #d7bde8;
+  --warning: #ffc09b;
+  --focus-ring: #f4d5ed;
+  --masthead-surface: rgb(24 21 41 / 94%);
+  --navigation-shadow: rgb(12 10 25 / 30%);
+  --table-edge-shadow: #080714c0;
+
+  --color-up: #83d8bd;
+  --color-down: #f3a2bd;
+  --color-live-glow: rgb(131 216 189 / 20%);
+  --color-positive-soft: #a9e5d6;
+  --verified-ink: #a5e6c4;
+  --alert-ink: #ffc0b9;
+  --success-surface: #24423f;
+  --gain-heat-ink: #aaf1de;
+  --loss-heat-ink: #ffd2d5;
+  --loss-heat-fill: #ff8b94;
+
+  --state-border: #48415d;
+  --state-surface: #211d32;
+  --state-ink: #f1e9f8;
+  --state-muted: #c0b4ce;
+  --state-stale-ink: #f0c696;
+  --state-denied-ink: #f2b2c7;
+  --badge-border: #58486c;
+  --badge-surface: #2a223c;
+  --badge-ink: #e4ccef;
+  --badge-stale-border: #785b4f;
+  --badge-stale-surface: #362b35;
+  --badge-current-border: #45665f;
+  --badge-current-surface: #202f37;
+
+  --market-panel-border: #31314e;
+  --market-control-highlight: #282440;
+  --market-muted-ink: #bbb5cd;
+  --market-sell-ink: #f2aaa6;
+  --market-warning-ink: #f4d18d;
+  --market-input-surface: #141323;
+  --market-selected-border: #75648e;
+
+  --chart-ink: #eceafa;
+  --chart-border: #3e3b58;
+  --chart-tooltip-surface: #1b1c32;
+  --chart-muted-ink: #ccc9e0;
+  --chart-gain-ink: #70d6ba;
+  --chart-canvas-surface: #15172a;
+  --chart-focus-ring: #ebc7f1;
+  --chart-attribution-ink: #d9cde7;
+  --chart-line-benchmark: #edcb87;
+  --chart-line-primary: #91b8f6;
+}
+
+/* Keep scrims available where the backdrop does not inherit from the dialog. */
+:root,
+::backdrop {
+  --search-scrim: #111022b8;
+  --navigation-scrim: rgb(10 9 23 / 64%);
+  --market-scrim: rgb(12 10 23 / 64%);
+}

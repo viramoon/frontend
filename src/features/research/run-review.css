@@ -27,13 +27,21 @@
 }
 
 .review-heatmap [data-tone='up'] {
-  color: #aaf1de;
-  background: color-mix(in srgb, #83d8bd var(--review-heat), var(--paper));
+  color: var(--gain-heat-ink);
+  background: color-mix(
+    in srgb,
+    var(--color-up) var(--review-heat),
+    var(--paper)
+  );
 }
 
 .review-heatmap [data-tone='down'] {
-  color: #ffd2d5;
-  background: color-mix(in srgb, #ff8b94 var(--review-heat), var(--paper));
+  color: var(--loss-heat-ink);
+  background: color-mix(
+    in srgb,
+    var(--loss-heat-fill) var(--review-heat),
+    var(--paper)
+  );
 }
 
 .review-heatmap [data-tone='flat'] {

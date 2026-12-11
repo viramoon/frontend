@@ -10,6 +10,7 @@ import {
   useNavigate,
   useSearchParams,
 } from 'react-router-dom';
+import { RouteErrorBoundary } from '../../components/RouteErrorBoundary';
 import type { OperationsAdapter } from '../../domain/operations';
 import { webResearch } from '../../api/researchWeb';
 import {
@@ -322,7 +323,11 @@ function TerminalRoutes({
           <Route
             key={id}
             path={routeRegistry[id].path}
-            element={elements[id]}
+            element={
+              <RouteErrorBoundary resetKey={`${id}:${pathname}${search}`}>
+                {elements[id]}
+              </RouteErrorBoundary>
+            }
           />
         ))}
       </Routes>

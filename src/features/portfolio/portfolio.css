@@ -52,11 +52,11 @@
 }
 
 .portfolio-number[data-tone='gain'] {
-  color: #83d8bd;
+  color: var(--color-up);
 }
 
 .portfolio-number[data-tone='loss'] {
-  color: #f3a2bd;
+  color: var(--color-down);
 }
 
 .portfolio-metrics {

@@ -49,7 +49,7 @@
 }
 
 .instrument-search::backdrop {
-  background: #111022b8;
+  background: var(--search-scrim);
   backdrop-filter: blur(6px);
 }
 
@@ -72,7 +72,7 @@
   border: 1px solid var(--line);
   border-radius: 0.25rem;
   color: var(--ink);
-  background: #111022;
+  background: var(--bg-canvas);
   font: inherit;
 }
 

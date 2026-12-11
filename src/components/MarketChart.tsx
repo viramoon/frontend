@@ -15,6 +15,7 @@ import {
   canvasTime,
   candleDirection,
   createMarketCanvas,
+  isChartLineToken,
 } from './marketCanvas';
 import { MarketChartEvents } from './MarketChartEvents';
 import './market-chart.css';
@@ -87,7 +88,15 @@ function ExactValueTooltip({
               <dl className="market-chart-values" aria-label="指标精确读数">
                 {indicator.lines.map(({ label, color }, column) => (
                   <div key={label}>
-                    <dt style={{ color }}>{label}</dt>
+                    <dt
+                      style={{
+                        color: isChartLineToken(color)
+                          ? `var(${color})`
+                          : color,
+                      }}
+                    >
+                      {label}
+                    </dt>
                     <dd>{point.values[column]}</dd>
                   </div>
                 ))}

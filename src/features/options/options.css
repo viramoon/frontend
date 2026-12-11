@@ -88,7 +88,7 @@
   padding: 0.35rem 0.5rem;
   border: 1px solid var(--line);
   border-radius: 0.3rem;
-  background: #161428;
+  background: var(--surface-recessed);
   color: var(--ink);
   font: inherit;
 }
@@ -119,7 +119,7 @@
 }
 
 .option-record {
-  background: #18162a;
+  background: var(--surface-record);
   border: 1px solid var(--line);
   border-radius: 0.35rem;
 }
@@ -164,7 +164,7 @@
 }
 
 .option-record .option-table-scroll {
-  --table-scroll-surface: #18162a;
+  --table-scroll-surface: var(--surface-record);
 }
 
 .option-table {

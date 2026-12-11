@@ -229,6 +229,38 @@ describe('终端图表', () => {
     expect(screen.queryByText(value)).toBeNull();
   });
 
+  it('uses the chart color token for the canvas and exact indicator label', () => {
+    enableCanvas();
+    const stylesheet = document.createElement('style');
+    stylesheet.textContent =
+      '.market-chart-canvas { --chart-line-primary: #91b8f6; }';
+    document.head.append(stylesheet);
+    try {
+      render(
+        <MarketChart
+          bars={bars}
+          instrument="DEMO"
+          currency="USD"
+          indicator={{
+            ...chartIndicator,
+            lines: [{ label: '主题颜色', color: '--chart-line-primary' }],
+          }}
+        />,
+      );
+
+      expect(chartMock.chart.addSeries).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ color: '#91b8f6' }),
+        2,
+      );
+      expect(screen.getByText('主题颜色')).toHaveStyle({
+        color: 'var(--chart-line-primary)',
+      });
+    } finally {
+      stylesheet.remove();
+    }
+  });
+
   it('updates only the changed or appended tail and retains the prior historical reading', () => {
     vi.stubGlobal('ResizeObserver', class ResizeObserver {});
     vi.stubGlobal(
