@@ -76,7 +76,11 @@ it('removes cached instrument results after access is revoked while retaining th
   expect(
     screen.queryByRole('option', { name: /AAPL\.XNAS/ }),
   ).not.toBeInTheDocument();
-  await user.type(screen.getByRole('combobox'), 'screen{Enter}');
+  expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  await user.type(
+    screen.getByRole('searchbox', { name: '命令' }),
+    'screen{Enter}',
+  );
   expect(screen.getByLabelText('当前地址')).toHaveTextContent(
     '/factors?view=screener',
   );

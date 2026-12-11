@@ -621,6 +621,10 @@ test('anonymous symbol search does not fetch a restricted market catalog', async
       await dialog.getByText('当前会话无权搜索行情标的。').waitFor();
       assert.equal(await dialog.getByRole('option').count(), 0);
       assert.equal(await dialog.getByRole('combobox').count(), 0);
+      assert.equal(
+        await dialog.getByRole('searchbox', { name: '命令' }).isVisible(),
+        true,
+      );
     },
     {
       search: '',

@@ -167,6 +167,7 @@ function SearchItems({ replay, choose }: { replay: boolean; choose: Choose }) {
     )
     .slice(0, 30);
   const count = screen ? 1 : results.length;
+  const showList = screen || (replay ? fixture.isSuccess : catalog === 'ready');
   const selected = Math.min(active, count - 1);
   const optionId = (index: number) => `${id}-${index}`;
   let status: string | undefined;
@@ -211,13 +212,13 @@ function SearchItems({ replay, choose }: { replay: boolean; choose: Choose }) {
       <input
         ref={input}
         type="search"
-        role="combobox"
-        aria-label="标的代码、名称或类别"
-        aria-expanded={count > 0}
-        aria-controls={id}
-        aria-autocomplete="list"
+        role={showList ? 'combobox' : undefined}
+        aria-label={showList ? '标的代码、名称或类别' : '命令'}
+        aria-expanded={showList ? count > 0 : undefined}
+        aria-controls={showList ? id : undefined}
+        aria-autocomplete={showList ? 'list' : undefined}
         aria-activedescendant={selected >= 0 ? optionId(selected) : undefined}
-        placeholder="标的代码、名称或类别"
+        placeholder={showList ? '标的代码、名称或类别' : '输入 screen 打开排行'}
         value={query}
         onChange={(event) => {
           setQuery(event.target.value);
