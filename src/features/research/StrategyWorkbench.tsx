@@ -13,6 +13,7 @@ import {
   type StrategySource,
 } from '../../domain/research/adapter';
 import { replayStrategyId } from './legacyStrategyLinks';
+import { StrategyCandidates } from './StrategyCandidates';
 import { InvalidYaml, maxYamlBytes } from './yamlValidation';
 import {
   FixtureNotice,
@@ -146,6 +147,11 @@ export function StrategyWorkbench({
                   ))}
                 </nav>
               )}
+              <StrategyCandidates
+                key={versionKey(selected)}
+                adapter={adapter}
+                strategy={selected}
+              />
               {selected.kind === 'research_only' ? (
                 <section
                   className="backtest-panel research-stack"

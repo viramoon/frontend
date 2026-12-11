@@ -9,6 +9,7 @@ import type {
   Strategy,
   Version,
 } from '../../domain/research/adapter';
+import { replayCandidates } from './fixtures/candidates';
 import {
   bundles,
   closeReturnReport,
@@ -206,6 +207,9 @@ export const fixtureResearch: ResearchAdapter = {
   },
   async listStrategies() {
     return strategies;
+  },
+  async latestCandidates(selection) {
+    return replayCandidates(selection);
   },
   async compile(source) {
     if (source.kind === 'yaml') return compileYaml(source.content);

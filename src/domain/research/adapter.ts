@@ -10,6 +10,22 @@ export type Strategy = StrategyVersion &
     | { kind: 'research_only'; definition: string; conclusion: string }
   );
 
+export type StrategyCandidate = {
+  instrument: string;
+  signal: 'entry' | 'hold';
+  score: DecimalText | null;
+  targetWeight: DecimalText | null;
+};
+
+export type StrategyCandidateReading =
+  | { state: 'unpublished' }
+  | {
+      state: 'published';
+      asOf: string;
+      freshness: 'current' | 'stale' | 'unknown';
+      candidates: readonly StrategyCandidate[];
+    };
+
 export type StrategySource =
   | { kind: 'registered'; selection: Version }
   | { kind: 'yaml'; content: string };
@@ -163,6 +179,10 @@ export interface ResearchAdapter {
     invalidYaml: StrategyExampleFile;
   };
   listStrategies(): Promise<Strategy[]>;
+  latestCandidates?(
+    selection: Version,
+    signal: AbortSignal,
+  ): Promise<StrategyCandidateReading>;
   compile(source: StrategySource): Promise<Compilation>;
   register?(content: string): Promise<Revision>;
   listDatasets(
