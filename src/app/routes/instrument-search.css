@@ -66,6 +66,12 @@
   gap: 0.75rem;
 }
 
+.instrument-command-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
 .instrument-search :is(input, button) {
   min-height: 44px;
   padding: 0.45rem 0.65rem;

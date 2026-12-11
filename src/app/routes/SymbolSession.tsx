@@ -113,7 +113,11 @@ export function SymbolSession({
         '../../features/market/fixtureAdapter'
       );
       const saved = readPreferences(fixtureAdapter.instruments).saved;
-      const known = new Set(fixtureAdapter.instruments.map(({ id }) => id));
+      const known = new Set(
+        fixtureAdapter.instruments
+          .filter(({ kind }) => kind !== 'diagnostic')
+          .map(({ id }) => id),
+      );
       if (ids.some((id) => !known.has(id)))
         throw new Error('合成行情目录未提供该标的。');
       writeReplayList('default', [...saved, ...ids]);

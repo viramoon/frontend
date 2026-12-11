@@ -27,6 +27,7 @@ import {
   cryptoMarkets,
   hasReading,
   periods,
+  watchlistGroups,
   type CryptoMarket,
   type MarketDataAdapter,
   type WatchlistGroup,

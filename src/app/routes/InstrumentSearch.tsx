@@ -143,12 +143,16 @@ function SearchItems({ replay, choose }: { replay: boolean; choose: Choose }) {
     staleTime: 0,
     refetchInterval: 30_000,
   });
-  const adapter = useSearchMarket(!screen && !replay && access.data === true);
+  const adapter = useSearchMarket(
+    !screen && !replay && access.isSuccess && access.data === true,
+  );
   const catalog = adapter?.web?.catalog;
   const instruments: readonly MarketInstrument[] = screen
     ? []
     : replay
-      ? (fixture.data ?? [])
+      ? fixture.isSuccess
+        ? fixture.data
+        : []
       : catalog === 'ready'
         ? (adapter?.searchInstruments ?? [])
         : [];

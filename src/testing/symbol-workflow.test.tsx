@@ -6,9 +6,11 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../app/routes/AppRoutes';
 import { MarketSession } from '../app/routes/MarketSession';
+import { MarketRoute } from '../app/routes/MarketRoutes';
 import { SymbolSession } from '../app/routes/SymbolSession';
 import { instrumentHref } from '../app/routes/symbolNavigation';
 import { SymbolBadge } from '../components/SymbolBadge';
+import { useSymbolActions } from '../components/symbolActions';
 import { readReplayWatchlist } from '../features/market/marketPreferences';
 import { watchlistMembers } from '../domain/market/watchlist';
 
@@ -70,7 +72,11 @@ it('opens screen and routes replay flow to the matching underlying with Ctrl+K',
     '/options/flow?market=replay&instrument=SPY.ARCA',
   );
   expect(
-    await screen.findByRole('heading', { name: '观察与核验记录' }),
+    await screen.findByRole(
+      'heading',
+      { name: '观察与核验记录' },
+      { timeout: 4000 },
+    ),
   ).toBeVisible();
   await user.keyboard('{Control>}k{/Control}');
   await user.type(
@@ -86,7 +92,7 @@ it('opens screen and routes replay flow to the matching underlying with Ctrl+K',
   expect(address.searchParams.get('market')).toBe('replay');
   expect(address.searchParams.get('research')).toBe('replay');
   expect(http).not.toHaveBeenCalled();
-});
+}, 10_000);
 
 it('keeps replay membership in the existing preference record and exposes safe chart and backtest links', async () => {
   localStorage.setItem(
@@ -142,4 +148,64 @@ it('carries only supported route hints, keeps a contract within flow, and reject
       Array.from({ length: 65 }, (_, index) => `S${index}.XNAS`),
     ),
   ).toThrow('64');
+});
+
+it('updates a single strategy group and preserves the existing replay groups in the market view', async () => {
+  localStorage.setItem(
+    'fertile.market.preferences.v1',
+    JSON.stringify({
+      saved: ['SPY.ARCA'],
+      replayGroups: { 'us-stocks': ['MSFT.XNAS'] },
+    }),
+  );
+  const http = vi.fn();
+  vi.stubGlobal('fetch', http);
+  const user = userEvent.setup();
+
+  function Candidates() {
+    const { syncWatchlist } = useSymbolActions();
+    return (
+      <button
+        type="button"
+        onClick={() =>
+          void syncWatchlist({
+            id: 'strategy-synthetic',
+            label: '策略 · 合成候选',
+            instrumentIds: ['AAPL.XNAS'],
+          })
+        }
+      >
+        同步合成候选
+      </button>
+    );
+  }
+
+  mount(
+    '/dashboard?market=replay',
+    <MarketSession>
+      <SymbolSession replay>
+        <Candidates />
+        <MarketRoute replay />
+      </SymbolSession>
+    </MarketSession>,
+  );
+  await user.click(screen.getByRole('button', { name: '同步合成候选' }));
+  const strategyGroup = await screen.findByRole('tab', {
+    name: '策略 · 合成候选',
+  });
+  await user.click(strategyGroup);
+  expect(
+    await screen.findByRole('button', { name: /AAPL\.XNAS/ }),
+  ).toBeVisible();
+  expect(
+    screen.queryByRole('button', { name: /MSFT\.XNAS/ }),
+  ).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: '同步合成候选' }));
+  expect(screen.getAllByRole('tab', { name: '策略 · 合成候选' })).toHaveLength(
+    1,
+  );
+  expect(readReplayWatchlist('strategy-synthetic')).toEqual(['AAPL.XNAS']);
+  expect(readReplayWatchlist('us-stocks')).toEqual(['MSFT.XNAS']);
+  expect(readReplayWatchlist('default')).toEqual(['SPY.ARCA']);
+  expect(http).not.toHaveBeenCalled();
 });

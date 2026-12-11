@@ -2,6 +2,7 @@ import type { ChartBar, ChartIndicator } from './chart';
 import type { DetailDateRange } from './detailRange';
 import type { BookEvent, Level } from './orderBook';
 import type { StrategyWatchlist } from './watchlist';
+import type { WatchlistRadarSeries } from './watchlistRadar';
 export type { Level } from './orderBook';
 
 export const periods = [
@@ -170,6 +171,7 @@ export interface MarketDataAdapter {
   replayBudget?: ReplaySubscriptionBudget;
   subscribe(listener: () => void): () => void;
   revision(): number;
+  watchlistRadar?(request: MarketRequest): WatchlistRadarSeries | undefined;
   watch?(
     request: MarketRequest,
     options: {

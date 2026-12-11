@@ -19,6 +19,7 @@ import {
   waitingForBook,
   type BookEvent,
 } from '../../domain/market/orderBook';
+import type { WatchlistRadarSeries } from '../../domain/market/watchlistRadar';
 import { adminMutationHeaders, hasAdminProduct } from '../adminWeb';
 import {
   getMarketDepthFocus,
@@ -46,6 +47,7 @@ import { chartAccessError, projectionTrack, readChartHistory } from './bars';
 import { collectPages, http } from './request';
 import { readSelection } from './selection';
 import { readWindow } from './wal';
+import { readMarketWatchlistRadar } from './watchlistRadar';
 
 const path = { id: 'default' };
 const product = 'restricted_market_data';
@@ -70,6 +72,7 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
   const windows = new Map<string, ProductWindow>();
   let statuses = new Map<string, InstrumentStatus>();
   let benchmarks = new Map<Benchmark, BenchmarkReading>();
+  let radar = new Map<string, WatchlistRadarSeries>();
   const watchlists = new Map<WatchlistGroup, Watchlist>();
   const groupStates = new Map<
     NamedWatchlistGroup,
@@ -112,6 +115,7 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
     approvedInstruments = [];
     tracks = [];
     benchmarks.clear();
+    radar.clear();
     windows.clear();
     watchlists.clear();
     groupStates.clear();
@@ -254,6 +258,7 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
       instruments = [...view.instruments.values()];
       tracks = view.tracks;
       statuses = new Map(observed.map((item) => [item.instrument, item]));
+      radar = readMarketWatchlistRadar(tracks, statuses);
       benchmarks = readMarketBenchmarks(
         tracks,
         statuses,
@@ -277,6 +282,7 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
       else {
         catalog = 'unavailable';
         benchmarks.clear();
+        radar.clear();
         clearSelection();
         instruments = [];
         approvedInstruments = [];
@@ -660,6 +666,9 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
   };
 
   return {
+    watchlistRadar({ id }) {
+      return catalog === 'ready' ? radar.get(id) : undefined;
+    },
     benchmark(symbol) {
       if (catalog === 'loading') return { status: 'loading' };
       return benchmarks.get(symbol) ?? { status: 'unavailable' };
@@ -732,6 +741,7 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
       messageGroup = undefined;
       watchlists.clear();
       groupStates.clear();
+      radar.clear();
       publish();
       void refreshCatalog();
       const events = new EventSource('/api/v1/events');
@@ -790,6 +800,7 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
         approvedInstruments = [];
         instruments = [];
         tracks = [];
+        radar.clear();
         catalog = 'loading';
         clearInterval(poll);
       };
