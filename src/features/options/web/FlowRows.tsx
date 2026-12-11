@@ -7,6 +7,7 @@ import type {
   VerifiedTrade,
 } from '../../../api/generated/types.gen';
 import {
+  optionFlowWindowSize,
   watchOptionFlow,
   type OptionFlowStatus,
   type OptionFlowView,
@@ -49,6 +50,12 @@ export function LiveFlow({ conId }: { conId: number }) {
       </p>
       {view.status === 'live' && view.rows.length === 0 && (
         <DataState kind="empty" title="暂无实时观察线索" />
+      )}
+      {view.rows.length === optionFlowWindowSize && (
+        <p>
+          当前显示最近 {optionFlowWindowSize} 条观察。更早的观察可按 UTC
+          时间区间查询。
+        </p>
       )}
       {view.rows.length > 0 && (
         <FlowTable
