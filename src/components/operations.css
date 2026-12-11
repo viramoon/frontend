@@ -96,14 +96,14 @@
   font-size: 0.87rem;
 }
 .operations-badge:is([data-status='verified'], [data-status='accepted']) {
-  color: #a5e6c4;
+  color: var(--verified-ink);
 }
 .operations-badge:is(
   [data-status='permission_denied'],
   [data-status='failed'],
   [data-status='urgent']
 ) {
-  color: #ffc0b9;
+  color: var(--alert-ink);
 }
 .operations-badge:is(
   [data-status='pending_market_open'],

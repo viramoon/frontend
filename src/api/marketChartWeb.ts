@@ -30,7 +30,7 @@ const indicators = [
     params: { period: 20 },
     label: 'EMA (20)',
     pane: 0,
-    lines: [{ field: 'value', label: 'EMA 20', color: '#91b8f6' }],
+    lines: [{ field: 'value', label: 'EMA 20', color: '--chart-line-primary' }],
   },
   {
     id: 'bollinger20',
@@ -68,7 +68,7 @@ const indicators = [
     pane: 3,
     lines: [
       { field: 'macd', label: 'MACD', color: '#e9bcdf' },
-      { field: 'signal', label: '信号线', color: '#91b8f6' },
+      { field: 'signal', label: '信号线', color: '--chart-line-primary' },
       { field: 'histogram', label: '柱值', color: '#83d8bd', histogram: true },
     ],
   },

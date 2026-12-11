@@ -1,19 +1,13 @@
+@import './tokens.css';
+
 :root {
   font-family:
     Inter, 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   color: var(--ink);
-  background: #111022;
+  background: var(--bg-canvas);
   color-scheme: dark;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
-  --ink: #f0edf9;
-  --muted: #beb5d2;
-  --line: #44405b;
-  --paper: #1b1931;
-  --surface-raised: #28233f;
-  --accent: #e9bcdf;
-  --accent-ink: #21162f;
-  --warning: #ffc09b;
   --mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Consolas, monospace;
   --ui-transition: 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -40,7 +34,7 @@ a {
   text-underline-offset: 0.25em;
 }
 :focus-visible {
-  outline: 2px solid #f4d5ed;
+  outline: 2px solid var(--focus-ring);
   outline-offset: 3px;
 }
 .skip-link {
@@ -60,7 +54,7 @@ a {
   position: sticky;
   top: 0;
   z-index: 10;
-  background: rgb(24 21 41 / 94%);
+  background: var(--masthead-surface);
   box-shadow: 0 1px var(--line);
   backdrop-filter: blur(10px);
 }
@@ -160,7 +154,7 @@ a {
   border: 1px solid var(--line);
   border-radius: 0.5rem;
   background: var(--paper);
-  box-shadow: 0 0.5rem 1rem rgb(12 10 25 / 30%);
+  box-shadow: 0 0.5rem 1rem var(--navigation-shadow);
 }
 .nav-link {
   display: grid;
@@ -217,7 +211,7 @@ a {
   overscroll-behavior: contain;
 }
 .nav-drawer::backdrop {
-  background: rgb(10 9 23 / 64%);
+  background: var(--navigation-scrim);
   backdrop-filter: blur(6px);
 }
 .nav-drawer-content {
@@ -422,7 +416,7 @@ time {
   height: 0.59rem;
   border-radius: 50%;
   flex: 0 0 auto;
-  background: #83d8bd;
+  background: var(--color-up);
 }
 .degraded {
   color: var(--warning);
@@ -687,7 +681,7 @@ dd {
   border: 1px solid var(--line);
   border-radius: 0.25rem;
   padding: 0.6rem;
-  background: #151327;
+  background: var(--surface-input);
   color: var(--ink);
   font: inherit;
 }
@@ -749,7 +743,7 @@ dd {
   color: var(--warning);
 }
 .job-status.succeeded {
-  background: #24423f;
+  background: var(--success-surface);
 }
 .job-message {
   margin-block: 0.65rem;
@@ -820,7 +814,7 @@ dd {
 }
 :is(.result-table-wrap, .option-table-scroll) {
   --table-scroll-surface: var(--paper);
-  --table-scroll-shadow: #080714c0;
+  --table-scroll-shadow: var(--table-edge-shadow);
   background:
     linear-gradient(to right, var(--table-scroll-surface) 50%, transparent)
       left / 1.1rem 100% no-repeat local,

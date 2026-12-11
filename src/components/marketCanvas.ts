@@ -25,6 +25,10 @@ const background = '#15172a';
 const colors = { up: '#83d8bd', down: '#f3a2bd', flat: '#b6b3ca' };
 export const comparisonColor = '#edcb87';
 
+export function isChartLineToken(color: string) {
+  return color.startsWith('--chart-line-');
+}
+
 export function candleDirection(open: string, close: string) {
   const [openInteger, openFraction = ''] = open.split('.');
   const [closeInteger, closeFraction = ''] = close.split('.');
@@ -198,13 +202,19 @@ export function createMarketCanvas(
     const panes = [...new Set(indicators.map(({ pane }) => pane))]
       .filter((pane) => pane >= 2)
       .sort((a, b) => a - b);
+    const theme = getComputedStyle(container);
     const overlays = [...indicators.entries()]
       .sort(([, a], [, b]) => a.pane - b.pane)
       .flatMap(([indicatorIndex, indicator]) =>
         indicator.lines.map(({ color, histogram }, column) => {
           const pane =
             indicator.pane === 0 ? 0 : panes.indexOf(indicator.pane) + 2;
-          const options = { ...seriesOptions, color };
+          const options = {
+            ...seriesOptions,
+            color: isChartLineToken(color)
+              ? theme.getPropertyValue(color).trim()
+              : color,
+          };
           const series = histogram
             ? chart.addSeries(HistogramSeries, options, pane)
             : chart.addSeries(LineSeries, { ...options, lineWidth: 1 }, pane);

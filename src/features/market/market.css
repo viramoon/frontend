@@ -1,12 +1,12 @@
 .market-terminal {
-  --market-divider: #31314e;
+  --market-divider: var(--market-panel-border);
   --market-surface: var(--paper);
-  --market-highlight: #282440;
-  --market-weak: #bbb5cd;
+  --market-highlight: var(--market-control-highlight);
+  --market-weak: var(--market-muted-ink);
   --market-accent: var(--accent);
-  --market-up: #83d8bd;
-  --market-down: #f2aaa6;
-  --market-warning: #f4d18d;
+  --market-up: var(--color-up);
+  --market-down: var(--market-sell-ink);
+  --market-warning: var(--market-warning-ink);
   margin-block: 1.25rem 2.5rem;
 }
 
@@ -90,7 +90,7 @@
   min-width: 0;
   padding: 0.5rem;
   color: var(--ink);
-  background: #141323;
+  background: var(--market-input-surface);
   border: 1px solid var(--market-divider);
   border-radius: 0.35rem;
   font: inherit;
@@ -138,7 +138,7 @@
 }
 
 .market-instruments button[aria-pressed='true'] {
-  border-color: #75648e;
+  border-color: var(--market-selected-border);
   border-inline-start-color: var(--market-accent);
 }
 
@@ -271,7 +271,7 @@
 .market-drawer-actions button:hover,
 .market-periods button[aria-pressed='true']:enabled {
   background: var(--market-highlight);
-  border-color: #75648e;
+  border-color: var(--market-selected-border);
 }
 
 .market-periods button {
@@ -388,7 +388,7 @@
 }
 
 .market-drawer::backdrop {
-  background: rgb(12 10 23 / 64%);
+  background: var(--market-scrim);
   backdrop-filter: blur(6px);
 }
 

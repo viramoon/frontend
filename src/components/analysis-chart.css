@@ -31,7 +31,7 @@
   border: 1px solid var(--line);
   border-radius: 0.35rem;
   overflow: hidden;
-  background: #161428;
+  background: var(--surface-recessed);
 }
 
 .analysis-chart-credits {

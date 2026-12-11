@@ -58,7 +58,7 @@ function indicatorSamples(bars: readonly ChartBar[]): ChartIndicator[] {
       label: 'EMA (8)',
       pane: 0,
       warmup: 7,
-      lines: [{ label: 'EMA', color: '#91b8f6' }],
+      lines: [{ label: 'EMA', color: '--chart-line-primary' }],
       sample: ({ close }) => [
         formatFixed((fixedPrice(close) * 1301n) / 1300n, 6),
       ],
@@ -96,7 +96,7 @@ function indicatorSamples(bars: readonly ChartBar[]): ChartIndicator[] {
       pane: 3,
       warmup: 7,
       lines: [
-        { label: 'MACD', color: '#91b8f6' },
+        { label: 'MACD', color: '--chart-line-primary' },
         { label: '信号', color: '#edcb87' },
         { label: '柱值', color: '#ba9de1', histogram: true },
       ],

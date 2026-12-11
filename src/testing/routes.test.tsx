@@ -225,18 +225,29 @@ describe('终端路由', () => {
 
     link.focus();
     const stylesheet = document.createElement('style');
+    const theme = readFileSync(
+      resolve(dirname(fileURLToPath(import.meta.url)), '../app/tokens.css'),
+      'utf8',
+    );
     const appStyles = readFileSync(
       resolve(dirname(fileURLToPath(import.meta.url)), '../app/styles.css'),
       'utf8',
     );
     // jsdom does not reliably model keyboard modality. Apply the real focus-visible
     // declarations to :focus so their cascade can be checked on this link.
-    stylesheet.textContent = appStyles.replaceAll(':focus-visible', ':focus');
+    stylesheet.textContent = appStyles
+      .replace("@import './tokens.css';", theme)
+      .replaceAll(':focus-visible', ':focus');
     document.head.append(stylesheet);
     try {
       expect(link).toHaveFocus();
       const style = window.getComputedStyle(link);
-      expect(style.outline).toBe('2px solid #f4d5ed');
+      expect(style.outline).toBe('2px solid var(--focus-ring)');
+      expect(
+        window
+          .getComputedStyle(document.documentElement)
+          .getPropertyValue('--focus-ring'),
+      ).toBe('#f4d5ed');
       expect(style.outlineColor).toBe('var(--accent)');
       expect(style.outlineOffset).toBe('-4px');
     } finally {
