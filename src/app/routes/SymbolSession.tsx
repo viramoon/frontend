@@ -1,0 +1,169 @@
+import {
+  useCallback,
+  useEffect,
+  useReducer,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { useLocation } from 'react-router-dom';
+import { updateWatchlist } from '../../api/market/watchlistActions';
+import { SymbolActionsContext } from '../../components/symbolActions';
+import {
+  isReplayInstrumentId,
+  isStrategyWatchlist,
+  watchlistMembers,
+  type StrategyWatchlist,
+} from '../../domain/market/watchlist';
+import {
+  readPreferences,
+  readReplayWatchlist,
+  writeReplayWatchlist,
+} from '../../features/market/marketPreferences';
+import { useMarketControls } from './MarketSession';
+import { instrumentHref } from './symbolNavigation';
+
+const storageKey = 'fertile.market.strategy-watchlist-labels.v1';
+type Mode = 'live' | 'replay';
+type SavedGroups = Record<Mode, StrategyWatchlist[]>;
+
+function readGroups(): SavedGroups {
+  try {
+    const data = JSON.parse(
+      localStorage.getItem(storageKey) ?? '{}',
+    ) as Partial<Record<Mode, unknown>>;
+    function entries(mode: Mode) {
+      const groups: unknown = data[mode];
+      return Array.isArray(groups)
+        ? groups.filter(
+            (item): item is StrategyWatchlist =>
+              !!item &&
+              typeof item.id === 'string' &&
+              isStrategyWatchlist(item.id) &&
+              typeof item.label === 'string',
+          )
+        : [];
+    }
+    return { live: entries('live'), replay: entries('replay') };
+  } catch {
+    return { live: [], replay: [] };
+  }
+}
+
+export function SymbolSession({
+  replay,
+  children,
+}: {
+  replay: boolean;
+  children: ReactNode;
+}) {
+  const { search } = useLocation();
+  const market = useMarketControls();
+  const mode = replay ? 'replay' : 'live';
+  const [groups, setGroups] = useState(readGroups);
+  const [, notifyReplay] = useReducer((revision: number) => revision + 1, 0);
+  const pending = useRef<Promise<void>>(Promise.resolve());
+
+  useEffect(() => {
+    function sync(event: StorageEvent) {
+      if (event.key === storageKey) setGroups(readGroups());
+      notifyReplay();
+    }
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, []);
+
+  function register(group: StrategyWatchlist) {
+    const stored = readGroups();
+    const index = stored[mode].findIndex(({ id }) => id === group.id);
+    if (index < 0) stored[mode].push(group);
+    else stored[mode][index] = group;
+    setGroups(stored);
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(stored));
+    } catch {
+      // Labels can still be shown in the current session.
+    }
+  }
+
+  const writeReplayList = useCallback((id: string, ids: readonly string[]) => {
+    writeReplayWatchlist(id, ids);
+    notifyReplay();
+  }, []);
+
+  function enqueue(work: () => Promise<void>) {
+    const result = pending.current.then(work);
+    pending.current = result.catch(() => {});
+    return result;
+  }
+
+  function addToWatchlist(ids: readonly string[]) {
+    return enqueue(async () => {
+      if (!replay) {
+        const result = await updateWatchlist('default', (current) => [
+          ...current,
+          ...ids,
+        ]);
+        market?.refresh();
+        if (result === 'subscription-unconfirmed')
+          throw new Error('自选已保存，订阅需求未获确认。');
+        return;
+      }
+      const { fixtureAdapter } = await import(
+        '../../features/market/fixtureAdapter'
+      );
+      const saved = readPreferences(fixtureAdapter.instruments).saved;
+      const known = new Set(fixtureAdapter.instruments.map(({ id }) => id));
+      if (ids.some((id) => !known.has(id)))
+        throw new Error('合成行情目录未提供该标的。');
+      writeReplayList('default', [...saved, ...ids]);
+    });
+  }
+
+  function syncWatchlist({
+    id,
+    label,
+    instrumentIds,
+  }: {
+    id: string;
+    label: string;
+    instrumentIds: readonly string[];
+  }) {
+    return enqueue(async () => {
+      if (!isStrategyWatchlist(id)) throw new Error('策略自选分组 ID 无效。');
+      const members = watchlistMembers(
+        instrumentIds,
+        replay ? isReplayInstrumentId : undefined,
+      );
+      if (replay) {
+        writeReplayList(id, members);
+        register({ id, label });
+        return;
+      }
+      const result = await updateWatchlist(id, () => members);
+      register({ id, label });
+      void market?.readGroup?.(id);
+      if (result === 'subscription-unconfirmed')
+        throw new Error('分组已保存，订阅需求未获确认。');
+    });
+  }
+
+  return (
+    <SymbolActionsContext.Provider
+      value={{
+        href: (destination, instrument, hint) =>
+          instrumentHref(destination, instrument, search, {
+            ...hint,
+            replay: replay || hint?.replay,
+          }),
+        addToWatchlist,
+        syncWatchlist,
+        strategyGroups: groups[mode],
+        replayList: readReplayWatchlist,
+        writeReplayList,
+      }}
+    >
+      {children}
+    </SymbolActionsContext.Provider>
+  );
+}

@@ -9,8 +9,10 @@ import { ExposureReadings } from './ExposureReadings';
 import { ExposureModelSummary, ExposureSummary } from './ExposureSummary';
 import { ReadState, Source } from './ReadComponents';
 
-export function Exposure() {
-  const [instrument, setInstrument] = useState('SPY.ARCA');
+export function Exposure({
+  initialInstrument = 'SPY.ARCA',
+}: { initialInstrument?: string } = {}) {
+  const [instrument, setInstrument] = useState(initialInstrument);
   const [scenario, setScenario] = useState<DealerScenario>('absolute');
   const [slice, setSlice] = useState<ExposureSlice>('all');
   const read = useQuery({

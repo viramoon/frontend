@@ -40,10 +40,18 @@ export function MarketSession({ children }: { children: ReactNode }) {
 
 // Callers mount this hook after confirming the same market product capability.
 export function useAuthorizedMarket() {
+  return useSearchMarket(true)!;
+}
+
+export function useSearchMarket(enabled: boolean) {
   const session = useContext(Context);
   if (!session) throw new Error('MarketSession is required');
   const { adapter, attach } = session;
   useSyncExternalStore(adapter.subscribe, adapter.revision);
-  useEffect(attach, [attach]);
-  return adapter;
+  useEffect(() => (enabled ? attach() : undefined), [attach, enabled]);
+  return enabled ? adapter : undefined;
+}
+
+export function useMarketControls() {
+  return useContext(Context)?.adapter.web;
 }

@@ -4,11 +4,15 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { hasAdminProduct } from '../../api/adminWeb';
 import { OperationError } from '../../domain/operations';
 import type { MarketInstrument } from '../../domain/market/marketData';
-import { useAuthorizedMarket } from './MarketSession';
-import { routeRegistry } from './registry';
+import { useSearchMarket } from './MarketSession';
+import { routeRegistry, terminalHref } from './registry';
+import { instrumentHref } from './symbolNavigation';
 import './instrument-search.css';
 
-type Choose = (id: string) => void;
+type Choose = (
+  destination: 'chart' | 'flow' | 'screen',
+  instrument?: string,
+) => void;
 const product = 'restricted_market_data';
 
 export function InstrumentSearch({ replay }: { replay: boolean }) {
@@ -54,13 +58,18 @@ export function InstrumentSearch({ replay }: { replay: boolean }) {
     return () => document.removeEventListener('keydown', shortcut);
   }, [open, show]);
 
-  const choose: Choose = (id) => {
-    const current = new URLSearchParams(location.search);
-    const query = new URLSearchParams({ instrument: id });
-    if (replay) query.set('market', 'replay');
-    if (current.get('research') === 'replay') query.set('research', 'replay');
+  const choose: Choose = (destination, instrument) => {
     close(false);
-    void navigate(`${routeRegistry.dashboard.path}?${query}#market-chart`);
+    if (destination === 'screen') {
+      const params = new URLSearchParams(terminalHref('', location.search));
+      params.set('view', 'screener');
+      if (replay) params.set('market', 'replay');
+      void navigate(`${routeRegistry.factors.path}?${params}`);
+    } else if (instrument) {
+      void navigate(
+        instrumentHref(destination, instrument, location.search, { replay }),
+      );
+    }
   };
 
   return (
@@ -98,11 +107,7 @@ export function InstrumentSearch({ replay }: { replay: boolean }) {
                 关闭
               </button>
             </header>
-            {replay ? (
-              <ReplayItems choose={choose} />
-            ) : (
-              <ProtectedItems choose={choose} />
-            )}
+            <SearchItems replay={replay} choose={choose} />
           </div>
         </dialog>
       )}
@@ -110,84 +115,89 @@ export function InstrumentSearch({ replay }: { replay: boolean }) {
   );
 }
 
-function ReplayItems({ choose }: { choose: Choose }) {
-  const replay = useQuery({
+function SearchItems({ replay, choose }: { replay: boolean; choose: Choose }) {
+  const [query, setQuery] = useState('');
+  const [active, setActive] = useState(0);
+  const id = useId();
+  const input = useRef<HTMLInputElement>(null);
+  const normalized = query.trim().toLowerCase();
+  const screen = normalized === 'screen';
+  const flow = /^flow(?:\s|$)/u.test(normalized);
+  const term = flow ? normalized.replace(/^flow\s*/u, '') : normalized;
+  const fixture = useQuery({
     queryKey: ['market', 'symbol-search', 'replay'],
+    enabled: replay && !screen,
     networkMode: 'always',
     queryFn: async () =>
-      (await import('../../features/market/fixtureAdapter')).fixtureAdapter
-        .instruments,
+      (
+        await import('../../features/market/fixtureAdapter')
+      ).fixtureAdapter.instruments.filter(({ kind }) => kind !== 'diagnostic'),
   });
-  if (replay.isError) return <p role="alert">合成标的目录暂不可用。</p>;
-  if (!replay.data) return <p role="status">正在读取合成标的目录…</p>;
-  return (
-    <SearchItems
-      instruments={replay.data.filter(({ kind }) => kind !== 'diagnostic')}
-      choose={choose}
-    />
-  );
-}
-
-function ProtectedItems({ choose }: { choose: Choose }) {
   const access = useQuery({
     queryKey: ['u4-access', product],
+    enabled: !replay && !screen,
     queryFn: ({ signal }) => hasAdminProduct(product, signal),
     staleTime: 0,
     refetchInterval: 30_000,
   });
-  if (access.isPending) return <p role="status">正在核对行情权限…</p>;
-  if (access.isError)
-    return (
-      <p role="alert">
-        {access.error instanceof OperationError &&
-        access.error.code === 'forbidden'
-          ? '当前会话无权搜索行情标的。'
-          : '行情权限暂时无法核对。'}
-      </p>
-    );
-  if (!access.data) return <p>当前会话无权搜索行情标的。</p>;
-  return <LiveItems choose={choose} />;
-}
-
-function LiveItems({ choose }: { choose: Choose }) {
-  const adapter = useAuthorizedMarket();
-  const state = adapter.web?.catalog;
-  if (state === 'loading') return <p role="status">正在读取已授权行情目录…</p>;
-  if (state === 'denied') return <p role="alert">当前会话无权搜索行情标的。</p>;
-  if (state !== 'ready') return <p role="alert">已授权行情目录暂不可用。</p>;
-  return (
-    <SearchItems
-      instruments={adapter.searchInstruments ?? []}
-      choose={choose}
-    />
-  );
-}
-
-function SearchItems({
-  instruments,
-  choose,
-}: {
-  instruments: readonly MarketInstrument[];
-  choose: Choose;
-}) {
-  const [query, setQuery] = useState('');
-  const [active, setActive] = useState(0);
-  const input = useRef<HTMLInputElement>(null);
-  const id = useId();
-  const normalized = query.trim().toLowerCase();
+  const adapter = useSearchMarket(!screen && !replay && access.data === true);
+  const catalog = adapter?.web?.catalog;
+  const instruments: readonly MarketInstrument[] = screen
+    ? []
+    : replay
+      ? (fixture.data ?? [])
+      : catalog === 'ready'
+        ? (adapter?.searchInstruments ?? [])
+        : [];
   const results = instruments
     .filter(({ id, name, product }) =>
-      `${id} ${name} ${product}`.toLowerCase().includes(normalized),
+      `${id} ${name} ${product}`.toLowerCase().includes(term),
     )
     .sort(
       (a, b) =>
-        Number(b.id.toLowerCase().startsWith(normalized)) -
-        Number(a.id.toLowerCase().startsWith(normalized)),
+        Number(b.id.toLowerCase().startsWith(term)) -
+        Number(a.id.toLowerCase().startsWith(term)),
     )
     .slice(0, 30);
-  const selected = Math.min(active, results.length - 1);
+  const count = screen ? 1 : results.length;
+  const selected = Math.min(active, count - 1);
   const optionId = (index: number) => `${id}-${index}`;
+  let status: string | undefined;
+  let failed = false;
+  if (!screen) {
+    if (replay && fixture.isError) {
+      status = '合成标的目录暂不可用。';
+      failed = true;
+    } else if (replay && fixture.isPending) status = '正在读取合成标的目录…';
+    else if (!replay) {
+      if (access.isPending) status = '正在核对行情权限…';
+      else if (access.isError) {
+        status =
+          access.error instanceof OperationError &&
+          access.error.code === 'forbidden'
+            ? '当前会话无权搜索行情标的。'
+            : '行情权限暂时无法核对。';
+        failed = true;
+      } else if (!access.data || catalog === 'denied')
+        status = '当前会话无权搜索行情标的。';
+      else if (catalog === 'loading' || !catalog)
+        status = '正在读取已授权行情目录…';
+      else if (catalog !== 'ready') {
+        status = '已授权行情目录暂不可用。';
+        failed = true;
+      }
+    }
+    if (!status && !results.length)
+      status = instruments.length
+        ? '没有匹配的行情标的。'
+        : '暂无已授权行情标的。';
+  }
   useEffect(() => input.current?.focus(), []);
+
+  function select(index: number) {
+    if (screen) choose('screen');
+    else if (results[index]) choose(flow ? 'flow' : 'chart', results[index].id);
+  }
 
   return (
     <>
@@ -196,7 +206,7 @@ function SearchItems({
         type="search"
         role="combobox"
         aria-label="标的代码、名称或类别"
-        aria-expanded={results.length > 0}
+        aria-expanded={count > 0}
         aria-controls={id}
         aria-autocomplete="list"
         aria-activedescendant={selected >= 0 ? optionId(selected) : undefined}
@@ -207,14 +217,14 @@ function SearchItems({
           setActive(0);
         }}
         onKeyDown={(event) => {
-          if (!results.length || event.nativeEvent.isComposing) return;
+          if (!count || event.nativeEvent.isComposing) return;
           if (event.key === 'Enter') {
             event.preventDefault();
-            choose(results[selected].id);
+            select(selected);
           } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
             event.preventDefault();
             const step = event.key === 'ArrowDown' ? 1 : -1;
-            const next = (selected + step + results.length) % results.length;
+            const next = (selected + step + count) % count;
             setActive(next);
             document
               .getElementById(optionId(next))
@@ -222,33 +232,41 @@ function SearchItems({
           }
         }}
       />
-      <ul
-        id={id}
-        role="listbox"
-        aria-label="已授权行情标的"
-        hidden={!results.length}
-      >
-        {results.map((entry, index) => (
+      <p className="instrument-command-hint">
+        输入 <kbd>flow SPY</kbd> 查看期权流水，或 <kbd>screen</kbd>{' '}
+        打开因子排行。
+      </p>
+      <ul id={id} role="listbox" aria-label="已授权行情标的" hidden={!count}>
+        {screen ? (
           <li
-            key={entry.id}
-            id={optionId(index)}
+            id={optionId(0)}
             role="option"
-            aria-selected={selected === index}
+            aria-selected="true"
             onMouseDown={(event) => event.preventDefault()}
-            onClick={() => choose(entry.id)}
+            onClick={() => select(0)}
           >
-            <strong>{entry.id}</strong>
-            <span>
-              {entry.name} · {entry.product}
-            </span>
+            <strong>因子筛选与排行</strong>
           </li>
-        ))}
+        ) : (
+          results.map((entry, index) => (
+            <li
+              key={entry.id}
+              id={optionId(index)}
+              role="option"
+              aria-selected={selected === index}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => select(index)}
+            >
+              <strong>{entry.id}</strong>
+              <span>
+                {flow ? '期权流水 · ' : ''}
+                {entry.name} · {entry.product}
+              </span>
+            </li>
+          ))
+        )}
       </ul>
-      {!results.length && (
-        <p role="status">
-          {instruments.length ? '没有匹配的行情标的。' : '暂无已授权行情标的。'}
-        </p>
-      )}
+      {status && <p role={failed ? 'alert' : 'status'}>{status}</p>}
     </>
   );
 }

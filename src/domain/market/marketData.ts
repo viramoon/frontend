@@ -1,6 +1,7 @@
 import type { ChartBar, ChartIndicator } from './chart';
 import type { DetailDateRange } from './detailRange';
 import type { BookEvent, Level } from './orderBook';
+import type { StrategyWatchlist } from './watchlist';
 export type { Level } from './orderBook';
 
 export const periods = [
@@ -122,7 +123,9 @@ export const watchlistGroups = [
   { id: 'option-anomalies', label: '期权异动' },
 ] as const;
 
-export type WatchlistGroup = (typeof watchlistGroups)[number]['id'];
+export type WatchlistGroup =
+  | (typeof watchlistGroups)[number]['id']
+  | StrategyWatchlist['id'];
 export type NamedWatchlistGroup = Exclude<WatchlistGroup, 'default'>;
 export type WatchlistGroupRead =
   | { state: 'loading' | 'denied' | 'unavailable' }

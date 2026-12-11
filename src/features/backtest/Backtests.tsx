@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { datasetsOptions, type Dataset, type JobStatus } from '../../api';
+import { SymbolBadge } from '../../components/SymbolBadge';
 import {
   isJobId,
   readBacktestJob,
@@ -62,6 +63,10 @@ export function Backtests() {
     };
   }, []);
   const catalog = useQuery(datasetsOptions());
+  const requestedInstrument = search.get('instrument');
+  const prepared = catalog.data?.items.find(
+    ({ instrument }) => instrument === requestedInstrument,
+  );
   const list = useQuery({
     queryKey: ['backtests-web', 'page', cursor],
     queryFn: ({ signal }) => readBacktestPage(cursor, signal),
@@ -98,9 +103,16 @@ export function Backtests() {
             <QueryFailure retry={() => void catalog.refetch()} />
           )}
           <BacktestForm
+            key={prepared?.instrument ?? requestedInstrument ?? ''}
             datasets={catalog.data?.items ?? []}
+            prepared={prepared}
             onAccepted={show}
           />
+          {requestedInstrument && catalog.isSuccess && !prepared && (
+            <p className="job-note">
+              {requestedInstrument} 暂无匹配的历史数据集。
+            </p>
+          )}
           {catalog.isSuccess && !catalog.data.items.length && (
             <p className="job-note">
               暂无历史数据。请管理员先导入经过审核的日线。
@@ -135,9 +147,11 @@ export function Backtests() {
                     >
                       <span>
                         <strong>#{job.id}</strong>{' '}
-                        {'instrument' in job.request
-                          ? job.request.instrument
-                          : '策略包'}
+                        {'instrument' in job.request ? (
+                          <SymbolBadge instrument={job.request.instrument} />
+                        ) : (
+                          '策略包'
+                        )}
                       </span>
                       <span className={`job-status ${job.status}`}>
                         {statuses[job.status]}
@@ -188,14 +202,16 @@ export function Backtests() {
 
 function BacktestForm({
   datasets,
+  prepared,
   onAccepted,
 }: {
   datasets: Dataset[];
+  prepared?: Dataset;
   onAccepted: (id: string) => void;
 }) {
-  const [instrument, setInstrument] = useState('');
-  const [start, setStart] = useState('');
-  const [end, setEnd] = useState('');
+  const [instrument, setInstrument] = useState(prepared?.instrument ?? '');
+  const [start, setStart] = useState(prepared?.first_session ?? '');
+  const [end, setEnd] = useState(prepared?.last_session ?? '');
   const [fast, setFast] = useState('5');
   const [slow, setSlow] = useState('20');
   const [shares, setShares] = useState('10');

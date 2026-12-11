@@ -1,0 +1,74 @@
+import { watchlistMembers } from '../../domain/market/watchlist';
+import {
+  adminMutationHeaders,
+  privateOptions,
+  requestStatus,
+} from '../adminWeb';
+import { getWatchlist, putWatchlist } from '../generated/sdk.gen';
+import { OperationError } from '../../domain/operations';
+
+const product = 'restricted_market_data';
+
+function equal(left: readonly string[], right: readonly string[]) {
+  return (
+    left.length === right.length &&
+    left.every((id, index) => id === right[index])
+  );
+}
+
+export async function updateWatchlist(
+  id: string,
+  change: (current: readonly string[]) => readonly string[],
+) {
+  const path = { id };
+  async function read() {
+    const { data } = await getWatchlist({
+      ...privateOptions,
+      path,
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (
+      data.id !== id ||
+      !Number.isSafeInteger(data.revision) ||
+      data.revision < 0
+    )
+      throw new Error('无法核对自选版本。');
+    return data;
+  }
+
+  try {
+    const headers = await adminMutationHeaders(product);
+    const current = await read();
+    const members = watchlistMembers(change(current.instrument_ids));
+    if (equal(current.instrument_ids, members)) return 'saved';
+    try {
+      const { data } = await putWatchlist({
+        ...privateOptions,
+        signal: AbortSignal.timeout(10_000),
+        path,
+        headers,
+        body: { revision: current.revision, instrument_ids: members },
+      });
+      if (data.id === id && equal(data.instrument_ids, members)) return 'saved';
+      throw new Error('服务未确认所提交的自选内容。');
+    } catch (error) {
+      const status = requestStatus(error);
+      if (status === 409)
+        throw new Error('自选已在其他页面更新，请核对后重试。');
+      if (status !== 502 && status !== 503 && status !== 504) throw error;
+      const saved = await read();
+      if (equal(saved.instrument_ids, members))
+        return 'subscription-unconfirmed';
+      throw new Error('无法确认保存结果，请核对自选后重试。');
+    }
+  } catch (error) {
+    if (
+      (error instanceof OperationError && error.code === 'forbidden') ||
+      [401, 403].includes(requestStatus(error) ?? 0)
+    )
+      throw new Error('当前会话无权更新自选。');
+    if (requestStatus(error) !== undefined || error instanceof DOMException)
+      throw new Error('自选暂时无法更新，请稍后重试。');
+    throw error;
+  }
+}

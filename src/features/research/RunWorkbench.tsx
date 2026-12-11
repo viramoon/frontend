@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { canReadFillContext } from '../../api/fillMarketContext';
+import { SymbolBadge } from '../../components/SymbolBadge';
 import {
   researchHref,
   researchNetworkMode,
@@ -443,7 +444,7 @@ function Result({
                   <tr key={index}>
                     <td>{fill.session}</td>
                     <td>
-                      <code>{fill.instrument}</code>
+                      <SymbolBadge instrument={fill.instrument} />
                     </td>
                     <td>
                       <code>{fill.recipe ?? fill.side ?? '未提供'}</code>

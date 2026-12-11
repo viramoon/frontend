@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { MarketChart } from '../../components/MarketChart';
+import { useSymbolActions } from '../../components/symbolActions';
 import { DataClassLabel } from '../../components/PanelDataClass';
 import type { ChartTimeEvent } from '../../domain/market/chart';
 import type { DetailDateRange } from '../../domain/market/detailRange';
@@ -56,6 +57,7 @@ function Watchlist({
   group:
     | {
         id: WatchlistGroup;
+        options: readonly { id: WatchlistGroup; label: string }[];
         status?: WatchlistGroupRead['state'];
         change: (id: WatchlistGroup) => void;
         retry: () => void;
@@ -92,7 +94,7 @@ function Watchlist({
               group.change(event.currentTarget.value as WatchlistGroup)
             }
           >
-            {watchlistGroups.map(({ id, label }) => (
+            {group.options.map(({ id, label }) => (
               <option key={id} value={id}>
                 {label}
               </option>
@@ -264,6 +266,7 @@ export function MarketTerminal({
   const [jobId, setJobId] = useState('');
   const [query, setQuery] = useState('');
   const [groupId, setGroupId] = useState<WatchlistGroup>('default');
+  const { strategyGroups, replayList, writeReplayList } = useSymbolActions();
   const [detailRange, setDetailRange] = useState<DetailDateRange>({
     start: '',
     end: '',
@@ -276,6 +279,7 @@ export function MarketTerminal({
   const dialogId = useId();
   const detailsId = useId();
   const web = adapter.web;
+  const groupOptions = [...watchlistGroups, ...strategyGroups];
   const named = groupId === 'default' ? undefined : groupId;
   const namedReading = web && named ? web.group?.(named) : undefined;
   const saved = web
@@ -284,9 +288,8 @@ export function MarketTerminal({
         ? namedReading.instruments
         : undefined
       : web.saved
-    : named
-      ? (localPrefs.replayGroups[named] ?? [])
-      : localPrefs.saved;
+    : (replayList?.(groupId) ??
+      (named ? (localPrefs.replayGroups[named] ?? []) : localPrefs.saved));
   const prefs = {
     ...localPrefs,
     selected: instrument ?? localPrefs.selected,
@@ -408,8 +411,9 @@ export function MarketTerminal({
   ]);
   const hasInstruments = adapter.instruments.length > 0;
   useEffect(() => {
-    if (hasInstruments) writePreferences(localPrefs);
-  }, [hasInstruments, localPrefs]);
+    if (hasInstruments)
+      writePreferences(localPrefs, !!web || !!writeReplayList);
+  }, [hasInstruments, localPrefs, web, writeReplayList]);
   useEffect(() => {
     const dialog = dialogRef.current;
     if (dialog && !dialog.open) dialog.showModal();
@@ -430,6 +434,14 @@ export function MarketTerminal({
     if (web && changes.saved) {
       void web.save(changes.saved, groupId);
       return;
+    }
+    if (writeReplayList && changes.saved) {
+      try {
+        writeReplayList(groupId, changes.saved);
+        return;
+      } catch {
+        // Keep watchlist changes usable for this view if storage is unavailable.
+      }
     }
     if (named && changes.saved) {
       const items = changes.saved;
@@ -526,6 +538,7 @@ export function MarketTerminal({
         !web || (web.group && web.readGroup)
           ? {
               id: groupId,
+              options: groupOptions,
               status: namedReading?.state,
               change: changeGroup,
               retry: () => {

@@ -1,0 +1,55 @@
+.symbol-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  white-space: nowrap;
+  font-family: var(--mono);
+}
+
+.symbol-badge > a,
+.symbol-menu > a {
+  color: var(--accent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.16em;
+}
+
+.symbol-badge button,
+.symbol-menu button {
+  border: 1px solid var(--line);
+  border-radius: 0.35rem;
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.symbol-badge button {
+  min-width: 1.65rem;
+  min-height: 1.65rem;
+  padding: 0;
+}
+
+.symbol-menu {
+  position: fixed;
+  z-index: 80;
+  display: grid;
+  gap: 0.25rem;
+  width: min(210px, calc(100vw - 16px));
+  padding: 0.45rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--surface-raised);
+  color: var(--ink);
+  font-family: inherit;
+}
+
+.symbol-menu > :is(button, a, span) {
+  padding: 0.4rem 0.55rem;
+  text-align: start;
+}
+
+@media (pointer: coarse) {
+  .symbol-badge button,
+  .symbol-menu > :is(button, a) {
+    min-height: 40px;
+  }
+}
