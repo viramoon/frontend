@@ -25,7 +25,10 @@ export type QuotedFixture = MarketInstrument & {
   asOf: string;
   delay?: string;
   marketDataType?: MarketDataType;
-  bars: Record<MarketPeriod, readonly FixtureBar[]>;
+  bars: Record<
+    Extract<MarketPeriod, '1m' | '1h' | '4h'>,
+    readonly FixtureBar[]
+  >;
   quote: MarketQuote;
 };
 
@@ -162,6 +165,24 @@ function quotes(
     };
   });
   const latest = hourly[hourly.length - 1];
+  const minuteCount = 120;
+  const minuteStart =
+    Math.floor(Date.parse(asOf) / 60_000) * 60_000 - minuteCount * 60_000;
+  let lastMinute = latest.close;
+  const minutes = Array.from({ length: minuteCount }, (_, index): FixedBar => {
+    const open = lastMinute;
+    const move = ((BigInt((index * 17) % 23) - 11n) * unit) / 20n;
+    const close = open + move;
+    lastMinute = close;
+    return {
+      time: new Date(minuteStart + index * 60_000).toISOString(),
+      open,
+      high: (open > close ? open : close) + unit / 20n,
+      low: (open < close ? open : close) - unit / 20n,
+      close,
+      volume: 130n + BigInt((index * 41) % 29) * 73n,
+    };
+  });
   const change = latest.close - latest.open;
   const spread = unit / 20n;
 
@@ -175,7 +196,11 @@ function quotes(
         ? '15 分钟（模拟）'
         : undefined,
     marketDataType,
-    bars: { '1h': hourly.map(formatBar), '4h': fourHourBars(hourly) },
+    bars: {
+      '1m': minutes.map(formatBar),
+      '1h': hourly.map(formatBar),
+      '4h': fourHourBars(hourly),
+    },
     quote: {
       price: formatFixed(latest.close, 6),
       change: (change > 0n ? '+' : '') + formatFixed(change, 6),

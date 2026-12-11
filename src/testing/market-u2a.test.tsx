@@ -493,6 +493,7 @@ describe('U2a 行情终端', () => {
       'Wilder RSI (7)',
       '布林带 (8)',
       'MACD (3, 6, 3)',
+      'VWAP',
     ]);
     fireEvent.change(selector, { target: { value: 'indicator.macd@1.0.0' } });
     const exact = within(chart().getByLabelText('指标精确读数'));

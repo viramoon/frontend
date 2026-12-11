@@ -15,7 +15,7 @@ import { DataState, SourceDetails } from '../components/TerminalStates';
 const chartMock = vi.hoisted(() => {
   const chartSeries = () => {
     const pane = { setStretchFactor: vi.fn() };
-    return { setData: vi.fn(), getPane: () => pane };
+    return { setData: vi.fn(), update: vi.fn(), getPane: () => pane };
   };
   const candle = chartSeries();
   const volume = chartSeries();
@@ -195,6 +195,44 @@ describe('终端图表', () => {
     fireEvent.change(screen.getByRole('slider'), { target: { value: '0' } });
     expect(screen.getByText('指标不可用')).toBeVisible();
     expect(screen.queryByText(value)).toBeNull();
+  });
+
+  it('updates only the changed or appended tail and retains the prior historical reading', () => {
+    vi.stubGlobal('ResizeObserver', class ResizeObserver {});
+    vi.stubGlobal(
+      'CanvasRenderingContext2D',
+      class CanvasRenderingContext2D {},
+    );
+    const view = render(
+      <MarketChart bars={bars} instrument="DEMO" currency="USD" />,
+    );
+    fireEvent.change(screen.getByRole('slider'), { target: { value: '0' } });
+    const revised = { ...bars[1], close: '21.96800001' };
+    view.rerender(
+      <MarketChart
+        bars={[bars[0], revised]}
+        instrument="DEMO"
+        currency="USD"
+      />,
+    );
+    expect(chartMock.candle.update).toHaveBeenCalledTimes(1);
+    expect(chartMock.candle.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ close: Number(revised.close) }),
+    );
+    const appended = { ...bars[1], time: '2026-11-03T14:00:00Z' };
+    view.rerender(
+      <MarketChart
+        bars={[bars[0], revised, appended]}
+        instrument="DEMO"
+        currency="USD"
+      />,
+    );
+    expect(chartMock.candle.update).toHaveBeenCalledTimes(2);
+    expect(chartMock.volume.update).toHaveBeenCalledTimes(2);
+    expect(chartMock.candle.setData).toHaveBeenCalledOnce();
+    expect(chartMock.create).toHaveBeenCalledOnce();
+    expect(chartMock.chart.remove).not.toHaveBeenCalled();
+    expect(screen.getByText(bars[0].close)).toBeVisible();
   });
 });
 

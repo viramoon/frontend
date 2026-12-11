@@ -464,6 +464,43 @@ test('mobile portfolio replay renders the equity curve and contains wide holding
   );
 });
 
+test('keyboard periods aggregate closed candles and show an independent SPY reference', async () => {
+  await withTerminal(
+    { width: 1440, height: 900 },
+    async (page, _terminal, chart) => {
+      const periods = chart.getByRole('group', { name: 'K 线周期' });
+      const hourly = periods.getByRole('button', { name: '1 小时' });
+      await hourly.focus();
+      await page.keyboard.press('ArrowLeft');
+      const fifteen = periods.getByRole('button', { name: '15 分钟' });
+      assert.equal(await fifteen.getAttribute('aria-pressed'), 'true');
+      await chart.getByText(/由 1m 聚合/).waitFor();
+      await chart.getByText('叠加与标记', { exact: true }).click();
+      await chart.getByRole('checkbox', { name: '基准 SPY（左轴）' }).check();
+      await chart.getByText(/SPY 基准 · 美国综合 · 合成回放/).waitFor();
+      await chart.getByText('SPY · 收盘（USD，左轴）').waitFor();
+      await chart
+        .getByRole('checkbox', { name: '均线、布林带、VWAP、RSI 与 MACD' })
+        .check();
+      await chart.getByText('指标值为合成示意').waitFor();
+      const readout = chart.locator('.market-chart-indicator');
+      await readout.getByText('Wilder RSI (7)', { exact: true }).waitFor();
+      await readout.getByText('MACD (3, 6, 3)', { exact: true }).waitFor();
+      await fifteen.focus();
+      await page.keyboard.press('End');
+      assert.equal(
+        await periods
+          .getByRole('button', { name: '周线' })
+          .getAttribute('aria-pressed'),
+        'true',
+      );
+      await chart
+        .getByText('该周期暂无来源数据或可核验的完整聚合区间。')
+        .waitFor();
+    },
+  );
+});
+
 test('mobile depth drawer explains dates before synthetic collection', async () => {
   await withTerminal({ width: 390, height: 844 }, async (page, terminal) => {
     await terminal.getByRole('button', { name: '筛选/详情' }).click();
