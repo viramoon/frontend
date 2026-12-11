@@ -7,6 +7,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -127,10 +128,14 @@ describe('仪表盘', () => {
       '待恢复',
       sample.strategy,
       sample.instrument,
-      sample.currency,
     ]) {
       expect(screen.getByText(value)).toBeVisible();
     }
+    expect(
+      within(screen.getByRole('region', { name: '示例回测' })).getByText(
+        sample.currency,
+      ),
+    ).toBeVisible();
     expect(screen.queryByText(/正在加载/)).not.toBeInTheDocument();
     expect(requests.sort()).toEqual(
       [samplePath, statusPath].sort().map((p) => `GET ${location.origin}${p}`),

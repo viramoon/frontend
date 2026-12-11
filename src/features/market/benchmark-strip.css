@@ -1,0 +1,61 @@
+.benchmark-strip {
+  min-width: 0;
+  margin-bottom: 0.85rem;
+}
+
+.benchmark-strip-list {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(9.8rem, 1fr);
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0.15rem 0.1rem 0.4rem;
+  overflow-x: auto;
+  list-style: none;
+}
+
+.benchmark-tile {
+  display: grid;
+  align-content: start;
+  gap: 0.2rem;
+  min-width: 0;
+  padding: 0.42rem 0.55rem;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 0.38rem;
+}
+
+.benchmark-tile-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.35rem;
+}
+
+.benchmark-tile-heading strong {
+  color: var(--accent);
+  font-family: var(--mono);
+}
+
+.benchmark-tile-heading span,
+.benchmark-source,
+.benchmark-change {
+  color: var(--muted);
+  font-size: 0.74rem;
+}
+
+.benchmark-tile-heading [data-state='stale'] {
+  color: var(--warning);
+}
+
+.benchmark-price,
+.benchmark-change,
+.benchmark-source time {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.benchmark-price small {
+  color: var(--muted);
+}
