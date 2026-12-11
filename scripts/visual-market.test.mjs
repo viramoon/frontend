@@ -1458,3 +1458,68 @@ test('factor replay renders the published horizon chart, keeps missing values, a
     );
   }
 });
+
+test('factor screener filters replay ranks, adds the results to replay watchlist and opens the chart', async () => {
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    await withOfflinePage(
+      viewport,
+      '/factors',
+      async (page) => {
+        const ranks = page.getByRole('region', { name: '因子横截面排行' });
+        await ranks
+          .getByText('0.123456789012345678902', { exact: true })
+          .waitFor();
+        assert.equal(
+          await page.locator('html').evaluate((element) => element.scrollWidth),
+          viewport.width,
+        );
+        if (viewport.width < 768) {
+          assert.equal(
+            await ranks.evaluate(
+              (element) => element.scrollWidth > element.clientWidth,
+            ),
+            true,
+          );
+        }
+        await page.getByRole('checkbox', { name: '排除陈旧行情' }).check();
+        await page
+          .getByLabel('最小成交额（USD）')
+          .fill('500000.000000000000000002');
+        assert.equal(await ranks.getByRole('row').count(), 2);
+        await page.evaluate(() => {
+          localStorage.setItem(
+            'fertile.market.preferences.v1',
+            JSON.stringify({ saved: ['AAPL.XNAS'] }),
+          );
+        });
+        await page.getByRole('button', { name: '批量加入默认自选' }).click();
+        await page.getByText('已同步 1 个标的到默认自选。').waitFor();
+        assert.deepEqual(
+          await page.evaluate(
+            () =>
+              JSON.parse(localStorage.getItem('fertile.market.preferences.v1'))
+                .saved,
+          ),
+          ['AAPL.XNAS', 'NVDA.XNAS'],
+        );
+        await ranks.getByRole('link', { name: /NVDA/ }).click();
+        await page.waitForURL(
+          (url) =>
+            url.pathname === '/dashboard' &&
+            url.searchParams.get('instrument') === 'NVDA.XNAS' &&
+            url.searchParams.get('market') === 'replay' &&
+            url.searchParams.get('research') === 'replay' &&
+            url.hash === '#market-chart',
+        );
+        await page
+          .locator('#market-chart canvas')
+          .first()
+          .waitFor({ state: 'visible' });
+      },
+      { search: '?research=replay&view=screener' },
+    );
+  }
+});

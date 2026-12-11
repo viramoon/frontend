@@ -22,6 +22,13 @@ function fixedText(value: bigint, places: number) {
   return `${negative ? '-' : ''}${digits.slice(0, -places)}.${digits.slice(-places)}`;
 }
 
+export function compareDecimals(left: string, right: string) {
+  const aligned = alignedDecimals(left, right);
+  if (!aligned) return null;
+  const [a, b] = aligned.values;
+  return a === b ? 0 : a < b ? -1 : 1;
+}
+
 export function decimalDifference(left: string, right: string, shift = 0) {
   const aligned = alignedDecimals(left, right);
   if (!aligned) return null;

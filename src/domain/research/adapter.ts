@@ -82,6 +82,32 @@ export type Factor = Version & {
     | 'backtest_selectable';
 };
 
+type FactorFreshness = 'fresh' | 'stale' | 'unknown';
+
+export type FactorRankRow = {
+  rank: number;
+  instrument: string;
+  value: DecimalText | null;
+  percentile: DecimalText | null;
+  return5dPercent: DecimalText | null;
+  return20dPercent: DecimalText | null;
+  tradedValue: DecimalText | null;
+  freshness: FactorFreshness;
+};
+
+export type FactorUniverseRanks = {
+  id: string;
+  label: string;
+  tradedValueCurrency: string | null;
+  rows: readonly FactorRankRow[];
+};
+
+export type FactorScreenerSnapshot = {
+  asOf: string;
+  freshness: FactorFreshness;
+  universes: readonly FactorUniverseRanks[];
+};
+
 export type FactorReport = {
   costBps: DecimalText;
   windows: (DateWindow & {
@@ -190,6 +216,10 @@ export interface ResearchAdapter {
   ): Promise<Dataset[]>;
   listFactors(): Promise<Factor[]>;
   factorReport(selection: Version): Promise<FactorReport | null>;
+  factorScreener?(
+    selection: Version,
+    signal: AbortSignal,
+  ): Promise<FactorScreenerSnapshot | null>;
   listRuns(): Promise<RunSummary[]>;
   listRunPage?(cursor?: string): Promise<{ runs: RunSummary[]; next?: string }>;
   run(id: string): Promise<RunDetail | null>;

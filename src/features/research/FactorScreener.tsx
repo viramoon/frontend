@@ -1,0 +1,440 @@
+import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { requestStatus } from '../../api/adminWeb';
+import { SymbolBadge } from '../../components/SymbolBadge';
+import { useSymbolActions } from '../../components/symbolActions';
+import { watchlistLimit } from '../../domain/market/watchlist';
+import {
+  researchNetworkMode,
+  type Factor,
+  type FactorRankRow,
+  type FactorScreenerSnapshot,
+  type ResearchAdapter,
+} from '../../domain/research/adapter';
+import { compareDecimals } from './reviewMath';
+import './factor-screener.css';
+
+const factorKey = ({ id, version }: Factor) => `${id}@${version}`;
+const freshnessLabel = { fresh: '新鲜', stale: '陈旧', unknown: '时效未知' };
+const columns = [
+  { key: 'rank', label: '排名' },
+  { key: 'instrument', label: '标的' },
+  { key: 'value', label: '因子原值' },
+  { key: 'percentile', label: '百分位' },
+  { key: 'return5dPercent', label: '近 5 日' },
+  { key: 'return20dPercent', label: '近 20 日' },
+  { key: 'tradedValue', label: '成交额' },
+] as const;
+type SortKey = (typeof columns)[number]['key'];
+type Sort = { key: SortKey; direction: 'ascending' | 'descending' };
+
+function compareRows(left: FactorRankRow, right: FactorRankRow, sort: Sort) {
+  const { key, direction } = sort;
+  const order = direction === 'ascending' ? 1 : -1;
+  if (key === 'rank') return order * (left.rank - right.rank);
+  if (key === 'instrument')
+    return order * left.instrument.localeCompare(right.instrument);
+  const a = left[key];
+  const b = right[key];
+  if (a === null) return b === null ? left.rank - right.rank : 1;
+  if (b === null) return -1;
+  const comparison = compareDecimals(a, b);
+  return comparison ? order * comparison : left.rank - right.rank;
+}
+
+export function FactorScreener({
+  adapter,
+  factors,
+  selected,
+  choose,
+}: {
+  adapter: ResearchAdapter;
+  factors: readonly Factor[];
+  selected?: Factor;
+  choose: (key: string) => void;
+}) {
+  const snapshot = useQuery({
+    networkMode: researchNetworkMode(adapter.source),
+    gcTime: adapter.source === 'web' ? 0 : undefined,
+    queryKey: [
+      'research',
+      adapter.source,
+      'factor-screener',
+      selected?.id,
+      selected?.version,
+    ],
+    queryFn: ({ signal }) =>
+      selected && adapter.factorScreener
+        ? adapter.factorScreener(
+            { id: selected.id, version: selected.version },
+            signal,
+          )
+        : Promise.resolve(null),
+    enabled: Boolean(selected && adapter.factorScreener),
+  });
+
+  const status = requestStatus(snapshot.error);
+  const denied = status === 401 || status === 403;
+
+  return (
+    <section
+      className="backtest-panel research-stack factor-screener"
+      aria-labelledby="factor-screener-title"
+    >
+      <h2 id="factor-screener-title">因子筛选与排行</h2>
+      <div className="research-form">
+        <label>
+          因子版本
+          <select
+            value={selected ? factorKey(selected) : ''}
+            disabled={!selected}
+            onChange={(event) => choose(event.target.value)}
+          >
+            {factors.length ? (
+              factors.map((factor) => (
+                <option key={factorKey(factor)} value={factorKey(factor)}>
+                  {factor.title} · {factor.version}
+                </option>
+              ))
+            ) : (
+              <option value="">暂无因子版本</option>
+            )}
+          </select>
+        </label>
+      </div>
+      {!adapter.factorScreener && (
+        <p className="job-note" role="status">
+          排行不可用。当前只发布了因子目录和评价，尚未提供可读取的最新横截面排名。
+        </p>
+      )}
+      {adapter.factorScreener && selected && (
+        <>
+          {snapshot.isPending && <p role="status">正在读取因子截面…</p>}
+          {snapshot.isError && (
+            <div className="job-message" role="alert">
+              <p>
+                {denied ? '没有权限读取此因子截面。' : '因子截面读取失败。'}
+              </p>
+              {!denied && (
+                <button type="button" onClick={() => void snapshot.refetch()}>
+                  重新读取
+                </button>
+              )}
+            </div>
+          )}
+          {!snapshot.isError && snapshot.data === null && (
+            <p className="job-note" role="status">
+              该因子版本暂无已发布截面。
+            </p>
+          )}
+          {!snapshot.isError && snapshot.data && (
+            <ScreenerResults
+              key={`${factorKey(selected)}/${snapshot.data.asOf}`}
+              snapshot={snapshot.data}
+              replay={adapter.source === 'fixture'}
+            />
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+function ScreenerResults({
+  snapshot,
+  replay,
+}: {
+  snapshot: FactorScreenerSnapshot;
+  replay: boolean;
+}) {
+  const [universeId, setUniverseId] = useState('');
+  const [minimum, setMinimum] = useState('');
+  const [excludeStale, setExcludeStale] = useState(false);
+  const [positiveOnly, setPositiveOnly] = useState(false);
+  const [sort, setSort] = useState<Sort>({
+    key: 'rank',
+    direction: 'ascending',
+  });
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState<{
+    text: string;
+    failure?: boolean;
+  }>();
+  const { addToWatchlist } = useSymbolActions();
+
+  const { universes } = snapshot;
+  const universe =
+    universes.find(({ id }) => id === universeId) ?? universes[0];
+  const threshold = minimum.trim();
+  const validMinimum =
+    threshold === '' || /^[0-9]+(?:\.[0-9]+)?$/.test(threshold);
+  const rows = validMinimum
+    ? (universe?.rows ?? [])
+        .filter(
+          (row) =>
+            (!threshold ||
+              (row.tradedValue !== null &&
+                (compareDecimals(row.tradedValue, threshold) ?? -1) >= 0)) &&
+            (!excludeStale || row.freshness !== 'stale') &&
+            (!positiveOnly ||
+              (row.value !== null && compareDecimals(row.value, '0') === 1)),
+        )
+        .sort((left, right) => compareRows(left, right, sort))
+    : [];
+  const instruments = [...new Set(rows.map(({ instrument }) => instrument))];
+
+  function changeSort(key: SortKey) {
+    const defaultDirection =
+      key === 'rank' || key === 'instrument' ? 'ascending' : 'descending';
+    if (sort.key !== key) {
+      setSort({ key, direction: defaultDirection });
+      return;
+    }
+    setSort({
+      key,
+      direction: sort.direction === 'ascending' ? 'descending' : 'ascending',
+    });
+  }
+
+  async function save() {
+    setFeedback(undefined);
+    setBusy(true);
+    try {
+      await addToWatchlist(instruments);
+      setFeedback({ text: `已同步 ${instruments.length} 个标的到默认自选。` });
+    } catch (error) {
+      setFeedback({
+        text: error instanceof Error ? error.message : '自选同步失败，请重试。',
+        failure: true,
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <div className="factor-screener-source">
+        <span>
+          截面时间 <time dateTime={snapshot.asOf}>{snapshot.asOf}</time>
+        </span>
+        <span data-freshness={snapshot.freshness}>
+          {freshnessLabel[snapshot.freshness]}
+        </span>
+      </div>
+      {!universe ? (
+        <p className="job-note" role="status">
+          此截面未提供标的池。
+        </p>
+      ) : (
+        <>
+          <div className="research-form factor-filters">
+            <label>
+              标的池
+              <select
+                value={universe.id}
+                onChange={(event) => {
+                  setUniverseId(event.target.value);
+                  setMinimum('');
+                }}
+              >
+                {universes.map(({ id, label }) => (
+                  <option key={id} value={id}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              最小成交额
+              {universe.tradedValueCurrency
+                ? `（${universe.tradedValueCurrency}）`
+                : ''}
+              <input
+                inputMode="decimal"
+                value={minimum}
+                placeholder="不限"
+                aria-invalid={!validMinimum}
+                aria-describedby={
+                  validMinimum ? undefined : 'factor-minimum-error'
+                }
+                disabled={!universe.tradedValueCurrency}
+                onChange={(event) => setMinimum(event.target.value)}
+              />
+            </label>
+            <div className="factor-toggles">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={excludeStale}
+                  onChange={(event) => setExcludeStale(event.target.checked)}
+                />{' '}
+                排除陈旧行情
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={positiveOnly}
+                  onChange={(event) => setPositiveOnly(event.target.checked)}
+                />{' '}
+                仅看正向信号
+              </label>
+            </div>
+          </div>
+          {!validMinimum && (
+            <p className="job-note" id="factor-minimum-error" role="alert">
+              请输入大于或等于零的十进制金额。
+            </p>
+          )}
+          <div className="factor-rank-toolbar">
+            <span>
+              {rows.length} / {universe.rows.length} 个标的
+            </span>
+            <button
+              type="button"
+              disabled={
+                busy ||
+                instruments.length === 0 ||
+                instruments.length > watchlistLimit
+              }
+              onClick={() => void save()}
+            >
+              {busy ? '正在同步…' : '批量加入默认自选'}
+            </button>
+          </div>
+          {instruments.length > watchlistLimit && (
+            <p className="job-note" role="status">
+              默认自选最多可保存 {watchlistLimit} 个标的。请缩小筛选范围。
+            </p>
+          )}
+          {feedback && (
+            <p role={feedback.failure ? 'alert' : 'status'}>{feedback.text}</p>
+          )}
+          {rows.length > 0 ? (
+            <RankTable
+              rows={rows}
+              sort={sort}
+              onSort={changeSort}
+              currency={universe.tradedValueCurrency}
+              replay={replay}
+            />
+          ) : (
+            validMinimum && (
+              <p className="job-note" role="status">
+                {universe.rows.length
+                  ? '没有标的符合所选条件。'
+                  : '此标的池的已发布截面没有排行记录。'}
+              </p>
+            )
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
+function RankTable({
+  rows,
+  sort,
+  onSort,
+  currency,
+  replay,
+}: {
+  rows: readonly FactorRankRow[];
+  sort: Sort;
+  onSort: (key: SortKey) => void;
+  currency: string | null;
+  replay: boolean;
+}) {
+  return (
+    <div
+      className="result-table-wrap"
+      role="region"
+      aria-label="因子横截面排行"
+      tabIndex={0}
+    >
+      <table
+        className="result-table factor-rank-table"
+        aria-label="已发布因子排行"
+      >
+        <thead>
+          <tr>
+            {columns.map(({ key, label }) => (
+              <th
+                key={key}
+                scope="col"
+                aria-sort={sort.key === key ? sort.direction : undefined}
+              >
+                <button type="button" onClick={() => onSort(key)}>
+                  {label}
+                  {key === 'tradedValue' && currency && `（${currency}）`}
+                  {sort.key === key && (
+                    <span aria-hidden="true">
+                      {sort.direction === 'ascending' ? ' ↑' : ' ↓'}
+                    </span>
+                  )}
+                </button>
+              </th>
+            ))}
+            <th scope="col">行情状态</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.instrument}>
+              <td>{row.rank}</td>
+              <th scope="row">
+                <SymbolBadge instrument={row.instrument} replay={replay} />
+              </th>
+              <td>{row.value ?? missing}</td>
+              <td>
+                <Percentile value={row.percentile} />
+              </td>
+              <td>
+                <ReturnValue value={row.return5dPercent} />
+              </td>
+              <td>
+                <ReturnValue value={row.return20dPercent} />
+              </td>
+              <td>{row.tradedValue ?? missing}</td>
+              <td data-freshness={row.freshness}>
+                {freshnessLabel[row.freshness]}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+const missing = '未提供';
+
+function Percentile({ value }: { value: string | null }) {
+  if (
+    value === null ||
+    !/^[0-9]+(?:\.[0-9]+)?$/.test(value) ||
+    compareDecimals(value, '100') === 1
+  )
+    return missing;
+  return (
+    <span className="factor-percentile">
+      <span className="factor-percentile-track" aria-hidden="true">
+        <span style={{ width: `${value}%` }} />
+      </span>
+      <span>{value}%</span>
+    </span>
+  );
+}
+
+function ReturnValue({ value }: { value: string | null }) {
+  if (value === null) return missing;
+  const change = compareDecimals(value, '0');
+  return (
+    <span
+      data-return={change === 1 ? 'up' : change === -1 ? 'down' : undefined}
+    >
+      {value}%
+    </span>
+  );
+}

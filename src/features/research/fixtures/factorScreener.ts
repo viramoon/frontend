@@ -1,0 +1,93 @@
+import type { FactorScreenerSnapshot } from '../../../domain/research/adapter';
+
+// Handwritten synthetic values and ranks for offline UI verification.
+export const closeReturnScreener: FactorScreenerSnapshot = {
+  asOf: '2026-11-18T12:15:00Z',
+  freshness: 'stale',
+  universes: [
+    {
+      id: 'fixture.us-equity',
+      label: '合成 · 美股观察池',
+      tradedValueCurrency: 'USD',
+      rows: [
+        {
+          rank: 1,
+          instrument: 'NVDA.XNAS',
+          value: '0.123456789012345678902',
+          percentile: '100.00',
+          return5dPercent: '1.12345678901234567890',
+          return20dPercent: '12.3456789012345678902',
+          tradedValue: '500000.000000000000000002',
+          freshness: 'fresh',
+        },
+        {
+          rank: 2,
+          instrument: 'AAPL.XNAS',
+          value: '0.123456789012345678901',
+          percentile: '75.00',
+          return5dPercent: '-0.200',
+          return20dPercent: '12.3456789012345678901',
+          tradedValue: '500000.000000000000000001',
+          freshness: 'fresh',
+        },
+        {
+          rank: 3,
+          instrument: 'QQQ.XNAS',
+          value: '0.0250',
+          percentile: '50.0',
+          return5dPercent: null,
+          return20dPercent: '2.50',
+          tradedValue: '800000.00',
+          freshness: 'stale',
+        },
+        {
+          rank: 4,
+          instrument: 'MSFT.XNAS',
+          value: '0.001',
+          percentile: '25.00',
+          return5dPercent: '0.00',
+          return20dPercent: '0.1',
+          tradedValue: null,
+          freshness: 'unknown',
+        },
+        {
+          rank: 5,
+          instrument: 'SPY.ARCA',
+          value: '-0.0050',
+          percentile: '0.00',
+          return5dPercent: '0.10',
+          return20dPercent: '-0.50',
+          tradedValue: '250000.00',
+          freshness: 'fresh',
+        },
+      ],
+    },
+    {
+      id: 'fixture.us-etf',
+      label: '合成 · ETF 观察池',
+      tradedValueCurrency: 'USD',
+      rows: [
+        {
+          rank: 1,
+          instrument: 'QQQ.XNAS',
+          value: '0.0250',
+          percentile: '100.00',
+          return5dPercent: null,
+          return20dPercent: '2.50',
+          tradedValue: '800000.00',
+          freshness: 'stale',
+        },
+        {
+          rank: 2,
+          instrument: 'SPY.ARCA',
+          value: '-0.0050',
+          percentile: '0.00',
+          return5dPercent: '0.10',
+          return20dPercent: '-0.50',
+          tradedValue: '250000.00',
+          freshness: 'fresh',
+        },
+      ],
+    },
+  ],
+};
