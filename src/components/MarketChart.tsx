@@ -98,7 +98,7 @@ function ExactValueTooltip({
                     >
                       {label}
                     </dt>
-                    <dd>{point.values[column]}</dd>
+                    <dd>{point.values[column] ?? '指标不可用'}</dd>
                   </div>
                 ))}
               </dl>
@@ -223,6 +223,10 @@ export function MarketChart({
       : initial;
   const bar = bars[index];
   const canvasUnavailable = unavailableBars === bars;
+  const extraPanes =
+    new Set(
+      selectedIndicators.map(({ pane }) => pane).filter((pane) => pane >= 2),
+    ).size - 2;
 
   function removeView() {
     active.current?.view.remove();
@@ -320,6 +324,11 @@ export function MarketChart({
       <div
         aria-hidden="true"
         className="market-chart-canvas"
+        style={
+          extraPanes > 0
+            ? { minHeight: `${19 + extraPanes * 4}rem` }
+            : undefined
+        }
         ref={host}
         hidden={canvasUnavailable}
       />

@@ -11,6 +11,12 @@ import { MarketChart } from '../../components/MarketChart';
 import { useSymbolActions } from '../../components/symbolActions';
 import { DataClassLabel } from '../../components/PanelDataClass';
 import type { ChartTimeEvent } from '../../domain/market/chart';
+import {
+  chartStudySelection,
+  countChartStudies,
+  maxChartStudies,
+  type ChartStudy,
+} from '../../domain/market/chartStudies';
 import type { DetailDateRange } from '../../domain/market/detailRange';
 import {
   DataBadges,
@@ -23,6 +29,7 @@ import { MarketWatchlist } from './MarketWatchlist';
 import { MarketTick } from './MarketTick';
 import { gexStatusLabel, useGexLevels } from './useGexLevels';
 import { useBacktestMarkers, usePublishedHistory } from './marketChartOptions';
+import { ChartStudyTools } from './ChartStudyTools';
 import {
   cryptoMarkets,
   hasReading,
@@ -74,6 +81,21 @@ export function MarketTerminal({
   );
   const [indicatorId, setIndicatorId] = useState('');
   const [technical, showTechnical] = useState(false);
+  const [customStudies, setCustomStudies] = useState<readonly ChartStudy[]>([]);
+  const studyRequest = useMemo(
+    () =>
+      chartStudySelection(
+        technical,
+        adapter.readIndicatorCatalog ? customStudies : [],
+      ),
+    [adapter, technical, customStudies],
+  );
+  const studiesEnabled = countChartStudies(studyRequest) > 0;
+  const presetsFit =
+    technical ||
+    !adapter.readIndicatorCatalog ||
+    countChartStudies(chartStudySelection(true, customStudies)) <=
+      maxChartStudies;
   const [compare, showComparison] = useState(false);
   const [gexEnabled, showGex] = useState(false);
   const [jobInput, setJobInput] = useState('');
@@ -142,8 +164,8 @@ export function MarketTerminal({
     requestId,
     cryptoMarket,
     prefs.period,
-    !trading && !!quoted && technical,
-    true,
+    !trading && !!quoted && studiesEnabled,
+    studyRequest,
   );
   const history = published?.history ?? primaryHistory;
   const gexControl = !trading && !renderPanels;
@@ -212,7 +234,9 @@ export function MarketTerminal({
     prefs.timeZone === 'market' ? (selected?.timeZone ?? 'UTC') : 'UTC';
   const indicator = history?.indicators.find(({ id }) => id === indicatorId);
   const selectedIndicators =
-    technical && (!web || history?.projected) ? history?.indicators : undefined;
+    studiesEnabled && (!web || history?.projected)
+      ? history?.indicators
+      : undefined;
 
   const period = trading ? null : prefs.period;
   useEffect(() => {
@@ -686,10 +710,23 @@ export function MarketTerminal({
                   <input
                     type="checkbox"
                     checked={technical}
+                    disabled={!presetsFit}
                     onChange={(event) => showTechnical(event.target.checked)}
                   />
                   均线、布林带、VWAP、RSI 与 MACD
                 </label>
+                {!presetsFit && (
+                  <p role="status">移除部分自定义指标后可开启此组预设</p>
+                )}
+                {adapter.readIndicatorCatalog &&
+                  (!web || web.catalog === 'ready') && (
+                    <ChartStudyTools
+                      readCatalog={adapter.readIndicatorCatalog}
+                      presets={technical}
+                      selected={customStudies}
+                      onChange={setCustomStudies}
+                    />
+                  )}
                 <label className="market-field-label">
                   <input
                     type="checkbox"
@@ -780,7 +817,7 @@ export function MarketTerminal({
             {quoted ? (
               history ? (
                 <>
-                  {technical && web && !selectedIndicators?.length && (
+                  {studiesEnabled && web && !selectedIndicators?.length && (
                     <p className="market-chart-provenance" role="status">
                       {published
                         ? '该来源或周期暂无已发布技术指标'

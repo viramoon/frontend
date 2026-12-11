@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { readBacktestChartMarkers } from '../../api/marketChartMarkers';
 import type { ChartBar, ChartMarker } from '../../domain/market/chart';
+import type { ChartStudyRequest } from '../../domain/market/chartStudies';
 import type {
   CryptoMarket,
   MarketDataAdapter,
@@ -15,9 +16,16 @@ export function usePublishedHistory(
   cryptoMarket: CryptoMarket,
   period: MarketPeriod,
   enabled: boolean,
-  indicators: boolean,
+  indicators: ChartStudyRequest,
 ) {
-  const scope = `${id}/${cryptoMarket}/${period}/${indicators}`;
+  const scope = JSON.stringify([
+    id,
+    cryptoMarket,
+    period,
+    typeof indicators === 'boolean'
+      ? indicators
+      : indicators.map(({ id }) => id),
+  ]);
   const [result, setResult] = useState<{
     adapter: MarketDataAdapter;
     scope: string;

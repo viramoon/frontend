@@ -10,13 +10,13 @@ export type ChartBar = {
 };
 
 export type IndicatorPoint =
-  | { status: 'ready'; values: readonly string[] }
+  | { status: 'ready'; values: readonly (string | null)[] }
   | { status: 'warmup' | 'undefined' };
 
 export type ChartIndicator = {
   id: string;
   label: string;
-  pane: 0 | 2 | 3;
+  pane: number;
   lines: readonly { label: string; color: string; histogram?: boolean }[];
   points: readonly IndicatorPoint[];
 };
