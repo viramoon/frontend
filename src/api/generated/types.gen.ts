@@ -1414,6 +1414,11 @@ export type MarketInstruments = {
 };
 
 /**
+ * Market data kinds a source/product can advertise in version 1.0.
+ */
+export type MarketKind = 'bar_closed' | 'trade' | 'snapshot' | 'delta' | 'funding_rate' | 'open_interest' | 'perpetual_context' | 'option_history_trade' | 'option_history_quote';
+
+/**
  * The complete replacement value carried by a correction.
  */
 export type MarketMessage = {
@@ -1434,6 +1439,46 @@ export type MarketObservation = {
     details: ObservationDetails;
     observed_at: string;
     origin: ObservationOrigin;
+};
+
+export type MarketPartition = {
+    asset_kind: AssetKind;
+    channel: Token;
+    first_available_ts: U64Text;
+    instrument_id: InstrumentId;
+    kinds: Array<MarketKind>;
+    last_available_ts: U64Text;
+    latest_position: U64Text;
+    /**
+     * Latest recorded snapshot, if any. A subsequent reset can invalidate it.
+     */
+    latest_snapshot_position: null | string;
+    venue: Venue;
+};
+
+export type MarketPartitionCursor = {
+    channel: Token;
+    instrument_id: InstrumentId;
+};
+
+export type MarketPartitionPage = {
+    access: ProductPolicy;
+    as_of: string;
+    items: Array<MarketPartition>;
+    next_after: null | MarketPartitionCursor;
+    projected_through: U64Text;
+};
+
+export type MarketPartitionRecords = {
+    access: ProductPolicy;
+    as_of: string;
+    next_before: null | string;
+    projected_through: U64Text;
+    /**
+     * Selected F1 records, oldest WAL position first. Corrections retain their F1 envelopes.
+     */
+    records: Array<WalRecord>;
+    through: U64Text;
 };
 
 export type MarketProducts = {
@@ -2602,6 +2647,10 @@ export type Watchlist = {
     id: string;
     instrument_ids: Array<InstrumentId>;
     revision: number;
+    /**
+     * Items still saved for display that the finance registry most recently rejected.
+     */
+    unsupported_instrument_ids?: Array<InstrumentId>;
 };
 
 export type Watermarks = {
@@ -2927,6 +2976,10 @@ export type ListData = {
          * Exclusive last id in ascending order
          */
         cursor?: number;
+        /**
+         * Defaults to true. Set false to return null summaries in the list.
+         */
+        include_summary?: boolean;
     };
     url: '/api/v1/backtests';
 };
@@ -4560,6 +4613,126 @@ export type MarketProjectedEventResponses = {
 };
 
 export type MarketProjectedEventResponse = MarketProjectedEventResponses[keyof MarketProjectedEventResponses];
+
+export type MarketPartitionRecordsData = {
+    body?: never;
+    path?: never;
+    query: {
+        source: string;
+        product: string;
+        instrument_id: string;
+        channel: string;
+        /**
+         * Exclusive upper WAL cursor for loading older records.
+         */
+        before?: string;
+        /**
+         * Inclusive projection cutoff. Pass the response's `through` for subsequent pages.
+         */
+        through?: string;
+        /**
+         * Inclusive market-event time in UTC nanoseconds.
+         */
+        from_ns?: string;
+        /**
+         * Exclusive market-event time in UTC nanoseconds.
+         */
+        until_ns?: string;
+        /**
+         * Exclusive first-availability cutoff in UTC nanoseconds.
+         */
+        until_available_ns?: string;
+        limit?: number;
+    };
+    url: '/api/v1/market/projection/market-partition-records';
+};
+
+export type MarketPartitionRecordsErrors = {
+    400: ErrorBody;
+    /**
+     * Authentication required
+     */
+    401: ErrorBody;
+    /**
+     * Product access denied
+     */
+    403: ErrorBody;
+    404: ErrorBody;
+    /**
+     * Read rate limit exceeded
+     */
+    429: ErrorBody;
+    /**
+     * Finance response error
+     */
+    502: ErrorBody;
+    /**
+     * Finance unavailable
+     */
+    503: ErrorBody;
+    /**
+     * Finance read timed out
+     */
+    504: ErrorBody;
+};
+
+export type MarketPartitionRecordsError = MarketPartitionRecordsErrors[keyof MarketPartitionRecordsErrors];
+
+export type MarketPartitionRecordsResponses = {
+    200: MarketPartitionRecords;
+};
+
+export type MarketPartitionRecordsResponse = MarketPartitionRecordsResponses[keyof MarketPartitionRecordsResponses];
+
+export type MarketPartitionListData = {
+    body?: never;
+    path?: never;
+    query: {
+        source: string;
+        product: string;
+        after_instrument_id?: string;
+        after_channel?: string;
+        limit?: number;
+    };
+    url: '/api/v1/market/projection/market-partitions';
+};
+
+export type MarketPartitionListErrors = {
+    400: ErrorBody;
+    /**
+     * Authentication required
+     */
+    401: ErrorBody;
+    /**
+     * Product access denied
+     */
+    403: ErrorBody;
+    404: ErrorBody;
+    /**
+     * Read rate limit exceeded
+     */
+    429: ErrorBody;
+    /**
+     * Finance response error
+     */
+    502: ErrorBody;
+    /**
+     * Finance unavailable
+     */
+    503: ErrorBody;
+    /**
+     * Finance read timed out
+     */
+    504: ErrorBody;
+};
+
+export type MarketPartitionListError = MarketPartitionListErrors[keyof MarketPartitionListErrors];
+
+export type MarketPartitionListResponses = {
+    200: MarketPartitionPage;
+};
+
+export type MarketPartitionListResponse = MarketPartitionListResponses[keyof MarketPartitionListResponses];
 
 export type MarketQuotesData = {
     body?: never;

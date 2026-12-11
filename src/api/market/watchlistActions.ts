@@ -16,6 +16,16 @@ function equal(left: readonly string[], right: readonly string[]) {
   );
 }
 
+function savedStatus(
+  data: { unsupported_instrument_ids?: readonly string[] },
+  response?: Response,
+) {
+  if (data.unsupported_instrument_ids?.length) return 'subscription-rejected';
+  if (response?.headers.get('x-finance-subscription-state') === 'disabled')
+    return 'subscription-disabled';
+  return 'saved';
+}
+
 export async function updateWatchlist(
   id: string,
   change: (current: readonly string[]) => readonly string[],
@@ -40,16 +50,17 @@ export async function updateWatchlist(
     const headers = await adminMutationHeaders(product);
     const current = await read();
     const members = watchlistMembers(change(current.instrument_ids));
-    if (equal(current.instrument_ids, members)) return 'saved';
+    if (equal(current.instrument_ids, members)) return savedStatus(current);
     try {
-      const { data } = await putWatchlist({
+      const { data, response } = await putWatchlist({
         ...privateOptions,
         signal: AbortSignal.timeout(10_000),
         path,
         headers,
         body: { revision: current.revision, instrument_ids: members },
       });
-      if (data.id === id && equal(data.instrument_ids, members)) return 'saved';
+      if (data.id === id && equal(data.instrument_ids, members))
+        return savedStatus(data, response);
       throw new Error('服务未确认所提交的自选内容。');
     } catch (error) {
       const status = requestStatus(error);

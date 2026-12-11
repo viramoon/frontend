@@ -186,6 +186,15 @@ function mockWeb(
   readBudget: () => Response | Promise<Response> = () =>
     Response.json({}, { status: 503 }),
   readCatalog?: () => Response,
+  {
+    pageCaps = {},
+    indexed = false,
+    durablePosition,
+  }: {
+    pageCaps?: Record<string, number>;
+    indexed?: boolean;
+    durablePosition?: string;
+  } = {},
 ) {
   let ids: string[] = [];
   let revision = 3;
@@ -245,7 +254,7 @@ function mockWeb(
         },
       ]
     : wal;
-  const durable = String(records.length);
+  const durable = durablePosition ?? String(records.length);
   async function mock(request: Request) {
     const url = new URL(request.url);
     const path = url.pathname;
@@ -256,7 +265,10 @@ function mockWeb(
         url.searchParams.get('after') ??
           (fromBeginning ? 0 : Math.max(0, through - limit)),
       );
-      const end = Math.min(through, after + limit);
+      const end = Math.min(
+        through,
+        after + Math.min(limit, pageCaps[path] ?? limit),
+      );
       return {
         records: records.slice(after, end),
         coverage: {
@@ -296,6 +308,81 @@ function mockWeb(
         });
       case '/api/v1/market/products':
         return Response.json({ as_of: asOf, items: [access] });
+      case '/api/v1/market/projection/market-partitions': {
+        if (!indexed) return Response.json({}, { status: 404 });
+        const byPartition = new Map<string, WalRecord[]>();
+        for (const record of records) {
+          const { instrument_id, channel } = record.event;
+          const key = [instrument_id, channel].join('/');
+          const entries = byPartition.get(key) ?? [];
+          entries.push(record);
+          byPartition.set(key, entries);
+        }
+        const items = [...byPartition.entries()]
+          .sort(([left], [right]) => left.localeCompare(right))
+          .map(([, entries]) => {
+            const { instrument_id, channel, asset_kind, venue } =
+              entries[0].event;
+            const availability = entries
+              .map(({ event }) => event.first_available_ts)
+              .sort();
+            return {
+              instrument_id,
+              channel,
+              asset_kind,
+              venue,
+              kinds: [...new Set(entries.map(({ event }) => event.kind))],
+              first_available_ts: availability[0],
+              last_available_ts: availability.at(-1),
+              latest_position: entries.at(-1)?.position,
+              latest_snapshot_position:
+                entries
+                  .slice()
+                  .reverse()
+                  .find(({ event }) => event.kind === 'snapshot')?.position ??
+                null,
+            };
+          });
+        return Response.json({
+          access,
+          as_of: asOf,
+          projected_through: durable,
+          items,
+          next_after: null,
+        });
+      }
+      case '/api/v1/market/projection/market-partition-records': {
+        const through = url.searchParams.get('through') ?? durable;
+        const before = url.searchParams.get('before');
+        const from = url.searchParams.get('from_ns');
+        const until = url.searchParams.get('until_ns');
+        const available = url.searchParams.get('until_available_ns');
+        const limit = Number(url.searchParams.get('limit') ?? 128);
+        const found = records.filter(({ position, event }) => {
+          const time =
+            event.kind === 'bar_closed'
+              ? event.payload.open_ts
+              : (event.exchange_ts ?? event.receive_ts);
+          return (
+            event.instrument_id === url.searchParams.get('instrument_id') &&
+            event.channel === url.searchParams.get('channel') &&
+            BigInt(position) <= BigInt(through) &&
+            (!before || BigInt(position) < BigInt(before)) &&
+            (!from || BigInt(time) >= BigInt(from)) &&
+            (!until || BigInt(time) < BigInt(until)) &&
+            (!available || BigInt(event.first_available_ts) < BigInt(available))
+          );
+        });
+        const page = found.slice(-limit);
+        return Response.json({
+          access,
+          as_of: asOf,
+          through,
+          projected_through: durable,
+          records: page,
+          next_before: found.length > page.length ? page[0].position : null,
+        });
+      }
       case '/api/v1/market/instruments':
         return (
           readCatalog?.() ??
@@ -413,9 +500,9 @@ function mockWeb(
       case '/api/v1/market/depth-focus':
         if (request.method === 'PUT') {
           const body = await request.json();
-          focus = body.action === 'set' ? body.instrument_id : null;
           const failure = forwardDemand();
           if (failure) return failure;
+          focus = body.action === 'set' ? body.instrument_id : null;
         }
         return Response.json({ instrument_id: focus });
       case '/api/v1/watchlists/default':
@@ -922,7 +1009,7 @@ it('keeps trades without exchange timestamps under the same receive-time boundar
   expect(unexpected).toEqual([]);
 });
 
-it('discovers late partitions and returns all scoped records in a 6000-record WAL', async () => {
+it('discovers late partitions and returns all scoped records across short pages', async () => {
   const middle = '2026-11-18T12:00:00Z';
   const firstTrade = row(4800, middle, 'trades', {
     kind: 'trade',
@@ -972,7 +1059,16 @@ it('discovers late partitions and returns all scoped records in a 6000-record WA
       }
     );
   });
-  const { calls, unexpected } = mockWeb(true, false, wal);
+  const { calls, unexpected } = mockWeb(
+    true,
+    false,
+    wal,
+    undefined,
+    undefined,
+    {
+      pageCaps: { '/api/v1/market/wal': 2048, '/api/v1/market/trades': 80 },
+    },
+  );
   mount('/trading');
   await screen.findByRole('table', { name: '逐笔成交' });
   expect(trades().getByText('2026-11-18')).toBeVisible();
@@ -1003,6 +1099,111 @@ it('discovers late partitions and returns all scoped records in a 6000-record WA
   expect(new Set(history.map(({ query }) => query.get('through'))).size).toBe(
     1,
   );
+  expect(history.map(({ query }) => query.get('after'))).toContain('4879');
+  expect(
+    calls
+      .filter(({ path }) => path === '/api/v1/market/wal')
+      .map(({ query }) => query.get('after')),
+  ).toEqual(['0', '2048', '4096']);
+  expect(unexpected).toEqual([]);
+});
+
+it('discovers a sparse indexed instrument and reads just its selected histories', async () => {
+  const laterPrice = '99.321234567890123456';
+  const laterBook = row(
+    4,
+    '2026-11-16T12:00:00Z',
+    'book',
+    {
+      kind: 'snapshot',
+      payload: { ...snapshot, bids: [{ price: laterPrice, quantity: size }] },
+    },
+    { receive: '2026-11-20T12:00:00Z', available: '2026-11-20T12:00:00Z' },
+  );
+  const otherRows = Array.from({ length: 6000 }, (_, index) => ({
+    ...rows[1],
+    position: String(index + 6),
+    event: { ...rows[1].event, instrument_id: 'ZZZZ-SYNTH.XNAS' },
+  }));
+  const { calls, unexpected } = mockWeb(
+    true,
+    false,
+    [...rows.slice(0, 3), laterBook, rows[4], ...otherRows],
+    undefined,
+    undefined,
+    { indexed: true, durablePosition: '100005' },
+  );
+  mount('/trading');
+  await screen.findByRole('table', { name: '逐笔成交' });
+  expect(trades().getByText('2026-11-17')).toBeVisible();
+  expect(depth().getByText(laterPrice)).toBeVisible();
+  fireEvent.change(screen.getByLabelText('结束日期（不含）'), {
+    target: { value: '2026-11-18' },
+  });
+  await waitFor(() =>
+    expect(
+      trades().getByRole('table').querySelectorAll('tbody tr'),
+    ).toHaveLength(1),
+  );
+  expect(depth().getByText(price)).toBeVisible();
+  expect(MockSocket.opened).toEqual([]);
+  expect(calls.some(({ path }) => path === '/api/v1/market/wal')).toBe(false);
+  const reads = calls.filter(({ path }) =>
+    path.endsWith('/market-partition-records'),
+  );
+  expect(reads.length).toBeGreaterThan(0);
+  expect(
+    reads.every(
+      ({ query }) =>
+        query.get('instrument_id') === instrument &&
+        query.get('through') === '100005',
+    ),
+  ).toBe(true);
+  const cutoff = nanos('2026-11-18T00:00:00Z');
+  expect(
+    reads.some(
+      ({ query }) =>
+        query.get('channel') === 'book' &&
+        query.get('until_available_ns') === cutoff,
+    ),
+  ).toBe(true);
+  expect(
+    reads.some(
+      ({ query }) =>
+        query.get('channel') === 'trades' && query.get('until_ns') === cutoff,
+    ),
+  ).toBe(true);
+  expect(unexpected).toEqual([]);
+});
+
+it('starts indexed live replay at the verified snapshot and clears the book on reset', async () => {
+  const { calls, unexpected } = mockWeb(
+    true,
+    false,
+    rows,
+    undefined,
+    undefined,
+    { indexed: true },
+  );
+  mount('/trading');
+  await screen.findByRole('table', { name: '场所订单簿' });
+  const socket = MockSocket.opened.at(-1)!;
+  act(() => socket.onopen?.());
+  expect(socket.sent).toEqual([
+    {
+      type: 'subscribe',
+      source,
+      product,
+      instrument_id: instrument,
+      channel: 'book',
+      after: '3',
+    },
+  ]);
+  act(() => socket.frame({ type: 'checkpoint', after: '5' }));
+  act(() => socket.frame({ type: 'reset', reason: 'snapshot_required' }));
+  expect(depth().getByText('盘口失同步')).toBeVisible();
+  expect(depth().queryByRole('table')).toBeNull();
+  expect(calls.some(({ path }) => path === '/api/v1/market/wal')).toBe(false);
   expect(unexpected).toEqual([]);
 });
 
@@ -1232,21 +1433,19 @@ it('reads back the saved watchlist revision after a W15 forwarding timeout', asy
   expect(unexpected).toEqual([]);
 });
 
-it('reads back the saved depth focus after W15 rejects the subscription demand', async () => {
+it('keeps the existing depth focus after W15 rejects an ineligible instrument', async () => {
   const { calls, unexpected, forwardDemand } = mockWeb();
   forwardDemand.mockImplementation(() =>
     Response.json(
-      { error: { code: 'subscription_demand_invalid' } },
+      { error: { code: 'unsupported_depth_focus' } },
       { status: 400 },
     ),
   );
   mount('/trading');
   fireEvent.click(await screen.findByRole('button', { name: '设为深度焦点' }));
 
-  expect(
-    await screen.findByText('已重新读取保存状态，订阅需求未获确认。'),
-  ).toBeVisible();
-  expect(screen.getByText('当前焦点 ' + instrument)).toBeVisible();
+  expect(await screen.findByText('此标的不支持深度焦点。')).toBeVisible();
+  expect(screen.queryByText('当前焦点 ' + instrument)).not.toBeInTheDocument();
   expect(
     calls
       .filter(({ path }) => path === '/api/v1/market/depth-focus')

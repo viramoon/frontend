@@ -19,7 +19,11 @@ const policy = {
   backup_personal_drive: false,
 };
 
-function trade(position: string, price: string, seconds: string): WalRecord {
+type TradeRecord = WalRecord & {
+  event: Extract<WalRecord['event'], { kind: 'trade' }>;
+};
+
+function trade(position: string, price: string, seconds: string): TradeRecord {
   const time = seconds + '000000000';
   return {
     position,
@@ -79,5 +83,58 @@ it('shows only authorized samples and compares same-partition trades exactly', (
   expect(missing.get('BTC')).toEqual({ status: 'empty' });
   expect(readMarketBenchmarks([], statuses, true).get('BTC')).toEqual({
     status: 'unavailable',
+  });
+});
+
+it('orders same-nanosecond trades by their exact sequence and applies corrections in place', () => {
+  const before = trade('9007199254740991', '100', '1770000000');
+  const prior = trade('9007199254740999', '110', '1770000001');
+  const last = trade('9007199254741000', '105', '1770000001');
+  const track: Track = {
+    kind: 'trade',
+    partition,
+    window: {
+      policy,
+      records: [before, prior, last],
+      durable: last.position,
+      observedAt: '2026-02-02T02:40:01Z',
+    },
+  };
+  expect(
+    readMarketBenchmarks([track], new Map(), false).get('BTC'),
+  ).toMatchObject({
+    sample: { price: '105', change: '-5', changeBasis: '较前笔' },
+  });
+
+  const correction: WalRecord = {
+    ...last,
+    position: '9007199254741001',
+    event: {
+      ...last.event,
+      seq: '9007199254741001',
+      kind: 'correction',
+      revision: '1',
+      payload: {
+        target_epoch: prior.event.epoch,
+        target_seq: prior.event.seq,
+        replacement: {
+          kind: 'trade',
+          payload: { ...prior.event.payload, price: '111' },
+        },
+      },
+    },
+  };
+  const corrected = {
+    ...track,
+    window: {
+      ...track.window,
+      records: [...track.window.records, correction],
+      durable: correction.position,
+    },
+  };
+  expect(
+    readMarketBenchmarks([corrected], new Map(), false).get('BTC'),
+  ).toMatchObject({
+    sample: { price: '105', change: '-6' },
   });
 });

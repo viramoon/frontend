@@ -105,7 +105,8 @@ export function matches(event: Event, track: Track) {
 }
 
 export function coverageText(coverage: WalCoverage) {
-  return `WAL 已扫描 ${coverage.scanned_records} 条 · 位置 (${coverage.after}, ${coverage.through}]`;
+  const end = coverage.next_after ?? coverage.through;
+  return `WAL 已扫描 ${coverage.scanned_records} 条 · 位置 (${coverage.after}, ${end}]`;
 }
 
 type Kind = 'quote' | 'book' | 'trade' | 'bar_closed' | 'perpetual_context';
@@ -116,12 +117,40 @@ export type Track = {
   window: ProductWindow;
   availableFrom?: string;
   snapshot?: WalRecord;
+  indexed?: {
+    through: string;
+    latestPosition: string;
+    latestSnapshotPosition?: string;
+    lastAvailable: string;
+  };
 };
 
-function bookKind(event: Extract<Event, { kind: 'snapshot' }>): Kind {
-  if (/(^|[-_.])(l1|quote|quotes|bbo)([-_.]|$)/.test(event.channel))
-    return 'quote';
-  return 'book';
+export function bookKind(channel: string) {
+  return /(^|[-_.])(l1|quote|quotes|bbo)([-_.]|$)/.test(channel)
+    ? 'quote'
+    : 'book';
+}
+
+export function marketInstrument(
+  id: string,
+  asset: Event['asset_kind'],
+  product: string,
+): MarketInstrument | undefined {
+  if (
+    asset === 'option' ||
+    !/^[A-Z0-9][A-Z0-9_.-]*\.[A-Z0-9][A-Z0-9_-]*$/.test(id)
+  )
+    return;
+  const crypto = asset === 'spot' || asset === 'perpetual';
+  return {
+    id,
+    name: id.split('.').at(-1)!,
+    product,
+    kind: crypto ? 'crypto' : id === 'SPY.ARCA' ? 'l1-only' : 'nasdaq',
+    currency: /-USDT(?:[.-])/.test(id) ? 'USDT' : 'USD',
+    quantityUnit: crypto ? id.split(/[-.]/)[0] : '股',
+    timeZone: crypto ? 'UTC' : 'America/New_York',
+  };
 }
 
 export function marketTracks(windows: readonly ProductWindow[]) {
@@ -130,25 +159,17 @@ export function marketTracks(windows: readonly ProductWindow[]) {
   for (const window of windows) {
     for (const record of window.records) {
       const event = record.event;
-      const { instrument_id, venue, asset_kind, kind } = event;
-      if (
-        asset_kind === 'option' ||
-        !/^[A-Z0-9][A-Z0-9_.-]*\.[A-Z0-9][A-Z0-9_-]*$/.test(instrument_id)
-      )
-        continue;
-      const id = instrument_id;
-      const crypto = asset_kind === 'spot' || asset_kind === 'perpetual';
-      const base = id.split(/[-.]/)[0];
-      if (!instruments.has(id))
-        instruments.set(id, {
-          id,
-          name: venue,
-          product: event.product,
-          kind: crypto ? 'crypto' : id === 'SPY.ARCA' ? 'l1-only' : 'nasdaq',
-          currency: /-USDT(?:[.-])/.test(id) ? 'USDT' : 'USD',
-          quantityUnit: crypto ? base : '股',
-          timeZone: crypto ? 'UTC' : 'America/New_York',
-        });
+      const { instrument_id, asset_kind, kind } = event;
+      if (asset_kind === 'option') continue;
+      if (!instruments.has(instrument_id)) {
+        const instrument = marketInstrument(
+          instrument_id,
+          asset_kind,
+          event.product,
+        );
+        if (!instrument) continue;
+        instruments.set(instrument_id, instrument);
+      }
       if (
         kind !== 'snapshot' &&
         kind !== 'trade' &&
@@ -156,7 +177,7 @@ export function marketTracks(windows: readonly ProductWindow[]) {
         kind !== 'perpetual_context'
       )
         continue;
-      const trackKind = kind === 'snapshot' ? bookKind(event) : kind;
+      const trackKind = kind === 'snapshot' ? bookKind(event.channel) : kind;
       const partition = {
         source: event.source,
         product: event.product,

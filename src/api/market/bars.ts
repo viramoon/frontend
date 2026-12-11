@@ -19,6 +19,7 @@ import {
   type selectionTracks,
   type Track,
 } from '../marketWebModel';
+import { indexedCoverage, readPartitionRecords } from './partitions';
 import { http } from './request';
 import { viewWindow } from './wal';
 
@@ -75,6 +76,33 @@ async function readWalChartHistory(
   };
 }
 
+async function readIndexedChartHistory(
+  track: Track,
+  indicators: readonly ('close' | 'volume')[],
+  signal: AbortSignal,
+): Promise<MarketHistory | undefined> {
+  const page = await readPartitionRecords(track, signal);
+  const bars = barRows(page.records, track);
+  if (!bars.length) return;
+  return {
+    bars,
+    source: `${page.access.source} · ${page.access.product}`,
+    adjustment: '复权口径未提供',
+    coverage: indexedCoverage(
+      page.records.length,
+      page.through,
+      page.next_before != null,
+    ),
+    indicators: indicators.map((id) => ({
+      id,
+      label: id === 'close' ? '收盘价' : '成交量',
+      pane: id === 'close' ? 0 : 2,
+      lines: [{ label: id, color: '--chart-line-primary' }],
+      points: bars.map((bar) => ({ status: 'ready', values: [bar[id]] })),
+    })),
+  };
+}
+
 export function projectionTrack(tracks: ReturnType<typeof selectionTracks>) {
   return (
     tracks.bar ??
@@ -100,7 +128,7 @@ export async function readChartHistory(
   indicators: readonly ('close' | 'volume')[],
   signal: AbortSignal,
 ): Promise<MarketHistory | undefined> {
-  if (tracks.bar) {
+  if (tracks.bar && !tracks.bar.indexed) {
     try {
       const native = await readWalChartHistory(tracks.bar, indicators, signal);
       if (native) return native;
@@ -122,9 +150,20 @@ export async function readChartHistory(
       if (chartAccessError(error, signal)) throw error;
     }
   }
+  if (tracks.bar?.indexed) {
+    const native = await readIndexedChartHistory(
+      tracks.bar,
+      indicators,
+      signal,
+    );
+    if (native) return native;
+  }
   for (const { track, period: source } of tracks.finerBars) {
+    const indexed = track.indexed
+      ? await readIndexedChartHistory(track, [], signal)
+      : undefined;
     const bars = aggregateMarketBars(
-      barRows(track.window.records, track),
+      indexed?.bars ?? barRows(track.window.records, track),
       source,
       period,
       instrument.kind === 'crypto',
@@ -135,7 +174,9 @@ export async function readChartHistory(
         indicators: [],
         source: `${track.partition.source} · ${track.partition.product}`,
         adjustment: '复权口径未提供',
-        coverage: `在已验证 WAL 内返回 ${bars.length} 个完整时间桶`,
+        coverage: indexed
+          ? `${indexed.coverage} · ${bars.length} 个完整时间桶`
+          : `在已验证 WAL 内返回 ${bars.length} 个完整时间桶`,
         aggregation: source,
       };
     }

@@ -17,9 +17,17 @@ export function offset(value: string, count: number) {
   return (result > 0n ? result : 0n).toString();
 }
 
-export function pageEnd(after: string, through: string, limit: number) {
-  const end = u64(after) + BigInt(limit);
-  return end < u64(through) ? end : u64(through);
+export function scannedPageEnd(
+  after: bigint,
+  through: bigint,
+  limit: number,
+  scanned: number,
+  nextAfter: string | null,
+) {
+  if (!Number.isSafeInteger(scanned) || scanned < 0 || scanned > limit) return;
+  const end = after + BigInt(scanned);
+  if (end > through || (end === after && end < through)) return;
+  if (nextAfter === (end < through ? String(end) : null)) return end;
 }
 
 export async function readWindow(
@@ -54,13 +62,17 @@ export async function readWindow(
     });
     checkPolicy(data.access, policy);
     const start = u64(after);
-    const end = pageEnd(after, durable, walPageSize);
-    const next = end < headPosition ? String(end) : null;
+    const end = scannedPageEnd(
+      start,
+      headPosition,
+      walPageSize,
+      data.records.length,
+      data.next_after,
+    );
     if (
+      end === undefined ||
       data.through !== durable ||
       u64(data.durable_through) < headPosition ||
-      data.next_after !== next ||
-      BigInt(data.records.length) !== end - start ||
       data.records.some(
         (record, index) => u64(record.position) !== start + BigInt(index + 1),
       )

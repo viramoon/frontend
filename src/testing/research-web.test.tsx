@@ -577,6 +577,7 @@ it('keeps anonymous research private and passes the raw int64 cursor into the ne
     if (url.pathname === root + '/backtests/datasets')
       return Response.json({ items: [] });
     if (url.pathname === root + '/backtests') {
+      expect(url.searchParams.get('include_summary')).toBe('false');
       const cursor = url.searchParams.get('cursor');
       calls.push(cursor);
       if (cursor === null)
@@ -588,8 +589,10 @@ it('keeps anonymous research private and passes the raw int64 cursor into the ne
         `{"items":[{"id":${lastId},${legacy}],"next_cursor":null}`,
       );
     }
-    if (url.pathname === `${root}/backtests/${lastId}`)
+    if (url.pathname === `${root}/backtests/${lastId}`) {
+      expect(url.searchParams.has('include_summary')).toBe(false);
       return rawJson(`{"id":${lastId},${legacy}`);
+    }
     throw new Error('Unexpected anonymous request');
   };
   const denied = mount('/strategies', mock, false);

@@ -39,6 +39,7 @@ function point(
 }
 
 function projectedWindowTime(track: Track) {
+  if (track.indexed) return track.indexed.lastAvailable;
   const { records, observedAt } = track.window;
   for (let index = records.length - 1; index >= 0; index -= 1) {
     const { event } = records[index];
