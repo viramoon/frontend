@@ -1,30 +1,28 @@
-import {
-  lazy,
-  Suspense,
-  useEffect,
-  useState,
-  useSyncExternalStore,
-} from 'react';
-import { createWebMarketAdapter } from '../../api/marketWeb';
+import { lazy, Suspense, type ComponentProps } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { DataState } from '../../components/TerminalStates';
 import { BenchmarkStrip } from '../../features/market/BenchmarkStrip';
 import { MarketTerminal } from '../../features/market/MarketTerminal';
 import { AdminProductAccess } from './AdminProductAccess';
+import { useAuthorizedMarket } from './MarketSession';
 import { RouteSkeleton } from './RouteSkeleton';
 
 const MarketReplay = lazy(() => import('./MarketReplay'));
 
-function LiveMarket({ trading }: { trading?: boolean }) {
-  const [adapter] = useState(createWebMarketAdapter);
-  useSyncExternalStore(adapter.subscribe, adapter.revision);
-  useEffect(() => adapter.start(), [adapter]);
+export type MarketView = Pick<
+  ComponentProps<typeof MarketTerminal>,
+  'trading' | 'instrument' | 'clearInstrument'
+>;
+
+function LiveMarket(props: MarketView) {
+  const adapter = useAuthorizedMarket();
   return (
     <>
-      {!trading && <BenchmarkStrip read={adapter.benchmark} />}
+      {!props.trading && <BenchmarkStrip read={adapter.benchmark} />}
       {adapter.web?.catalog === 'loading' ? (
         <DataState kind="loading" title="正在读取 web 行情目录" />
       ) : (
-        <MarketTerminal adapter={adapter} trading={trading} />
+        <MarketTerminal adapter={adapter} {...props} />
       )}
     </>
   );
@@ -37,10 +35,19 @@ export function MarketRoute({
   replay: boolean;
   trading?: boolean;
 }) {
+  const [search, setSearch] = useSearchParams();
+  const instrument = search.get('instrument') ?? undefined;
+  function clearInstrument() {
+    if (instrument === undefined) return;
+    const next = new URLSearchParams(search);
+    next.delete('instrument');
+    setSearch(next, { replace: true, preventScrollReset: true });
+  }
+  const props = { trading, instrument, clearInstrument };
   if (replay)
     return (
       <Suspense fallback={<RouteSkeleton />}>
-        <MarketReplay trading={trading} />
+        <MarketReplay {...props} />
       </Suspense>
     );
   return (
@@ -49,7 +56,7 @@ export function MarketRoute({
       heading="h2"
       product="restricted_market_data"
     >
-      <LiveMarket trading={trading} />
+      <LiveMarket {...props} />
     </AdminProductAccess>
   );
 }

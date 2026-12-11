@@ -1,9 +1,11 @@
 import {
   cryptoMarkets,
   periods,
+  watchlistGroups,
   type CryptoMarket,
   type MarketInstrument,
   type MarketPeriod,
+  type NamedWatchlistGroup,
 } from '../../domain/market/marketData';
 
 const storageKey = 'fertile.market.preferences.v1';
@@ -11,6 +13,7 @@ const storageKey = 'fertile.market.preferences.v1';
 export type MarketPreferences = {
   selected: string;
   saved: string[];
+  replayGroups: Partial<Record<NamedWatchlistGroup, string[]>>;
   onlySaved: boolean;
   period: MarketPeriod;
   timeZone: 'UTC' | 'market';
@@ -27,6 +30,7 @@ export function readPreferences(
       .filter(({ kind }) => kind !== 'diagnostic')
       .map(({ id }) => id),
     onlySaved: false,
+    replayGroups: {},
     period: '1h',
     timeZone: 'UTC',
     cryptoMarket: 'hyperliquid-perp',
@@ -52,6 +56,7 @@ export function readPreferences(
       saved: Array.isArray(saved)
         ? defaults.saved.filter((id) => saved.includes(id))
         : defaults.saved,
+      replayGroups: readReplayGroups(data.replayGroups),
       onlySaved: data.onlySaved === true,
       period:
         periods.find(({ id }) => id === data.period)?.id ?? defaults.period,
@@ -69,6 +74,23 @@ export function readPreferences(
   } catch {
     return defaults;
   }
+}
+
+function readReplayGroups(value: unknown) {
+  const groups: MarketPreferences['replayGroups'] = {};
+  if (typeof value !== 'object' || value === null) return groups;
+  for (const { id } of watchlistGroups) {
+    if (id === 'default') continue;
+    const saved = (value as Record<string, unknown>)[id];
+    if (Array.isArray(saved)) {
+      groups[id] = [
+        ...new Set(
+          saved.filter((item): item is string => typeof item === 'string'),
+        ),
+      ].slice(0, 64);
+    }
+  }
+  return groups;
 }
 
 export function writePreferences(preferences: MarketPreferences) {

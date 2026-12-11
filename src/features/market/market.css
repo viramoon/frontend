@@ -46,7 +46,8 @@
 }
 
 .market-terminal button:focus-visible,
-.market-terminal input:focus-visible {
+.market-terminal input:focus-visible,
+.market-watchlist-content select:focus-visible {
   outline: 2px solid var(--market-accent);
   outline-offset: 2px;
 }
@@ -83,7 +84,8 @@
   line-height: 1.5;
 }
 
-.market-watchlist-content input {
+.market-watchlist-content input,
+.market-watchlist-content select {
   width: 100%;
   min-width: 0;
   padding: 0.5rem;
@@ -93,6 +95,15 @@
   border-radius: 0.35rem;
   font: inherit;
   font-size: 0.75rem;
+}
+
+.market-watchlist-group {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.market-watchlist-group select {
+  min-height: 40px;
 }
 
 .market-watchlist-content input::placeholder {

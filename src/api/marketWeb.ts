@@ -38,6 +38,9 @@ import type {
   MarketPeriod,
   MarketReading,
   MarketRequest,
+  NamedWatchlistGroup,
+  WatchlistGroup,
+  WatchlistGroupRead,
   WebMarketControls,
 } from '../domain/market/marketData';
 import type { ChartIndicator } from '../domain/market/chart';
@@ -657,17 +660,23 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
   let history: MarketHistory | undefined;
   let catalog: WebMarketControls['catalog'] = 'loading';
   let instruments: MarketInstrument[] = [];
+  let approvedInstruments: MarketInstrument[] = [];
   let tracks: Track[] = [];
   const windows = new Map<string, ProductWindow>();
   let statuses = new Map<string, InstrumentStatus>();
   let benchmarks = new Map<Benchmark, BenchmarkReading>();
-  let watchlist: Watchlist | undefined;
+  const watchlists = new Map<WatchlistGroup, Watchlist>();
+  const groupStates = new Map<
+    NamedWatchlistGroup,
+    'loading' | 'denied' | 'unavailable'
+  >();
   let focus: string | null | undefined;
   let focusWriteVersion = 0;
   let quota: WebMarketControls['quota'];
   let brokerBudget: WebMarketControls['brokerBudget'];
   let busy = false;
   let message: string | undefined;
+  let messageGroup: WatchlistGroup | undefined;
   let indicators: ('close' | 'volume')[] = [];
   let work: AbortController | undefined;
   let catalogWork: AbortController | undefined;
@@ -695,10 +704,12 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
     catalogWork?.abort();
     stopEvents?.();
     instruments = [];
+    approvedInstruments = [];
     tracks = [];
     benchmarks.clear();
     windows.clear();
-    watchlist = undefined;
+    watchlists.clear();
+    groupStates.clear();
     focus = undefined;
     quota = undefined;
     brokerBudget = undefined;
@@ -813,6 +824,12 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
         item.status === 'fulfilled' ? [item.value] : [],
       );
       const view = marketTracks(available);
+      const approvedIds = new Set(
+        view.tracks.map(({ partition }) => partition.instrument_id),
+      );
+      approvedInstruments = [...view.instruments.values()].filter(({ id }) =>
+        approvedIds.has(id),
+      );
       for (const item of observed) {
         if (
           !view.instruments.has(item.instrument) &&
@@ -837,8 +854,7 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
         statuses,
         discovered.some((item) => item.status === 'rejected'),
       );
-      if (!watchlist || saved.data.revision >= watchlist.revision)
-        watchlist = saved.data;
+      acceptWatchlist('default', saved.data);
       // A catalog reply can predate a focus write and its readback.
       if (focusWriteVersion === previousFocusWriteVersion)
         focus = selectedFocus.data.instrument_id;
@@ -858,6 +874,7 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
         benchmarks.clear();
         clearSelection();
         instruments = [];
+        approvedInstruments = [];
         publish();
       }
     }
@@ -1053,12 +1070,15 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
       signal: AbortSignal,
     ) => Promise<void>,
     readSaved: (signal: AbortSignal) => Promise<void>,
+    refreshOnConflict: (signal: AbortSignal) => Promise<void> = refreshCatalog,
+    groupId?: WatchlistGroup,
   ) {
     if (busy || !lifecycle || lifecycle.signal.aborted || catalog !== 'ready')
       return;
     const signal = lifecycle.signal;
     busy = true;
     message = undefined;
+    messageGroup = groupId;
     publish();
     try {
       const headers = await adminMutationHeaders(product);
@@ -1072,7 +1092,13 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
         error.status === 409
       ) {
         message = '自选已在其他页面更新，请核对后重试。';
-        await refreshCatalog();
+        try {
+          await refreshOnConflict(signal);
+        } catch (readError) {
+          if (!signal.aborted && denied(readError)) revoke();
+          else if (!signal.aborted)
+            message = '无法读取最新自选，请重新读取后再试。';
+        }
       } else if (
         !signal.aborted &&
         error instanceof WebRequestError &&
@@ -1098,12 +1124,68 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
     }
   }
 
+  function acceptWatchlist(id: WatchlistGroup, data: Watchlist) {
+    if (
+      data.id !== id ||
+      !Number.isSafeInteger(data.revision) ||
+      data.revision < 0 ||
+      !Array.isArray(data.instrument_ids)
+    )
+      throw new Error('Invalid watchlist');
+    if (data.revision >= (watchlists.get(id)?.revision ?? 0))
+      watchlists.set(id, data);
+  }
+
+  async function readWatchlist(id: WatchlistGroup, signal: AbortSignal) {
+    const { data } = await getWatchlist({ ...http(signal), path: { id } });
+    if (!signal.aborted && catalog !== 'denied') acceptWatchlist(id, data);
+  }
+
+  function group(id: NamedWatchlistGroup): WatchlistGroupRead {
+    const state = groupStates.get(id);
+    const saved = watchlists.get(id);
+    if (state) return { state };
+    return saved
+      ? { state: 'ready', instruments: saved.instrument_ids }
+      : { state: 'loading' };
+  }
+
+  async function readGroup(id: NamedWatchlistGroup) {
+    const signal = lifecycle?.signal;
+    if (
+      !signal ||
+      signal.aborted ||
+      catalog !== 'ready' ||
+      groupStates.get(id) === 'loading'
+    )
+      return;
+    groupStates.set(id, 'loading');
+    publish();
+    try {
+      await readWatchlist(id, signal);
+      if (!signal.aborted && catalog === 'ready') groupStates.delete(id);
+    } catch (error) {
+      if (signal.aborted) return;
+      if (denied(error)) revoke();
+      else if (catalog === 'ready') {
+        groupStates.set(
+          id,
+          error instanceof WebRequestError && error.status === 403
+            ? 'denied'
+            : 'unavailable',
+        );
+      }
+    } finally {
+      if (!signal.aborted) publish();
+    }
+  }
+
   const web: WebMarketControls = {
     get catalog() {
       return catalog;
     },
     get saved() {
-      return watchlist?.instrument_ids;
+      return watchlists.get('default')?.instrument_ids;
     },
     get focus() {
       return focus;
@@ -1120,31 +1202,29 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
     get message() {
       return message;
     },
-    save(instrument_ids) {
+    group,
+    readGroup,
+    groupMessage: (id) => (messageGroup === id ? message : undefined),
+    save(instrument_ids, id = 'default') {
+      const readSaved = (signal: AbortSignal) => readWatchlist(id, signal);
       return write(
         async (headers, signal) => {
-          if (!watchlist || !Number.isSafeInteger(watchlist.revision))
-            throw new Error('Invalid watchlist revision');
+          const watchlist = watchlists.get(id);
+          if (!watchlist) throw new Error('Watchlist revision unavailable');
           const { data } = await putWatchlist({
             ...http(signal),
             headers,
-            path,
+            path: { id },
             body: {
               revision: watchlist.revision,
               instrument_ids: [...instrument_ids],
             },
           });
-          if (!signal.aborted && catalog === 'ready') watchlist = data;
+          if (!signal.aborted && catalog === 'ready') acceptWatchlist(id, data);
         },
-        async (signal) => {
-          const { data } = await getWatchlist({ ...http(signal), path });
-          if (
-            !signal.aborted &&
-            catalog !== 'denied' &&
-            (!watchlist || data.revision >= watchlist.revision)
-          )
-            watchlist = data;
-        },
+        readSaved,
+        id === 'default' ? refreshCatalog : readSaved,
+        id,
       );
     },
     setFocus(instrument_id) {
@@ -1181,6 +1261,9 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
     },
     get instruments() {
       return instruments;
+    },
+    get searchInstruments() {
+      return approvedInstruments;
     },
     web,
     revision: () => revision,
@@ -1240,6 +1323,10 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
       lifecycle = controller;
       catalog = 'loading';
       busy = false;
+      message = undefined;
+      messageGroup = undefined;
+      watchlists.clear();
+      groupStates.clear();
       publish();
       void refreshCatalog();
       const events = new EventSource('/api/v1/events');
@@ -1293,6 +1380,12 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
         catalogWork?.abort();
         stopEvents?.();
         windows.clear();
+        watchlists.clear();
+        groupStates.clear();
+        approvedInstruments = [];
+        instruments = [];
+        tracks = [];
+        catalog = 'loading';
         clearInterval(poll);
       };
     },

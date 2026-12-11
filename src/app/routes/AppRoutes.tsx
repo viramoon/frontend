@@ -22,7 +22,9 @@ import {
 } from '../../domain/research/adapter';
 import { useRunSubmission } from '../../features/research/useRunSubmission';
 import { AdminProductAccess } from './AdminProductAccess';
+import { InstrumentSearch } from './InstrumentSearch';
 import { MarketRoute } from './MarketRoutes';
+import { MarketSession } from './MarketSession';
 import { ResearchReplayRedirect } from './ResearchReplayRedirect';
 import { RouteSkeleton } from './RouteSkeleton';
 import { TerminalNavigation } from './TerminalNavigation';
@@ -159,11 +161,19 @@ export function AppRoutes({
   const replayResearch =
     !research && (replay || (marketReplay && researchPage));
   return (
-    <>
+    <MarketSession>
       <a className="skip-link" href="#workspace">
         跳至主要内容
       </a>
-      <TerminalNavigation />
+      <TerminalNavigation
+        actions={
+          /^\/blog(?:\/|$)/i.test(pathname) ? undefined : (
+            <InstrumentSearch
+              replay={marketReplay || search.get('market') === 'replay'}
+            />
+          )
+        }
+      />
       {showsSystemStatus(pathname) && <SystemStatusStrip />}
       <main id="workspace" className="workspace" tabIndex={-1}>
         <Suspense
@@ -185,7 +195,7 @@ export function AppRoutes({
           )}
         </Suspense>
       </main>
-    </>
+    </MarketSession>
   );
 }
 
