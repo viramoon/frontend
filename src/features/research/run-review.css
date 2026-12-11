@@ -28,12 +28,20 @@
 
 .review-heatmap [data-tone='up'] {
   color: var(--gain-heat-ink);
-  background: color-mix(in srgb, var(--color-up) var(--review-heat), var(--paper));
+  background: color-mix(
+    in srgb,
+    var(--color-up) var(--review-heat),
+    var(--paper)
+  );
 }
 
 .review-heatmap [data-tone='down'] {
   color: var(--loss-heat-ink);
-  background: color-mix(in srgb, var(--loss-heat-fill) var(--review-heat), var(--paper));
+  background: color-mix(
+    in srgb,
+    var(--loss-heat-fill) var(--review-heat),
+    var(--paper)
+  );
 }
 
 .review-heatmap [data-tone='flat'] {
