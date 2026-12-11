@@ -76,6 +76,53 @@
   max-width: 35rem;
 }
 
+.research-form .research-upload {
+  position: relative;
+  align-content: center;
+  min-height: 7rem;
+  padding: 0.85rem;
+  overflow-wrap: anywhere;
+  border: 1px dashed var(--line);
+  border-radius: 0.45rem;
+  background: var(--paper);
+  text-align: center;
+  transition:
+    border-color var(--ui-transition),
+    background-color var(--ui-transition);
+}
+
+.research-upload:has(input:enabled):is(:hover, :focus-within, [data-dragging]) {
+  border-color: var(--accent);
+  background: var(--surface-raised);
+}
+
+.research-upload:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.research-upload input[type='file'] {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.research-upload input:disabled {
+  cursor: default;
+}
+
+.research-upload-hint {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.research-upload [role='status']:empty {
+  display: none;
+}
+
 .research-page :is(code, dd, p) {
   overflow-wrap: anywhere;
 }

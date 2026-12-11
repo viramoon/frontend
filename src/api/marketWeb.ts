@@ -868,7 +868,16 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
       stopStream = openMarketStream({
         track: streamTrack,
         initial,
-        onSubscribed: () => void updateQuota(signal),
+        onSubscribed() {
+          if (
+            reading.availability === 'ready' ||
+            reading.availability === 'stale'
+          ) {
+            reading = { ...reading, streaming: true };
+            publish();
+          }
+          void updateQuota(signal);
+        },
         onBook(event) {
           publishBook(event);
           if (
@@ -894,8 +903,11 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
         onUnavailable() {
           quoteBook = waitingForBook;
           publishBook({ kind: 'unavailable', reason: '连接中断' });
-          if (reading.availability === 'ready') {
-            reading = { ...reading, availability: 'stale' };
+          if (
+            reading.availability === 'ready' ||
+            reading.availability === 'stale'
+          ) {
+            reading = { ...reading, availability: 'stale', streaming: false };
             publish();
           }
         },
@@ -909,6 +921,7 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
             reading = {
               ...reading,
               availability: 'stale',
+              streaming: false,
               quote: streamTrack === selected.quote ? undefined : reading.quote,
             };
             publish();

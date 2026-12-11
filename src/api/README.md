@@ -72,6 +72,8 @@ W2a REST WAL 可返回新事件。永续摘要沿用 `/market/derivatives` 中�
 
 [同源行情 WebSocket](marketWebStream.ts) 读取 `/api/v1/stream/market` 的 F1 帧和 web 控制帧；用 WAL checkpoint 续接，使用 bigint 校验分区序号，快照后才应用连续盘口增量。断连、缺口或重置时清除盘口，重新用 REST 与 WAL 建立快照。原生 EventSource 读取 `/api/v1/events` 的 `permissions` 与 `reset`；权限撤回清除可见数据、关闭两个流并取消 REST。合成适配器用于显式回放和测试。[W6 契约差异](#w6-契约差异)
 
+活动行情订阅收到有效 checkpoint 后标记为已连接，断连或重置时撤去标记。界面只为实时且新鲜的读数添加状态圆点动效。
+
 ## 期权视图适配层
 
 [OptionsDataAdapter](../features/options/optionsData.ts) 定义浏览器内部视图接口。两页通过 `underlyings` 获取可选标的，用 `read(underlying, signal)` 读取含来源、流水与敞口的快照。切换标的或卸载时取消读取并丢弃迟到结果。允许两块内容独立为空，区分读取失败、确认无数据、未知分母和未评估 flip。十进制读数用经过验证的普通十进制字符串，时间以 UTC 字符串传入，交易业务日和 OI 基准日用独立日期。当前快照完整提供可浏览的合成结果，筛选在浏览器内进行。

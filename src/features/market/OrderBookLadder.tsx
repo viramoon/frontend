@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
-import type { Level } from '../../domain/market/marketData';
-import { bookDecimal } from '../../domain/market/orderBook';
+import { bookDecimal, type Level } from '../../domain/market/orderBook';
+import { MarketTick } from './MarketTick';
 import './order-book.css';
 
 export type DepthMeasure = 'quantity' | 'cumulative';
@@ -49,6 +49,7 @@ function barLength(value: bigint, maximum: bigint) {
 export function OrderBookLadder({
   bids,
   asks,
+  latestPrice,
   currency,
   unit,
   measure,
@@ -56,6 +57,7 @@ export function OrderBookLadder({
 }: {
   bids: readonly Level[];
   asks: readonly Level[];
+  latestPrice?: string;
   currency: string;
   unit: string;
   measure: DepthMeasure;
@@ -74,6 +76,15 @@ export function OrderBookLadder({
     decimalPlaces(bestAsk ?? ''),
   );
   const cumulative = measure === 'cumulative';
+  const spread =
+    bestBid !== undefined && bestAsk !== undefined
+      ? exactText(
+          bookDecimal(bestAsk, spreadPlaces) -
+            bookDecimal(bestBid, spreadPlaces),
+          spreadPlaces,
+        )
+      : undefined;
+  const currencySuffix = ` ${currency}`;
   const valueKey = cumulative ? 'cumulative' : 'quantityKey';
   const maximum = [...bidRows, ...askRows].reduce(
     (max, row) => (row[valueKey] > max ? row[valueKey] : max),
@@ -86,7 +97,7 @@ export function OrderBookLadder({
   ) {
     return rows.map((row) => (
       <tr
-        key={row.price}
+        key={row.rank}
         data-side={side}
         style={
           { '--book-depth': barLength(row[valueKey], maximum) } as CSSProperties
@@ -95,9 +106,17 @@ export function OrderBookLadder({
         <th scope="row">
           {side === 'bid' ? '买' : '卖'} {row.rank}
         </th>
-        <td>{row.price}</td>
-        <td>{row.quantity}</td>
-        {cumulative && <td>{exactText(row.cumulative, places)}</td>}
+        <td>
+          <MarketTick value={row.price} />
+        </td>
+        <td>
+          <MarketTick value={row.quantity} />
+        </td>
+        {cumulative && (
+          <td>
+            <MarketTick value={exactText(row.cumulative, places)} />
+          </td>
+        )}
       </tr>
     ));
   }
@@ -141,11 +160,32 @@ export function OrderBookLadder({
             <tr className="market-book-midpoint">
               <td colSpan={cumulative ? 4 : 3}>
                 <dl>
+                  <div className="market-book-last">
+                    <dt>最新价</dt>
+                    <dd>
+                      {latestPrice === undefined ? (
+                        '暂无'
+                      ) : (
+                        <MarketTick
+                          value={latestPrice}
+                          suffix={currencySuffix}
+                        />
+                      )}
+                    </dd>
+                  </div>
+                  {spread !== undefined && (
+                    <div>
+                      <dt>价差</dt>
+                      <dd>
+                        <MarketTick value={spread} suffix={currencySuffix} />
+                      </dd>
+                    </div>
+                  )}
                   {bestAsk !== undefined && (
                     <div data-side="ask">
                       <dt>最优卖</dt>
                       <dd>
-                        {bestAsk} {currency}
+                        <MarketTick value={bestAsk} suffix={currencySuffix} />
                       </dd>
                     </div>
                   )}
@@ -153,20 +193,7 @@ export function OrderBookLadder({
                     <div data-side="bid">
                       <dt>最优买</dt>
                       <dd>
-                        {bestBid} {currency}
-                      </dd>
-                    </div>
-                  )}
-                  {bestBid !== undefined && bestAsk !== undefined && (
-                    <div>
-                      <dt>价差</dt>
-                      <dd>
-                        {exactText(
-                          bookDecimal(bestAsk, spreadPlaces) -
-                            bookDecimal(bestBid, spreadPlaces),
-                          spreadPlaces,
-                        )}{' '}
-                        {currency}
+                        <MarketTick value={bestBid} suffix={currencySuffix} />
                       </dd>
                     </div>
                   )}

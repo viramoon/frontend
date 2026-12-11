@@ -69,6 +69,7 @@ export type MarketReading =
       source: string;
       asOf: string;
       freshnessUnknown?: boolean;
+      streaming?: boolean;
       fixture?: boolean;
       replay?: boolean;
       delay?: string;

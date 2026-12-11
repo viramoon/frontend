@@ -518,7 +518,7 @@ describe('U4 系统与备份', () => {
       'data-fixture-seed',
       operationsFixtureSeed,
     );
-    expect(screen.getByText(/后续 U2.*分区水位/)).toBeVisible();
+    expect(screen.getByText('当前展示示例分区水位与数据缺口。')).toBeVisible();
     expect(await screen.findByText('暂无示例回测')).toBeVisible();
     expect(requests.sort()).toEqual([
       '/api/v1/backtests/sample',

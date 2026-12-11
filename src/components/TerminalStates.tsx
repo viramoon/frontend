@@ -103,6 +103,7 @@ type SourceDetailsProps = DataBadgeProps & {
   asOf: string;
   freshness: keyof typeof freshnessLabels;
   timeZone?: DisplayTimeZone;
+  live?: boolean;
 };
 
 export function SourceDetails({
@@ -110,8 +111,15 @@ export function SourceDetails({
   asOf,
   freshness,
   timeZone,
+  live,
   ...badges
 }: SourceDetailsProps) {
+  const healthyLive =
+    live &&
+    freshness === 'current' &&
+    !badges.fixture &&
+    !badges.replay &&
+    !badges.delay;
   return (
     <div className="terminal-source-details">
       <DataBadges {...badges} />
@@ -129,7 +137,9 @@ export function SourceDetails({
         <div>
           <dt>新鲜度</dt>
           <dd>
-            <span className={`terminal-badge freshness-${freshness}`}>
+            <span
+              className={`terminal-badge freshness-${freshness}${healthyLive ? ' freshness-live' : ''}`}
+            >
               {freshnessLabels[freshness]}
             </span>
           </dd>

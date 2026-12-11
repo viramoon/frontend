@@ -42,7 +42,7 @@ export function FactorCatalog({ adapter }: { adapter: ResearchAdapter }) {
           <h1>因子</h1>
           <FixtureNotice
             source={adapter.source}
-            detail="后续 U3 联调将由 web 提供因子目录与评价报告。"
+            detail="可在合成因子目录和评价报告中查看指标与数据覆盖示例。"
           />
         </div>
       </header>

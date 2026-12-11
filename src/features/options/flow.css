@@ -41,6 +41,7 @@
 .flow-entry {
   border-block-start: 1px solid var(--line);
   cursor: pointer;
+  transition: background-color var(--ui-transition);
 }
 
 .flow-entry:hover,
@@ -116,9 +117,12 @@
 }
 
 .flow-evidence-row {
-  display: block;
+  display: grid;
+  grid-template-rows: 1fr;
   border-block-start: 1px solid var(--line);
-  background: var(--surface-raised);
+  background: color-mix(in srgb, var(--surface-raised) 76%, transparent);
+  backdrop-filter: blur(6px);
+  animation: flow-evidence-expand var(--ui-transition);
 }
 
 .flow-evidence-row[hidden] {
@@ -126,7 +130,11 @@
 }
 
 .flow-evidence-row td {
-  display: block;
+  min-block-size: 0;
+  overflow: clip;
+}
+
+.flow-evidence-row [role='region'] {
   padding: 0.75rem;
 }
 
@@ -137,6 +145,23 @@
 
 .flow-evidence-row :is(p, dt) {
   font-size: inherit;
+}
+
+@keyframes flow-evidence-expand {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flow-entry {
+    transition: none;
+  }
+
+  .flow-evidence-row {
+    animation: none;
+  }
 }
 
 @media (max-width: 1000px) {

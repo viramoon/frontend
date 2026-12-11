@@ -238,4 +238,25 @@ describe('共享行情状态', () => {
       '2026-11-03T13:00:00.120000Z',
     );
   });
+
+  it('adds the live indicator only to a fresh real-time reading', () => {
+    const props = {
+      source: '行情演示',
+      asOf: '2000-01-03T12:00:00Z',
+      live: true,
+    };
+    const { rerender } = render(
+      <SourceDetails {...props} freshness="current" />,
+    );
+    expect(screen.getByText('已更新')).toHaveClass('freshness-live');
+
+    rerender(<SourceDetails {...props} freshness="stale" />);
+    expect(screen.getByText('数据陈旧')).not.toHaveClass('freshness-live');
+
+    rerender(<SourceDetails {...props} freshness="current" fixture replay />);
+    expect(screen.getByText('已更新')).not.toHaveClass('freshness-live');
+
+    rerender(<SourceDetails {...props} freshness="current" delay="15 分钟" />);
+    expect(screen.getByText('已更新')).not.toHaveClass('freshness-live');
+  });
 });

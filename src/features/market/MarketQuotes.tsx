@@ -27,6 +27,7 @@ import {
   type MarketReading,
   type WebMarketControls,
 } from '../../domain/market/marketData';
+import { MarketTick } from './MarketTick';
 import type { ComponentProps } from 'react';
 
 export function Change({ quote }: { quote: Partial<MarketQuote> }) {
@@ -85,6 +86,9 @@ export function MarketQuotes({
   web?: WebMarketControls;
 }) {
   const unit = instrument.quantityUnit;
+  const quoteIdentity = hasReading(reading)
+    ? `${reading.instrument}/${reading.venue}/${reading.product}`
+    : '';
   return (
     <div className="market-quote-content">
       <h2>报价与来源</h2>
@@ -103,7 +107,12 @@ export function MarketQuotes({
               </p>
               {reading.quote.price !== undefined && (
                 <p className="market-quote-price">
-                  <strong>{reading.quote.price}</strong>
+                  <MarketTick
+                    as="strong"
+                    key={quoteIdentity}
+                    flash={reading.availability === 'ready'}
+                    value={reading.quote.price}
+                  />
                 </p>
               )}
               <div className="market-quote-comparison">
@@ -120,11 +129,13 @@ export function MarketQuotes({
               )}
               {(reading.quote.bid || reading.quote.ask) && (
                 <DepthTable
+                  key={quoteIdentity}
                   bids={reading.quote.bid ? [reading.quote.bid] : []}
                   asks={reading.quote.ask ? [reading.quote.ask] : []}
                   currency={reading.currency}
                   unit={unit}
                   label={web ? '场所最优报价' : 'L1 最优报价'}
+                  flash={reading.availability === 'ready'}
                 />
               )}
             </div>
@@ -141,11 +152,19 @@ export function MarketQuotes({
                   ? 'unknown'
                   : 'current'
             }
-            fixture={reading.fixture}
-            replay={reading.replay}
-            delay={reading.delay}
+            live={
+              reading.availability === 'ready' &&
+              !reading.freshnessUnknown &&
+              !reading.fixture &&
+              !reading.replay &&
+              !reading.delay &&
+              (reading.streaming || reading.marketDataType === 1)
+            }
             timeZone={timeZone}
           />
+          {reading.delay && (
+            <p className="market-quote-label">数据延迟 {reading.delay}</p>
+          )}
           {instrument.kind !== 'l1-only' && reading.book && (
             <MarketDepth
               source={reading.book}
@@ -154,6 +173,7 @@ export function MarketQuotes({
               currency={reading.currency}
               unit={unit}
               timeZone={timeZone}
+              latestPrice={reading.quote?.price}
             />
           )}
           {trading && instrument.kind !== 'l1-only' && reading.derivatives && (

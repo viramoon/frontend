@@ -12,6 +12,7 @@ import { DataBadges, DataState } from '../../components/TerminalStates';
 import { binanceReplayAdapter, fixtureAdapter } from './fixtureAdapter';
 import { useMarketDepth, WebSubscriptionBudget } from './MarketDepth';
 import { Change, MarketQuotes, TradePrints, Unavailable } from './MarketQuotes';
+import { MarketTick } from './MarketTick';
 import {
   cryptoMarkets,
   hasReading,
@@ -35,7 +36,6 @@ function Watchlist({
   instruments,
   prefs,
   query,
-  fixture,
   saveDisabled,
   readQuote,
   onQueryChange,
@@ -45,7 +45,6 @@ function Watchlist({
   instruments: readonly MarketInstrument[];
   prefs: MarketPreferences;
   query: string;
-  fixture: boolean;
   saveDisabled: boolean;
   readQuote: (instrument: MarketInstrument) => MarketReading;
   onQueryChange: (query: string) => void;
@@ -65,10 +64,7 @@ function Watchlist({
   );
   return (
     <div className="market-watchlist-content">
-      <div className="market-watchlist-heading">
-        <h2>自选</h2>
-        <DataBadges fixture={fixture} />
-      </div>
+      <h2>自选</h2>
       <DataClassLabel kind="price-volume" />
       <label htmlFor={searchId} className="market-field-label">
         搜索自选标的
@@ -204,6 +200,16 @@ export function MarketTerminal({
   const request = { id: requestId, cryptoMarket };
   const reading = adapter.read(request);
   const quoted = hasReading(reading) ? reading : undefined;
+  const quote = quoted?.quote;
+  const compactPrice = quote?.price ?? quote?.bid?.price ?? quote?.ask?.price;
+  const compactQuoteLabel =
+    quote?.price !== undefined ? '最新报价' : quote?.bid ? '最优买' : '最优卖';
+  const compactQuoteFreshness =
+    quoted?.availability === 'stale'
+      ? ' · 陈旧'
+      : quoted?.freshnessUnknown
+        ? ' · 时效未知'
+        : '';
   const unavailable = hasReading(reading) ? undefined : reading.availability;
   const history =
     quoted && !trading ? adapter.history(request, prefs.period) : undefined;
@@ -305,7 +311,6 @@ export function MarketTerminal({
       instruments={adapter.instruments}
       prefs={prefs}
       query={query}
-      fixture={!!adapter.fixture}
       saveDisabled={!!web && (web.saved === undefined || web.busy)}
       readQuote={({ id, kind }) =>
         adapter.read({
@@ -376,17 +381,18 @@ export function MarketTerminal({
               <div className="market-chart-heading">
                 <div className="market-chart-instrument">
                   <h2>{selected.id}</h2>
-                  {quoted?.quote?.price !== undefined && (
+                  {quoted && compactPrice !== undefined && (
                     <p className="market-compact-quote">
                       <span>
-                        {quoted.availability === 'stale' ||
-                        quoted.freshnessUnknown
-                          ? '最近读数'
-                          : '最新报价'}
+                        {compactQuoteLabel}
+                        {compactQuoteFreshness}
                       </span>{' '}
-                      <span className="market-compact-price">
-                        {quoted.quote.price}
-                      </span>{' '}
+                      <MarketTick
+                        key={`${quoted.instrument}/${quoted.venue}/${quoted.product}/${compactQuoteLabel}`}
+                        className="market-compact-price"
+                        flash={quoted.availability === 'ready'}
+                        value={compactPrice}
+                      />{' '}
                       {quoted.currency}
                     </p>
                   )}
@@ -410,7 +416,7 @@ export function MarketTerminal({
                 </div>
                 <div className="market-chart-source">
                   <DataBadges
-                    fixture={!!adapter.fixture}
+                    fixture={!!adapter.fixture || quoted?.fixture}
                     replay={quoted?.replay}
                     delay={quoted?.delay}
                   />

@@ -16,6 +16,7 @@ import type {
   ReplaySubscriptionBudget,
   WebMarketControls,
 } from '../../domain/market/marketData';
+import { MarketTick } from './MarketTick';
 import {
   applyBookEvent,
   waitingForBook,
@@ -71,12 +72,14 @@ export function DepthTable({
   currency,
   unit,
   label,
+  flash,
 }: {
   bids: readonly Level[];
   asks: readonly Level[];
   currency: string;
   unit: string;
   label: string;
+  flash: boolean;
 }) {
   return (
     <table aria-label={label}>
@@ -90,12 +93,16 @@ export function DepthTable({
       <tbody>
         {(['bid', 'ask'] as const).map((side) =>
           (side === 'bid' ? bids : asks).map(({ price, quantity }, index) => (
-            <tr key={`${side}/${price}`}>
+            <tr key={`${side}/${index}`}>
               <th scope="row">
                 {side === 'bid' ? '买' : '卖'} {index + 1}
               </th>
-              <td>{price}</td>
-              <td>{quantity}</td>
+              <td>
+                <MarketTick value={price} flash={flash} />
+              </td>
+              <td>
+                <MarketTick value={quantity} flash={flash} />
+              </td>
             </tr>
           )),
         )}
@@ -111,6 +118,7 @@ export function MarketDepth({
   unit,
   timeZone,
   detailRange,
+  latestPrice,
 }: {
   source: BookSource;
   depth: ReturnType<typeof useMarketDepth>;
@@ -118,6 +126,7 @@ export function MarketDepth({
   unit: string;
   timeZone: DisplayTimeZone;
   detailRange: DetailDateRange;
+  latestPrice?: string;
 }) {
   const [measure, setMeasure] = useState<DepthMeasure>('quantity');
   const { availableFrom } = source;
@@ -165,6 +174,7 @@ export function MarketDepth({
               <OrderBookLadder
                 bids={state.bids}
                 asks={state.asks}
+                latestPrice={latestPrice}
                 currency={currency}
                 unit={unit}
                 measure={measure}

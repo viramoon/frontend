@@ -75,14 +75,16 @@ function OptionsReadingView({
   return (
     <div className="options-reading" data-fixture-seed={fixtureSeed}>
       <section className="option-summary" aria-label="期权数据摘要">
-        <DataClassLabel kind="price-volume" />
-        <SourceDetails
-          source={reading.source}
-          asOf={reading.asOf}
-          freshness="unknown"
-          fixture={Boolean(fixtureSeed)}
-          replay={Boolean(fixtureSeed)}
-        />
+        <div className="option-summary-source">
+          <DataClassLabel kind="price-volume" />
+          <SourceDetails
+            source={reading.source}
+            asOf={reading.asOf}
+            freshness="unknown"
+            fixture={Boolean(fixtureSeed)}
+            replay={Boolean(fixtureSeed)}
+          />
+        </div>
         <dl className="option-facts">
           <div>
             <dt>实时观察 · 待核验</dt>

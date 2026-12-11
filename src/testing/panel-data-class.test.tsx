@@ -194,7 +194,12 @@ describe('U5 面板数据类别', () => {
     );
     expectDetailLabel(depth(), '2026-11-16');
     expectDetailLabel(prints(), '2026-11-18');
-    expect(quotes().getByText('Fixture · 示例数据')).toBeVisible();
+    expect(
+      within(screen.getByRole('region', { name: '市场选择' })).getByText(
+        'Fixture · 示例数据',
+      ),
+    ).toBeVisible();
+    expect(quotes().queryByText('Fixture · 示例数据')).toBeNull();
     expect(depth().getByText('该区间没有返回盘口快照')).toBeVisible();
     fireEvent.change(venue, { target: { value: 'binance-perp' } });
     expectDetailLabel(depth(), '2026-11-18');

@@ -215,6 +215,10 @@ test('desktop chart captures only the seeded synthetic replay', async () => {
     async (_page, terminal, chart) => {
       const quote = terminal.getByRole('complementary', { name: '报价与来源' });
       await quote.getByText('67529.712500', { exact: true }).waitFor();
+      await quote
+        .getByText('数据延迟 15 分钟（模拟）', { exact: true })
+        .waitFor();
+      assert.equal(await terminal.getByText('Fixture · 示例数据').count(), 1);
       await chart.getByRole('button', { name: '4 小时' }).click();
       assert.equal(
         await chart
@@ -255,10 +259,18 @@ test('mobile chart and exact quote are visible before scrolling', async () => {
 test('mobile quote drawer captures only the seeded synthetic replay', async () => {
   await withTerminal({ width: 390, height: 844 }, async (page, terminal) => {
     await terminal.getByRole('button', { name: '自选与搜索' }).click();
-    await page
-      .getByRole('dialog', { name: '自选与搜索' })
-      .getByRole('button', { name: /ETH-USD/ })
-      .click();
+    const watchlist = page.getByRole('dialog', { name: '自选与搜索' });
+    assert.deepEqual(
+      await watchlist.evaluate((element) => {
+        const view = element.ownerDocument.defaultView;
+        return [
+          view.getComputedStyle(element).animationName,
+          view.getComputedStyle(element, '::backdrop').backdropFilter,
+        ];
+      }),
+      ['market-drawer-slide', 'blur(6px)'],
+    );
+    await watchlist.getByRole('button', { name: /ETH-USD/ }).click();
     const opener = terminal.getByRole('button', { name: '报价与深度' });
     await opener.click();
     const drawer = page.getByRole('dialog', { name: '报价与深度' });
@@ -271,6 +283,17 @@ test('mobile quote drawer captures only the seeded synthetic replay', async () =
         (element) => element === element.ownerDocument.activeElement,
       ),
       true,
+    );
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await opener.click();
+    await drawer.waitFor();
+    assert.equal(
+      await drawer.evaluate(
+        (element) =>
+          element.ownerDocument.defaultView.getComputedStyle(element)
+            .animationName,
+      ),
+      'none',
     );
   });
 });
@@ -314,6 +337,7 @@ test('desktop trading shows exact cumulative depth only on a synchronized book',
         '买 4',
       ]);
       await ladder.getByText('0.020000 USD', { exact: true }).waitFor();
+      await ladder.getByText('最新价', { exact: true }).waitFor();
       assert.equal(
         await mode
           .getByRole('button', { name: '单档数量' })
@@ -371,6 +395,15 @@ test('desktop options routes distinguish observation, verification, hypothesis a
         await summary.locator('..').getAttribute('data-fixture-seed'),
         'options-terminal-v1:1801',
       );
+      const columns = await summary.locator(':scope > *').evaluateAll((items) =>
+        items.map((item) => {
+          const { x, y } = item.getBoundingClientRect();
+          return { x, y };
+        }),
+      );
+      assert.equal(columns.length, 3);
+      assert.ok(columns.every(({ y }) => y === columns[0].y));
+      assert.ok(columns[0].x < columns[1].x && columns[1].x < columns[2].x);
       for (const label of [
         '实时观察 · 待核验',
         '历史逐笔 · 已核验',
@@ -481,7 +514,29 @@ test('mobile options keeps evidence keyboard-accessible and contains wide input 
     await page.keyboard.press('Enter');
     await page.getByText(/单笔规模未知/).waitFor();
     assert.equal(await volume.getAttribute('aria-expanded'), 'true');
+    const evidence = flow.locator('.flow-evidence-row:not([hidden])');
+    assert.deepEqual(
+      await evidence.evaluate((row) => {
+        const { animationName, backdropFilter } =
+          row.ownerDocument.defaultView.getComputedStyle(row);
+        return { animationName, backdropFilter };
+      }),
+      { animationName: 'flow-evidence-expand', backdropFilter: 'blur(6px)' },
+    );
     await assertRendered(flow);
+    await page.keyboard.press('Enter');
+    assert.equal(await volume.getAttribute('aria-expanded'), 'false');
+    await evidence.waitFor({ state: 'hidden' });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.keyboard.press('Enter');
+    await page.getByText(/单笔规模未知/).waitFor();
+    assert.equal(
+      await evidence.evaluate(
+        (row) =>
+          row.ownerDocument.defaultView.getComputedStyle(row).animationName,
+      ),
+      'none',
+    );
     await page.getByText('无法回补逐笔').waitFor();
     assert.equal(
       await page.locator('html').evaluate((element) => element.scrollWidth),

@@ -478,6 +478,9 @@ function LiveFlow({ conId }: { conId: number }) {
             : 'status'
         }
       >
+        {view.status === 'live' && (
+          <span className="terminal-live-dot" aria-hidden="true" />
+        )}
         {liveStatus[view.status]}
       </p>
       {view.status === 'live' && view.rows.length === 0 && (
