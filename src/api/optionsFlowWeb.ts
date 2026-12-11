@@ -18,7 +18,7 @@ type LiveObservation = {
 
 export const optionFlowWindowSize = 100;
 
-function prependObservation(
+function insertObservation(
   rows: LiveObservation[],
   entry: LiveObservation & { sequence: bigint },
 ) {
@@ -26,20 +26,17 @@ function prependObservation(
     rows.some((row) => row.id === entry.id || row.sequence === entry.sequence)
   )
     return rows;
-  if (rows.length < optionFlowWindowSize) return [entry, ...rows];
-
-  // Snapshot rows predate every resumed event and have no sequence. Their
-  // oldest entry is last. Pushed rows can arrive out of sequence on replay.
-  let oldest: LiveObservation = entry;
-  for (const row of rows) {
-    if (
-      row.sequence === undefined ||
-      (oldest.sequence !== undefined && row.sequence < oldest.sequence)
-    )
-      oldest = row;
-  }
-  if (oldest === entry) return rows;
-  return [entry, ...rows.filter((row) => row !== oldest)];
+  // Snapshot rows predate every resumed event and have no sequence.
+  const older = rows.findIndex(
+    (row) => row.sequence === undefined || row.sequence < entry.sequence,
+  );
+  const position = older === -1 ? rows.length : older;
+  if (position === optionFlowWindowSize) return rows;
+  return [
+    ...rows.slice(0, position),
+    entry,
+    ...rows.slice(position, optionFlowWindowSize - 1),
+  ];
 }
 
 export type OptionFlowStatus =
@@ -295,7 +292,7 @@ export function watchOptionFlow(
         ) {
           attempt.lastActivity = Date.now();
           if (id === cursor) return;
-          const nextRows = prependObservation(rows, {
+          const nextRows = insertObservation(rows, {
             id: 'event:' + id,
             sequence: nextSequence,
             access: frame.access,

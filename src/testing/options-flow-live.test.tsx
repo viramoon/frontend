@@ -258,7 +258,14 @@ it('pushes exact evidence, retains applied observations, and resumes by opaque I
     name: /累计放量.*待历史核验/,
   });
   expect(pushed).toHaveLength(2);
-  const pushedRow = within(pushed[1]);
+  expect(
+    pushed.map((row) =>
+      row.querySelector('.flow-cell-time time')?.getAttribute('datetime'),
+    ),
+  ).toEqual([clue(1).clue.observed_at, clue(2).clue.observed_at]);
+  const pushedRow = within(
+    screen.getByRole('row', { name: /13:30:01.*待历史核验/ }),
+  );
   expect(
     pushedRow.getByRole('cell', {
       name: '1000000.000000000000000001 估计',
