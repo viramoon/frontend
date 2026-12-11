@@ -14,7 +14,15 @@ import {
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import { queryClient } from '../api';
 import { AppRoutes } from '../app/routes/AppRoutes';
 import type { ResearchAdapter } from '../domain/research/adapter';
@@ -80,6 +88,10 @@ async function startRun(user: ReturnType<typeof userEvent.setup>) {
   await waitFor(() => expect(button).toBeEnabled());
   await user.click(button);
 }
+
+beforeAll(async () => {
+  await import('../app/routes/ResearchRoutes');
+});
 
 beforeEach(() => {
   wasOnline = onlineManager.isOnline();

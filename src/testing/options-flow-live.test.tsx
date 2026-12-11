@@ -10,7 +10,7 @@ import {
   within,
 } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../app/routes/AppRoutes';
 import type {
   OptionChainPage,
@@ -212,6 +212,10 @@ async function subscribe(conId = contract) {
   fireEvent.click(start);
 }
 
+beforeAll(async () => {
+  await import('../app/routes/OptionsMarketRoute');
+});
+
 afterEach(() => {
   cleanup();
   for (const client of clients.splice(0)) client.clear();
@@ -389,7 +393,6 @@ it.each([
   [401, 'authentication_required', '无权查看实时观察'],
   [403, 'market_display_denied', '无权查看实时观察'],
   [503, 'finance_contract_pending', '实时观察待接入'],
-  [502, 'finance_response_error', '实时观察上游不可用，等待重试'],
 ])(
   'keeps option flow HTTP %i %s distinct from an empty feed',
   async (status, code, label) => {
@@ -403,6 +406,31 @@ it.each([
     expect(calls).toHaveLength(1);
   },
 );
+
+it('shows a 502 as unavailable and retries the same real-time observation', async () => {
+  const resumed = feed();
+  let attempts = 0;
+  const calls = mount((request, url) => {
+    expect(url.pathname).toBe(sse);
+    expect(url.searchParams.toString()).toBe('con_id=9001');
+    expect(request.headers.get('Last-Event-ID')).toBeNull();
+    return ++attempts === 1
+      ? Response.json(
+          { error: { code: 'finance_response_error' } },
+          { status: 502 },
+        )
+      : resumed.response;
+  });
+
+  await subscribe();
+  expect(await screen.findByText('实时观察上游不可用，等待重试')).toBeVisible();
+  expect(screen.queryByText('暂无实时观察线索')).toBeNull();
+  await waitFor(() => expect(calls).toHaveLength(2), { timeout: 3000 });
+
+  await resumed.send(live(cursor('retry-baseline')));
+  expect(await screen.findByText('暂无实时观察线索')).toBeVisible();
+  expect(calls).toHaveLength(2);
+});
 
 it('shows a disabled producer as pending and releases the open stream', async () => {
   const disabled = feed();

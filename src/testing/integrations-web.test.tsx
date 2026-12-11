@@ -9,7 +9,7 @@ import {
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import type {
   BackupStatus,
   CatalogEntry,
@@ -119,6 +119,10 @@ function expectMutation(request: Request, revision?: number) {
 function field(card: ReturnType<typeof within>, label: string) {
   return card.getByText(label, { selector: 'dt' }).nextElementSibling!;
 }
+
+beforeAll(async () => {
+  await import('../app/routes/OperationsRoutes');
+});
 
 afterEach(() => {
   cleanup();
