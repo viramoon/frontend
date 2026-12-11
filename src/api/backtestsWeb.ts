@@ -43,11 +43,12 @@ export async function readBacktestPage(
     ...http,
     credentials: administrator ? 'same-origin' : 'omit',
     signal,
-    query: { limit: 20 },
+    query: { limit: 20, include_summary: false },
     // The OpenAPI int64 is a JS number in the SDK. Forward the wire value verbatim.
-    querySerializer: ({ limit }) =>
+    querySerializer: ({ limit, include_summary }) =>
       new URLSearchParams({
         limit: String(limit),
+        include_summary: String(include_summary),
         ...(cursor ? { cursor } : {}),
       }).toString(),
   });

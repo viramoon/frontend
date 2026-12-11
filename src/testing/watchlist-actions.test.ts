@@ -85,3 +85,25 @@ it('reads back a saved revision when subscription forwarding does not confirm', 
   expect(mockRead).toHaveBeenCalledTimes(2);
   expect(mockWrite).toHaveBeenCalledTimes(1);
 });
+
+it('distinguishes saved items rejected by finance from a disabled collector', async () => {
+  mockRead.mockResolvedValue(snapshot(0, []));
+  const data = { id, revision: 1, instrument_ids: [added] };
+  mockWrite.mockResolvedValueOnce({
+    data: { ...data, unsupported_instrument_ids: [added] },
+    error: undefined,
+  });
+  await expect(updateWatchlist(id, () => [added])).resolves.toBe(
+    'subscription-rejected',
+  );
+  mockWrite.mockResolvedValueOnce({
+    data,
+    error: undefined,
+    response: new Response(null, {
+      headers: { 'X-Finance-Subscription-State': 'disabled' },
+    }),
+  });
+  await expect(updateWatchlist(id, () => [added])).resolves.toBe(
+    'subscription-disabled',
+  );
+});

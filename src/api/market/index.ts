@@ -47,6 +47,8 @@ import {
 } from '../marketWebModel';
 import { openMarketStream } from '../marketWebStream';
 import { chartAccessError, projectionTrack, readChartHistory } from './bars';
+import { readPartitionCatalog } from './partitions';
+import { readMarketSamples } from './recentRecords';
 import { collectPages, http } from './request';
 import { readSelection } from './selection';
 import { readWindow } from './wal';
@@ -56,6 +58,11 @@ const path = { id: 'default' };
 const product = 'restricted_market_data';
 
 type WatchOptions = Parameters<NonNullable<MarketDataAdapter['watch']>>[1];
+
+function unsupportedMessage(watchlist: Watchlist | undefined) {
+  const count = watchlist?.unsupported_instrument_ids?.length ?? 0;
+  return count > 0 ? `已保存，${count} 个标的不支持订阅。` : undefined;
+}
 
 export function createWebMarketAdapter(): MarketDataAdapter & {
   start(): () => void;
@@ -73,6 +80,7 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
   let approvedInstruments: MarketInstrument[] = [];
   let tracks: Track[] = [];
   const windows = new Map<string, ProductWindow>();
+  const samples: Parameters<typeof readMarketSamples>[2] = new Map();
   let statuses = new Map<string, InstrumentStatus>();
   let benchmarks = new Map<Benchmark, BenchmarkReading>();
   let radar = new Map<string, WatchlistRadarSeries>();
@@ -120,6 +128,7 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
     benchmarks.clear();
     radar.clear();
     windows.clear();
+    samples.clear();
     watchlists.clear();
     groupStates.clear();
     focus = undefined;
@@ -212,6 +221,15 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
       const discovered = await Promise.allSettled(
         permitted.map(async (item) => {
           const key = item.source + '/' + item.product;
+          try {
+            const projection = await readPartitionCatalog(item, signal);
+            signal.throwIfAborted();
+            windows.delete(key);
+            return { kind: 'indexed' as const, projection };
+          } catch (error) {
+            if (!(error instanceof WebRequestError) || error.status !== 404)
+              throw error;
+          }
           const window = await readWindow(
             item,
             signal,
@@ -220,7 +238,7 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
           );
           signal.throwIfAborted();
           windows.set(key, window);
-          return window;
+          return { kind: 'legacy' as const, window };
         }),
       );
       if (signal.aborted) return;
@@ -235,7 +253,18 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
       const available = discovered.flatMap((item) =>
         item.status === 'fulfilled' ? [item.value] : [],
       );
-      const view = marketTracks(available);
+      const view = marketTracks(
+        available.flatMap((item) =>
+          item.kind === 'legacy' ? [item.window] : [],
+        ),
+      );
+      for (const item of available) {
+        if (item.kind !== 'indexed') continue;
+        const projection = item.projection;
+        for (const [id, instrument] of projection.instruments)
+          if (!view.instruments.has(id)) view.instruments.set(id, instrument);
+        view.tracks.push(...projection.tracks);
+      }
       const approvedIds = new Set(
         view.tracks.map(({ partition }) => partition.instrument_id),
       );
@@ -262,11 +291,8 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
       tracks = view.tracks;
       statuses = new Map(observed.map((item) => [item.instrument, item]));
       radar = readMarketWatchlistRadar(tracks, statuses);
-      benchmarks = readMarketBenchmarks(
-        tracks,
-        statuses,
-        discovered.some((item) => item.status === 'rejected'),
-      );
+      const incomplete = discovered.some((item) => item.status === 'rejected');
+      benchmarks = readMarketBenchmarks(tracks, statuses, incomplete);
       acceptWatchlist('default', saved.data);
       // A catalog reply can predate a focus write and its readback.
       if (focusWriteVersion === previousFocusWriteVersion)
@@ -279,6 +305,31 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
           : 'unavailable';
       publish();
       if (current) void loadCurrent();
+      if (tracks.some((track) => track.indexed)) {
+        const watched = new Set(
+          [...watchlists.values()].flatMap(
+            ({ instrument_ids }) => instrument_ids,
+          ),
+        );
+        const sampled = await readMarketSamples(
+          tracks,
+          watched,
+          samples,
+          signal,
+        );
+        if (signal.aborted) return;
+        if (sampled.errors.some(denied)) {
+          revoke();
+          return;
+        }
+        radar = readMarketWatchlistRadar(sampled.tracks, statuses);
+        benchmarks = readMarketBenchmarks(
+          sampled.tracks,
+          statuses,
+          incomplete || sampled.errors.length > 0,
+        );
+        publish();
+      } else samples.clear();
     } catch (error) {
       if (signal.aborted) return;
       if (denied(error)) revoke();
@@ -503,6 +554,17 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
       else if (
         !signal.aborted &&
         error instanceof WebRequestError &&
+        error.code === 'unsupported_depth_focus'
+      ) {
+        message = '此标的不支持深度焦点。';
+        try {
+          await readSaved(signal);
+        } catch (readError) {
+          if (!signal.aborted && denied(readError)) revoke();
+        }
+      } else if (
+        !signal.aborted &&
+        error instanceof WebRequestError &&
         error.status === 409
       ) {
         message = '自选已在其他页面更新，请核对后重试。';
@@ -614,18 +676,20 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
       return busy;
     },
     get message() {
-      return message;
+      return message ?? unsupportedMessage(watchlists.get('default'));
     },
     group,
     readGroup,
-    groupMessage: (id) => (messageGroup === id ? message : undefined),
+    groupMessage: (id) =>
+      (messageGroup === id ? message : undefined) ??
+      unsupportedMessage(watchlists.get(id)),
     save(instrument_ids, id = 'default') {
       const readSaved = (signal: AbortSignal) => readWatchlist(id, signal);
       return write(
         async (headers, signal) => {
           const watchlist = watchlists.get(id);
           if (!watchlist) throw new Error('Watchlist revision unavailable');
-          const { data } = await putWatchlist({
+          const { data, response } = await putWatchlist({
             ...http(signal),
             headers,
             path: { id },
@@ -634,7 +698,14 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
               instrument_ids: [...instrument_ids],
             },
           });
-          if (!signal.aborted && catalog === 'ready') acceptWatchlist(id, data);
+          if (!signal.aborted && catalog === 'ready') {
+            acceptWatchlist(id, data);
+            if (
+              response.headers.get('x-finance-subscription-state') ===
+              'disabled'
+            )
+              message = '自选已保存，行情采集未启用。';
+          }
         },
         readSaved,
         id === 'default' ? refreshCatalog : readSaved,
@@ -650,7 +721,7 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
 
       return write(
         async (headers, signal) => {
-          const { data } = await setMarketDepthFocus({
+          const { data, response } = await setMarketDepthFocus({
             ...http(signal),
             headers,
             body: instrument_id
@@ -658,6 +729,11 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
               : { action: 'clear' },
           });
           applyFocus(data.instrument_id, signal);
+          if (
+            !signal.aborted &&
+            response.headers.get('x-finance-subscription-state') === 'disabled'
+          )
+            message = '焦点已保存，行情采集未启用。';
         },
         async (signal) => {
           const { data } = await getMarketDepthFocus(http(signal));
@@ -806,6 +882,7 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
         catalogWork?.abort();
         stopEvents?.();
         windows.clear();
+        samples.clear();
         watchlists.clear();
         groupStates.clear();
         approvedInstruments = [];

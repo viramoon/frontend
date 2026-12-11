@@ -17,6 +17,11 @@ import {
   wireTime,
   type Track,
 } from '../marketWebModel';
+import {
+  indexedCoverage,
+  midnightNanos,
+  readPartitionRecords,
+} from './partitions';
 import { http } from './request';
 import { historyLimit, offset, viewWindow } from './wal';
 
@@ -34,6 +39,17 @@ function bookWindow(track: Track) {
 }
 
 export function readQuote(track: Track, options: ReturnType<typeof http>) {
+  if (track.indexed) {
+    return readIndexedBook(track, undefined, options.signal).then(
+      ({ event, asOf }) => ({
+        bid: event?.bids[0],
+        ask: event?.asks[0],
+        time: event?.asOf ?? asOf,
+        state: event ? ('observed' as const) : ('unknown' as const),
+        event,
+      }),
+    );
+  }
   return marketQuotes({ ...options, query: bookWindow(track) }).then(
     ({ data }) => {
       checkView(data, track);
@@ -59,12 +75,50 @@ export function readQuote(track: Track, options: ReturnType<typeof http>) {
   );
 }
 
+async function readIndexedBook(
+  track: Track,
+  until: string | undefined,
+  signal: AbortSignal,
+) {
+  const until_available_ns = midnightNanos(until);
+  let page = await readPartitionRecords(track, signal, { until_available_ns });
+  const eligible = ({ event }: (typeof page.records)[number]) =>
+    matches(event, track) &&
+    (!until || wireTime(event.first_available_ts) < until);
+  const records = page.records.filter(eligible);
+  // A book always needs a verified snapshot. Read a bounded prefix of older pages.
+  for (
+    let pages = 1;
+    pages < 4 &&
+    page.next_before &&
+    !records.some(({ event }) => event.kind === 'snapshot');
+    pages++
+  ) {
+    page = await readPartitionRecords(track, signal, {
+      before: page.next_before,
+      until_available_ns,
+    });
+    records.unshift(...page.records.filter(eligible));
+  }
+  const folded = foldBook(records);
+  return {
+    event: folded?.kind === 'snapshot' ? folded : undefined,
+    coverage: indexedCoverage(
+      records.length,
+      page.through,
+      !folded && page.next_before != null,
+    ),
+    asOf: page.as_of,
+  };
+}
+
 export async function readBook(
   track: Track,
   until: string | undefined,
   asOf: string | undefined,
   signal: AbortSignal,
 ) {
+  if (track.indexed) return readIndexedBook(track, until, signal);
   const recorded = track.window.records.filter(
     ({ event }) =>
       matches(event, track) &&
@@ -102,22 +156,25 @@ export async function readBook(
   };
 }
 
-export function readDerivatives(
+export async function readDerivatives(
   track: Track,
   options: ReturnType<typeof http>,
 ) {
-  return marketDerivatives({ ...options, query: viewWindow(track) }).then(
-    ({ data }) => {
-      checkView(data, track);
-      const event = [
-        ...historyRows(data.records, track, 'perpetual_context').values(),
-      ].at(-1);
-      if (event?.kind !== 'perpetual_context') return;
-      return {
-        mark: decimal(event.payload.mark_price),
-        fundingRate: decimal(event.payload.funding_rate),
-        openInterest: decimal(event.payload.open_interest),
-      };
-    },
-  );
+  const data = track.indexed
+    ? await readPartitionRecords(track, options.signal)
+    : await marketDerivatives({ ...options, query: viewWindow(track) }).then(
+        ({ data }) => {
+          checkView(data, track);
+          return data;
+        },
+      );
+  const event = [
+    ...historyRows(data.records, track, 'perpetual_context').values(),
+  ].at(-1);
+  if (event?.kind !== 'perpetual_context') return;
+  return {
+    mark: decimal(event.payload.mark_price),
+    fundingRate: decimal(event.payload.funding_rate),
+    openInterest: decimal(event.payload.open_interest),
+  };
 }

@@ -1,5 +1,11 @@
 import type { InstrumentStatus } from './generated/types.gen';
-import { decimal, historyRows, tradeTime, type Track } from './marketWebModel';
+import {
+  decimal,
+  historyRows,
+  tradeTime,
+  u64,
+  type Track,
+} from './marketWebModel';
 import { bookDecimal } from '../domain/market/orderBook';
 import {
   benchmarkSymbols,
@@ -17,6 +23,15 @@ const instruments: Record<Benchmark, readonly string[]> = {
   ETH: ['ETH-USDT.BINANCE', 'ETHUSDT.BINANCE', 'ETH-USD-PERP.HYPERLIQUID'],
 };
 
+const benchmarkInstruments = new Set(Object.values(instruments).flat());
+
+export function isBenchmarkTrack(track: Track) {
+  return (
+    (track.kind === 'trade' || track.kind === 'bar_closed') &&
+    benchmarkInstruments.has(track.partition.instrument_id)
+  );
+}
+
 function decimalChange(latest: string, previous: string) {
   const places = Math.max(
     latest.split('.')[1]?.length ?? 0,
@@ -33,29 +48,44 @@ function decimalChange(latest: string, previous: string) {
     : sign + digits;
 }
 
+function newestTradeFirst(left: string, right: string) {
+  const [leftEpoch, leftSequence] = left.split('/').map(u64);
+  const [rightEpoch, rightSequence] = right.split('/').map(u64);
+  if (leftEpoch !== rightEpoch) return leftEpoch > rightEpoch ? -1 : 1;
+  return leftSequence === rightSequence
+    ? 0
+    : leftSequence > rightSequence
+      ? -1
+      : 1;
+}
+
 function sampleForTrack(track: Track) {
   if (track.kind !== 'trade' && track.kind !== 'bar_closed') return;
   try {
-    const rows = new Map<string, string>();
-    for (const event of historyRows(
+    const rows = new Map<string, { asOf: string; price: string }>();
+    for (const [id, event] of historyRows(
       track.window.records,
       track,
       track.kind,
-    ).values()) {
-      if (event.kind === 'trade')
-        rows.set(tradeTime(event), decimal(event.payload.price));
-      if (event.kind === 'bar_closed')
-        rows.set(tradeTime(event), decimal(event.payload.close));
+    )) {
+      const asOf = tradeTime(event);
+      if (event.kind === 'trade') {
+        rows.set(id, { asOf, price: decimal(event.payload.price) });
+      } else if (event.kind === 'bar_closed') {
+        rows.set(asOf, { asOf, price: decimal(event.payload.close) });
+      }
     }
-    const [[asOf, price] = [], [, previous] = []] = [...rows].sort(
-      ([left], [right]) => right.localeCompare(left),
+    const [latest, previous] = [...rows].sort(
+      ([leftId, left], [rightId, right]) =>
+        right.asOf.localeCompare(left.asOf) ||
+        (track.kind === 'trade' ? newestTradeFirst(leftId, rightId) : 0),
     );
-    if (asOf === undefined || price === undefined) return;
+    if (!latest) return;
+    const { asOf, price } = latest[1];
     return {
       price,
       asOf,
-      change:
-        previous === undefined ? undefined : decimalChange(price, previous),
+      change: previous ? decimalChange(price, previous[1].price) : undefined,
       changeBasis: track.kind === 'trade' ? '较前笔' : '较同周期前收',
       source: `${track.partition.source} · ${track.partition.product} · ${track.kind === 'trade' ? '成交' : '收盘'}`,
     };

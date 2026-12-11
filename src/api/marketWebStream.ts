@@ -24,8 +24,13 @@ export function openMarketStream({
   onDenied: () => void;
   onUnavailable: () => void;
 }) {
-  const baseline = track.snapshot ? u64(track.snapshot.position) - 1n : 0n;
+  const snapshot =
+    track.indexed?.latestSnapshotPosition ?? track.snapshot?.position;
+  const baseline = snapshot ? u64(snapshot) - 1n : 0n;
   const durable = u64(track.window.durable);
+  // A delta needs a snapshot and continuity proof on the server's replay.
+  if (track.indexed && (!snapshot || durable - baseline > 512n))
+    return () => {};
   let after = durable - baseline <= 512n ? baseline : durable;
   let state = initial
     ? applyBookEvent(waitingForBook, initial)
@@ -74,6 +79,7 @@ export function openMarketStream({
     connection.onclose = () => {
       if (stopped || socket !== connection) return;
       socket = undefined;
+      if (track.indexed) after = baseline;
       if (checking) {
         checking = false;
         connect();

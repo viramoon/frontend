@@ -9,8 +9,13 @@ import {
   u64,
   type Track,
 } from '../marketWebModel';
+import {
+  indexedCoverage,
+  midnightNanos,
+  readPartitionRecords,
+} from './partitions';
 import { http } from './request';
-import { historyLimit, offset, pageEnd, viewWindow } from './wal';
+import { historyLimit, offset, scannedPageEnd, viewWindow } from './wal';
 
 type HistoryDates = { from?: string; until?: string };
 
@@ -19,6 +24,20 @@ export async function readTrades(
   dates: HistoryDates,
   signal: AbortSignal,
 ) {
+  if (track.indexed) {
+    const page = await readPartitionRecords(track, signal, {
+      from_ns: midnightNanos(dates.from),
+      until_ns: midnightNanos(dates.until),
+    });
+    return {
+      rows: tradeRows(page.records, track),
+      coverage: indexedCoverage(
+        page.records.length,
+        page.through,
+        page.next_before != null,
+      ),
+    };
+  }
   if (!dates.from && !dates.until) {
     const { data } = await marketTrades({
       ...http(signal),
@@ -79,16 +98,22 @@ export async function readTrades(
     });
     checkView(data, track);
     const coverage = data.coverage;
-    const end = pageEnd(after, through, historyLimit);
-    const next = end < u64(through) ? String(end) : null;
+    const position = u64(after);
+    const end = scannedPageEnd(
+      position,
+      u64(through),
+      historyLimit,
+      coverage.scanned_records,
+      coverage.next_after ?? null,
+    );
     if (
+      end === undefined ||
       coverage.after !== after ||
       coverage.through !== through ||
       u64(coverage.durable_through) < u64(through) ||
-      (coverage.next_after ?? null) !== next ||
-      BigInt(coverage.scanned_records) !== end - u64(after) ||
       data.records.some(
-        ({ position }) => u64(position) <= u64(after) || u64(position) > end,
+        (record) =>
+          u64(record.position) <= position || u64(record.position) > end,
       )
     )
       throw new Error('Incomplete trade page');

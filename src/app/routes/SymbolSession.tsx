@@ -107,6 +107,10 @@ export function SymbolSession({
         market?.refresh();
         if (result === 'subscription-unconfirmed')
           throw new Error('自选已保存，订阅需求未获确认。');
+        if (result === 'subscription-rejected')
+          throw new Error('自选已保存，部分标的不支持订阅。');
+        if (result === 'subscription-disabled')
+          throw new Error('自选已保存，行情采集未启用。');
         return;
       }
       const { fixtureAdapter } = await import(
@@ -149,6 +153,10 @@ export function SymbolSession({
       void market?.readGroup?.(id);
       if (result === 'subscription-unconfirmed')
         throw new Error('分组已保存，订阅需求未获确认。');
+      if (result === 'subscription-rejected')
+        throw new Error('分组已保存，部分标的不支持订阅。');
+      if (result === 'subscription-disabled')
+        throw new Error('分组已保存，行情采集未启用。');
     });
   }
 

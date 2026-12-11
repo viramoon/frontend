@@ -4,7 +4,7 @@
 
 离线浏览器用例读取本地构建，并拦截模拟的系统状态、示例回测、管理员能力检查、W8 敞口和场所深度响应。[浏览器测试边界](../../docs/data-guard.md#浏览器测试)
 
-仪表盘使用 `statusOptions` 和 `sampleOptions` 获取系统与示例摘要。历史回测工作台读取公共目录、列表与详情。历史提交与原键确认携带临时 Bearer 令牌，配置回测使用管理会话。两种工作台都用同一 `Idempotency-Key` 提交和确认。[作业请求](backtestsWeb.ts)
+仪表盘使用 `statusOptions` 和 `sampleOptions` 获取系统与示例摘要。历史回测工作台读取公共目录、列表与详情。历史和配置回测的列表都请求 `include_summary=false`，报告在查看详情或比较选中的作业时读取。历史提交与原键确认携带临时 Bearer 令牌，配置回测使用管理会话。两种工作台都用同一 `Idempotency-Key` 提交和确认。[作业请求](backtestsWeb.ts)
 
 调用生成客户端时，用 `auth: bearerAuth(token)` 按契约的认证方案传入令牌。回调只向 HTTP Bearer 方案提供令牌，由客户端写入 `Authorization`。管理员会话 Cookie 由浏览器随同源请求管理。
 
@@ -78,11 +78,11 @@ K 线发布序列经生成客户端读取 `GET /api/v1/market/chart`。浏览器
 
 券商线路预算通过 W8 的 `GET /api/v1/market/subscriptions/budget` 读取。页面显示 `account_lines` 上限、`reserve_lines` 预留、`stock_lines` 常驻、`hot_lines` 热点及 `rotation_lines` 轮换行数。预算接口明确返回 `finance_contract_pending` 或无法提供有效预算时显示「券商线路额度待接入」。Web 订阅槽位独立读取 `GET /api/v1/market/subscriptions` 的 `web.active`、`web.limit` 与 `web.available`。其中 `finance_lines` 是兼容字段，券商状态以 W8 响应为准。管理员权限确认后同时发起目录和两项额度读取，空目录或目录读取失败时仍展示取得的额度。HTTP 401 触发会话撤回流程。
 
-`BookSource.availableFrom` 和 `MarketReading.tradesAvailableFrom` 取同一分区可用的首个快照或逐笔 `first_available_ts` 的 UTC 日期。样本时间以交易所时间为准，缺少交易所时间时按接收时间显示。适配器以产品持久水位为固定截止位置，从零开始沿 `next_after` 校验授权 WAL 的连续页。已验证检查点和数据仅驻留在当前授权视图内存中，刷新从该位置续读，撤权或离开页面时清除。
+适配器优先通过 `/market/projection/market-partitions` 分页取得获准展示的标的、分区、可用起点、最近快照和投影水位。打开页面读取目录，选中标的后通过 `/market/projection/market-partition-records` 按分区和投影水位查询有限记录。基准和已加载自选组的小时线按需读取少量记录，分区末位置和许可一致时复用缓存。目录接口返回 404 的产品沿用原有 WAL 适配器，从产品持久前缀按 `next_after` 续读，允许因字节上限提前返回的短页。数据仅驻留当前授权视图的内存，撤权或离开页面时清除。
 
-逐笔在 UTC 半开区间内使用与显示一致的时间。适配器先从已验证 WAL 查出覆盖所选记录的位置范围，再携带同一个 `through` 翻完逐笔 REST 页。W2a REST 的日期参数只匹配交易所时间。缺少交易所时间的记录按接收时间筛选，再从已验证 WAL 按位置合并，界面显示实际扫描范围。盘口有结束日时用该日午夜前一纳秒作为 `as_of`。默认视图和日期筛选共用重建规则，快照和连续增量跨越单个 REST 页时，从已验证 WAL 重放至选定位置，再建立实时订阅。完全早于对应采集起点的区间跳过该细节请求。调整日期时取消旧读取。[日期与覆盖语义](../features/market/README.md#数据类别与覆盖)
+逐笔在 UTC 半开区间内按交易所时间筛选，缺少交易所时间时用接收时间。投影适配器单次返回最新一页，显示是否有更早记录。投影盘口用结束日午夜前的首次可用时间过滤，最多查四页以核对快照与后续增量。原有 WAL 适配器按固定 `through` 翻页，用过滤前的 `scanned_records` 验证游标，并从已验证 WAL 补入只有接收时间的逐笔。完全早于对应采集起点的区间跳过细节读取，调整日期时取消旧请求。[日期与覆盖语义](../features/market/README.md#数据类别与覆盖)
 
-[同源行情 WebSocket](marketWebStream.ts) 读取 `/api/v1/stream/market` 的 F1 帧和 web 控制帧；用 WAL checkpoint 续接，使用 bigint 校验分区序号，快照后才应用连续盘口增量。断连、缺口或重置时清除盘口，重新用 REST 与 WAL 建立快照。原生 EventSource 读取 `/api/v1/events` 的 `permissions` 与 `reset`；权限撤回清除可见数据、关闭两个流并取消 REST。合成适配器用于显式回放和测试。[W6 契约差异](#w6-契约差异)
+[同源行情 WebSocket](marketWebStream.ts) 读取 `/api/v1/stream/market` 的 F1 帧和 web 控制帧，使用 bigint 校验分区序号。投影视图仅在最近快照与产品投影水位相距不超过 512 个 WAL 位置时打开流，从快照之前开始重放。快照超出该窗口时，页面按周期读取投影。断连、缺口或重置时清除旧盘口，重新建立快照。原生 EventSource 读取 `/api/v1/events` 的 `permissions` 与 `reset`，权限撤回清除可见数据、关闭两个流并取消 REST。合成适配器用于显式回放和测试。[W6 契约差异](#w6-契约差异)
 
 行情 WebSocket 和期权观察 SSE 的重试从 1 秒上限开始指数退避，每次在 0 到当次上限之间均匀抽取等待时间。后台将当次上限扩大至四倍，并与前台共用 15 秒的硬上限。切回前台立即执行排队重试。仍连接的流会检查最近 30 秒内是否确认了订阅或收到通过校验的数据，期权 SSE 的保活也计入。无近期活动时，行情释放旧连接后用同一 checkpoint 重开，期权用最近已应用的游标重开。检查期间保留已确认数据，行情数据本身的陈旧标记继续由上游状态决定。
 

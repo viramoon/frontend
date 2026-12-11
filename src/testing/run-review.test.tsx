@@ -218,14 +218,19 @@ async function mount({
             subject: 'admin',
             products: ['strategy_research', 'restricted_market_data'],
           });
-        case '/api/v1/backtests':
-          if (comparison) return Response.json({ items: comparableJobs });
-          return Response.json({
-            items: url.searchParams.has('cursor')
+        case '/api/v1/backtests': {
+          expect(url.searchParams.get('include_summary')).toBe('false');
+          const nextPage = url.searchParams.has('cursor');
+          const items = comparison
+            ? comparableJobs
+            : nextPage
               ? [job(18), job(19)]
-              : [job(17)],
-            next_cursor: url.searchParams.has('cursor') ? null : 17,
+              : [job(17)];
+          return Response.json({
+            items: items.map((item) => ({ ...item, summary: null })),
+            next_cursor: comparison || nextPage ? null : 17,
           });
+        }
         case '/api/v1/backtests/17':
           return Response.json(
             job(
