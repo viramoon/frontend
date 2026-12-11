@@ -63,7 +63,10 @@ export function InstrumentSearch({ replay }: { replay: boolean }) {
     if (destination === 'screen') {
       const params = new URLSearchParams(terminalHref('', location.search));
       params.set('view', 'screener');
-      if (replay) params.set('market', 'replay');
+      if (replay) {
+        params.set('market', 'replay');
+        params.set('research', 'replay');
+      }
       void navigate(`${routeRegistry.factors.path}?${params}`);
     } else if (instrument) {
       void navigate(

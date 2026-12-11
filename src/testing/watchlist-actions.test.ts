@@ -56,8 +56,11 @@ it('appends deduplicated items against the latest revision and skips repeated id
 
 it('does not retry across a competing revision or write for an unauthorized session', async () => {
   mockRead.mockResolvedValue(snapshot(4, [first]));
-  mockWrite.mockRejectedValue(new Error('version conflict'));
-  vi.mocked(requestStatus).mockReturnValue(409);
+  const conflict = new Error('version conflict');
+  mockWrite.mockRejectedValue(conflict);
+  vi.mocked(requestStatus).mockImplementation((error) =>
+    error === conflict ? 409 : undefined,
+  );
   await expect(updateWatchlist(id, () => [added])).rejects.toThrow(
     '其他页面更新',
   );

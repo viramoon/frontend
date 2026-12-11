@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../app/routes/AppRoutes';
 import { MarketSession } from '../app/routes/MarketSession';
 import { SymbolSession } from '../app/routes/SymbolSession';
@@ -30,6 +30,23 @@ function mount(path: string, children = <AppRoutes />) {
     </QueryClientProvider>,
   );
 }
+
+beforeEach(() => {
+  Object.defineProperties(HTMLDialogElement.prototype, {
+    showModal: {
+      configurable: true,
+      value(this: HTMLDialogElement) {
+        this.setAttribute('open', '');
+      },
+    },
+    close: {
+      configurable: true,
+      value(this: HTMLDialogElement) {
+        this.removeAttribute('open');
+      },
+    },
+  });
+});
 
 afterEach(() => {
   cleanup();
@@ -60,9 +77,14 @@ it('opens screen and routes replay flow to the matching underlying with Ctrl+K',
     await screen.findByRole('combobox', { name: '标的代码、名称或类别' }),
     'screen{Enter}',
   );
-  expect(screen.getByLabelText('当前地址')).toHaveTextContent(
-    '/factors?view=screener&market=replay',
+  const address = new URL(
+    screen.getByLabelText('当前地址').textContent ?? '',
+    'https://frontend.invalid',
   );
+  expect(address.pathname).toBe('/factors');
+  expect(address.searchParams.get('view')).toBe('screener');
+  expect(address.searchParams.get('market')).toBe('replay');
+  expect(address.searchParams.get('research')).toBe('replay');
   expect(http).not.toHaveBeenCalled();
 });
 
