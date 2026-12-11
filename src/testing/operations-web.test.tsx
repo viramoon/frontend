@@ -11,7 +11,7 @@ import {
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import type {
   Alert,
   ChannelTest,
@@ -79,6 +79,10 @@ const alert: Alert = {
 
 let client: QueryClient;
 
+beforeAll(async () => {
+  await import('../app/routes/OperationsRoutes');
+});
+
 function mount(path: string) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -119,6 +123,67 @@ function expectWrite(request: Request) {
   expect(request.headers.get('Origin')).toBe(location.origin);
   expect(request.credentials).toBe('same-origin');
 }
+
+it('filters business and operations alerts without dropping acknowledgement and delivery status', async () => {
+  const business: Alert = {
+    ...alert,
+    id: '10000000-0000-4000-8000-000000000006',
+    condition: 'price_breakout',
+    sequence: '9007199254741000',
+  };
+  const completed: Alert = {
+    ...alert,
+    id: '10000000-0000-4000-8000-000000000007',
+    condition: 'backtest_completed',
+    sequence: '9007199254741001',
+    deliveries: [],
+  };
+  const user = userEvent.setup();
+  const { unexpected } = mockWeb((url, request) => {
+    if (url.pathname === capabilities) return Response.json(admin);
+    if (url.pathname === alerts)
+      return Response.json({ items: [completed, business, alert] });
+    if (url.pathname.endsWith('/silence'))
+      return Response.json({ active: false, silence: null });
+    if (
+      url.pathname === `${alerts}/${business.id}/ack` &&
+      request.method === 'POST'
+    ) {
+      expectWrite(request);
+      business.acknowledged_at = time;
+      return Response.json(business);
+    }
+    throw new Error('Unexpected request');
+  });
+  mount('/alerts');
+  expect(
+    await screen.findByRole('region', { name: '采集源不可用' }),
+  ).toBeVisible();
+  const select = screen.getByRole('combobox', { name: '告警类别' });
+  await user.selectOptions(select, 'business');
+  expect(screen.queryByRole('region', { name: '采集源不可用' })).toBeNull();
+  expect(
+    within(screen.getByRole('region', { name: '回测完成' })).getByText(
+      '已触发',
+    ),
+  ).toBeVisible();
+  const card = within(screen.getByRole('region', { name: '收盘价突破阈值' }));
+  expect(card.getByText('业务告警')).toBeVisible();
+  expect(card.getByText('投递失败')).toBeVisible();
+  const unacknowledged = screen.getByRole('checkbox', {
+    name: '只看尚未确认的持续告警',
+  });
+  await user.click(unacknowledged);
+  expect(screen.queryByRole('region', { name: '回测完成' })).toBeNull();
+  await user.click(card.getByRole('button', { name: '确认告警' }));
+  expect(await screen.findByText('没有符合条件的告警')).toBeVisible();
+  await user.selectOptions(select, 'operations');
+  const operations = within(
+    screen.getByRole('region', { name: '采集源不可用' }),
+  );
+  expect(operations.getByText('运维告警')).toBeVisible();
+  expect(unexpected).toEqual([]);
+});
 
 it('loads W3 alerts, follows the exact cursor, and acknowledges through the generated same-origin client', async () => {
   let acknowledgedAt: string | null = null;

@@ -1,7 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import type { Alert, AlertsAdapter } from '../../domain/operations';
+import type {
+  Alert,
+  AlertCondition,
+  AlertsAdapter,
+} from '../../domain/operations';
 import {
   conditionLabels,
   DeliveryDetails,
@@ -19,6 +23,31 @@ const inactiveLabels: Record<NonNullable<Alert['inactiveReason']>, string> = {
   backup_no_alert: '当前备份水位未告警',
   backup_timeout_unconfirmed: '当前未确认恢复点超时',
 };
+
+const businessConditions = new Set<AlertCondition>([
+  'backtest_failed',
+  'backtest_completed',
+  'market_anomaly',
+  'price_breakout',
+  'price_breakdown',
+  'rapid_price_move',
+  'volume_spike',
+  'option_premium_spike',
+  'gamma_flip_touch',
+  'call_wall_touch',
+  'put_wall_touch',
+]);
+const oneTimeConditions = new Set<AlertCondition>([
+  'backtest_failed',
+  'backtest_completed',
+  'option_premium_spike',
+]);
+const categories = { operations: '运维告警', business: '业务告警' };
+type Category = keyof typeof categories;
+
+function categoryOf(condition: AlertCondition): Category {
+  return businessConditions.has(condition) ? 'business' : 'operations';
+}
 
 function AlertCard({
   alert,
@@ -51,6 +80,9 @@ function AlertCard({
         {unverifiedBackup ? 'Drive 恢复水位事件' : conditionLabels[condition]}
       </h2>
       <p>
+        <span className="operations-badge">
+          {categories[categoryOf(condition)]}
+        </span>{' '}
         <span className="operations-badge" data-status={severity}>
           {severityLabels[severity]}
         </span>{' '}
@@ -59,7 +91,9 @@ function AlertCard({
             ? '恢复水位当前无法核验'
             : '未触发'
           : active
-            ? '持续中'
+            ? oneTimeConditions.has(condition)
+              ? '已触发'
+              : '持续中'
             : inactiveReason
               ? inactiveLabels[inactiveReason]
               : '已恢复'}
@@ -162,8 +196,14 @@ export function Alerts({
     refetchInterval: 30_000,
   });
   const [onlyUnacknowledged, setOnlyUnacknowledged] = useState(false);
+  const [category, setCategory] = useState<Category | 'all'>('all');
   const visible = alerts.data?.filter(
-    (alert) => !onlyUnacknowledged || (alert.active && !alert.acknowledgedAt),
+    (alert) =>
+      (category === 'all' || categoryOf(alert.condition) === category) &&
+      (!onlyUnacknowledged ||
+        (alert.active &&
+          !alert.acknowledgedAt &&
+          !oneTimeConditions.has(alert.condition))),
   );
 
   return (
@@ -173,6 +213,19 @@ export function Alerts({
       {visible && !alerts.isError ? (
         <>
           <div className="operations-actions">
+            <label>
+              告警类别
+              <select
+                value={category}
+                onChange={(event) =>
+                  setCategory(event.target.value as Category | 'all')
+                }
+              >
+                <option value="all">全部类别</option>
+                <option value="operations">{categories.operations}</option>
+                <option value="business">{categories.business}</option>
+              </select>
+            </label>
             <label className="operations-checkbox">
               <input
                 type="checkbox"
