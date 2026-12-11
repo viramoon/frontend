@@ -68,6 +68,8 @@ W2a REST WAL 可返回新事件。永续摘要沿用 `/market/derivatives` 中�
 
 [W2a web 适配器](marketWeb.ts) 实现 [MarketDataAdapter](../domain/market/marketData.ts)。正式行情路由先检查 `restricted_market_data` 管理员会话，再经唯一生成客户端读取标的和产品、WAL 与水位、K 线、指标列、最优报价、盘口、逐笔和永续上下文。读取使用 `no-store`。默认自选 GET/PUT 使用 `default` 自选 ID 和服务端 revision，409 后读回服务器状态。深度焦点可设置或清除，写入带 Origin 和 CSRF。W15 订阅需求转发失败时，适配器用对应 GET 核对 web 保存的选择。[第 3 批契约差异](#第-3-批契约差异)
 
+[原导入入口](marketWeb.ts) 继续导出 `createWebMarketAdapter`。适配器的目录、会话与选中标的状态集中在 [market/index.ts](market/index.ts)。[selection.ts](market/selection.ts) 汇总所选标的的读取结果与拒绝状态，[quotes.ts](market/quotes.ts)、[trades.ts](market/trades.ts) 和 [bars.ts](market/bars.ts) 分别处理报价与盘口、逐笔、K 线与指标。[wal.ts](market/wal.ts) 验证产品窗口和位置，[request.ts](market/request.ts) 提供共用的请求选项与分页读取。
+
 K 线发布序列经生成客户端读取 `GET /api/v1/market/chart`。浏览器从获准显示的 WAL 产品选择标的、来源和产品，并核对返回的周期、复权口径和许可。指标请求采用 finance 已有的版本化配置，精确数值、预热和缺值按发布顺序读取。对应周期未发布时，已验证的 WAL 或授权发布细周期可用于完整时间桶聚合。基准读取与主图分别校验来源，已有回测成交使用同源作业详情 GET 并按标的、币种和时间匹配。[行情终端](../features/market/README.md)
 
 顶栏搜索和行情页面共享同一授权行情适配器。搜索只包含已通过产品、许可和分区验证的标的，行情页仍可展示既有诊断状态。默认自选继续自动读取 `default`。选中额外分组后用同一 `GET/PUT /watchlists/{id}` 读取或保存 `us-stocks`、`crypto-perps` 和 `option-anomalies`。每组单独读取 revision，409 或转发结果未知时核对同一 ID。正式组成员仅在当前授权适配器中缓存，保存由 web 持久化。服务端沿用既有组并集语义。[分组操作](../features/market/README.md#搜索与自选分组)
