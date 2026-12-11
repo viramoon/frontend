@@ -89,6 +89,8 @@ export function RunComparison({
   const columns = details.map((detail, index) => ({
     id: ids[index],
     detail,
+    request:
+      detail.isSuccess && !detail.isPaused ? detail.data?.request : undefined,
     performance:
       detail.isSuccess &&
       !detail.isPaused &&
@@ -130,6 +132,34 @@ export function RunComparison({
               </tr>
             </thead>
             <tbody>
+              <tr>
+                <th scope="row">策略版本</th>
+                {columns.map(({ id, request }) => (
+                  <td key={id}>
+                    {request ? (
+                      <code>
+                        {request.revision.id}@{request.revision.version}
+                      </code>
+                    ) : (
+                      '不可用'
+                    )}
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <th scope="row">数据集</th>
+                {columns.map(({ id, request }) => (
+                  <td key={id}>{request?.datasetId ?? '不可用'}</td>
+                ))}
+              </tr>
+              <tr>
+                <th scope="row">请求时间窗（结束日不含）</th>
+                {columns.map(({ id, request }) => (
+                  <td key={id}>
+                    {request ? `${request.start} 至 ${request.end}` : '不可用'}
+                  </td>
+                ))}
+              </tr>
               <tr>
                 <th scope="row">数据覆盖</th>
                 {columns.map(({ id, detail, performance }) => (

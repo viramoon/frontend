@@ -18,6 +18,7 @@ import {
   PendingSubmission,
 } from './ResearchStates';
 import { RunCharts } from './RunCharts';
+import { CloneRunSetup } from './CloneRunSetup';
 import type { RunSubmission } from './useRunSubmission';
 import { FillReview } from './FillReview';
 import {
@@ -213,6 +214,12 @@ export function RunWorkbench({
           {!detail.isError && detail.data && (
             <>
               <RunParameters request={detail.data.request} />
+              <CloneRunSetup
+                key={`clone:${detail.data.id}`}
+                adapter={adapter}
+                request={detail.data.request}
+                submission={submission}
+              />
               {active(detail.data.status) && (
                 <p role="status" className="job-note">
                   作业状态会自动更新。
