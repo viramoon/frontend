@@ -19,6 +19,7 @@ import type {
   TestView,
 } from '../api/generated/types.gen';
 import { AppRoutes } from '../app/routes/AppRoutes';
+import { visitOperationsPage } from './navigation';
 
 const base = '/api/v1/integrations';
 const backupPath = '/api/v1/backup/status';
@@ -584,8 +585,7 @@ it('uses web Drive age and alert while the observation stalls, preserves exact w
     '2000-01-03T11:20:00.000000001Z',
   );
   expect(drive.getByRole('alert')).toHaveTextContent('超过一小时');
-  const nav = within(screen.getByRole('navigation', { name: '主导航' }));
-  await user.click(nav.getByRole('link', { name: '事件' }));
+  await visitOperationsPage(user, '事件');
   const active = within(
     await screen.findByRole('region', { name: 'Drive 恢复点超过一小时' }),
   );
@@ -599,7 +599,7 @@ it('uses web Drive age and alert while the observation stalls, preserves exact w
   ).toBeVisible();
 
   backup = { ...backup, age_seconds: 1200, degraded: true };
-  await user.click(nav.getByRole('link', { name: '系统' }));
+  await visitOperationsPage(user, '系统');
   const degraded = within(
     await screen.findByRole('region', { name: 'Google Drive 备份' }),
   );
@@ -607,7 +607,7 @@ it('uses web Drive age and alert while the observation stalls, preserves exact w
     expect(degraded.getByRole('alert')).toHaveTextContent('远端备份验证降级'),
   );
   expect(degraded.getByRole('alert')).not.toHaveTextContent('超过一小时');
-  await user.click(nav.getByRole('link', { name: '事件' }));
+  await visitOperationsPage(user, '事件');
   const recent = within(
     await screen.findByRole('region', { name: 'Drive 恢复点超过一小时' }),
   );
@@ -622,8 +622,8 @@ it('uses web Drive age and alert while the observation stalls, preserves exact w
     age_seconds: 1200,
     degraded: false,
   };
-  await user.click(nav.getByRole('link', { name: '系统' }));
-  await user.click(nav.getByRole('link', { name: '事件' }));
+  await visitOperationsPage(user, '系统');
+  await visitOperationsPage(user, '事件');
   const cleared = within(
     await screen.findByRole('region', { name: 'Drive 恢复点超过一小时' }),
   );
@@ -631,12 +631,12 @@ it('uses web Drive age and alert while the observation stalls, preserves exact w
   expect(cleared.queryByText('已恢复')).not.toBeInTheDocument();
 
   backup = { state: 'disabled', alert: false, degraded: false };
-  await user.click(nav.getByRole('link', { name: '系统' }));
+  await visitOperationsPage(user, '系统');
   const disabled = within(
     await screen.findByRole('region', { name: 'Google Drive 备份' }),
   );
   expect(await disabled.findByText('异地备份已关闭')).toBeVisible();
-  await user.click(nav.getByRole('link', { name: '事件' }));
+  await visitOperationsPage(user, '事件');
   const history = within(
     await screen.findByRole('region', { name: 'Drive 恢复点超过一小时' }),
   );

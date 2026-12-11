@@ -63,7 +63,10 @@ describe('U2a 行情终端', () => {
     'switches all nine US equities and three crypto assets with exact L1 and $period readings',
     ({ period, label }) => {
       render(<MarketTerminal />);
-      fireEvent.click(chart().getByRole('button', { name: label }));
+      const selectedChart = chart();
+      const selectedQuotes = quotes();
+      const instruments = watchlist();
+      fireEvent.click(selectedChart.getByRole('button', { name: label }));
       for (const id of [
         'QQQ.XNAS',
         'SPY.ARCA',
@@ -86,9 +89,12 @@ describe('U2a 行情终端', () => {
         const closedBar = bars.at(-1);
         if (!closedBar) throw new Error(`Missing ${period} bars for ${id}`);
 
-        choose(id === 'SPY.ARCA' ? 'SPY · Arca' : id);
-        const selectedChart = chart();
-        const selectedQuotes = quotes();
+        const name = id === 'SPY.ARCA' ? 'SPY · Arca' : id;
+        fireEvent.click(
+          instruments.getByRole('button', {
+            name: (label) => label.startsWith(name),
+          }),
+        );
         expect(selectedChart.getByRole('heading', { name: id })).toBeVisible();
         const l1 = selectedQuotes.getByRole('table', { name: 'L1 最优报价' });
         expect(l1).toBeVisible();

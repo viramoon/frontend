@@ -16,6 +16,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Job } from '../api';
 import { createOperationsFixture } from '../api/operationsFixture';
 import { AppRoutes } from '../app/routes/AppRoutes';
+import { openNavigationGroup } from './navigation';
 
 let client: QueryClient;
 
@@ -67,60 +68,89 @@ describe('终端路由', () => {
     ]);
   });
 
-  it('keeps the original navigation order and each replay option on its original links', () => {
+  it('keeps all registered routes in group order and carries both replay parameters', () => {
     mount('/blog?market=replay&research=replay');
-    const links = within(
-      screen.getByRole('navigation', { name: '主导航' }),
-    ).getAllByRole('link');
-    expect(links.map((link) => link.getAttribute('href'))).toEqual([
-      '/dashboard?market=replay',
-      '/trading?market=replay',
-      '/options/flow?market=replay',
-      '/options/exposure?market=replay',
-      '/strategies?research=replay',
-      '/factors?research=replay',
-      '/backtests',
-      '/settings/integrations',
-      '/alerts',
-      '/settings/notifications',
-      '/system',
-      '/blog',
-    ]);
-    expect(links[links.length - 1]).toHaveAttribute('aria-current', 'page');
+    const nav = within(screen.getByRole('navigation', { name: '主导航' }));
+    expect(
+      nav.getAllByRole('button').map((group) => group.textContent),
+    ).toEqual(['行情交易', '量化研究', '系统运维']);
+    for (const [name, paths] of [
+      [
+        '行情交易',
+        ['/dashboard', '/trading', '/options/flow', '/options/exposure'],
+      ],
+      ['量化研究', ['/strategies', '/factors', '/backtests']],
+      [
+        '系统运维',
+        [
+          '/alerts',
+          '/settings/integrations',
+          '/settings/notifications',
+          '/system',
+          '/blog',
+        ],
+      ],
+    ] as const) {
+      fireEvent.click(nav.getByRole('button', { name }));
+      expect(
+        nav.getAllByRole('link').map((link) => link.getAttribute('href')),
+      ).toEqual(paths.map((path) => `${path}?market=replay&research=replay`));
+    }
+    expect(nav.getByRole('link', { name: '博客' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
   });
 
   it.each([
-    ['/options/flow', '期权流水', /^观察与核验记录$/, false],
-    ['/options/exposure', '期权敞口', /^GEX 分布$/, false],
-    ['/factors', '因子', /后续 U3/, false],
-    ['/settings/integrations', '接口设置', /后续 U4/, true],
-    ['/alerts', '事件', /后续 U4/, true],
-    ['/settings/notifications', '通知设置', /后续 U4/, true],
+    ['/options/flow', '期权流水', '行情交易', /^观察与核验记录$/, false],
+    ['/options/exposure', '期权敞口', '行情交易', /^GEX 分布$/, false],
+    ['/factors', '因子', '量化研究', /后续 U3/, false],
+    ['/settings/integrations', '接口设置', '系统运维', /后续 U4/, true],
+    ['/alerts', '事件', '系统运维', /后续 U4/, true],
+    ['/settings/notifications', '通知设置', '系统运维', /后续 U4/, true],
   ])(
     'opens %s with Tab and Enter and renders the destination content',
-    async (path, label, expectedContent, operationsFixture) => {
+    async (path, label, groupName, expectedContent, operationsFixture) => {
       const http = vi.fn();
       vi.stubGlobal('fetch', http);
       const user = userEvent.setup();
       mount('/blog', operationsFixture);
 
-      const nav = screen.getByRole('navigation', { name: '主导航' });
-      const link = within(nav).getByRole('link', { name: label });
-      expect(link).toHaveAttribute('href', path);
-      const links = within(nav).getAllByRole('link');
-      const tabStops = [
+      const nav = within(screen.getByRole('navigation', { name: '主导航' }));
+      const groups = ['行情交易', '量化研究', '系统运维'].map((name) =>
+        nav.getByRole('button', { name }),
+      );
+      const group = nav.getByRole('button', { name: groupName });
+      expect(group).toHaveAttribute('aria-expanded', 'false');
+      expect(nav.queryByRole('link', { name: label })).not.toBeInTheDocument();
+      const beforeDisclosure = [
         screen.getByRole('link', { name: '跳至主要内容' }),
         screen.getByRole('link', { name: 'Fertile 工作台首页' }),
-        ...links.slice(0, links.indexOf(link) + 1),
+        ...groups.slice(0, groups.indexOf(group) + 1),
       ];
-      for (const stop of tabStops) {
+      for (const stop of beforeDisclosure) {
+        await user.tab();
+        expect(stop).toHaveFocus();
+      }
+      await user.keyboard('{Enter}');
+      expect(group).toHaveAttribute('aria-expanded', 'true');
+
+      const link = nav.getByRole('link', { name: label });
+      expect(link).toHaveAttribute('href', path);
+      const links = nav.getAllByRole('link');
+      for (const stop of links.slice(0, links.indexOf(link) + 1)) {
         await user.tab();
         expect(stop).toHaveFocus();
       }
       expect(link).toHaveFocus();
       await user.keyboard('{Enter}');
       expect(screen.getByLabelText('当前地址').textContent).toBe(path);
-      expect(link).toHaveAttribute('aria-current', 'page');
+      const reopened = await openNavigationGroup(user, groupName);
+      expect(reopened.getByRole('link', { name: label })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
       expect(
         screen.getByRole('heading', { name: label, level: 1 }),
       ).toBeVisible();
@@ -129,12 +159,41 @@ describe('终端路由', () => {
     },
   );
 
-  it('applies a visible outline to a focused masthead link', () => {
-    const { container } = mount('/blog');
-    const link = container.querySelector<HTMLAnchorElement>(
-      '.navigation a[href="/dashboard"]',
+  it('carries both replay flags across navigation groups and the home link', async () => {
+    const http = vi.fn();
+    vi.stubGlobal('fetch', http);
+    const user = userEvent.setup();
+    mount('/blog?market=replay&research=replay&unrelated=value');
+
+    for (const [group, name, path] of [
+      ['量化研究', '策略', '/strategies'],
+      ['行情交易', '期权敞口', '/options/exposure'],
+      ['系统运维', '博客', '/blog'],
+    ]) {
+      const nav = await openNavigationGroup(user, group);
+      await user.click(nav.getByRole('link', { name }));
+      const address = new URL(
+        screen.getByLabelText('当前地址').textContent ?? '',
+        window.location.origin,
+      );
+      expect(address.pathname).toBe(path);
+      expect(Object.fromEntries(address.searchParams)).toEqual({
+        market: 'replay',
+        research: 'replay',
+      });
+    }
+    const home = screen.getByRole('link', { name: 'Fertile 工作台首页' });
+    expect(home).toHaveAttribute(
+      'href',
+      '/dashboard?market=replay&research=replay',
     );
-    if (!link) throw new Error('Expected a dashboard link in the masthead');
+    expect(http).not.toHaveBeenCalled();
+  });
+
+  it('applies a visible outline to a focused masthead link', async () => {
+    mount('/blog');
+    const nav = await openNavigationGroup(userEvent.setup(), '行情交易');
+    const link = nav.getByRole('link', { name: '仪表盘' });
 
     link.focus();
     const stylesheet = document.createElement('style');

@@ -475,7 +475,9 @@ describe('配置策略与因子工作台', () => {
       screen.getByText('研究门槛未通过。此登记只提供研究结论与版本信息。'),
     ).toBeVisible();
     expect(
-      screen.queryByRole('button', { name: /交易|下单|回测|预览/ }),
+      within(screen.getByRole('main')).queryByRole('button', {
+        name: /交易|下单|回测|预览/,
+      }),
     ).not.toBeInTheDocument();
     expect(await fixtureResearch.listRuns()).toEqual([]);
   });
