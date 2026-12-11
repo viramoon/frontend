@@ -12,11 +12,16 @@ import { useSymbolActions } from '../../components/symbolActions';
 import { DataClassLabel } from '../../components/PanelDataClass';
 import type { ChartTimeEvent } from '../../domain/market/chart';
 import type { DetailDateRange } from '../../domain/market/detailRange';
-import { DataBadges, DataState } from '../../components/TerminalStates';
+import {
+  DataBadges,
+  DataState,
+  displayDataTime,
+} from '../../components/TerminalStates';
 import { useMarketDepth, WebSubscriptionBudget } from './MarketDepth';
 import { MarketQuotes, TradePrints, Unavailable } from './MarketQuotes';
 import { MarketWatchlist } from './MarketWatchlist';
 import { MarketTick } from './MarketTick';
+import { gexStatusLabel, useGexLevels } from './useGexLevels';
 import { useBacktestMarkers, usePublishedHistory } from './marketChartOptions';
 import {
   cryptoMarkets,
@@ -69,6 +74,7 @@ export function MarketTerminal({
   const [indicatorId, setIndicatorId] = useState('');
   const [technical, showTechnical] = useState(false);
   const [compare, showComparison] = useState(false);
+  const [gexEnabled, showGex] = useState(false);
   const [jobInput, setJobInput] = useState('');
   const [jobId, setJobId] = useState('');
   const [query, setQuery] = useState('');
@@ -139,6 +145,19 @@ export function MarketTerminal({
     true,
   );
   const history = published?.history ?? primaryHistory;
+  const gexControl = !trading && !renderPanels;
+  const gexInstrument =
+    gexControl &&
+    gexEnabled &&
+    web?.catalog === 'ready' &&
+    !adapter.fixture &&
+    quoted?.instrument === requestId &&
+    !!history?.bars.length &&
+    selected?.currency === 'USD' &&
+    (selected.kind === 'nasdaq' || selected.kind === 'l1-only')
+      ? requestId
+      : undefined;
+  const gex = useGexLevels(gexInstrument);
   const benchmark = adapter.instruments.find(
     ({ id }) => id === 'SPY.ARCA' && id !== requestId,
   );
@@ -679,6 +698,16 @@ export function MarketTerminal({
                   />
                   基准 SPY（左轴）
                 </label>
+                {gexControl && (
+                  <label className="market-field-label">
+                    <input
+                      type="checkbox"
+                      checked={gexEnabled}
+                      onChange={(event) => showGex(event.target.checked)}
+                    />
+                    叠加 GEX 关键位
+                  </label>
+                )}
                 {web && (
                   <form
                     className="market-chart-job"
@@ -718,6 +747,28 @@ export function MarketTerminal({
         </header>
         {!trading && (
           <div className="market-chart-body">
+            {gexControl && gexEnabled && (
+              <p
+                className="market-chart-provenance market-gex-status"
+                role="status"
+                data-state={gex?.status}
+              >
+                {gex
+                  ? gexStatusLabel[gex.status]
+                  : adapter.fixture
+                    ? '显式行情回放暂无 GEX 关键位'
+                    : '当前标的或周期暂无可叠加的 GEX 关键位'}
+                {gex?.asOf && (
+                  <>
+                    {' '}
+                    · 估值{' '}
+                    <time dateTime={gex.asOf}>
+                      {displayDataTime(gex.asOf, timeZone)}
+                    </time>
+                  </>
+                )}
+              </p>
+            )}
             {reading.availability === 'stale' && (
               <DataState
                 kind="stale"
@@ -767,6 +818,9 @@ export function MarketTerminal({
                     }
                     markers={backtest.markers}
                     events={calendarEvents?.(quoted.instrument)}
+                    priceLevels={
+                      gex?.status === 'ready' ? gex.levels : undefined
+                    }
                   />
                 </>
               ) : (

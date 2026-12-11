@@ -514,6 +514,11 @@
   font-size: 0.78rem;
 }
 
+.market-gex-status[data-state='stale'],
+.market-gex-status[data-state='partial'] {
+  color: var(--state-stale-ink);
+}
+
 .market-trades {
   display: grid;
   gap: 0.65rem;

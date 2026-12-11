@@ -6,8 +6,11 @@ import {
   CrosshairMode,
   HistogramSeries,
   LineSeries,
+  LineStyle,
   TickMarkType,
+  type AutoscaleInfoProvider,
   type ISeriesMarkersPluginApi,
+  type IPriceLine,
   type SeriesMarker,
   type Time,
   type UTCTimestamp,
@@ -18,6 +21,7 @@ import type {
   ChartComparison,
   ChartIndicator,
   ChartMarker,
+  ChartPriceLevel,
   IndicatorPoint,
 } from '../domain/market/chart';
 
@@ -237,6 +241,8 @@ export function createMarketCanvas(
     let positions = new Map<number, number>();
     let markerPlugin: ISeriesMarkersPluginApi<Time> | undefined;
     let previousMarkers: readonly ChartMarker[] | undefined;
+    let previousLevels: readonly ChartPriceLevel[] | undefined;
+    let priceLines: IPriceLine[] = [];
     chart.subscribeCrosshairMove(({ time }) => {
       if (typeof time !== 'number') return;
       const index = positions.get(time);
@@ -248,6 +254,7 @@ export function createMarketCanvas(
         next: Snapshot,
         nextComparison?: ChartComparison,
         markers?: readonly ChartMarker[],
+        levels?: readonly ChartPriceLevel[],
       ) {
         const refresh = refreshKind(snapshot, next);
         const appended =
@@ -323,6 +330,38 @@ export function createMarketCanvas(
               }))
               .sort((a, b) => a.time - b.time),
           );
+        }
+        if (previousLevels !== levels) {
+          previousLevels = levels;
+          for (const line of priceLines) candles.removePriceLine(line);
+          const coordinates = (levels ?? [])
+            .map(({ price, tone }) => ({ price: Number(price), tone }))
+            .filter(({ price }) => Number.isFinite(price) && price > 0);
+          priceLines = coordinates.map(({ price, tone }) =>
+            candles.createPriceLine({
+              price,
+              color: tone === 'neutral' ? comparisonColor : colors[tone],
+              lineStyle: LineStyle.Dashed,
+              lineWidth: 1,
+              axisLabelVisible: false,
+            }),
+          );
+          const prices = coordinates.map(({ price }) => price);
+          const autoscaleInfoProvider: AutoscaleInfoProvider | null =
+            prices.length > 0
+              ? (original) => {
+                  const base = original();
+                  if (!base?.priceRange) return base;
+                  return {
+                    ...base,
+                    priceRange: {
+                      minValue: Math.min(base.priceRange.minValue, ...prices),
+                      maxValue: Math.max(base.priceRange.maxValue, ...prices),
+                    },
+                  };
+                }
+              : null;
+          candles.applyOptions({ autoscaleInfoProvider });
         }
         if (refresh === 'reset') timescale.fitContent();
         return refresh;

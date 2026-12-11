@@ -8,18 +8,27 @@ import {
   within,
 } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { LineStyle } from 'lightweight-charts';
 import { MarketChart } from '../components/MarketChart';
 import type {
   ChartBar,
   ChartIndicator,
   ChartMarker,
+  ChartPriceLevel,
 } from '../domain/market/chart';
 import { DataState, SourceDetails } from '../components/TerminalStates';
 
 const chartMock = vi.hoisted(() => {
   const chartSeries = () => {
     const pane = { setStretchFactor: vi.fn() };
-    return { setData: vi.fn(), update: vi.fn(), getPane: () => pane };
+    return {
+      setData: vi.fn(),
+      update: vi.fn(),
+      getPane: () => pane,
+      createPriceLine: vi.fn((options: unknown) => ({ options })),
+      removePriceLine: vi.fn(),
+      applyOptions: vi.fn(),
+    };
   };
   const candle = chartSeries();
   const volume = chartSeries();
@@ -92,6 +101,37 @@ afterEach(() => {
 });
 
 describe('终端图表', () => {
+  it('adds dashed price levels and removes them independently from candlestick data', () => {
+    enableCanvas();
+    const levels: readonly ChartPriceLevel[] = [
+      { label: 'Gamma Flip', price: '22.345678901234567890', tone: 'neutral' },
+    ];
+    const chart = render(
+      <MarketChart bars={bars} instrument="SYN" currency="USD" />,
+    );
+    chart.rerender(
+      <MarketChart
+        bars={bars}
+        instrument="SYN"
+        currency="USD"
+        priceLevels={levels}
+      />,
+    );
+    expect(chartMock.candle.createPriceLine).toHaveBeenCalledWith(
+      expect.objectContaining({
+        price: Number(levels[0].price),
+        lineStyle: LineStyle.Dashed,
+        axisLabelVisible: false,
+      }),
+    );
+    expect(screen.getByText(levels[0].price)).toBeVisible();
+    chart.rerender(<MarketChart bars={bars} instrument="SYN" currency="USD" />);
+    expect(chartMock.candle.removePriceLine).toHaveBeenCalledTimes(1);
+    expect(chartMock.candle.setData).toHaveBeenCalledTimes(1);
+    expect(chartMock.create).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('list', { name: '叠加关键位' })).toBeNull();
+  });
+
   it('keeps exact OHLCV and directions available through the labeled range when canvas is unavailable', () => {
     render(
       <MarketChart

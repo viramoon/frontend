@@ -75,6 +75,44 @@
   font-size: 0.75rem;
 }
 
+.market-chart-levels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.8rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--chart-muted-ink);
+  font-size: 0.75rem;
+}
+
+.market-chart-levels li {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.market-chart-levels li::before {
+  display: inline-block;
+  width: 0.75rem;
+  margin-inline-end: 0.3rem;
+  border-top: 1px dashed var(--level-color, var(--chart-line-benchmark));
+  vertical-align: middle;
+  content: '';
+}
+
+.market-chart-levels li[data-tone='up'] {
+  --level-color: var(--color-up);
+}
+
+.market-chart-levels li[data-tone='down'] {
+  --level-color: var(--color-down);
+}
+
+.market-chart-levels code {
+  font-family: var(--mono);
+  color: var(--chart-ink);
+}
+
 .market-chart-range {
   display: inline-flex;
   align-items: center;
