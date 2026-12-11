@@ -28,6 +28,7 @@ jobs:
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
           HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
         run: |
           python - <<'PY'
           import os
@@ -125,7 +126,13 @@ jobs:
                   assert path.suffix in {".md", ".yaml", ".yml"} or name in allowed, f"初始化范围外文件: {name}"
 
           body = os.environ.get("PR_BODY", "")
-          assert re.search(r"\bCloses\s+#\d+\b", body, re.IGNORECASE), "PR 描述缺少 Closes #<号>"
+          issue_five_branches = {"issue-5-multipanel-layout", "issue-5-analysis-charts"}
+          if os.environ.get("HEAD_REPOSITORY") == "viramoon/frontend" and os.environ.get("HEAD_REF") in issue_five_branches:
+              assert re.search(r"^Refs[ \t]+#5[ \t]*$", body, re.IGNORECASE | re.MULTILINE), "分项 PR 缺少 Refs #5"
+              assert not re.search(r"\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?)\s*:?\s*(?:viramoon/frontend)?#5\b",
+                                   body, re.IGNORECASE), "分项 PR 应保持 #5 开放"
+          else:
+              assert re.search(r"\bCloses\s+#\d+\b", body, re.IGNORECASE), "PR 描述缺少 Closes #<号>"
           assert "测试结果" in body, "PR 描述缺少测试结果"
           print(f"通过：{len(required)} 个必需文件，文档非空、相对链接、YAML、初始化范围与 PR 描述")
           PY

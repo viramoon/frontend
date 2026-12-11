@@ -10,7 +10,7 @@ import type { MarketView } from './MarketRoutes';
 export default function MarketReplay(props: MarketView) {
   return (
     <>
-      {!props.trading && (
+      {!props.trading && !props.renderPanels && (
         <BenchmarkStrip
           read={(symbol) => replayBenchmark(fixtureAdapter, symbol)}
         />

@@ -19,6 +19,12 @@ node scripts/check-data-guard.mjs --staged
 
 使用已有依赖和系统 Chrome 运行 `pnpm build`，再运行 `pnpm test:visual`。测试进程拦截页面所有 HTTP 和 WebSocket 请求，从内存返回构建资源和模拟 API 状态。按宽屏与窄屏分别检查 Canvas、报价、抽屉焦点和三处看板展示。无需启动 Vite、web 或 IBKR，截图只在测试进程内存中处理。
 
+## 验证多面板工作台
+
+1. 从 `/dashboard?market=replay` 使用「打开多面板工作台」，或直接访问 `/workspace?market=replay`。核对行情图表、订单簿、期权流水和做市商 GEX 均使用合成读数。通过「自选与搜索」选择 AAPL，核对图表与盘口同步切换，并用盘口回放按钮复测断序时隐藏档位。
+2. 在宽屏对期权流水使用「上移」和「通栏」。用 `Enter` 移动面板后，焦点应保留在原控制，期权筛选和展开内容仍有效。重新加载后核对布局记忆，再点「恢复默认布局」。
+3. 缩到手机宽度，核对各面板按当前顺序堆叠。独立行情和期权页仍可从主导航打开。默认的 `/workspace` 使用与行情页相同的管理员产品权限。
+
 ## 验证第 3 批契约
 
 从 [web 来源提交](openapi/web.commit) 导出 HTTP OpenAPI，运行 `pnpm check:client <已导出的 web OpenAPI 路径>`，逐字节核对快照并复验生成客户端。[生成流程](docs/build.md#更新生成客户端)
@@ -54,7 +60,7 @@ curl -fsS http://127.0.0.1:8090/api/v1/backtests/datasets
 
 ### 离线合成回放
 
-为以下浏览器步骤使用 `/dashboard?market=replay` 或 `/trading?market=replay`。在四个行情和期权页面之间导航会保留显式回放参数。
+为以下浏览器步骤使用 `/dashboard?market=replay` 或 `/trading?market=replay`。在行情、期权和多面板工作台之间导航会保留显式回放参数。
 
 1. 从 `/` 进入 `/dashboard`，在自选中逐个切换 QQQ、SPY、AAPL、MSFT、NVDA、AMZN、GOOGL、META、TSLA、BTC、ETH、SOL。保存或移出自选，切换 1 小时、4 小时及 UTC、市场时区，刷新后核对偏好。行情区域应显示「Fixture」标记。主图显示「价量历史」、来源、未复权、样本覆盖和精确 OHLCV。
 2. 选择 AAPL，切换 SMA、EMA、Wilder RSI、布林带和 MACD。指标值是合成示意。用「K 线时间」查看起点的「预热中」及末尾的「未闭合预览」。MSFT、NVDA、AMZN 分别显示 marketDataType 2、3、4。QQQ 同时显示延迟与陈旧。

@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ReactNode,
 } from 'react';
 import { MarketChart } from '../../components/MarketChart';
 import { DataClassLabel } from '../../components/PanelDataClass';
@@ -226,6 +227,12 @@ function Watchlist({
   );
 }
 
+export type MarketPanels = {
+  watchlist?: ReactNode;
+  centre: ReactNode;
+  quotes: ReactNode;
+};
+
 export function MarketTerminal({
   adapter: defaultAdapter,
   binanceDemoAdapter,
@@ -233,6 +240,7 @@ export function MarketTerminal({
   instrument,
   clearInstrument,
   calendarEvents,
+  renderPanels,
 }: {
   adapter: MarketDataAdapter;
   binanceDemoAdapter?: MarketDataAdapter;
@@ -240,6 +248,7 @@ export function MarketTerminal({
   instrument?: string;
   clearInstrument?: () => void;
   calendarEvents?: (instrument: string) => readonly ChartTimeEvent[];
+  renderPanels?: (panels: MarketPanels) => ReactNode;
 }) {
   const [binanceDemo, setBinanceDemo] = useState(false);
   const adapter =
@@ -458,9 +467,8 @@ export function MarketTerminal({
           </button>
         </>
       );
-    if (!web) return emptyCatalog;
-    return (
-      <section aria-label="行情终端" className="market-terminal">
+    const catalog = web ? (
+      <>
         {web.catalog === 'ready' ? (
           emptyCatalog
         ) : (
@@ -484,6 +492,26 @@ export function MarketTerminal({
             />
           </section>
         )}
+      </>
+    ) : (
+      emptyCatalog
+    );
+    if (renderPanels)
+      return (
+        <section
+          aria-label="行情终端"
+          className="market-terminal market-terminal-arranged"
+        >
+          {renderPanels({
+            centre: catalog,
+            quotes: <DataState kind="empty" title="暂无订单簿快照" />,
+          })}
+        </section>
+      );
+    if (!web) return catalog;
+    return (
+      <section aria-label="行情终端" className="market-terminal">
+        {catalog}
       </section>
     );
   }
@@ -558,411 +586,417 @@ export function MarketTerminal({
     />
   );
 
-  return (
-    <section
-      aria-label="行情终端"
-      className="market-terminal"
-      data-fixture-seed={adapter.fixture?.seed}
-    >
-      <div className="market-columns">
-        <aside aria-label="自选列表" className="market-panel market-sidebar">
-          {watchlist}
-        </aside>
-        <div className="market-centre">
-          <section
-            aria-label={trading ? '市场选择' : '主 K 线与成交量'}
-            className="market-panel"
-            id={trading ? undefined : 'market-chart'}
-            tabIndex={trading ? undefined : -1}
-            ref={chartPanel}
-          >
-            <header className="market-chart-header">
-              <div className="market-chart-heading">
-                <div className="market-chart-instrument">
-                  <h2>{selected.id}</h2>
-                  {quoted && compactPrice !== undefined && (
-                    <p className="market-compact-quote">
-                      <span>
-                        {compactQuoteLabel}
-                        {compactQuoteFreshness}
-                      </span>{' '}
-                      <MarketTick
-                        key={`${quoted.instrument}/${quoted.venue}/${quoted.product}/${compactQuoteLabel}`}
-                        className="market-compact-price"
-                        flash={quoted.availability === 'ready'}
-                        value={compactPrice}
-                      />{' '}
-                      {quoted.currency}
-                    </p>
-                  )}
-                </div>
-                <div className="market-mobile-actions">
-                  {(['watchlist', 'quote'] as const).map((panel) => (
-                    <button
-                      key={panel}
-                      type="button"
-                      aria-haspopup="dialog"
-                      aria-expanded={drawer === panel}
-                      aria-controls={drawer === panel ? dialogId : undefined}
-                      onClick={(event) => {
-                        opener.current = event.currentTarget;
-                        setDrawer(panel);
-                      }}
-                    >
-                      {drawerLabels[panel]}
-                    </button>
-                  ))}
-                </div>
-                <div className="market-chart-source">
-                  <DataBadges
-                    fixture={!!adapter.fixture || quoted?.fixture}
-                    replay={quoted?.replay}
-                    delay={quoted?.delay}
-                  />
-                  <button
-                    type="button"
-                    className="market-control market-details-toggle"
-                    aria-expanded={showDetails}
-                    aria-controls={detailsId}
-                    onClick={() => setShowDetails((previous) => !previous)}
-                  >
-                    筛选/详情
-                  </button>
-                </div>
-              </div>
-              <div
-                id={detailsId}
-                className="market-chart-details"
-                data-expanded={showDetails}
+  const centre = (
+    <div className="market-centre">
+      <section
+        aria-label={trading ? '市场选择' : '主 K 线与成交量'}
+        className="market-panel"
+        id={trading ? undefined : 'market-chart'}
+        tabIndex={trading ? undefined : -1}
+        ref={chartPanel}
+      >
+        <header className="market-chart-header">
+          <div className="market-chart-heading">
+            <div className="market-chart-instrument">
+              <h2>{selected.id}</h2>
+              {quoted && compactPrice !== undefined && (
+                <p className="market-compact-quote">
+                  <span>
+                    {compactQuoteLabel}
+                    {compactQuoteFreshness}
+                  </span>{' '}
+                  <MarketTick
+                    key={`${quoted.instrument}/${quoted.venue}/${quoted.product}/${compactQuoteLabel}`}
+                    className="market-compact-price"
+                    flash={quoted.availability === 'ready'}
+                    value={compactPrice}
+                  />{' '}
+                  {quoted.currency}
+                </p>
+              )}
+            </div>
+            <div className="market-mobile-actions">
+              {(['watchlist', 'quote'] as const).map((panel) => (
+                <button
+                  key={panel}
+                  type="button"
+                  aria-haspopup="dialog"
+                  aria-expanded={drawer === panel}
+                  aria-controls={drawer === panel ? dialogId : undefined}
+                  onClick={(event) => {
+                    opener.current = event.currentTarget;
+                    setDrawer(panel);
+                  }}
+                >
+                  {drawerLabels[panel]}
+                </button>
+              ))}
+            </div>
+            <div className="market-chart-source">
+              <DataBadges
+                fixture={!!adapter.fixture || quoted?.fixture}
+                replay={quoted?.replay}
+                delay={quoted?.delay}
+              />
+              <button
+                type="button"
+                className="market-control market-details-toggle"
+                aria-expanded={showDetails}
+                aria-controls={detailsId}
+                onClick={() => setShowDetails((previous) => !previous)}
               >
-                <div className="market-chart-toolbar">
-                  <p className="market-instrument-description">
-                    {selected.name} · {selected.product}
-                  </p>
-                  {!trading && <DataClassLabel kind="price-volume" />}
+                筛选/详情
+              </button>
+            </div>
+          </div>
+          <div
+            id={detailsId}
+            className="market-chart-details"
+            data-expanded={showDetails}
+          >
+            <div className="market-chart-toolbar">
+              <p className="market-instrument-description">
+                {selected.name} · {selected.product}
+              </p>
+              {!trading && <DataClassLabel kind="price-volume" />}
+              <label className="market-field-label">
+                时间显示
+                <select
+                  value={prefs.timeZone}
+                  onChange={(event) =>
+                    updatePreferences({
+                      timeZone:
+                        event.target.value === 'market' ? 'market' : 'UTC',
+                    })
+                  }
+                >
+                  <option value="UTC">UTC</option>
+                  <option value="market">
+                    市场时区（{selected.timeZone}）
+                  </option>
+                </select>
+              </label>
+              {selected.kind === 'crypto' && !web && (
+                <>
                   <label className="market-field-label">
-                    时间显示
+                    加密场所与产品
                     <select
-                      value={prefs.timeZone}
+                      value={prefs.cryptoMarket}
                       onChange={(event) =>
                         updatePreferences({
-                          timeZone:
-                            event.target.value === 'market' ? 'market' : 'UTC',
+                          cryptoMarket: event.target.value as CryptoMarket,
                         })
                       }
                     >
-                      <option value="UTC">UTC</option>
-                      <option value="market">
-                        市场时区（{selected.timeZone}）
-                      </option>
+                      {cryptoMarkets.map(({ id, venue, product }) => (
+                        <option key={id} value={id}>
+                          {venue} · {product}
+                        </option>
+                      ))}
                     </select>
                   </label>
-                  {selected.kind === 'crypto' && !web && (
-                    <>
+                  {binanceDemoAdapter &&
+                    prefs.cryptoMarket !== 'hyperliquid-perp' && (
                       <label className="market-field-label">
-                        加密场所与产品
-                        <select
-                          value={prefs.cryptoMarket}
+                        <input
+                          type="checkbox"
+                          checked={binanceDemo}
                           onChange={(event) =>
-                            updatePreferences({
-                              cryptoMarket: event.target.value as CryptoMarket,
-                            })
+                            setBinanceDemo(event.target.checked)
                           }
-                        >
-                          {cryptoMarkets.map(({ id, venue, product }) => (
-                            <option key={id} value={id}>
-                              {venue} · {product}
-                            </option>
-                          ))}
-                        </select>
+                        />
+                        启用 Binance 合成回放
                       </label>
-                      {binanceDemoAdapter &&
-                        prefs.cryptoMarket !== 'hyperliquid-perp' && (
-                          <label className="market-field-label">
-                            <input
-                              type="checkbox"
-                              checked={binanceDemo}
-                              onChange={(event) =>
-                                setBinanceDemo(event.target.checked)
-                              }
-                            />
-                            启用 Binance 合成回放
-                          </label>
-                        )}
+                    )}
+                </>
+              )}
+              {!trading && (
+                <label className="market-field-label">
+                  指标
+                  <select
+                    value={indicator?.id ?? ''}
+                    disabled={!history?.indicators.length}
+                    onChange={(event) => setIndicatorId(event.target.value)}
+                  >
+                    <option value="">无</option>
+                    {history?.indicators.map(({ id, label }) => (
+                      <option key={id} value={id}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
+            {selected.kind !== 'l1-only' &&
+              (book?.availableFrom ||
+                (trading && quoted?.tradesAvailableFrom)) && (
+                <fieldset className="market-detail-range">
+                  <legend>
+                    {trading
+                      ? '盘口与逐笔日期筛选（UTC）'
+                      : '盘口日期筛选（UTC）'}
+                  </legend>
+                  <label className="market-field-label">
+                    起始日期
+                    <input
+                      type="date"
+                      value={detailRange.start}
+                      onChange={(event) =>
+                        setDetailRange({
+                          ...detailRange,
+                          start: event.target.value,
+                        })
+                      }
+                    />
+                  </label>
+                  <label className="market-field-label">
+                    结束日期（不含）
+                    <input
+                      type="date"
+                      value={detailRange.end}
+                      onChange={(event) =>
+                        setDetailRange({
+                          ...detailRange,
+                          end: event.target.value,
+                        })
+                      }
+                    />
+                  </label>
+                </fieldset>
+              )}
+            {history && (
+              <div className="market-chart-provenances">
+                <p className="market-chart-provenance">
+                  K 线来源 {history.source} · {history.adjustment} ·{' '}
+                  {history.coverage}
+                  {history.aggregation && (
+                    <>
+                      {' '}
+                      · 由{' '}
+                      {
+                        periods.find(({ id }) => id === history.aggregation)
+                          ?.short
+                      }{' '}
+                      聚合
                     </>
                   )}
-                  {!trading && (
-                    <label className="market-field-label">
-                      指标
-                      <select
-                        value={indicator?.id ?? ''}
-                        disabled={!history?.indicators.length}
-                        onChange={(event) => setIndicatorId(event.target.value)}
-                      >
-                        <option value="">无</option>
-                        {history?.indicators.map(({ id, label }) => (
-                          <option key={id} value={id}>
-                            {label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                </p>
+                {(indicator || selectedIndicators?.length) &&
+                  adapter.fixture && (
+                    <p className="market-chart-provenance">指标值为合成示意</p>
                   )}
-                </div>
-                {selected.kind !== 'l1-only' &&
-                  (book?.availableFrom ||
-                    (trading && quoted?.tradesAvailableFrom)) && (
-                    <fieldset className="market-detail-range">
-                      <legend>
-                        {trading
-                          ? '盘口与逐笔日期筛选（UTC）'
-                          : '盘口日期筛选（UTC）'}
-                      </legend>
-                      <label className="market-field-label">
-                        起始日期
-                        <input
-                          type="date"
-                          value={detailRange.start}
-                          onChange={(event) =>
-                            setDetailRange({
-                              ...detailRange,
-                              start: event.target.value,
-                            })
-                          }
-                        />
-                      </label>
-                      <label className="market-field-label">
-                        结束日期（不含）
-                        <input
-                          type="date"
-                          value={detailRange.end}
-                          onChange={(event) =>
-                            setDetailRange({
-                              ...detailRange,
-                              end: event.target.value,
-                            })
-                          }
-                        />
-                      </label>
-                    </fieldset>
-                  )}
-                {history && (
-                  <div className="market-chart-provenances">
-                    <p className="market-chart-provenance">
-                      K 线来源 {history.source} · {history.adjustment} ·{' '}
-                      {history.coverage}
-                      {history.aggregation && (
-                        <>
-                          {' '}
-                          · 由{' '}
-                          {
-                            periods.find(({ id }) => id === history.aggregation)
-                              ?.short
-                          }{' '}
-                          聚合
-                        </>
-                      )}
-                    </p>
-                    {(indicator || selectedIndicators?.length) &&
-                      adapter.fixture && (
-                        <p className="market-chart-provenance">
-                          指标值为合成示意
-                        </p>
-                      )}
-                  </div>
-                )}
               </div>
-              {!trading && (
-                <div className="market-chart-toolbar">
-                  <div
-                    role="group"
-                    aria-label="K 线周期"
-                    className="market-periods"
-                    onKeyDown={(event) => {
-                      const indices: Record<string, number> = {
-                        ArrowLeft:
-                          (periods.findIndex(({ id }) => id === prefs.period) +
-                            periods.length -
-                            1) %
-                          periods.length,
-                        ArrowRight:
-                          (periods.findIndex(({ id }) => id === prefs.period) +
-                            1) %
-                          periods.length,
-                        Home: 0,
-                        End: periods.length - 1,
-                      };
-                      const index = indices[event.key];
-                      if (index === undefined) return;
+            )}
+          </div>
+          {!trading && (
+            <div className="market-chart-toolbar">
+              <div
+                role="group"
+                aria-label="K 线周期"
+                className="market-periods"
+                onKeyDown={(event) => {
+                  const indices: Record<string, number> = {
+                    ArrowLeft:
+                      (periods.findIndex(({ id }) => id === prefs.period) +
+                        periods.length -
+                        1) %
+                      periods.length,
+                    ArrowRight:
+                      (periods.findIndex(({ id }) => id === prefs.period) + 1) %
+                      periods.length,
+                    Home: 0,
+                    End: periods.length - 1,
+                  };
+                  const index = indices[event.key];
+                  if (index === undefined) return;
+                  event.preventDefault();
+                  const buttons =
+                    event.currentTarget.querySelectorAll('button');
+                  buttons[index]?.focus();
+                  updatePreferences({ period: periods[index].id });
+                }}
+              >
+                {periods.map(({ id, label, short }) => (
+                  <button
+                    type="button"
+                    key={id}
+                    aria-pressed={prefs.period === id}
+                    disabled={
+                      reading.availability === 'denied' ||
+                      reading.availability === 'empty'
+                    }
+                    aria-label={label}
+                    onClick={() => updatePreferences({ period: id })}
+                  >
+                    {short}
+                  </button>
+                ))}
+              </div>
+              <details className="market-chart-tools">
+                <summary>叠加与标记</summary>
+                <label className="market-field-label">
+                  <input
+                    type="checkbox"
+                    checked={technical}
+                    onChange={(event) => showTechnical(event.target.checked)}
+                  />
+                  均线、布林带、VWAP、RSI 与 MACD
+                </label>
+                <label className="market-field-label">
+                  <input
+                    type="checkbox"
+                    checked={compare && !!benchmark}
+                    disabled={!benchmark}
+                    onChange={(event) => showComparison(event.target.checked)}
+                  />
+                  基准 SPY（左轴）
+                </label>
+                {web && (
+                  <form
+                    className="market-chart-job"
+                    onSubmit={(event) => {
                       event.preventDefault();
-                      const buttons =
-                        event.currentTarget.querySelectorAll('button');
-                      buttons[index]?.focus();
-                      updatePreferences({ period: periods[index].id });
+                      setJobId(jobInput.trim());
                     }}
                   >
-                    {periods.map(({ id, label, short }) => (
+                    <label className="market-field-label">
+                      已有回测作业 ID
+                      <input
+                        value={jobInput}
+                        onChange={(event) => setJobInput(event.target.value)}
+                      />
+                    </label>
+                    <button
+                      type="submit"
+                      className="market-control"
+                      disabled={!jobInput.trim()}
+                    >
+                      读取成交
+                    </button>
+                    {jobId && (
                       <button
                         type="button"
-                        key={id}
-                        aria-pressed={prefs.period === id}
-                        disabled={
-                          reading.availability === 'denied' ||
-                          reading.availability === 'empty'
-                        }
-                        aria-label={label}
-                        onClick={() => updatePreferences({ period: id })}
+                        className="market-control"
+                        onClick={() => setJobId('')}
                       >
-                        {short}
+                        清除标记
                       </button>
-                    ))}
-                  </div>
-                  <details className="market-chart-tools">
-                    <summary>叠加与标记</summary>
-                    <label className="market-field-label">
-                      <input
-                        type="checkbox"
-                        checked={technical}
-                        onChange={(event) =>
-                          showTechnical(event.target.checked)
-                        }
-                      />
-                      均线、布林带、VWAP、RSI 与 MACD
-                    </label>
-                    <label className="market-field-label">
-                      <input
-                        type="checkbox"
-                        checked={compare && !!benchmark}
-                        disabled={!benchmark}
-                        onChange={(event) =>
-                          showComparison(event.target.checked)
-                        }
-                      />
-                      基准 SPY（左轴）
-                    </label>
-                    {web && (
-                      <form
-                        className="market-chart-job"
-                        onSubmit={(event) => {
-                          event.preventDefault();
-                          setJobId(jobInput.trim());
-                        }}
-                      >
-                        <label className="market-field-label">
-                          已有回测作业 ID
-                          <input
-                            value={jobInput}
-                            onChange={(event) =>
-                              setJobInput(event.target.value)
-                            }
-                          />
-                        </label>
-                        <button
-                          type="submit"
-                          className="market-control"
-                          disabled={!jobInput.trim()}
-                        >
-                          读取成交
-                        </button>
-                        {jobId && (
-                          <button
-                            type="button"
-                            className="market-control"
-                            onClick={() => setJobId('')}
-                          >
-                            清除标记
-                          </button>
-                        )}
-                      </form>
                     )}
-                  </details>
-                </div>
-              )}
-            </header>
-            {!trading && (
-              <div className="market-chart-body">
-                {reading.availability === 'stale' && (
-                  <DataState
-                    kind="stale"
-                    title="行情陈旧"
-                    detail="展示上次记录的报价与 K 线。"
-                  />
+                  </form>
                 )}
-                {quoted ? (
-                  history ? (
-                    <>
-                      {technical && web && !selectedIndicators?.length && (
-                        <p className="market-chart-provenance" role="status">
-                          {published
-                            ? '该来源或周期暂无已发布技术指标'
-                            : '正在读取技术指标…'}
-                        </p>
-                      )}
-                      {benchmarkEnabled && (
-                        <p className="market-chart-provenance">
-                          {reference && comparisonBars.length > 0
-                            ? `SPY 基准 · ${reference.source} · ${reference.adjustment}`
-                            : '该周期暂无可比较的 SPY 报价'}
-                        </p>
-                      )}
-                      {backtest.status && (
-                        <p className="market-chart-provenance" role="status">
-                          {backtest.status}
-                        </p>
-                      )}
-                      <MarketChart
-                        key={`${quoted.instrument}/${prefs.period}`}
-                        bars={history.bars}
-                        instrument={selected.id}
-                        currency={quoted.currency}
-                        quantityUnit={selected.quantityUnit}
-                        timeZone={timeZone}
-                        indicator={indicator}
-                        indicators={selectedIndicators}
-                        comparison={
-                          comparisonBars.length > 0
-                            ? {
-                                label: 'SPY',
-                                currency: benchmark?.currency ?? 'USD',
-                                bars: comparisonBars,
-                              }
-                            : undefined
-                        }
-                        markers={backtest.markers}
-                        events={calendarEvents?.(quoted.instrument)}
-                      />
-                    </>
-                  ) : (
-                    <DataState
-                      kind="empty"
-                      title="暂无 K 线"
-                      detail="该周期暂无来源数据或可核验的完整聚合区间。"
-                    />
-                  )
-                ) : (
-                  <Unavailable kind={unavailable ?? 'empty'} fixture={!web} />
-                )}
-              </div>
-            )}
-            {trading && !quoted && (
-              <div className="market-chart-body">
-                <Unavailable kind={unavailable ?? 'empty'} fixture={!web} />
-              </div>
-            )}
-          </section>
-          {trading && selected.kind !== 'l1-only' && (
-            <TradePrints
-              reading={reading}
-              instrument={selected}
-              timeZone={timeZone}
-              detailRange={detailRange}
-            />
+              </details>
+            </div>
           )}
+        </header>
+        {!trading && (
+          <div className="market-chart-body">
+            {reading.availability === 'stale' && (
+              <DataState
+                kind="stale"
+                title="行情陈旧"
+                detail="展示上次记录的报价与 K 线。"
+              />
+            )}
+            {quoted ? (
+              history ? (
+                <>
+                  {technical && web && !selectedIndicators?.length && (
+                    <p className="market-chart-provenance" role="status">
+                      {published
+                        ? '该来源或周期暂无已发布技术指标'
+                        : '正在读取技术指标…'}
+                    </p>
+                  )}
+                  {benchmarkEnabled && (
+                    <p className="market-chart-provenance">
+                      {reference && comparisonBars.length > 0
+                        ? `SPY 基准 · ${reference.source} · ${reference.adjustment}`
+                        : '该周期暂无可比较的 SPY 报价'}
+                    </p>
+                  )}
+                  {backtest.status && (
+                    <p className="market-chart-provenance" role="status">
+                      {backtest.status}
+                    </p>
+                  )}
+                  <MarketChart
+                    key={`${quoted.instrument}/${prefs.period}`}
+                    bars={history.bars}
+                    instrument={selected.id}
+                    currency={quoted.currency}
+                    quantityUnit={selected.quantityUnit}
+                    timeZone={timeZone}
+                    indicator={indicator}
+                    indicators={selectedIndicators}
+                    comparison={
+                      comparisonBars.length > 0
+                        ? {
+                            label: 'SPY',
+                            currency: benchmark?.currency ?? 'USD',
+                            bars: comparisonBars,
+                          }
+                        : undefined
+                    }
+                    markers={backtest.markers}
+                    events={calendarEvents?.(quoted.instrument)}
+                  />
+                </>
+              ) : (
+                <DataState
+                  kind="empty"
+                  title="暂无 K 线"
+                  detail="该周期暂无来源数据或可核验的完整聚合区间。"
+                />
+              )
+            ) : (
+              <Unavailable kind={unavailable ?? 'empty'} fixture={!web} />
+            )}
+          </div>
+        )}
+        {trading && !quoted && (
+          <div className="market-chart-body">
+            <Unavailable kind={unavailable ?? 'empty'} fixture={!web} />
+          </div>
+        )}
+      </section>
+      {trading && selected.kind !== 'l1-only' && (
+        <TradePrints
+          reading={reading}
+          instrument={selected}
+          timeZone={timeZone}
+          detailRange={detailRange}
+        />
+      )}
+    </div>
+  );
+
+  return (
+    <section
+      aria-label="行情终端"
+      className={
+        renderPanels
+          ? 'market-terminal market-terminal-arranged'
+          : 'market-terminal'
+      }
+      data-fixture-seed={adapter.fixture?.seed}
+    >
+      {renderPanels ? (
+        renderPanels({ watchlist, centre, quotes: quoteDetails })
+      ) : (
+        <div className="market-columns">
+          <aside aria-label="自选列表" className="market-panel market-sidebar">
+            {watchlist}
+          </aside>
+          {centre}
+          <aside
+            aria-label="报价与来源"
+            className="market-panel market-sidebar"
+          >
+            {quoteDetails}
+          </aside>
         </div>
-        <aside aria-label="报价与来源" className="market-panel market-sidebar">
-          {quoteDetails}
-        </aside>
-      </div>
+      )}
       {drawer && (
         <dialog
           id={dialogId}

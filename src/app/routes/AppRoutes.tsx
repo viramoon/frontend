@@ -105,6 +105,8 @@ const CalendarRoute = lazy(() =>
   })),
 );
 
+const MarketWorkspaceRoute = lazy(() => import('./MarketWorkspaceRoute'));
+
 type TerminalProps = { operations?: OperationsAdapter; marketReplay: boolean };
 
 const ReplayRoutes = lazy(async () => {
@@ -235,7 +237,12 @@ function TerminalRoutes({
     home: <Navigate to={dashboardHref} replace />,
     dashboard: (
       <>
-        <h1 className="terminal-title">仪表盘</h1>
+        <div className="market-workspace-entry">
+          <h1 className="terminal-title">仪表盘</h1>
+          <Link to={terminalHref(routeRegistry.workspace.path, search)}>
+            打开多面板工作台
+          </Link>
+        </div>
         <MarketRoute replay={replay} />
         <SystemOverview />
       </>
@@ -247,6 +254,7 @@ function TerminalRoutes({
     ),
     portfolio: <PortfolioRoute />,
     portfolioRisk: <PortfolioRiskRoute />,
+    workspace: <MarketWorkspaceRoute replay={replay} />,
     optionFlow: <OptionsMarketRoute replay={replay} page="flow" />,
     optionExposure: <OptionsMarketRoute replay={replay} page="exposure" />,
     strategies: researchAccess(

@@ -80,6 +80,7 @@ describe('终端路由', () => {
         [
           '/dashboard',
           '/trading',
+          '/workspace',
           '/portfolio',
           '/options/flow',
           '/options/exposure',

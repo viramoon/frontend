@@ -1,5 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import {
+  useEffect,
+  useId,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
 import { WebRequestError } from '../../api';
 import { privateOptions } from '../../api/adminWeb';
 import {
@@ -140,7 +146,13 @@ function Table({
   );
 }
 
-export function WebOptions({ page }: { page: 'flow' | 'exposure' }) {
+export function WebOptions({
+  page,
+  embedded = false,
+}: {
+  page: 'flow' | 'exposure';
+  embedded?: boolean;
+}) {
   const [contractId, setContractId] = useState('');
   const [flowFormKey, setFlowFormKey] = useState(0);
 
@@ -154,7 +166,7 @@ export function WebOptions({ page }: { page: 'flow' | 'exposure' }) {
 
   return (
     <section className="options-terminal">
-      <h1>{page === 'flow' ? '期权流水' : '期权敞口'}</h1>
+      {!embedded && <h1>{page === 'flow' ? '期权流水' : '期权敞口'}</h1>}
       <Chain onSelect={page === 'flow' ? selectContract : undefined} />
       {page === 'flow' ? (
         <Flow
@@ -173,6 +185,7 @@ export function WebOptions({ page }: { page: 'flow' | 'exposure' }) {
 }
 
 function Chain({ onSelect }: { onSelect?: (conId: number) => void }) {
+  const headingId = useId();
   const [underlying, setUnderlying] = useState<string>();
   const [after, setAfter] = useState<number>();
   const read = useQuery({
@@ -194,8 +207,8 @@ function Chain({ onSelect }: { onSelect?: (conId: number) => void }) {
   });
   const page = read.isError ? undefined : read.data;
   return (
-    <section className="option-panel" aria-labelledby="live-option-chain">
-      <h2 id="live-option-chain">期权链</h2>
+    <section className="option-panel" aria-labelledby={headingId}>
+      <h2 id={headingId}>期权链</h2>
       <DataClassLabel kind="price-volume" />
       <form
         className="option-filters"

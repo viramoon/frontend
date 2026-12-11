@@ -135,9 +135,11 @@ function OptionsReadingView({
 export function OptionsTerminal({
   page,
   adapter,
+  embedded = false,
 }: {
   page: Page;
   adapter: OptionsDataAdapter;
+  embedded?: boolean;
 }) {
   const [selected, setSelected] = useState(adapter.underlyings[0]);
   const underlying = adapter.underlyings.includes(selected)
@@ -147,7 +149,7 @@ export function OptionsTerminal({
   return (
     <div className="options-terminal">
       <header className="option-page-heading">
-        <h1>{page === 'flow' ? '期权流水' : '期权敞口'}</h1>
+        {!embedded && <h1>{page === 'flow' ? '期权流水' : '期权敞口'}</h1>}
         <label className="option-field">
           标的
           <select

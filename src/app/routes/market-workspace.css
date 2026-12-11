@@ -1,0 +1,158 @@
+.market-terminal.market-terminal-arranged {
+  margin-block-start: 0;
+}
+
+.market-workspace-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-block-end: 0.75rem;
+}
+
+.market-workspace-status {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+.market-workspace-layout {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 1rem;
+}
+
+.market-workspace-panel {
+  container: workspace-panel / inline-size;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background: var(--paper);
+}
+
+.market-workspace-panel[data-wide='true'] {
+  grid-column: 1 / -1;
+}
+
+.market-workspace-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem;
+  padding: 0.65rem 0.85rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.market-workspace-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.28rem;
+}
+
+.market-workspace-controls button {
+  padding: 0.32rem 0.46rem;
+  border: 1px solid var(--line);
+  border-radius: 0.3rem;
+  background: transparent;
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+.market-workspace-controls button[aria-pressed='true'],
+.market-workspace-controls button:hover:not([aria-disabled='true']) {
+  border-color: var(--accent);
+  background: var(--surface-raised);
+  color: var(--accent);
+}
+
+.market-workspace-controls button[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.market-workspace-content {
+  display: grid;
+  min-inline-size: 0;
+  gap: 0.65rem;
+  padding: 0.65rem;
+}
+
+.market-workspace-watchlist {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  background: var(--surface-raised);
+}
+
+.market-workspace-watchlist summary {
+  padding: 0.52rem 0.62rem;
+  color: var(--ink);
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+
+.market-workspace-watchlist summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 60rem) {
+  .market-workspace-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .market-workspace-width,
+  .market-workspace-watchlist {
+    display: none;
+  }
+}
+
+@media (max-width: 960px), (pointer: coarse) {
+  .market-workspace-controls button {
+    min-block-size: 44px;
+  }
+}
+
+@container workspace-panel (max-width: 46rem) {
+  .option-flow-table {
+    --flow-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.15fr);
+  }
+
+  .option-flow-table :is(thead tr, .flow-entry) {
+    grid-template-areas:
+      'time contract premium'
+      'kind direction status';
+  }
+
+  .flow-cell-time {
+    grid-area: time;
+  }
+
+  .flow-cell-contract {
+    grid-area: contract;
+  }
+
+  .flow-cell-kind {
+    grid-area: kind;
+  }
+
+  .flow-cell-direction {
+    grid-area: direction;
+  }
+
+  .flow-cell-premium {
+    grid-area: premium;
+  }
+
+  .flow-cell-status {
+    grid-area: status;
+    text-align: end;
+  }
+
+  .flow-evidence-button {
+    margin-inline-start: auto;
+  }
+}

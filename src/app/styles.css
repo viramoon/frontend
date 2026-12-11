@@ -541,6 +541,40 @@ dd {
 .simple-page h1 {
   margin-bottom: clamp(25px, 3.2vw, 46px);
 }
+.market-workspace-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.market-workspace-entry .terminal-title {
+  margin: 0;
+}
+
+.market-workspace-entry a {
+  padding: 0.42rem 0.62rem;
+  border: 1px solid var(--line);
+  border-radius: 0.35rem;
+  font-size: 0.88rem;
+  text-decoration: none;
+}
+
+.market-workspace-entry a:hover,
+.market-workspace-entry a:focus-visible {
+  border-color: var(--accent);
+  background: var(--surface-raised);
+}
+
+@media (max-width: 960px), (pointer: coarse) {
+  .market-workspace-entry a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+  }
+}
+
 .route-action {
   margin-top: 1rem;
 }
