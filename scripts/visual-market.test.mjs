@@ -17,6 +17,7 @@ before(async () => {
   };
   responses = new Map([
     ['/dashboard', index],
+    ['/review-journal', index],
     ['/trading', index],
     ['/strategies', index],
     ['/blog', index],
@@ -339,6 +340,55 @@ test('tablet navigation uses a single row and its drawer closes on Escape or sel
       await page.waitForURL('**/trading?market=replay&research=replay');
     },
     { search: '?market=replay&research=replay' },
+  );
+});
+
+test('private review journal persists a synthetic run note in the mobile layout', async () => {
+  const api = new Map([
+    [
+      '/api/v1/me/capabilities',
+      { json: { subject: 'admin', products: ['strategy_research'] } },
+    ],
+  ]);
+  await withOfflinePage(
+    { width: 390, height: 844 },
+    '/review-journal',
+    async (page) => {
+      const form = page.getByRole('form', { name: '新增复盘' });
+      await form.getByLabel('标题').fill('合成复盘');
+      await form.getByLabel('复盘内容').fill('离线合成记录');
+      await form.getByLabel('关联类型').selectOption('run');
+      await form
+        .getByRole('textbox', { name: '回测 Run ID' })
+        .fill('9007199254740993');
+      await form.getByRole('button', { name: '保存复盘' }).click();
+      await page.getByRole('status').getByText('已保存复盘。').waitFor();
+      await page.reload();
+      await page.getByRole('heading', { name: '合成复盘' }).waitFor();
+      assert.equal(
+        await page
+          .getByRole('link', { name: '9007199254740993' })
+          .getAttribute('href'),
+        '/backtests?run=9007199254740993',
+      );
+      assert.ok(
+        await page.evaluate(() => {
+          const root = globalThis.document.documentElement;
+          return root.scrollWidth <= root.clientWidth;
+        }),
+      );
+      api.set('/api/v1/me/capabilities', {
+        json: { subject: 'public', products: [] },
+      });
+      await page.goto(`${origin}/review-journal?research=replay`);
+      await page.getByText('此页面需要 web 管理员会话。').waitFor();
+      assert.equal(await form.count(), 0);
+      assert.equal(
+        await page.getByRole('heading', { name: '合成复盘' }).count(),
+        0,
+      );
+    },
+    { search: '', api },
   );
 });
 

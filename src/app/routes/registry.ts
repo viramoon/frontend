@@ -56,6 +56,10 @@ export const routeRegistry = {
     path: '/backtests',
     navigation: { label: '回测', group: 'research' },
   },
+  reviewJournal: {
+    path: '/review-journal',
+    navigation: { label: '复盘日志', group: 'research' },
+  },
   alerts: {
     path: '/alerts',
     navigation: { label: '事件', group: 'operations' },

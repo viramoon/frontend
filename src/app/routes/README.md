@@ -11,3 +11,5 @@
 账户与组合归入行情交易分组，打开页面时加载模块。`/portfolio` 读取管理员账户视图。`?portfolio=replay` 显式加载该页面的合成回放。
 
 组合风险归入行情交易分组。`/portfolio/risk` 单独加载该页面，使用与账户视图相同的管理员授权与只读接口。
+
+`/review-journal` 在量化研究分组中单独加载，使用已有的 `strategy_research` 权限校验。日志在浏览器保存，配置回测 Run ID 关联打开已有作业详情。[复盘日志](../../features/review/README.md)

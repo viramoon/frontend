@@ -1,0 +1,230 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
+import './review-journal.css';
+
+const prefix = 'fertile.review-journal.v1.';
+const referenceLabels = {
+  market: '行情快照',
+  run: '回测 Run ID',
+  fill: '模拟成交引用',
+} as const;
+type Reference = {
+  kind: keyof typeof referenceLabels;
+  value: string;
+  asOf?: string;
+};
+type Entry = {
+  id: string;
+  title: string;
+  note: string;
+  createdAt: string;
+  reference?: Reference;
+};
+
+function reads(): Entry[] {
+  const entries: Entry[] = [];
+  for (let index = 0; index < localStorage.length; index += 1) {
+    const key = localStorage.key(index);
+    if (!key?.startsWith(prefix)) continue;
+    try {
+      const entry = JSON.parse(
+        localStorage.getItem(key) ?? 'null',
+      ) as Entry | null;
+      if (
+        entry &&
+        typeof entry.id === 'string' &&
+        typeof entry.title === 'string' &&
+        typeof entry.note === 'string' &&
+        typeof entry.createdAt === 'string'
+      )
+        entries.push(entry);
+    } catch {
+      // An unreadable record must not hide the other entries.
+    }
+  }
+  return entries.sort(
+    (left, right) =>
+      right.createdAt.localeCompare(left.createdAt) ||
+      left.id.localeCompare(right.id),
+  );
+}
+
+function initialState() {
+  try {
+    return { entries: reads(), error: '' };
+  } catch {
+    return { entries: [] as Entry[], error: '浏览器无法访问本地日志。' };
+  }
+}
+
+function referenceFor(values: FormData) {
+  const kind = values.get('kind') as Reference['kind'] | '';
+  if (!kind) return;
+  const value = String(values.get('reference') ?? '').trim();
+  if (!value || !Object.hasOwn(referenceLabels, kind))
+    throw new Error('请输入有效的关联引用。');
+  if (kind !== 'market') return { kind, value };
+  const date = new Date(String(values.get('asOf') ?? ''));
+  if (!Number.isFinite(date.getTime())) throw new Error('请输入行情快照时间。');
+  return { kind, value, asOf: date.toISOString() };
+}
+
+function ReferenceView({ reference }: { reference: Reference }) {
+  const { kind, value, asOf } = reference;
+  if (!Object.hasOwn(referenceLabels, kind) || typeof value !== 'string')
+    return null;
+  const href =
+    kind === 'run' ? `/backtests?run=${encodeURIComponent(value)}` : undefined;
+  return (
+    <p className="review-reference">
+      {referenceLabels[kind]} ·{' '}
+      {href ? <Link to={href}>{value}</Link> : <code>{value}</code>}
+      {kind === 'market' && asOf && (
+        <>
+          {' '}
+          ·{' '}
+          <time dateTime={asOf}>
+            {asOf.replace('T', ' ').replace(/Z$/, ' UTC')}
+          </time>
+        </>
+      )}
+    </p>
+  );
+}
+
+export function ReviewJournal() {
+  const [state, setState] = useState(initialState);
+  const [kind, setKind] = useState<Reference['kind'] | ''>('');
+  const [message, setMessage] = useState('');
+
+  useEffect(() => {
+    function onStorage(event: StorageEvent) {
+      if (!event.key || event.key.startsWith(prefix)) setState(initialState());
+    }
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
+  function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const values = new FormData(form);
+    const title = String(values.get('title') ?? '').trim();
+    const note = String(values.get('note') ?? '').trim();
+    setMessage('');
+    if (!title || !note) {
+      setState((current) => ({ ...current, error: '请输入标题和复盘内容。' }));
+      return;
+    }
+    let reference: Reference | undefined;
+    try {
+      reference = referenceFor(values);
+    } catch (error) {
+      setState((current) => ({
+        ...current,
+        error: error instanceof Error ? error.message : '关联引用无效。',
+      }));
+      return;
+    }
+    try {
+      const id = Array.from(
+        crypto.getRandomValues(new Uint32Array(4)),
+        (part) => part.toString(16).padStart(8, '0'),
+      ).join('');
+      const entry = {
+        id,
+        createdAt: new Date().toISOString(),
+        title,
+        note,
+        reference,
+      };
+      localStorage.setItem(prefix + entry.id, JSON.stringify(entry));
+    } catch {
+      setState((current) => ({
+        ...current,
+        error: '保存失败，请检查浏览器存储空间。',
+      }));
+      return;
+    }
+    setState(initialState());
+    form.reset();
+    setKind('');
+    setMessage('已保存复盘。');
+  }
+
+  return (
+    <section className="review-journal" aria-labelledby="review-title">
+      <header className="page-heading">
+        <div>
+          <h1 id="review-title">复盘日志</h1>
+          <p>记录保存在当前浏览器，可关联已有行情、回测或模拟成交。</p>
+        </div>
+      </header>
+      <form aria-label="新增复盘" className="review-form" onSubmit={save}>
+        <label>
+          标题
+          <input name="title" required maxLength={120} />
+        </label>
+        <label>
+          复盘内容
+          <textarea name="note" required maxLength={5000} rows={4} />
+        </label>
+        <div className="review-fields">
+          <label>
+            关联类型
+            <select
+              name="kind"
+              value={kind}
+              onChange={(event) =>
+                setKind(event.currentTarget.value as typeof kind)
+              }
+            >
+              <option value="">无关联</option>
+              {Object.entries(referenceLabels).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {kind && (
+            <label key={kind}>
+              {kind === 'market' ? '标的 ID' : referenceLabels[kind]}
+              <input name="reference" required maxLength={160} />
+            </label>
+          )}
+          {kind === 'market' && (
+            <label>
+              快照时间（本地）
+              <input type="datetime-local" name="asOf" required />
+            </label>
+          )}
+        </div>
+        <button className="refresh" type="submit">
+          保存复盘
+        </button>
+        {state.error && <p role="alert">{state.error}</p>}
+        {message && <p role="status">{message}</p>}
+      </form>
+      <section
+        className="review-entries"
+        aria-labelledby="review-entries-title"
+      >
+        <h2 id="review-entries-title">已保存的复盘</h2>
+        {state.entries.length === 0 && !state.error && <p>暂无复盘记录。</p>}
+        {state.entries.map((entry) => (
+          <article key={entry.id} className="review-entry">
+            <header>
+              <h3>{entry.title}</h3>
+              <time dateTime={entry.createdAt}>
+                {new Date(entry.createdAt).toLocaleString()}
+              </time>
+            </header>
+            <p className="review-note">{entry.note}</p>
+            {entry.reference && <ReferenceView reference={entry.reference} />}
+          </article>
+        ))}
+      </section>
+    </section>
+  );
+}

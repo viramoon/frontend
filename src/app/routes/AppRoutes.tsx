@@ -111,6 +111,12 @@ const ReplayRoutes = lazy(async () => {
   };
 });
 
+const ReviewJournal = lazy(() =>
+  import('../../features/review/ReviewJournal').then(({ ReviewJournal }) => ({
+    default: ReviewJournal,
+  })),
+);
+
 function useResearchSubmission(adapter: ResearchAdapter) {
   const [search] = useSearchParams();
   const navigate = useNavigate();
@@ -263,6 +269,11 @@ function TerminalRoutes({
           <SystemRoute {...operationsProps} />
         </Suspense>
       </>
+    ),
+    reviewJournal: (
+      <AdminProductAccess title="复盘日志" product="strategy_research">
+        <ReviewJournal />
+      </AdminProductAccess>
     ),
     blog: <Blog />,
     unknown: (
