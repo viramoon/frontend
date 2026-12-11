@@ -148,7 +148,7 @@ export function StrategyWorkbench({
                 </nav>
               )}
               <StrategyCandidates
-                key={versionKey(selected)}
+                key={`candidates:${versionKey(selected)}`}
                 adapter={adapter}
                 strategy={selected}
               />
