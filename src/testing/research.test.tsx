@@ -157,6 +157,7 @@ describe('配置策略与因子工作台', () => {
     expect(first.getByRole('heading', { name: '运行清单' })).toBeVisible();
     expect(first.getByText('101.125000000000000001')).toBeVisible();
     expect(first.getByText('100050.0000 USD')).toBeVisible();
+    expect(first.getByText('-10.379999999999999998 USD')).toBeVisible();
     const firstResult = first.getByRole('region', {
       name: '模拟成交账本表',
     }).textContent;
@@ -515,6 +516,14 @@ describe('配置策略与因子工作台', () => {
     expect(await screen.findByText('可用于配置回测')).toBeVisible();
     expect(screen.getByText(/日线收盘后，仅使用决策时已发布/)).toBeVisible();
     expect(await screen.findByRole('heading', { name: '训练' })).toBeVisible();
+    const portfolios = within(
+      screen.getByRole('region', { name: '训练 分位组合表' }),
+    );
+    expect(
+      portfolios.getByRole('columnheader', { name: '相对基准（百分点）' }),
+    ).toBeVisible();
+    expect(portfolios.getByText('-0.68')).toBeVisible();
+    expect(portfolios.getByText('1.00')).toBeVisible();
     expect(screen.getByRole('heading', { name: '验证' })).toBeVisible();
     expect(screen.getByText('285 / 300', { exact: false })).toBeVisible();
     const decay = within(

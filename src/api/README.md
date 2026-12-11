@@ -90,6 +90,8 @@ W2a REST WAL 可返回新事件。永续摘要沿用 `/market/derivatives` 中�
 
 [W2b 适配层](researchWeb.ts) 使用生成 SDK 映射策略计划、因子、作业与报告。W2b 的 `BundleSubmission.source` 支持 `inline` 和 `registered`。前端发送 `strategy: "StrategyBundle"`、`source: { kind: "registered", id, version }`、`start` 与 `end`，并通过 `Idempotency-Key` 请求头传递作业键。版本内容与回放输入由 finance 固定。旧公开均线列表向 web 匿名读取，使用服务提供的 int64 游标。由于 JavaScript `number` 无法精确承载全部 int64，读取作业相关 JSON 时保留游标和作业 ID 的数字原文，并按十进制文本构造同源请求。浏览器需要支持 JSON 解析器的原始数字文本才能读取超出安全整数范围的 ID。[研究工作台接口](../features/research/README.md)
 
+已发布作业的复盘使用同一详情读取。适配层保留 `strategy_report.equity` 的缺值、`windows` 的最长完整绩效窗和 `fills[].fill_ts` 的纳秒字符串。成交上下文通过[现有行情只读操作](fillMarketContext.ts)读取获准的产品和同标的 `marketBars` 视图。取消选择或离开详情时终止上下文读取。无可用授权 K 线时保留模拟成交精确读数与数据状态。[复盘口径](../features/research/README.md#复盘已发布结果)
+
 ## U4 适配层
 
 [W3 通知](notificationsWeb.ts)、[W4 集成](integrationsWeb.ts) 和 [W4 备份及质量](recoveryWeb.ts) 使用同一个生成的 web 客户端。管理员使用同源会话，写入带 Origin 与 CSRF。规则和集成更新携带引号包住的 revision，邮件测试携带 UUID 幂等键。

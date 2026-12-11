@@ -1,0 +1,64 @@
+.run-comparison th[scope='col'] {
+  min-width: 10rem;
+}
+
+.run-comparison th code {
+  display: block;
+  margin-bottom: 0.4rem;
+}
+
+.run-comparison-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 40px;
+}
+
+.run-comparison td,
+.review-heatmap td,
+.review-number {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.review-heatmap :is(td, th) {
+  text-align: center;
+  white-space: nowrap;
+}
+
+.review-heatmap [data-tone='up'] {
+  color: #aaf1de;
+  background: color-mix(in srgb, #83d8bd var(--review-heat), var(--paper));
+}
+
+.review-heatmap [data-tone='down'] {
+  color: #ffd2d5;
+  background: color-mix(in srgb, #ff8b94 var(--review-heat), var(--paper));
+}
+
+.review-heatmap [data-tone='flat'] {
+  background: var(--surface-raised);
+}
+
+.review-heatmap [data-heat='low'] {
+  --review-heat: 12%;
+}
+
+.review-heatmap [data-heat='middle'] {
+  --review-heat: 20%;
+}
+
+.review-heatmap [data-heat='high'] {
+  --review-heat: 28%;
+}
+
+.trade-review {
+  min-width: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+}
+
+.trade-review :focus-visible {
+  outline-offset: 3px;
+}

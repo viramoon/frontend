@@ -1,7 +1,8 @@
 import { WebRequestError } from '../../api';
 import { useQuery } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { canReadFillContext } from '../../api/fillMarketContext';
 import {
   researchHref,
   researchNetworkMode,
@@ -16,6 +17,12 @@ import {
   PendingSubmission,
 } from './ResearchStates';
 import type { RunSubmission } from './useRunSubmission';
+import { FillReview } from './FillReview';
+import {
+  MonthlyHeatmap,
+  RunComparison,
+  RunRelativeBenchmark,
+} from './RunReview';
 
 const statuses = {
   queued: '排队中',
@@ -43,6 +50,7 @@ export function RunWorkbench({
   const [search, setSearch] = useSearchParams();
   const id = search.get('run') || '';
   const [cursor, setCursor] = useState<string>();
+  const [compared, setCompared] = useState<string[]>([]);
   const list = useQuery({
     networkMode: researchNetworkMode(adapter.source),
     gcTime: adapter.source === 'web' ? 0 : undefined,
@@ -70,6 +78,12 @@ export function RunWorkbench({
       search.get('research') === 'replay'
         ? { run: runId, research: 'replay' }
         : { run: runId },
+    );
+  }
+
+  function compare(runId: string, selected: boolean) {
+    setCompared((previous) =>
+      selected ? [...previous, runId] : previous.filter((id) => id !== runId),
     );
   }
 
@@ -121,6 +135,17 @@ export function RunWorkbench({
                     </code>
                   </div>
                   <Status status={run.status} />
+                  <label className="run-comparison-toggle">
+                    <input
+                      type="checkbox"
+                      aria-label={`加入比较 ${run.id}`}
+                      checked={compared.includes(run.id)}
+                      onChange={(event) =>
+                        compare(run.id, event.currentTarget.checked)
+                      }
+                    />
+                    比较
+                  </label>
                 </li>
               ))}
             </ul>
@@ -155,6 +180,11 @@ export function RunWorkbench({
           )}
         </section>
       </div>
+      <RunComparison
+        adapter={adapter}
+        ids={compared}
+        remove={(runId) => compare(runId, false)}
+      />
       {id && (
         <section
           className="backtest-panel research-stack"
@@ -195,7 +225,12 @@ export function RunWorkbench({
               )}
               {detail.data.status === 'succeeded' &&
                 (detail.data.result ? (
-                  <Result result={detail.data.result} />
+                  <Result
+                    key={id}
+                    result={detail.data.result}
+                    request={detail.data.request}
+                    source={adapter.source}
+                  />
                 ) : (
                   <p role="status">
                     作业已完成，服务暂未提供运行清单和模拟成交。
@@ -296,7 +331,18 @@ function RunParameters({ request }: { request: RunRequest }) {
   );
 }
 
-function Result({ result }: { result: RunResult }) {
+function Result({
+  result,
+  request,
+  source,
+}: {
+  result: RunResult;
+  request: RunRequest;
+  source: ResearchAdapter['source'];
+}) {
+  const [selected, setSelected] = useState<number>();
+  const opener = useRef<HTMLButtonElement>(null);
+  const fill = selected === undefined ? undefined : result.ledger[selected];
   const manifest = result.manifest;
   return (
     <>
@@ -363,6 +409,8 @@ function Result({ result }: { result: RunResult }) {
           </div>
         </dl>
       </section>
+      <RunRelativeBenchmark result={result} />
+      <MonthlyHeatmap result={result} request={request} />
       <section className="result-section" aria-labelledby="strategy-ledger">
         <h3 id="strategy-ledger">模拟成交账本</h3>
         {result.ledger.length === 0 ? (
@@ -385,6 +433,7 @@ function Result({ result }: { result: RunResult }) {
                   <th scope="col">成交价</th>
                   <th scope="col">费用</th>
                   {result.benchmark && <th scope="col">剩余现金</th>}
+                  <th scope="col">K 线上下文</th>
                 </tr>
               </thead>
               <tbody>
@@ -401,11 +450,39 @@ function Result({ result }: { result: RunResult }) {
                     <td>{fill.price}</td>
                     <td>{fill.fee}</td>
                     {result.benchmark && <td>{fill.cashAfter}</td>}
+                    <td>
+                      {canReadFillContext(fill) ? (
+                        <button
+                          type="button"
+                          aria-label={`定位第 ${index + 1} 笔成交 ${fill.instrument} ${fill.session}`}
+                          aria-pressed={selected === index}
+                          onClick={(event) => {
+                            opener.current = event.currentTarget;
+                            setSelected(index);
+                          }}
+                        >
+                          定位 K 线
+                        </button>
+                      ) : (
+                        '缺少标的或日期'
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+        )}
+        {fill && (
+          <FillReview
+            fill={fill}
+            source={source}
+            currency={result.currency}
+            close={() => {
+              setSelected(undefined);
+              opener.current?.focus();
+            }}
+          />
         )}
       </section>
     </>

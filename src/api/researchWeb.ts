@@ -9,6 +9,7 @@ import type {
   RunDetail,
   RunRequest,
   RunResult,
+  RunReview,
   RunSummary,
 } from '../domain/research/adapter';
 import { adminMutationHeaders, privateOptions } from './adminWeb';
@@ -38,6 +39,7 @@ import type {
   StrategyBundlePreview,
 } from './generated/types.gen';
 import { WebRequestError } from './index';
+import { sessionDate } from '../utils/sessionDate';
 
 const product = 'strategy_research';
 const http = () => ({ ...privateOptions, signal: AbortSignal.timeout(10_000) });
@@ -61,9 +63,38 @@ function text(value: unknown) {
 }
 
 function decimal(value: unknown) {
+  return reportedDecimal(value) ?? '未提供';
+}
+
+function reportedDecimal(value: unknown) {
   return typeof value === 'string' && /^-?\d+(?:\.\d+)?$/.test(value)
     ? value
-    : '未提供';
+    : null;
+}
+
+function reviewView(result: Record<string, unknown>): RunReview {
+  const windows = Array.isArray(result.windows) ? result.windows : [];
+  const longest = windows
+    .map(object)
+    .find(({ window }) => window === 'longest_sample');
+  const metrics = object(longest?.metrics);
+  return {
+    equity: Object.entries(object(result.equity))
+      .filter(([session]) => sessionDate(session) !== undefined)
+      .map(([session, value]) => ({ session, value: reportedDecimal(value) }))
+      .sort((left, right) => left.session.localeCompare(right.session)),
+    performance:
+      longest?.coverage === 'full'
+        ? {
+            start: text(longest.actual_start),
+            end: text(longest.actual_end),
+            riskFree: text(longest.rf_source),
+            sharpe: reportedDecimal(metrics.sharpe),
+            maxDrawdown: reportedDecimal(metrics.max_drawdown_pct),
+            turnover: reportedDecimal(metrics.turnover_pct),
+          }
+        : undefined,
+  };
 }
 
 function sessionCount(value: unknown) {
@@ -235,6 +266,7 @@ function resultView(report: BacktestSummary): RunResult | null {
   return {
     currency: report.currency,
     finalEquity: decimal(object(result.equity)[text(result.pnl_as_of) ?? '']),
+    review: reviewView(result),
     manifest: {
       planVersion: text(manifest.plan_version) ?? '未提供',
       engine: text(object(manifest.engine).id) ?? '未提供',
@@ -253,6 +285,7 @@ function resultView(report: BacktestSummary): RunResult | null {
         return {
           session: text(fill.fill_date) ?? '未提供',
           instrument: text(fill.instrument_id) ?? '未提供',
+          fillNanos: text(fill.fill_ts),
           side: text(fill.side),
           quantity: decimal(fill.quantity),
           price: decimal(fill.price),

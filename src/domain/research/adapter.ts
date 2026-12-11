@@ -105,6 +105,18 @@ export type RunSummary = {
   status: RunStatus;
 };
 
+export type RunReview = {
+  equity: readonly { session: string; value: DecimalText | null }[];
+  performance?: {
+    start?: string;
+    end?: string;
+    riskFree?: string;
+    sharpe: DecimalText | null;
+    maxDrawdown: DecimalText | null;
+    turnover: DecimalText | null;
+  };
+};
+
 export type RunResult = {
   manifest: {
     planVersion: string;
@@ -121,9 +133,11 @@ export type RunResult = {
   currency: string;
   finalEquity: DecimalText;
   benchmark?: { title: string; finalEquity: DecimalText };
+  review?: RunReview;
   ledger: {
     session: string;
     instrument: string;
+    fillNanos?: string;
     recipe?: string;
     side?: string;
     quantity: DecimalText;
