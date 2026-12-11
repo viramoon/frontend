@@ -326,6 +326,18 @@ function createFixtureAdapter(binanceDemo = false): MarketDataAdapter {
       readings.set(marketKey, reading);
       return reading;
     },
+    watchlistRadar(request) {
+      if (key(request).includes('/binance') && !binanceDemo) return;
+      const fixture = findFixture(request);
+      if (!fixture || !hasQuote(fixture)) return;
+      const bars = nativeBars(fixture, '1h');
+      if (!bars?.length) return;
+      return {
+        bars,
+        freshness: fixture.availability === 'stale' ? 'stale' : 'current',
+        source: '合成回放',
+      };
+    },
     history(request, period) {
       const historyKey = `${key(request)}/${period}`;
       const cached = histories.get(historyKey);

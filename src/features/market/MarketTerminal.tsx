@@ -14,20 +14,17 @@ import type { ChartTimeEvent } from '../../domain/market/chart';
 import type { DetailDateRange } from '../../domain/market/detailRange';
 import { DataBadges, DataState } from '../../components/TerminalStates';
 import { useMarketDepth, WebSubscriptionBudget } from './MarketDepth';
-import { Change, MarketQuotes, TradePrints, Unavailable } from './MarketQuotes';
+import { MarketQuotes, TradePrints, Unavailable } from './MarketQuotes';
+import { MarketWatchlist } from './MarketWatchlist';
 import { MarketTick } from './MarketTick';
 import { useBacktestMarkers, usePublishedHistory } from './marketChartOptions';
 import {
   cryptoMarkets,
   hasReading,
   periods,
-  watchlistGroups,
   type CryptoMarket,
   type MarketDataAdapter,
-  type MarketInstrument,
-  type MarketReading,
   type WatchlistGroup,
-  type WatchlistGroupRead,
 } from '../../domain/market/marketData';
 import {
   readPreferences,
@@ -38,196 +35,6 @@ import './market.css';
 
 const drawerLabels = { watchlist: '自选与搜索', quote: '报价与深度' };
 type Drawer = keyof typeof drawerLabels;
-
-function Watchlist({
-  instruments,
-  prefs,
-  query,
-  saveDisabled,
-  group,
-  readQuote,
-  onQueryChange,
-  onSelect,
-  onPreferencesChange,
-}: {
-  instruments: readonly MarketInstrument[];
-  prefs: MarketPreferences;
-  query: string;
-  saveDisabled: boolean;
-  group:
-    | {
-        id: WatchlistGroup;
-        options: readonly { id: WatchlistGroup; label: string }[];
-        status?: WatchlistGroupRead['state'];
-        change: (id: WatchlistGroup) => void;
-        retry: () => void;
-        message?: string;
-      }
-    | undefined;
-  readQuote: (instrument: MarketInstrument) => MarketReading;
-  onQueryChange: (query: string) => void;
-  onSelect: (id: string) => void;
-  onPreferencesChange: (changes: Partial<MarketPreferences>) => void;
-}) {
-  const searchId = useId();
-  const search = query.trim().toLowerCase();
-  const matches = instruments.filter(
-    ({ id, name, product }) =>
-      (!prefs.onlySaved || prefs.saved.includes(id)) &&
-      `${id} ${name} ${product}`.toLowerCase().includes(search),
-  );
-  const isSaved = prefs.saved.includes(prefs.selected);
-  const full = prefs.saved.length >= 64 && !isSaved;
-  const editable = instruments.some(
-    ({ id, kind }) => id === prefs.selected && kind !== 'diagnostic',
-  );
-  return (
-    <div className="market-watchlist-content">
-      <h2>自选</h2>
-      <DataClassLabel kind="price-volume" />
-      {group && (
-        <label className="market-field-label market-watchlist-group">
-          自选分组
-          <select
-            value={group.id}
-            onChange={(event) =>
-              group.change(event.currentTarget.value as WatchlistGroup)
-            }
-          >
-            {group.options.map(({ id, label }) => (
-              <option key={id} value={id}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      <label htmlFor={searchId} className="market-field-label">
-        搜索自选标的
-      </label>
-      <input
-        id={searchId}
-        type="search"
-        placeholder="代码、名称或类别"
-        value={query}
-        onChange={(event) => onQueryChange(event.target.value)}
-      />
-      <div className="market-watchlist-actions">
-        <label className="market-field-label">
-          <input
-            type="checkbox"
-            checked={prefs.onlySaved}
-            onChange={(event) =>
-              onPreferencesChange({ onlySaved: event.target.checked })
-            }
-          />
-          仅看已保存
-        </label>
-        {editable && (
-          <button
-            type="button"
-            className="market-control"
-            disabled={saveDisabled || full}
-            onClick={() =>
-              onPreferencesChange({
-                saved: isSaved
-                  ? prefs.saved.filter((id) => id !== prefs.selected)
-                  : [...prefs.saved, prefs.selected],
-              })
-            }
-          >
-            {group && group.id !== 'default'
-              ? isSaved
-                ? '移出当前组'
-                : '加入当前组'
-              : isSaved
-                ? '移出自选'
-                : '保存到自选'}
-          </button>
-        )}
-      </div>
-      {full && <p className="market-quote-label">每组最多保存 64 个标的。</p>}
-      {group?.message && <p role="status">{group.message}</p>}
-      {group?.status === 'loading' ? (
-        <DataState kind="loading" title="正在读取自选分组" />
-      ) : group?.status === 'denied' ? (
-        <DataState kind="denied" title="当前会话无权读取该分组" />
-      ) : group?.status === 'unavailable' ? (
-        <>
-          <p role="status">自选分组暂不可用。</p>
-          <button
-            type="button"
-            className="market-control"
-            onClick={group.retry}
-          >
-            重读自选分组
-          </button>
-        </>
-      ) : matches.length === 0 ? (
-        <DataState
-          kind="empty"
-          title={
-            group &&
-            group.id !== 'default' &&
-            prefs.onlySaved &&
-            !prefs.saved.length
-              ? '此分组暂无已保存标的'
-              : '没有匹配的标的'
-          }
-        />
-      ) : (
-        <ul className="market-instruments">
-          {matches.map((instrument) => {
-            const { id, product } = instrument;
-            const reading = readQuote(instrument);
-            return (
-              <li key={id}>
-                <button
-                  type="button"
-                  aria-pressed={id === prefs.selected}
-                  onClick={() => onSelect(id)}
-                >
-                  <span className="market-instrument-name">
-                    <strong>{id === 'SPY.ARCA' ? 'SPY · Arca' : id}</strong>
-                    <span>{product}</span>
-                  </span>
-                  <span className="market-instrument-price">
-                    {hasReading(reading) ? (
-                      <>
-                        <span>
-                          {reading.quote?.price ??
-                            (reading.quote ? '已观测报价' : '暂无报价')}
-                        </span>
-                        {reading.availability === 'stale' ? (
-                          <span className="market-stale-label">陈旧</span>
-                        ) : (
-                          reading.quote && <Change quote={reading.quote} />
-                        )}
-                      </>
-                    ) : (
-                      <span>
-                        {
-                          {
-                            denied: '无权',
-                            empty: '无数据',
-                            loading: '加载中',
-                            unavailable: '暂不可用',
-                            disabled_by_profile: '配置已关闭',
-                            region_restricted: '区域限制',
-                          }[reading.availability]
-                        }
-                      </span>
-                    )}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </div>
-  );
-}
 
 export type MarketPanels = {
   watchlist?: ReactNode;
@@ -529,7 +336,7 @@ export function MarketTerminal({
   }
 
   const watchlist = (
-    <Watchlist
+    <MarketWatchlist
       instruments={adapter.instruments}
       prefs={prefs}
       query={query}
@@ -550,6 +357,13 @@ export function MarketTerminal({
       }
       readQuote={({ id, kind }) =>
         adapter.read({
+          id,
+          cryptoMarket:
+            kind === 'crypto' ? prefs.cryptoMarket : 'hyperliquid-perp',
+        })
+      }
+      readRadar={({ id, kind }) =>
+        adapter.watchlistRadar?.({
           id,
           cryptoMarket:
             kind === 'crypto' ? prefs.cryptoMarket : 'hyperliquid-perp',

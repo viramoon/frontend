@@ -638,6 +638,25 @@ test('mobile quote drawer captures only the seeded synthetic replay', async () =
   await withTerminal({ width: 390, height: 844 }, async (page, terminal) => {
     await terminal.getByRole('button', { name: '自选与搜索' }).click();
     const watchlist = page.getByRole('dialog', { name: '自选与搜索' });
+    const groups = watchlist.getByRole('tablist', { name: '自选分组' });
+    assert.equal(
+      await groups
+        .getByRole('tab', { name: '默认自选' })
+        .getAttribute('aria-selected'),
+      'true',
+    );
+    await watchlist
+      .getByRole('combobox', { name: '排序' })
+      .selectOption('volumeRatio');
+    await watchlist
+      .getByText(/量比 \d+\.\d+×/)
+      .first()
+      .waitFor();
+    assert.ok(
+      await watchlist.evaluate(
+        (element) => element.scrollWidth <= element.clientWidth,
+      ),
+    );
     assert.deepEqual(
       await watchlist.evaluate((element) => {
         const view = element.ownerDocument.defaultView;
