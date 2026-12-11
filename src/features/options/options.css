@@ -104,6 +104,35 @@
   gap: 0.7rem 1rem;
 }
 
+.option-flow-presets,
+.option-flow-preset-management[open] {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.option-flow-preset-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.45rem;
+}
+
+.option-flow-preset-buttons button {
+  max-width: 100%;
+  min-height: var(--touch-target-height, 2rem);
+  border-radius: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.option-flow-preset-management > summary {
+  align-content: center;
+  min-height: var(--touch-target-height, 2rem);
+  color: var(--muted);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
 .option-columns {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

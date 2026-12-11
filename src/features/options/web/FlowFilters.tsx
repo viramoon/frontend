@@ -1,23 +1,26 @@
 import type { FormEvent } from 'react';
+import type { FlowWindow } from './flowWindows';
 
 export function FlowFilters({
   contractId,
-  verified,
+  filters,
   subscribed,
   validContract,
   onSubmit,
   onContractChange,
   onVerificationChange,
+  onWindowChange,
   onSubscribe,
   onUnsubscribe,
 }: {
   contractId: string;
-  verified: boolean;
+  filters: FlowWindow;
   subscribed: boolean;
   validContract: boolean;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onContractChange: (value: string) => void;
   onVerificationChange: (verified: boolean) => void;
+  onWindowChange: (window: FlowWindow) => void;
   onSubscribe: () => void;
   onUnsubscribe: () => void;
 }) {
@@ -37,16 +40,32 @@ export function FlowFilters({
       </label>
       <label className="option-field">
         开始时间（UTC）
-        <input name="start" type="datetime-local" required />
+        <input
+          name="start"
+          type="datetime-local"
+          value={filters.start}
+          onChange={(event) =>
+            onWindowChange({ ...filters, start: event.target.value })
+          }
+          required
+        />
       </label>
       <label className="option-field">
         结束时间（UTC，不含）
-        <input name="end" type="datetime-local" required />
+        <input
+          name="end"
+          type="datetime-local"
+          value={filters.end}
+          onChange={(event) =>
+            onWindowChange({ ...filters, end: event.target.value })
+          }
+          required
+        />
       </label>
       <label className="option-field">
         流水类型
         <select
-          value={verified ? 'verified' : 'observed'}
+          value={filters.verified ? 'verified' : 'observed'}
           onChange={(event) =>
             onVerificationChange(event.target.value === 'verified')
           }

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import { privateOptions } from '../../../api/adminWeb';
 import {
   optionsFlowObservations,
@@ -8,8 +8,14 @@ import {
 import { DataClassLabel } from '../../../components/PanelDataClass';
 import { displayDataTime } from '../../../components/TerminalStates';
 import { FlowFilters } from './FlowFilters';
+import { FlowPresets } from './FlowPresets';
 import { LiveFlow, ObservationRows, VerificationRows } from './FlowRows';
 import { ReadState } from './ReadComponents';
+import {
+  emptyFlowWindow,
+  readFlowWindow,
+  type FlowWindow,
+} from './flowWindows';
 
 type FlowQuery = { con_id: number; start: string; end: string };
 
@@ -23,7 +29,8 @@ export function Flow({
   const [subscription, setSubscription] = useState<number>();
   const [request, setRequest] = useState<FlowQuery>();
   const [offset, setOffset] = useState(0);
-  const [verified, setVerified] = useState(false);
+  const [filters, setFilters] = useState(emptyFlowWindow);
+  const { verified } = filters;
   const [invalid, setInvalid] = useState(false);
   const read = useQuery({
     queryKey: ['options-web', 'flow', request, verified, offset],
@@ -44,24 +51,18 @@ export function Flow({
   const con_id = Number(contractId);
   const validContract =
     Number.isInteger(con_id) && con_id >= 1 && con_id <= 2147483647;
-  function load(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const values = new FormData(event.currentTarget);
-    const start = new Date(String(values.get('start')) + 'Z');
-    const end = new Date(String(values.get('end')) + 'Z');
-    if (!(start < end) || !validContract) {
+  function load(window: FlowWindow) {
+    const range = readFlowWindow(window);
+    if (!range || !validContract) {
       setInvalid(true);
       return;
     }
     setInvalid(false);
     setOffset(0);
-    const query = {
-      con_id,
-      start: start.toISOString(),
-      end: end.toISOString(),
-    };
+    const query = { con_id, ...range };
     if (
       offset === 0 &&
+      verified === window.verified &&
       request?.con_id === con_id &&
       request.start === query.start &&
       request.end === query.end
@@ -69,6 +70,17 @@ export function Flow({
       void read.refetch();
     setRequest(query);
   }
+
+  function applyPreset(window: FlowWindow) {
+    setFilters(window);
+    if (validContract) load(window);
+    else {
+      setRequest(undefined);
+      setOffset(0);
+      setInvalid(false);
+    }
+  }
+
   return (
     <section
       className="option-panel option-flow-panel"
@@ -76,20 +88,25 @@ export function Flow({
     >
       <h2 id="live-option-flow">观察与历史核验</h2>
       <DataClassLabel kind="detail" />
+      <FlowPresets filters={filters} onApply={applyPreset} />
       <FlowFilters
         contractId={contractId}
-        verified={verified}
+        filters={filters}
         subscribed={subscription !== undefined}
         validContract={validContract}
-        onSubmit={load}
+        onSubmit={(event) => {
+          event.preventDefault();
+          load(filters);
+        }}
         onContractChange={(value) => {
           onContractChange(value);
           setSubscription(undefined);
         }}
         onVerificationChange={(value) => {
-          setVerified(value);
+          setFilters({ ...filters, verified: value });
           setOffset(0);
         }}
+        onWindowChange={setFilters}
         onSubscribe={() => setSubscription(con_id)}
         onUnsubscribe={() => setSubscription(undefined)}
       />
