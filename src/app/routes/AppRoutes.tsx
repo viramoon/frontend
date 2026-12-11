@@ -84,6 +84,11 @@ const PortfolioRoute = lazy(() =>
     default: PortfolioRoute,
   })),
 );
+const PortfolioRiskRoute = lazy(() =>
+  import('./PortfolioRiskRoute').then(({ PortfolioRiskRoute }) => ({
+    default: PortfolioRiskRoute,
+  })),
+);
 const Trading = lazy(() =>
   import('../../features/trading/Trading').then(({ Trading }) => ({
     default: Trading,
@@ -220,6 +225,7 @@ function TerminalRoutes({
       </Trading>
     ),
     portfolio: <PortfolioRoute />,
+    portfolioRisk: <PortfolioRiskRoute />,
     optionFlow: <OptionsMarketRoute replay={replay} page="flow" />,
     optionExposure: <OptionsMarketRoute replay={replay} page="exposure" />,
     strategies: researchAccess(

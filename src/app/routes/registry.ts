@@ -7,6 +7,7 @@ const groupLabels = {
 type Navigation = {
   label: string;
   group: keyof typeof groupLabels;
+  end?: true;
 };
 
 type RouteRegistration = {
@@ -28,7 +29,7 @@ export const routeRegistry = {
   },
   portfolio: {
     path: '/portfolio',
-    navigation: { label: '账户与组合', group: 'market' },
+    navigation: { label: '账户与组合', group: 'market', end: true },
   },
   optionFlow: {
     path: '/options/flow',
@@ -37,6 +38,10 @@ export const routeRegistry = {
   optionExposure: {
     path: '/options/exposure',
     navigation: { label: '期权敞口', group: 'market' },
+  },
+  portfolioRisk: {
+    path: '/portfolio/risk',
+    navigation: { label: '组合风险', group: 'market' },
   },
   strategies: {
     path: '/strategies',

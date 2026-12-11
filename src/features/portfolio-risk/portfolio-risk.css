@@ -1,0 +1,73 @@
+.portfolio-risk,
+.risk-columns,
+.risk-panel {
+  display: grid;
+  min-width: 0;
+  gap: 1rem;
+}
+
+.risk-columns {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+}
+
+.risk-panel {
+  align-content: start;
+  padding: clamp(0.9rem, 2.2vw, 1.3rem);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--paper);
+}
+
+.risk-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 0.75rem 1rem;
+}
+
+.risk-metrics dd {
+  margin-top: 0.25rem;
+}
+
+.risk-metrics dd :is(small, time) {
+  display: block;
+  margin-top: 0.25rem;
+}
+
+.risk-note,
+.risk-metrics :is(dt, small, time) {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.risk-number {
+  overflow-wrap: anywhere;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.risk-reading {
+  color: var(--accent);
+  font-size: 1.7rem;
+}
+
+.risk-concentrated {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.risk-concentrated li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.35rem 1rem;
+  padding: 0.55rem 0.65rem;
+  border-inline-start: 2px solid var(--warning);
+  background: var(--surface-raised);
+}
+
+.risk-retry {
+  justify-self: start;
+}

@@ -48,10 +48,11 @@ export function TerminalNavigation() {
     links: (typeof navigationGroups)[number]['links'],
     mobile = false,
   ) {
-    return links.map(({ path, label }) => (
+    return links.map(({ path, label, end }) => (
       <NavLink
         key={path}
         to={terminalHref(path, location.search)}
+        end={end}
         className={({ isActive }) =>
           isActive ? 'nav-link current' : 'nav-link'
         }
@@ -83,8 +84,8 @@ export function TerminalNavigation() {
         <nav aria-label="主导航" className="navigation" ref={nav}>
           {navigationGroups.map(({ id, label, links }) => {
             const expanded = active?.id === id;
-            const current = links.some(({ path }) =>
-              matchPath({ path, end: false }, location.pathname),
+            const current = links.some(({ path, end = false }) =>
+              matchPath({ path, end }, location.pathname),
             );
             return (
               <div

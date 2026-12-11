@@ -83,6 +83,7 @@ describe('终端路由', () => {
           '/portfolio',
           '/options/flow',
           '/options/exposure',
+          '/portfolio/risk',
         ],
       ],
       ['量化研究', ['/strategies', '/factors', '/backtests']],
