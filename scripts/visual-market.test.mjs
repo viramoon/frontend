@@ -25,6 +25,7 @@ before(async () => {
     ['/trading', index],
     ['/strategies', index],
     ['/blog', index],
+    ['/blog/synthetic-visual', index],
     ['/portfolio', index],
     ['/alerts', index],
     ['/settings/notifications', index],
@@ -120,6 +121,7 @@ test('production routes defer non-entry pages and fetch fixtures only for replay
       '/api/v1/me/capabilities',
       { json: { subject: 'anonymous', products: [] } },
     ],
+    ['/api/v1/blog/posts', { json: { items: [], next_offset: null } }],
   ]);
   const adminApi = new Map([
     [
@@ -186,6 +188,7 @@ test('production routes defer non-entry pages and fetch fixtures only for replay
         releaseBlog();
       }
       await page.getByRole('heading', { name: '博客' }).waitFor();
+      await page.getByText('暂无文章', { exact: true }).waitFor();
       assert.ok(loaded(scripts, blogScript));
       assert.ok(!loaded(scripts, analysisScripts));
       assert.ok(!fixtureScripts.some((assets) => loaded(scripts, assets)));
@@ -433,6 +436,71 @@ test('replay Next Up and chart time markers stay usable on a narrow dashboard', 
       await page.getByRole('heading', { name: '事件日历' }).waitFor();
     },
     { search: '?market=replay&research=replay&calendar=replay' },
+  );
+});
+
+test('mobile public blog reads a synthetic article and returns by keyboard', async () => {
+  const article = {
+    slug: 'synthetic-visual',
+    title: '合成博客标题',
+    summary: '合成博客摘要',
+    author: '合成作者',
+    published_at: '2026-01-02T03:04:05Z',
+  };
+  const body = `合成第一段。\n\n<em>此行保留字面标记</em>\n${'sample'.repeat(28)}\n合成末行。`;
+  const json = (data) => ({
+    contentType: 'application/json',
+    body: JSON.stringify(data),
+  });
+  await withOfflinePage(
+    { width: 390, height: 844 },
+    '/blog',
+    async (page, scripts) => {
+      const link = page.getByRole('link', { name: article.title });
+      await link.waitFor();
+      await page.getByText(article.summary).waitFor();
+      assert.equal(
+        await page.getByRole('button', { name: '搜索标的' }).count(),
+        0,
+      );
+      assert.equal(
+        await page.locator('html').evaluate((element) => element.scrollWidth),
+        390,
+      );
+      await link.focus();
+      await page.keyboard.press('Enter');
+      await page
+        .getByRole('heading', { level: 1, name: article.title })
+        .waitFor();
+      const content = page.getByRole('article').locator('.blog-body');
+      assert.equal(await content.textContent(), body);
+      assert.equal(await content.locator('em').count(), 0);
+      assert.equal(
+        await content.evaluate(
+          (element) => globalThis.getComputedStyle(element).whiteSpace,
+        ),
+        'pre-wrap',
+      );
+      assert.equal(
+        await page.locator('html').evaluate((element) => element.scrollWidth),
+        390,
+      );
+      await page.getByRole('link', { name: '返回博客' }).focus();
+      await page.keyboard.press('Enter');
+      await link.waitFor();
+      assert.ok(
+        !scriptsContaining('fertile.fixture-strategy-runs.v1').some((asset) =>
+          scripts.has(asset),
+        ),
+      );
+    },
+    {
+      search: '?market=replay&research=replay&calendar=replay',
+      api: new Map([
+        ['/api/v1/blog/posts', json({ items: [article], next_offset: null })],
+        ['/api/v1/blog/posts/synthetic-visual', json({ ...article, body })],
+      ]),
+    },
   );
 });
 

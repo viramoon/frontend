@@ -176,7 +176,10 @@ describe('仪表盘', () => {
   });
 
   it('navigates to all four pages through the application links', async () => {
-    mockWeb(healthy);
+    mockWeb({
+      ...healthy,
+      '/api/v1/blog/posts': { json: { items: [], next_offset: null } },
+    });
     const user = userEvent.setup();
     mount('/trading');
     for (const [group, name, path] of [
@@ -193,5 +196,6 @@ describe('仪表盘', () => {
         expect(screen.getByRole('heading', { name, level: 1 })).toBeVisible(),
       );
     }
+    expect(await screen.findByText('暂无文章')).toBeVisible();
   });
 });

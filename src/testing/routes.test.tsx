@@ -38,6 +38,15 @@ function mount(path: string, fixture = false) {
   );
 }
 
+function mockEmptyBlog() {
+  const http = vi.fn(async (request: Request) => {
+    expect(new URL(request.url).pathname).toBe('/api/v1/blog/posts');
+    return Response.json({ items: [], next_offset: null });
+  });
+  vi.stubGlobal('fetch', http);
+  return http;
+}
+
 afterEach(() => {
   cleanup();
   client?.clear();
@@ -68,7 +77,8 @@ describe('终端路由', () => {
     ]);
   });
 
-  it('keeps all registered routes in group order and carries replay parameters', () => {
+  it('keeps all registered routes in group order and carries replay parameters', async () => {
+    const http = mockEmptyBlog();
     mount('/blog?market=replay&research=replay&calendar=replay');
     const nav = within(screen.getByRole('navigation', { name: '主导航' }));
     expect(
@@ -116,6 +126,8 @@ describe('终端路由', () => {
       'aria-current',
       'page',
     );
+    expect(await screen.findByText('暂无文章')).toBeVisible();
+    expect(http).toHaveBeenCalledOnce();
   });
 
   it.each([
@@ -131,7 +143,7 @@ describe('终端路由', () => {
       const http = vi.fn();
       vi.stubGlobal('fetch', http);
       const user = userEvent.setup();
-      mount('/blog', operationsFixture);
+      mount('/unmatched-start', operationsFixture);
 
       const nav = within(screen.getByRole('navigation', { name: '主导航' }));
       const groups = ['行情交易', '量化研究', '系统运维'].map((name) =>
@@ -176,10 +188,9 @@ describe('终端路由', () => {
   );
 
   it('carries both replay flags across navigation groups and the home link', async () => {
-    const http = vi.fn();
-    vi.stubGlobal('fetch', http);
+    const http = mockEmptyBlog();
     const user = userEvent.setup();
-    mount('/blog?market=replay&research=replay&unrelated=value');
+    mount('/unmatched-start?market=replay&research=replay&unrelated=value');
 
     for (const [group, name, path] of [
       ['量化研究', '策略', '/strategies'],
@@ -203,11 +214,12 @@ describe('终端路由', () => {
       'href',
       '/dashboard?market=replay&research=replay',
     );
-    expect(http).not.toHaveBeenCalled();
+    expect(await screen.findByText('暂无文章')).toBeVisible();
+    expect(http).toHaveBeenCalledOnce();
   });
 
   it('applies a visible outline to a focused masthead link', async () => {
-    mount('/blog');
+    mount('/unmatched-start');
     const nav = await openNavigationGroup(userEvent.setup(), '行情交易');
     const link = nav.getByRole('link', { name: '仪表盘' });
 
