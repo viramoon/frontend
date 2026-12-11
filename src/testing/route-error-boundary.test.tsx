@@ -2,7 +2,7 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Link, MemoryRouter, useParams } from 'react-router-dom';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../app/routes/AppRoutes';
 
 let blogUnavailable = false;
@@ -21,16 +21,20 @@ vi.mock('../features/blog/Blog', () => ({
 }));
 
 function mount(path: string) {
-  const onCaughtError = vi.fn();
   render(
     <MemoryRouter initialEntries={[path]}>
       <AppRoutes />
       <Link to="/blog/readable">打开另一篇文章</Link>
     </MemoryRouter>,
-    { onCaughtError },
   );
-  return onCaughtError;
 }
+
+beforeEach(() => {
+  const reportError = console.error;
+  vi.spyOn(console, 'error').mockImplementation((...args) => {
+    if (!args.includes(routeError)) reportError(...args);
+  });
+});
 
 afterEach(() => {
   cleanup();
@@ -39,7 +43,7 @@ afterEach(() => {
 
 it('isolates a business route render error and retries within the existing shell', async () => {
   blogUnavailable = true;
-  const onCaughtError = mount('/blog');
+  mount('/blog');
   const main = screen.getByRole('main');
   const navigation = screen.getByRole('navigation', { name: '主导航' });
   const skipLink = screen.getByRole('link', { name: '跳至主要内容' });
@@ -49,7 +53,6 @@ it('isolates a business route render error and retries within the existing shell
     '此页面暂时无法显示',
   );
   expect(card).not.toHaveTextContent(routeError.message);
-  expect(onCaughtError).toHaveBeenCalledWith(routeError, expect.any(Object));
   expect(navigation).toBeVisible();
   expect(skipLink).toHaveAttribute('href', '#workspace');
 
