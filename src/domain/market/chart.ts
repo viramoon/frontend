@@ -27,6 +27,12 @@ export type ChartComparison = {
   bars: readonly ChartBar[];
 };
 
+export type ChartPriceLevel = {
+  label: string;
+  price: string;
+  tone: 'neutral' | 'up' | 'down';
+};
+
 export type ChartMarker = {
   id: string;
   time: string;

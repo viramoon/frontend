@@ -71,6 +71,14 @@ const fixtureSources = new Map([
     'src/testing/market-web.test.tsx',
     '// A fixed clock and literals generate each mock WAL row. No provider samples are used.',
   ],
+  [
+    'src/features/research/fixtures/candidates.ts',
+    '// These are fixed replay scenarios using existing synthetic market instruments.',
+  ],
+  [
+    'src/features/research/fixtures/factorScreener.ts',
+    '// Handwritten synthetic values and ranks for offline UI verification.',
+  ],
   ...[
     'src/features/research/fixtureAdapter.ts',
     'src/features/research/fixtureYaml.ts',

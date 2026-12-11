@@ -1,4 +1,9 @@
 import { lazy } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import {
+  isInstrumentId,
+  isReplayInstrumentId,
+} from '../../domain/market/watchlist';
 import { WebOptions } from '../../features/options/WebOptions';
 import { AdminProductAccess } from './AdminProductAccess';
 
@@ -11,13 +16,31 @@ export function OptionsMarketRoute({
   replay: boolean;
   page: 'flow' | 'exposure';
 }) {
-  if (replay) return <OptionsReplay page={page} />;
+  const [search] = useSearchParams();
+  const requested = search.get('instrument') ?? '';
+  const instrument = (replay ? isReplayInstrumentId : isInstrumentId)(requested)
+    ? requested
+    : undefined;
+  const conId = search.get('con_id') ?? '';
+  const contractId =
+    /^[1-9][0-9]{0,9}$/u.test(conId) && Number(conId) <= 2147483647
+      ? conId
+      : undefined;
+  if (replay)
+    return (
+      <OptionsReplay key={instrument} page={page} instrument={instrument} />
+    );
   return (
     <AdminProductAccess
       title={page === 'flow' ? '期权流水' : '期权敞口'}
       product="restricted_market_data"
     >
-      <WebOptions page={page} />
+      <WebOptions
+        key={`${instrument ?? ''}:${contractId ?? ''}`}
+        page={page}
+        instrument={instrument}
+        initialContractId={contractId}
+      />
     </AdminProductAccess>
   );
 }

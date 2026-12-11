@@ -8,6 +8,12 @@ import './options.css';
 
 type Page = 'flow' | 'exposure';
 
+const replayMarketIds: Readonly<Record<string, string>> = {
+  SPY: 'SPY.ARCA',
+  AAPL: 'AAPL.XNAS',
+  QQQ: 'QQQ.XNAS',
+};
+
 type ReadState =
   | { kind: 'loading' }
   | { kind: 'failed' }
@@ -124,7 +130,10 @@ function OptionsReadingView({
         </dl>
       </section>
       {page === 'flow' ? (
-        <OptionsFlow reading={flow} />
+        <OptionsFlow
+          reading={flow}
+          instrument={fixtureSeed ? replayMarketIds[underlying] : undefined}
+        />
       ) : (
         <OptionsExposure reading={exposure} fixture={Boolean(fixtureSeed)} />
       )}
@@ -136,15 +145,22 @@ export function OptionsTerminal({
   page,
   adapter,
   embedded = false,
+  instrument,
 }: {
   page: Page;
   adapter: OptionsDataAdapter;
   embedded?: boolean;
+  instrument?: string;
 }) {
-  const [selected, setSelected] = useState(adapter.underlyings[0]);
-  const underlying = adapter.underlyings.includes(selected)
-    ? selected
-    : adapter.underlyings[0];
+  const [selected, setSelected] = useState(() =>
+    instrument
+      ? adapter.underlyings.find(
+          (symbol) => replayMarketIds[symbol] === instrument,
+        )
+      : adapter.underlyings[0],
+  );
+  const underlying =
+    selected && adapter.underlyings.includes(selected) ? selected : undefined;
 
   return (
     <div className="options-terminal">
@@ -153,21 +169,34 @@ export function OptionsTerminal({
         <label className="option-field">
           标的
           <select
-            value={underlying}
+            value={underlying ?? ''}
             onChange={(event) => setSelected(event.target.value)}
           >
+            {!underlying && (
+              <option value="" disabled>
+                选择合成标的
+              </option>
+            )}
             {adapter.underlyings.map((symbol) => (
               <option key={symbol}>{symbol}</option>
             ))}
           </select>
         </label>
       </header>
-      <OptionsReadingView
-        key={underlying}
-        adapter={adapter}
-        underlying={underlying}
-        page={page}
-      />
+      {underlying ? (
+        <OptionsReadingView
+          key={underlying}
+          adapter={adapter}
+          underlying={underlying}
+          page={page}
+        />
+      ) : (
+        <DataState
+          kind="empty"
+          title="合成期权目录未提供此标的"
+          detail={instrument}
+        />
+      )}
     </div>
   );
 }

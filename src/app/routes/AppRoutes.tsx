@@ -28,6 +28,7 @@ import { MarketRoute } from './MarketRoutes';
 import { MarketSession } from './MarketSession';
 import { ResearchReplayRedirect } from './ResearchReplayRedirect';
 import { RouteSkeleton } from './RouteSkeleton';
+import { SymbolSession } from './SymbolSession';
 import { TerminalNavigation } from './TerminalNavigation';
 import {
   routeIds,
@@ -171,41 +172,46 @@ export function AppRoutes({
   const publicBlog = /^\/blog(?:\/|$)/i.test(pathname);
   const replayResearch =
     !publicBlog && !research && (replay || (marketReplay && researchPage));
+  const actionReplay =
+    marketReplay ||
+    search.get('market') === 'replay' ||
+    (researchPage && (replayResearch || research?.source === 'fixture'));
   return (
     <MarketSession>
-      <a className="skip-link" href="#workspace">
-        跳至主要内容
-      </a>
-      <TerminalNavigation
-        actions={
-          publicBlog ? undefined : (
-            <InstrumentSearch
-              replay={marketReplay || search.get('market') === 'replay'}
-            />
-          )
-        }
-      />
-      {showsSystemStatus(pathname) && <SystemStatusStrip />}
-      <main id="workspace" className="workspace" tabIndex={-1}>
-        <Suspense
-          key={replayResearch ? 'replay' : 'live'}
-          fallback={<RouteSkeleton />}
-        >
-          {!research && !replay && (example || fixtureRun) ? (
-            <ResearchReplayRedirect />
-          ) : replayResearch ? (
-            <ReplayRoutes operations={operations} marketReplay={marketReplay} />
-          ) : (
-            <TerminalRoutes
-              key={research?.source ?? 'web'}
-              research={research ?? webResearch}
-              guarded={!research}
-              operations={operations}
-              marketReplay={marketReplay}
-            />
-          )}
-        </Suspense>
-      </main>
+      <SymbolSession replay={actionReplay}>
+        <a className="skip-link" href="#workspace">
+          跳至主要内容
+        </a>
+        <TerminalNavigation
+          actions={
+            publicBlog ? undefined : <InstrumentSearch replay={actionReplay} />
+          }
+        />
+        {showsSystemStatus(pathname) && <SystemStatusStrip />}
+        <main id="workspace" className="workspace" tabIndex={-1}>
+          <Suspense
+            key={replayResearch ? 'replay' : 'live'}
+            fallback={<RouteSkeleton />}
+          >
+            {!research && !replay && (example || fixtureRun) ? (
+              <ResearchReplayRedirect />
+            ) : replayResearch ? (
+              <ReplayRoutes
+                operations={operations}
+                marketReplay={marketReplay}
+              />
+            ) : (
+              <TerminalRoutes
+                key={research?.source ?? 'web'}
+                research={research ?? webResearch}
+                guarded={!research}
+                operations={operations}
+                marketReplay={marketReplay}
+              />
+            )}
+          </Suspense>
+        </main>
+      </SymbolSession>
     </MarketSession>
   );
 }

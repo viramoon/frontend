@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { WebRequestError } from '../../api';
 import { validationDiagnostic } from '../../api/researchWeb';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -10,16 +10,22 @@ import {
   type CompiledPlan,
   type ResearchAdapter,
   type Strategy,
-  type StrategySource,
 } from '../../domain/research/adapter';
 import { replayStrategyId } from './legacyStrategyLinks';
-import { InvalidYaml, maxYamlBytes } from './yamlValidation';
+import { StrategyCandidates } from './StrategyCandidates';
+import {
+  checkYamlSize,
+  InvalidYaml,
+  locateYamlDiagnostic,
+} from './yamlValidation';
 import {
   FixtureNotice,
   LoadFailure,
   PendingSubmission,
 } from './ResearchStates';
 import type { RunSubmission } from './useRunSubmission';
+import { RunSetup } from './RunSetup';
+import './yaml-editor.css';
 
 const versionKey = ({ id, version }: Strategy) => `${id}@${version}`;
 const versionHref = (strategy: Strategy) =>
@@ -30,14 +36,7 @@ function downloadHref(yaml: string) {
 }
 
 function yamlContent(file: File): Promise<string> {
-  if (file.size > maxYamlBytes) {
-    return Promise.reject(
-      new InvalidYaml({
-        code: 'FILE_TOO_LARGE',
-        message: 'YAML 上限为 256 KiB。',
-      }),
-    );
-  }
+  checkYamlSize(file.size);
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () =>
@@ -146,6 +145,11 @@ export function StrategyWorkbench({
                   ))}
                 </nav>
               )}
+              <StrategyCandidates
+                key={`candidates:${versionKey(selected)}`}
+                adapter={adapter}
+                strategy={selected}
+              />
               {selected.kind === 'research_only' ? (
                 <section
                   className="backtest-panel research-stack"
@@ -235,6 +239,8 @@ function CompileForm({
 }) {
   const [choice, setChoice] = useState('');
   const [file, setFile] = useState<File>();
+  const [draft, setDraft] = useState('');
+  const [fromEditor, setFromEditor] = useState(false);
   const [draggingFile, setDraggingFile] = useState(false);
   const [compiling, setCompiling] = useState(false);
   const [compilation, setCompilation] = useState<Compilation>();
@@ -243,6 +249,9 @@ function CompileForm({
   const [upload, setUpload] = useState<string>();
   const [registerMessage, setRegisterMessage] = useState('');
   const uploadDescription = useId();
+  const editorHelp = useId();
+  const diagnosticsId = useId();
+  const editor = useRef<HTMLTextAreaElement>(null);
   const strategy = choice
     ? registered.find((option) => versionKey(option) === choice)
     : registered[0];
@@ -252,6 +261,7 @@ function CompileForm({
 
   function reset() {
     setCompilation(undefined);
+    setFromEditor(false);
     setFailed('');
     setUpload(undefined);
     setRegisterMessage('');
@@ -262,23 +272,33 @@ function CompileForm({
     reset();
   }
 
-  async function compile(type: StrategySource['kind']) {
+  function changeDraft(content: string) {
+    setDraft(content);
     reset();
+  }
+
+  async function compile(type: 'registered' | 'upload' | 'editor') {
+    reset();
+    setFromEditor(type === 'editor');
     setCompiling(true);
     try {
-      if (type === 'registered' && strategy) {
-        setCompilation(
-          await adapter.compile({
-            kind: 'registered',
-            selection: { id: strategy.id, version: strategy.version },
-          }),
-        );
-      } else if (type === 'yaml' && file) {
-        const content = await yamlContent(file);
-        const result = await adapter.compile({ kind: 'yaml', content });
-        setCompilation(result);
-        if (adapter.register && result.kind === 'compiled') setUpload(content);
+      if (type === 'registered') {
+        if (strategy) {
+          const selection = { id: strategy.id, version: strategy.version };
+          setCompilation(
+            await adapter.compile({ kind: 'registered', selection }),
+          );
+        }
+        return;
       }
+      const content =
+        type === 'editor' ? draft : file && (await yamlContent(file));
+      if (content === undefined) return;
+      if (type === 'editor')
+        checkYamlSize(new TextEncoder().encode(content).length);
+      const result = await adapter.compile({ kind: 'yaml', content });
+      setCompilation(result);
+      if (adapter.register && result.kind === 'compiled') setUpload(content);
     } catch (error) {
       if (error instanceof InvalidYaml) {
         setCompilation({ kind: 'invalid', diagnostics: [error.diagnostic] });
@@ -295,6 +315,8 @@ function CompileForm({
       setCompiling(false);
     }
   }
+
+  const editorInvalid = fromEditor && compilation?.kind === 'invalid';
 
   async function registerUpload(plan: CompiledPlan) {
     if (!adapter.register || upload === undefined || compiling) return;
@@ -388,7 +410,7 @@ function CompileForm({
               className="research-form"
               onSubmit={(event) => {
                 event.preventDefault();
-                void compile('yaml');
+                void compile('upload');
               }}
             >
               <label
@@ -456,6 +478,49 @@ function CompileForm({
             </form>
           )}
         </fieldset>
+        <details className="research-yaml-editor">
+          <summary>在线编辑 YAML</summary>
+          <form
+            className="research-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (draft.trim() && !compiling) void compile('editor');
+            }}
+          >
+            <label>
+              策略 YAML
+              <textarea
+                ref={editor}
+                rows={10}
+                spellCheck={false}
+                disabled={compiling}
+                value={draft}
+                aria-invalid={editorInvalid || undefined}
+                aria-describedby={
+                  editorInvalid ? `${editorHelp} ${diagnosticsId}` : editorHelp
+                }
+                onChange={(event) => changeDraft(event.target.value)}
+              />
+            </label>
+            <p id={editorHelp} className="job-note">
+              粘贴或编辑 YAML，支持 UTF-8，最多 256 KiB。
+            </p>
+            <div className="backtest-actions">
+              <button type="submit" disabled={compiling || !draft.trim()}>
+                校验并预览编辑内容
+              </button>
+              {fixtureFile && (
+                <button
+                  type="button"
+                  disabled={compiling}
+                  onClick={() => changeDraft(fixtureFile.yaml)}
+                >
+                  载入示例 YAML
+                </button>
+              )}
+            </div>
+          </form>
+        </details>
         {compiling && <p role="status">正在读取并校验 YAML 配置…</p>}
         {failed && (
           <p role="alert" className="job-message">
@@ -463,7 +528,7 @@ function CompileForm({
           </p>
         )}
         {compilation?.kind === 'invalid' && (
-          <div role="alert" className="research-diagnostics">
+          <div id={diagnosticsId} role="alert" className="research-diagnostics">
             <h3>校验失败</h3>
             <ul>
               {compilation.diagnostics.map((error, index) => (
@@ -477,6 +542,18 @@ function CompileForm({
                     <code>{error.path || '文档根节点'}</code>
                   )}
                   <p>{error.message}</p>
+                  {editorInvalid && error.location && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (error.location)
+                          locateYamlDiagnostic(editor.current, error.location);
+                      }}
+                      aria-label={`定位第 ${error.location.line} 行，第 ${error.location.column} 列`}
+                    >
+                      定位编辑位置
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
@@ -498,21 +575,14 @@ function CompileForm({
             </div>
           )}
           {registerMessage && <p role="status">{registerMessage}</p>}
-          {upload === undefined &&
-            (adapter.source === 'web' && adapter.register ? (
-              <WebRunForm
-                key={compilation.plan.revision.contentSha256}
-                plan={compilation.plan}
-                submission={submission}
-              />
-            ) : (
-              <RunForm
-                key={compilation.plan.revision.contentSha256}
-                adapter={adapter}
-                plan={compilation.plan}
-                submission={submission}
-              />
-            ))}
+          {upload === undefined && (
+            <RunSetup
+              key={compilation.plan.revision.contentSha256}
+              adapter={adapter}
+              plan={compilation.plan}
+              submission={submission}
+            />
+          )}
         </>
       )}
       {(submission.pending || submission.notice) && (
@@ -613,193 +683,6 @@ function PlanPreview({ plan }: { plan: CompiledPlan }) {
           </ul>
         </div>
       </div>
-    </section>
-  );
-}
-
-function WebRunForm({
-  plan,
-  submission,
-}: {
-  plan: CompiledPlan;
-  submission: RunSubmission;
-}) {
-  const [start, setStart] = useState('');
-  const [end, setEnd] = useState('');
-  const [search] = useSearchParams();
-  const valid = start >= '1970-01-01' && end <= '2101-01-01' && start < end;
-  return (
-    <section
-      className="backtest-panel research-stack"
-      aria-labelledby="launch-strategy-heading"
-    >
-      <h2 id="launch-strategy-heading">配置回测</h2>
-      <p>
-        日线来源 <code>{plan.bars}</code> · 点时股票池{' '}
-        <code>{plan.universe}</code>
-      </p>
-      <form
-        className="research-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (valid && !submission.pending)
-            void submission.create({
-              revision: plan.revision,
-              datasetId: plan.bars,
-              start,
-              end,
-            });
-        }}
-      >
-        <fieldset disabled={submission.busy || Boolean(submission.pending)}>
-          <div className="research-source-grid">
-            <label>
-              开始日（UTC）
-              <input
-                type="date"
-                required
-                min="1970-01-01"
-                max="2100-12-31"
-                value={start}
-                onChange={(event) => setStart(event.target.value)}
-              />
-            </label>
-            <label>
-              结束日（UTC，不含）
-              <input
-                type="date"
-                required
-                min={start || '1970-01-01'}
-                max="2101-01-01"
-                value={end}
-                onChange={(event) => setEnd(event.target.value)}
-              />
-            </label>
-          </div>
-          <div className="backtest-actions">
-            <button type="submit" className="submit-backtest" disabled={!valid}>
-              提交配置回测
-            </button>
-            <Link to={researchHref('/backtests?view=strategy', search)}>
-              打开配置作业列表
-            </Link>
-          </div>
-        </fieldset>
-      </form>
-    </section>
-  );
-}
-
-function RunForm({
-  adapter,
-  plan,
-  submission,
-}: {
-  adapter: ResearchAdapter;
-  plan: CompiledPlan;
-  submission: RunSubmission;
-}) {
-  const [search] = useSearchParams();
-  const datasets = useQuery({
-    networkMode: researchNetworkMode(adapter.source),
-    gcTime: adapter.source === 'web' ? 0 : undefined,
-    queryKey: [
-      'research',
-      adapter.source,
-      'datasets',
-      plan.bars,
-      plan.universe,
-    ],
-    queryFn: () =>
-      adapter.listDatasets({ bars: plan.bars, universe: plan.universe }),
-  });
-  const [datasetId, setDatasetId] = useState<string>();
-  const [windowIndex, setWindowIndex] = useState(0);
-  const dataset = datasetId
-    ? datasets.data?.find(({ id }) => id === datasetId)
-    : datasets.data?.[0];
-  const window = dataset?.windows[windowIndex];
-
-  function start(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!dataset || !window || submission.pending) return;
-    void submission.create({
-      revision: plan.revision,
-      datasetId: dataset.id,
-      ...window,
-    });
-  }
-
-  return (
-    <section
-      className="backtest-panel research-stack"
-      aria-labelledby="launch-strategy-heading"
-    >
-      <h2 id="launch-strategy-heading">配置回测</h2>
-      {datasets.isPending && <p role="status">正在读取匹配的数据集…</p>}
-      {datasets.isError && (
-        <LoadFailure
-          error={datasets.error}
-          retry={() => void datasets.refetch()}
-        >
-          数据集读取失败。
-        </LoadFailure>
-      )}
-      {datasets.data && !datasets.data.length && (
-        <p>该策略版本暂无匹配的数据集。</p>
-      )}
-      {datasets.data && dataset && (
-        <form className="research-form" onSubmit={start}>
-          <fieldset disabled={submission.busy || Boolean(submission.pending)}>
-            <div className="research-source-grid">
-              <label>
-                数据集
-                <select
-                  value={dataset.id}
-                  onChange={(event) => {
-                    setDatasetId(event.target.value);
-                    setWindowIndex(0);
-                  }}
-                >
-                  {datasets.data.map(({ id, title }) => (
-                    <option key={id} value={id}>
-                      {title}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                时间窗（结束日不含）
-                <select
-                  value={windowIndex}
-                  onChange={(event) =>
-                    setWindowIndex(Number(event.target.value))
-                  }
-                >
-                  {dataset.windows.map(({ start, end }, index) => (
-                    <option key={`${start}/${end}`} value={index}>
-                      {start} 至 {end}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            {!dataset.windows.length && <p>该数据集暂无可选时间窗。</p>}
-            <div className="backtest-actions">
-              <button
-                type="submit"
-                className="submit-backtest"
-                disabled={!window}
-              >
-                {adapter.source === 'fixture' ? '运行示例回测' : '提交配置回测'}
-              </button>
-              <Link to={researchHref('/backtests?view=strategy', search)}>
-                打开配置作业列表
-              </Link>
-            </div>
-          </fieldset>
-        </form>
-      )}
     </section>
   );
 }

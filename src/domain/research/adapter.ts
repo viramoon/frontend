@@ -10,6 +10,22 @@ export type Strategy = StrategyVersion &
     | { kind: 'research_only'; definition: string; conclusion: string }
   );
 
+export type StrategyCandidate = {
+  instrument: string;
+  signal: 'entry' | 'hold';
+  score: DecimalText | null;
+  targetWeight: DecimalText | null;
+};
+
+export type StrategyCandidateReading =
+  | { state: 'unpublished' }
+  | {
+      state: 'published';
+      asOf: string;
+      freshness: 'current' | 'stale' | 'unknown';
+      candidates: readonly StrategyCandidate[];
+    };
+
 export type StrategySource =
   | { kind: 'registered'; selection: Version }
   | { kind: 'yaml'; content: string };
@@ -64,6 +80,32 @@ export type Factor = Version & {
     | 'out_of_sample_validation'
     | 'observe_only'
     | 'backtest_selectable';
+};
+
+type FactorFreshness = 'fresh' | 'stale' | 'unknown';
+
+export type FactorRankRow = {
+  rank: number;
+  instrument: string;
+  value: DecimalText | null;
+  percentile: DecimalText | null;
+  return5dPercent: DecimalText | null;
+  return20dPercent: DecimalText | null;
+  tradedValue: DecimalText | null;
+  freshness: FactorFreshness;
+};
+
+export type FactorUniverseRanks = {
+  id: string;
+  label: string;
+  tradedValueCurrency: string | null;
+  rows: readonly FactorRankRow[];
+};
+
+export type FactorScreenerSnapshot = {
+  asOf: string;
+  freshness: FactorFreshness;
+  universes: readonly FactorUniverseRanks[];
 };
 
 export type FactorReport = {
@@ -163,6 +205,10 @@ export interface ResearchAdapter {
     invalidYaml: StrategyExampleFile;
   };
   listStrategies(): Promise<Strategy[]>;
+  latestCandidates?(
+    selection: Version,
+    signal: AbortSignal,
+  ): Promise<StrategyCandidateReading>;
   compile(source: StrategySource): Promise<Compilation>;
   register?(content: string): Promise<Revision>;
   listDatasets(
@@ -170,6 +216,10 @@ export interface ResearchAdapter {
   ): Promise<Dataset[]>;
   listFactors(): Promise<Factor[]>;
   factorReport(selection: Version): Promise<FactorReport | null>;
+  factorScreener?(
+    selection: Version,
+    signal: AbortSignal,
+  ): Promise<FactorScreenerSnapshot | null>;
   listRuns(): Promise<RunSummary[]>;
   listRunPage?(cursor?: string): Promise<{ runs: RunSummary[]; next?: string }>;
   run(id: string): Promise<RunDetail | null>;

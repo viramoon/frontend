@@ -702,8 +702,9 @@ it('gives the historical job deep link precedence over a fixture run parameter',
 
   const detail = await screen.findByRole('region', { name: '作业 #7 结果' });
   expect(
-    await within(detail).findByText(/SYN\.XNYS · SmaCrossover/),
-  ).toBeVisible();
+    await within(detail).findByRole('link', { name: 'SYN.XNYS' }),
+  ).toHaveAttribute('href', '/dashboard?instrument=SYN.XNYS#market-chart');
+  expect(within(detail).getByText(/· SmaCrossover/)).toBeVisible();
   expect(
     fetch.mock.calls.map(([request]) => new URL(request.url).pathname),
   ).toContain(root + '/backtests/7');

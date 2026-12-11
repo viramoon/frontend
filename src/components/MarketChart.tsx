@@ -3,6 +3,7 @@ import type {
   ChartComparison,
   ChartIndicator,
   ChartMarker,
+  ChartPriceLevel,
   ChartTimeEvent,
 } from '../domain/market/chart';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -158,6 +159,7 @@ type MarketChartProps = {
   comparison?: ChartComparison;
   markers?: readonly ChartMarker[];
   events?: readonly ChartTimeEvent[];
+  priceLevels?: readonly ChartPriceLevel[];
 };
 
 const noIndicators: readonly ChartIndicator[] = [];
@@ -173,6 +175,7 @@ export function MarketChart({
   comparison,
   markers,
   events = [],
+  priceLevels,
 }: MarketChartProps) {
   const host = useRef<HTMLDivElement>(null);
   const active = useRef<{
@@ -258,6 +261,7 @@ export function MarketChart({
           { bars, indicators: selectedIndicators },
           comparison,
           markers,
+          priceLevels,
         ) === 'reset'
       ) {
         setSelection((previous) =>
@@ -274,7 +278,16 @@ export function MarketChart({
       container.replaceChildren();
       setUnavailableBars(bars);
     }
-  }, [bars, comparison, identity, last, markers, selectedIndicators, timeZone]);
+  }, [
+    bars,
+    comparison,
+    identity,
+    last,
+    markers,
+    priceLevels,
+    selectedIndicators,
+    timeZone,
+  ]);
 
   if (!bar) return <DataState kind="empty" title="暂无 K 线" />;
 
@@ -303,6 +316,19 @@ export function MarketChart({
         </p>
       )}
       <figcaption className="market-chart-footer">
+        {!!priceLevels?.length && (
+          <ul
+            className="market-chart-levels"
+            role="list"
+            aria-label="叠加关键位"
+          >
+            {priceLevels.map(({ label, price, tone }) => (
+              <li key={label} data-tone={tone}>
+                {label} <code>{price}</code> {currency}
+              </li>
+            ))}
+          </ul>
+        )}
         <MarketChartEvents
           bars={bars}
           events={events}

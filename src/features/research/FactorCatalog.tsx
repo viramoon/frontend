@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   AnalysisChart,
   AnalysisChartCredits,
@@ -11,6 +12,7 @@ import {
   type ResearchAdapter,
 } from '../../domain/research/adapter';
 import { FixtureNotice, LoadFailure } from './ResearchStates';
+import { FactorScreener } from './FactorScreener';
 import { decimalDifference } from './reviewMath';
 
 const stateLabel = {
@@ -30,6 +32,12 @@ const factorKey = ({ id, version }: Factor) => `${id}@${version}`;
 
 export function FactorCatalog({ adapter }: { adapter: ResearchAdapter }) {
   const [choice, setChoice] = useState('');
+  const [search] = useSearchParams();
+  const screening = search.get('view') === 'screener';
+  const evaluationSearch = new URLSearchParams(search);
+  evaluationSearch.delete('view');
+  const screeningSearch = new URLSearchParams(search);
+  screeningSearch.set('view', 'screener');
   const catalog = useQuery({
     networkMode: researchNetworkMode(adapter.source),
     gcTime: adapter.source === 'web' ? 0 : undefined,
@@ -51,6 +59,20 @@ export function FactorCatalog({ adapter }: { adapter: ResearchAdapter }) {
           />
         </div>
       </header>
+      <nav className="research-nav factor-nav" aria-label="因子视图">
+        <Link
+          to={{ search: evaluationSearch.toString() }}
+          aria-current={screening ? undefined : 'page'}
+        >
+          定义与评价
+        </Link>
+        <Link
+          to={{ search: screeningSearch.toString() }}
+          aria-current={screening ? 'page' : undefined}
+        >
+          筛选与排行
+        </Link>
+      </nav>
       {catalog.isPending && <p role="status">正在读取因子目录…</p>}
       {catalog.isError && (
         <LoadFailure error={catalog.error} retry={() => void catalog.refetch()}>
@@ -58,7 +80,17 @@ export function FactorCatalog({ adapter }: { adapter: ResearchAdapter }) {
         </LoadFailure>
       )}
       {catalog.data?.length === 0 && <p className="feedback">暂无因子版本。</p>}
-      {!catalog.isError && catalog.data && selected && (
+      {screening ? (
+        !catalog.isError &&
+        catalog.data && (
+          <FactorScreener
+            adapter={adapter}
+            factors={catalog.data}
+            selected={selected}
+            choose={setChoice}
+          />
+        )
+      ) : !catalog.isError && catalog.data && selected ? (
         <>
           <section
             className="backtest-panel research-stack"
@@ -110,7 +142,7 @@ export function FactorCatalog({ adapter }: { adapter: ResearchAdapter }) {
           </section>
           <Evaluation adapter={adapter} factor={selected} />
         </>
-      )}
+      ) : null}
     </section>
   );
 }

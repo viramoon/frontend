@@ -505,10 +505,14 @@ it('saves independent watchlist groups and reconciles only the group with a stal
       { timeout: 3000 },
     ),
   );
-  const selector = list.getByLabelText('自选分组');
+  const groups = within(list.getByRole('tablist', { name: '自选分组' }));
 
-  async function add(id: string) {
-    await user.selectOptions(selector, id);
+  async function add(label: string) {
+    await user.click(groups.getByRole('tab', { name: label }));
+    expect(groups.getByRole('tab', { name: label })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
     expect(await list.findByText('此分组暂无已保存标的')).toBeVisible();
     await user.click(list.getByRole('button', { name: '加入当前组' }));
     expect(
@@ -516,8 +520,8 @@ it('saves independent watchlist groups and reconciles only the group with a stal
     ).toBeVisible();
   }
 
-  await add('us-stocks');
-  await add('crypto-perps');
+  await add('美股观察');
+  await add('加密永续');
   expect(namedGroups.get('us-stocks')).toEqual({
     revision: 1,
     instrument_ids: [instrument],
@@ -527,7 +531,7 @@ it('saves independent watchlist groups and reconciles only the group with a stal
     instrument_ids: [instrument],
   });
 
-  await user.selectOptions(selector, 'us-stocks');
+  await user.click(groups.getByRole('tab', { name: '美股观察' }));
   const remove = await list.findByRole('button', { name: '移出当前组' });
   await waitFor(() => expect(remove).toBeEnabled());
   namedGroups.set('us-stocks', {
@@ -555,6 +559,29 @@ it('saves independent watchlist groups and reconciles only the group with a stal
   ).toBe(false);
   expect(unexpected).toEqual([]);
 }, 15000);
+
+it('uses verified WAL close and volume for the live watchlist radar', async () => {
+  const current = row(6, '2026-11-20T11:00:00Z', 'bars-1h', {
+    kind: 'bar_closed',
+    payload: {
+      open_ts: nanos('2026-11-20T10:00:00Z'),
+      open: price,
+      high: '102',
+      low: '99',
+      close: price,
+      volume: '0.000000000000000003',
+    },
+  });
+  const { unexpected } = mockWeb(true, false, [...rows, current]);
+  mount('/dashboard');
+  const list = within(
+    await screen.findByRole('complementary', { name: '自选列表' }),
+  );
+  expect(await list.findByText('量比 3.00×')).toBeVisible();
+  expect(list.getByText('1h 0.00%')).toBeVisible();
+  expect(list.getByText(`1h 收盘 ${price}`)).toBeVisible();
+  expect(unexpected).toEqual([]);
+});
 
 it('defaults dashboard to the W2a catalog, bars, indicators and policy-approved quote', async () => {
   const { calls, unexpected } = mockWeb();

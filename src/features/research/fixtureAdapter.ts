@@ -9,6 +9,7 @@ import type {
   Strategy,
   Version,
 } from '../../domain/research/adapter';
+import { replayCandidates } from './fixtures/candidates';
 import {
   bundles,
   closeReturnReport,
@@ -18,6 +19,7 @@ import {
   researchOnly,
 } from './fixtures/catalog';
 import { fixtureFingerprint, readYaml } from './fixtureYaml';
+import { closeReturnScreener } from './fixtures/factorScreener';
 import { InvalidYaml } from './yamlValidation';
 
 const compiled = bundles.map(({ plan, yaml }) => ({
@@ -207,6 +209,9 @@ export const fixtureResearch: ResearchAdapter = {
   async listStrategies() {
     return strategies;
   },
+  async latestCandidates(selection) {
+    return replayCandidates(selection);
+  },
   async compile(source) {
     if (source.kind === 'yaml') return compileYaml(source.content);
     if (source.selection.id === researchOnly.id) return researchOnlyError();
@@ -225,6 +230,9 @@ export const fixtureResearch: ResearchAdapter = {
   },
   async factorReport(selection) {
     return sameVersion(selection, factors[0]) ? closeReturnReport : null;
+  },
+  async factorScreener(selection) {
+    return sameVersion(selection, factors[0]) ? closeReturnScreener : null;
   },
   async listRuns() {
     return runs().map(({ id, request, created }) => ({

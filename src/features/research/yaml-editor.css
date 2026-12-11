@@ -1,0 +1,40 @@
+.research-yaml-editor {
+  min-width: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.35rem;
+}
+
+.research-yaml-editor summary {
+  width: fit-content;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.research-yaml-editor .research-form {
+  margin-top: 0.75rem;
+}
+
+.research-yaml-editor textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 0.3rem;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 0.86rem;
+  line-height: 1.55;
+  resize: vertical;
+  tab-size: 2;
+}
+
+.research-yaml-editor textarea[aria-invalid='true'] {
+  border-color: var(--warning);
+}
+
+.research-yaml-editor textarea::selection {
+  background: var(--accent);
+  color: var(--accent-ink);
+}

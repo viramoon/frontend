@@ -64,12 +64,20 @@ function premiumOf(entry: FlowEntry) {
 function ContractLabel({
   contract,
   sessionDate,
+  instrument,
 }: {
   contract: OptionContract;
   sessionDate: string;
+  instrument?: string;
 }) {
   return (
     <span>
+      {instrument && (
+        <>
+          <SymbolBadge instrument={instrument} replay />
+          <br />
+        </>
+      )}
       <span className="flow-contract-number">{contract.strike}</span>{' '}
       {contract.right === 'call' ? 'Call' : 'Put'}
       <br />{' '}
@@ -245,7 +253,13 @@ function FlowGaps({
   );
 }
 
-export function OptionsFlow({ reading }: { reading: FlowReading }) {
+export function OptionsFlow({
+  reading,
+  instrument,
+}: {
+  reading: FlowReading;
+  instrument?: string;
+}) {
   const [path, setPath] = useState('all');
   const [expiry, setExpiry] = useState('');
   const [term, setTerm] = useState('');
@@ -398,6 +412,7 @@ export function OptionsFlow({ reading }: { reading: FlowReading }) {
                     <ContractLabel
                       contract={entry.contract}
                       sessionDate={sessionDate}
+                      instrument={instrument}
                     />
                   ),
                   kind:
@@ -438,3 +453,4 @@ export function OptionsFlow({ reading }: { reading: FlowReading }) {
     </>
   );
 }
+import { SymbolBadge } from '../../components/SymbolBadge';

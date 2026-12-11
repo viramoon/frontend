@@ -72,6 +72,8 @@ W2a REST WAL 可返回新事件。永续摘要沿用 `/market/derivatives` 中�
 
 K 线发布序列经生成客户端读取 `GET /api/v1/market/chart`。浏览器从获准显示的 WAL 产品选择标的、来源和产品，并核对返回的周期、复权口径和许可。指标请求采用 finance 已有的版本化配置，精确数值、预热和缺值按发布顺序读取。对应周期未发布时，已验证的 WAL 或授权发布细周期可用于完整时间桶聚合。基准读取与主图分别校验来源，已有回测成交使用同源作业详情 GET 并按标的、币种和时间匹配。[行情终端](../features/market/README.md)
 
+主图启用 GEX 叠加后使用同源 W8 `GET /api/v1/options/exposure`，传入当前 `underlying_id` 和 `scenario=call_long_put_short`。绘制前核验返回标的、情景、显示许可、完整覆盖及 `max_spot_age_seconds`。水平虚线使用发布的 `lower_spot`、`upper_spot` 和已有净 GEX 极值行权价。切换标的或关闭叠加会取消读取并撤下旧点位。[行情终端](../features/market/README.md)
+
 顶栏搜索和行情页面共享同一授权行情适配器。搜索只包含已通过产品、许可和分区验证的标的，行情页仍可展示既有诊断状态。默认自选继续自动读取 `default`。选中额外分组后用同一 `GET/PUT /watchlists/{id}` 读取或保存 `us-stocks`、`crypto-perps` 和 `option-anomalies`。每组单独读取 revision，409 或转发结果未知时核对同一 ID。正式组成员仅在当前授权适配器中缓存，保存由 web 持久化。服务端沿用既有组并集语义。[分组操作](../features/market/README.md#搜索与自选分组)
 
 券商线路预算通过 W8 的 `GET /api/v1/market/subscriptions/budget` 读取。页面显示 `account_lines` 上限、`reserve_lines` 预留、`stock_lines` 常驻、`hot_lines` 热点及 `rotation_lines` 轮换行数。预算接口明确返回 `finance_contract_pending` 或无法提供有效预算时显示「券商线路额度待接入」。Web 订阅槽位独立读取 `GET /api/v1/market/subscriptions` 的 `web.active`、`web.limit` 与 `web.available`。其中 `finance_lines` 是兼容字段，券商状态以 W8 响应为准。管理员权限确认后同时发起目录和两项额度读取，空目录或目录读取失败时仍展示取得的额度。HTTP 401 触发会话撤回流程。

@@ -75,6 +75,8 @@ curl -fsS http://127.0.0.1:8090/api/v1/backtests/datasets
 
 运行 `pnpm test src/testing/chart.test.tsx` 核对合成刷新。最新柱改动和末尾追加只更新单个时点，等价响应跳过 K 线、量柱和指标序列写入。历史更正、回填、收缩和指标结构切换重新载入区间。十字线保留精确读数和指标缺口。用 `pnpm build` 和 `pnpm test:visual` 核对浏览器中的回放画布。
 
+运行 `pnpm test src/testing/gex-levels.test.tsx src/testing/options-flow-presets.test.tsx`，用合成响应核对仪表盘的「叠加与标记」中的 GEX 开关、标的切换时清除关键位、正式流水面板的 UTC 时间预设和浏览器保存范围。
+
 ## 验证期权页
 
 默认期权页使用 web 管理员会话。先运行 `pnpm test src/testing/options-flow-live.test.tsx src/testing/options-web.test.tsx src/testing/market-web.test.tsx`，通过生成客户端和合成响应复测。

@@ -10,6 +10,7 @@ v1 的付费数据、真实行情及衍生样本、截图、录屏、数据库�
 | `options-terminal-v1` | SPY 和 AAPL 分别使用 1801 和 1802 的 32 位线性同余序列，由 BigInt 生成虚构报价、流量、IV、gamma、权利金和 GEX。时钟、OI、缺口与条件码由代码设定，flip 由合成情景网格点推导。QQQ 使用固定空态。 | 期权流水、敞口、组件和离线浏览器测试。[期权生成器](../src/features/options/optionsFixture.ts) |
 | W2a 测试 WAL | 固定 UTC 时间和虚构的 SYNTH.XNAS 定点价格与数量，按位置生成事件和超过安全整数的序号，含分离的交易所、接收及首次可用时钟，无交易所时间的逐笔，以及跨页盘口与逐笔的固定位置用例。完全替换 HTTP、WebSocket 和 SSE。 | 正式路由接入用例。[测试生成器](../src/testing/market-web.test.tsx) |
 | U3 合成研究 | finance `b21f241` 的三份配置样例与仓库内的固定演示结果，生成方式见 [研究工作台](../src/features/research/README.md)。 | 策略配置校验、因子报告和作业恢复 |
+| 看盘闭环研究回放 | 固定 UTC 日期、显式种入已有虚构行情场景的标的，以及手写的合成排序、分值、仓位与缺失状态。数值覆盖相邻精确小数和陈旧快照，无生产发布输入。 | 仅显式研究回放及其离线单测、渲染测试。[因子排行](../src/features/research/fixtures/factorScreener.ts) · [候选池](../src/features/research/fixtures/candidates.ts) |
 | `u4-operations-v1` | 手工定义权限、投递、恢复和采集状态，以 UTC 2000-01-03 12:00 为基准加减固定时长。 | 离线用例，使用显式注入的合成适配器。无提供商样本、邮箱地址或密钥。 |
 | `account-portfolio-synthetic-v1` | 固定的四个虚构标的、四个交易日和精确十进制常量。金额由合成数量和价格设定，回放无券商账户或生产记录。 | `?portfolio=replay` 与离线浏览器组合用例。[组合样例](../src/features/portfolio/portfolioFixture.ts) |
 

@@ -1,0 +1,121 @@
+.factor-nav {
+  margin-bottom: 0;
+}
+
+.factor-nav a,
+.factor-rank-toolbar > button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.factor-screener .research-form :is(select, input:not([type='checkbox'])) {
+  min-height: 2.75rem;
+}
+
+.factor-filters {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: end;
+}
+
+.factor-filters select,
+.factor-filters input:not([type='checkbox']) {
+  min-width: 0;
+}
+
+.factor-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  align-self: end;
+  gap: 0 1rem;
+}
+
+.factor-toggles label {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.factor-toggles input {
+  width: 1.05rem;
+  height: 1.05rem;
+  accent-color: var(--accent);
+}
+
+.factor-screener-source,
+.factor-rank-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  color: var(--muted);
+}
+
+.factor-screener-source time {
+  font-family: var(--mono);
+}
+
+.factor-rank-toolbar {
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  padding-top: 0.75rem;
+}
+
+.factor-rank-table :is(th, td) {
+  white-space: nowrap;
+}
+
+.factor-rank-table td {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.factor-screener .factor-rank-table th > button {
+  min-height: 2.75rem;
+  padding: 0 0.25rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+
+.factor-rank-table th[aria-sort],
+.factor-rank-table th > button:hover {
+  color: var(--accent);
+}
+
+.factor-percentile {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.factor-percentile-track {
+  width: 4.5rem;
+  height: 0.35rem;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: var(--line);
+}
+
+.factor-percentile-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--chart-line-primary);
+}
+
+.factor-screener [data-freshness='stale'] {
+  color: var(--warning);
+}
+
+.factor-screener [data-freshness='unknown'] {
+  color: var(--muted);
+}
+
+.factor-screener [data-return='up'] {
+  color: var(--color-up);
+}
+
+.factor-screener [data-return='down'] {
+  color: var(--color-down);
+}

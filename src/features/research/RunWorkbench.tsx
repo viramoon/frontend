@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { canReadFillContext } from '../../api/fillMarketContext';
+import { SymbolBadge } from '../../components/SymbolBadge';
 import {
   researchHref,
   researchNetworkMode,
@@ -17,6 +18,7 @@ import {
   PendingSubmission,
 } from './ResearchStates';
 import { RunCharts } from './RunCharts';
+import { CloneRunSetup } from './CloneRunSetup';
 import type { RunSubmission } from './useRunSubmission';
 import { FillReview } from './FillReview';
 import {
@@ -212,6 +214,12 @@ export function RunWorkbench({
           {!detail.isError && detail.data && (
             <>
               <RunParameters request={detail.data.request} />
+              <CloneRunSetup
+                key={`clone:${detail.data.id}`}
+                adapter={adapter}
+                request={detail.data.request}
+                submission={submission}
+              />
               {active(detail.data.status) && (
                 <p role="status" className="job-note">
                   作业状态会自动更新。
@@ -443,7 +451,7 @@ function Result({
                   <tr key={index}>
                     <td>{fill.session}</td>
                     <td>
-                      <code>{fill.instrument}</code>
+                      <SymbolBadge instrument={fill.instrument} />
                     </td>
                     <td>
                       <code>{fill.recipe ?? fill.side ?? '未提供'}</code>
