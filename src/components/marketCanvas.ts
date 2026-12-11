@@ -126,7 +126,7 @@ function refreshKind(previous: Snapshot | undefined, next: Snapshot) {
   const appended = previous.bars.length === last;
   if (
     appended
-      ? canvasTime(next.bars[last].time) <= canvasTime(oldLast.time)
+      ? !(canvasTime(next.bars[last].time) > canvasTime(oldLast.time))
       : previous.bars.length !== next.bars.length ||
         next.bars[last].time !== oldLast.time
   )
@@ -240,6 +240,8 @@ export function createMarketCanvas(
         markers?: readonly ChartMarker[],
       ) {
         const refresh = refreshKind(snapshot, next);
+        const appended =
+          refresh === 'tail' && next.bars.length !== snapshot?.bars.length;
         snapshot = next;
         if (refresh === 'tail') {
           const index = next.bars.length - 1;
@@ -286,7 +288,7 @@ export function createMarketCanvas(
             })),
           );
         }
-        if (previousMarkers !== markers || refresh === 'reset') {
+        if (previousMarkers !== markers || refresh === 'reset' || appended) {
           previousMarkers = markers;
           if (markers?.length) markerPlugin ??= createSeriesMarkers(candles);
           markerPlugin?.setMarkers(

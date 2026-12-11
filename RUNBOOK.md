@@ -63,6 +63,8 @@ curl -fsS http://127.0.0.1:8090/api/v1/backtests/datasets
 5. 将视口缩窄到 960 像素以内。用键盘打开自选与报价深度两个抽屉，选标的或用 `Escape` 关闭，核对焦点回到触发按钮。用 `Tab` 验证主导航的焦点轮廓，再用 `Enter` 打开链接。
 6. 打开设置、告警、系统与博客入口。按下列章节验证期权、策略和因子，确认 `/backtests?job=<id>` 可打开既有作业详情。
 
+运行 `pnpm test src/testing/chart.test.tsx` 核对合成刷新。最新柱改动和末尾追加只更新单个时点，等价响应跳过 K 线、量柱和指标序列写入。历史更正、回填、收缩和指标结构切换重新载入区间。十字线保留精确读数和指标缺口。用 `pnpm build` 和 `pnpm test:visual` 核对浏览器中的回放画布。
+
 ## 验证期权页
 
 默认期权页使用 web 管理员会话。先运行 `pnpm test src/testing/options-flow-live.test.tsx src/testing/options-web.test.tsx src/testing/market-web.test.tsx`，通过生成客户端和合成响应复测。
