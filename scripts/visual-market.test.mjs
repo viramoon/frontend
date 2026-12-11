@@ -18,6 +18,7 @@ before(async () => {
   responses = new Map([
     ['/dashboard', index],
     ['/review-journal', index],
+    ['/calendar', index],
     ['/trading', index],
     ['/strategies', index],
     ['/blog', index],
@@ -389,6 +390,37 @@ test('private review journal persists a synthetic run note in the mobile layout'
       );
     },
     { search: '', api },
+  );
+});
+
+test('replay Next Up and chart time markers stay usable on a narrow dashboard', async () => {
+  await withOfflinePage(
+    { width: 390, height: 844 },
+    '/dashboard',
+    async (page) => {
+      const next = page.getByRole('region', { name: 'Next Up' });
+      await next.getByText('合成高冲击事件', { exact: true }).waitFor();
+      assert.equal(await next.getByText('合成中冲击事件').count(), 0);
+      await next.getByRole('combobox').selectOption('24');
+      assert.equal(await next.getByText('合成稍后事件').count(), 0);
+      const timeline = page.getByRole('list', { name: 'K 线时间轴事件' });
+      await timeline.getByText(/合成高冲击事件/).waitFor();
+      assert.equal(await timeline.getByText(/图表时段之后/).count(), 1);
+      assert.ok(
+        await page.evaluate(() => {
+          const root = globalThis.document.documentElement;
+          return root.scrollWidth <= root.clientWidth;
+        }),
+      );
+      const calendar = next.getByRole('link', { name: '事件日历' });
+      assert.equal(
+        await calendar.getAttribute('href'),
+        '/calendar?market=replay&research=replay&calendar=replay',
+      );
+      await calendar.click();
+      await page.getByRole('heading', { name: '事件日历' }).waitFor();
+    },
+    { search: '?market=replay&research=replay&calendar=replay' },
   );
 });
 

@@ -1,28 +1,72 @@
 import { lazy, Suspense, type ComponentProps } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { DataState } from '../../components/TerminalStates';
+import type { MarketDataAdapter } from '../../domain/market/marketData';
+import { NextUp } from '../../features/calendar/DecisionCalendar';
 import { BenchmarkStrip } from '../../features/market/BenchmarkStrip';
 import { MarketTerminal } from '../../features/market/MarketTerminal';
 import { AdminProductAccess } from './AdminProductAccess';
+import {
+  chartEvents,
+  useCalendarView,
+  useCalendarWatchlist,
+} from './CalendarView';
 import { useAuthorizedMarket } from './MarketSession';
+import { routeRegistry, terminalHref } from './registry';
 import { RouteSkeleton } from './RouteSkeleton';
 
 const MarketReplay = lazy(() => import('./MarketReplay'));
+const CalendarReplay = lazy(() => import('./CalendarReplay'));
 
 export type MarketView = Pick<
   ComponentProps<typeof MarketTerminal>,
-  'trading' | 'instrument' | 'clearInstrument'
+  'trading' | 'instrument' | 'clearInstrument' | 'calendarEvents'
 >;
 
-function LiveMarket(props: MarketView) {
+function DashboardCalendar({
+  adapter,
+  view,
+  calendarHref,
+}: {
+  adapter: MarketDataAdapter;
+  view: MarketView;
+  calendarHref: string;
+}) {
+  const watchlist = useCalendarWatchlist(adapter.web);
+  const data = useCalendarView(watchlist);
+  return (
+    <>
+      <NextUp data={data} calendarHref={calendarHref} />
+      <MarketTerminal
+        adapter={adapter}
+        {...view}
+        calendarEvents={(instrument) => chartEvents(data.events, instrument)}
+      />
+    </>
+  );
+}
+
+function LiveMarket({
+  view,
+  calendarHref,
+}: {
+  view: MarketView;
+  calendarHref: string;
+}) {
   const adapter = useAuthorizedMarket();
   return (
     <>
-      {!props.trading && <BenchmarkStrip read={adapter.benchmark} />}
+      {!view.trading && <BenchmarkStrip read={adapter.benchmark} />}
       {adapter.web?.catalog === 'loading' ? (
         <DataState kind="loading" title="正在读取 web 行情目录" />
+      ) : view.trading || adapter.web?.catalog === 'denied' ? (
+        <MarketTerminal adapter={adapter} {...view} />
       ) : (
-        <MarketTerminal adapter={adapter} {...props} />
+        <DashboardCalendar
+          adapter={adapter}
+          view={view}
+          calendarHref={calendarHref}
+        />
       )}
     </>
   );
@@ -47,7 +91,15 @@ export function MarketRoute({
   if (replay)
     return (
       <Suspense fallback={<RouteSkeleton />}>
-        <MarketReplay {...props} />
+        {!trading && search.get('calendar') === 'replay' ? (
+          <CalendarReplay
+            renderMarket={(events) => (
+              <MarketReplay {...props} calendarEvents={events} />
+            )}
+          />
+        ) : (
+          <MarketReplay {...props} />
+        )}
       </Suspense>
     );
   return (
@@ -56,7 +108,13 @@ export function MarketRoute({
       heading="h2"
       product="restricted_market_data"
     >
-      <LiveMarket {...props} />
+      <LiveMarket
+        view={props}
+        calendarHref={terminalHref(
+          routeRegistry.calendar.path,
+          search.toString(),
+        )}
+      />
     </AdminProductAccess>
   );
 }

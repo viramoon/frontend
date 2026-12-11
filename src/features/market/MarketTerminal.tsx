@@ -8,6 +8,7 @@ import {
 } from 'react';
 import { MarketChart } from '../../components/MarketChart';
 import { DataClassLabel } from '../../components/PanelDataClass';
+import type { ChartTimeEvent } from '../../domain/market/chart';
 import type { DetailDateRange } from '../../domain/market/detailRange';
 import { DataBadges, DataState } from '../../components/TerminalStates';
 import { useMarketDepth, WebSubscriptionBudget } from './MarketDepth';
@@ -231,12 +232,14 @@ export function MarketTerminal({
   trading = false,
   instrument,
   clearInstrument,
+  calendarEvents,
 }: {
   adapter: MarketDataAdapter;
   binanceDemoAdapter?: MarketDataAdapter;
   trading?: boolean;
   instrument?: string;
   clearInstrument?: () => void;
+  calendarEvents?: (instrument: string) => readonly ChartTimeEvent[];
 }) {
   const [binanceDemo, setBinanceDemo] = useState(false);
   const adapter =
@@ -926,6 +929,7 @@ export function MarketTerminal({
                             : undefined
                         }
                         markers={backtest.markers}
+                        events={calendarEvents?.(quoted.instrument)}
                       />
                     </>
                   ) : (

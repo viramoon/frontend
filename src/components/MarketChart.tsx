@@ -3,6 +3,7 @@ import type {
   ChartComparison,
   ChartIndicator,
   ChartMarker,
+  ChartTimeEvent,
 } from '../domain/market/chart';
 import { useEffect, useId, useRef, useState } from 'react';
 import {
@@ -15,6 +16,7 @@ import {
   candleDirection,
   createMarketCanvas,
 } from './marketCanvas';
+import { MarketChartEvents } from './MarketChartEvents';
 import './market-chart.css';
 
 const directionLabels = {
@@ -146,6 +148,7 @@ type MarketChartProps = {
   indicators?: readonly ChartIndicator[];
   comparison?: ChartComparison;
   markers?: readonly ChartMarker[];
+  events?: readonly ChartTimeEvent[];
 };
 
 const noIndicators: readonly ChartIndicator[] = [];
@@ -160,6 +163,7 @@ export function MarketChart({
   indicators,
   comparison,
   markers,
+  events = [],
 }: MarketChartProps) {
   const host = useRef<HTMLDivElement>(null);
   const active = useRef<{
@@ -290,6 +294,15 @@ export function MarketChart({
         </p>
       )}
       <figcaption className="market-chart-footer">
+        <MarketChartEvents
+          bars={bars}
+          events={events}
+          timeZone={timeZone}
+          onSelect={(target) => {
+            setSelection({ identity, bars, index: target });
+            active.current?.view.moveCrosshair(target);
+          }}
+        />
         {bars.length > 1 && (
           <label className="market-chart-range">
             <span>K 线时间</span>

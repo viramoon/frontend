@@ -286,6 +286,14 @@ function mockWeb(
         return Response.json({}, { status: 503 });
       case '/api/v1/backtests/sample':
         return Response.json({}, { status: 404 });
+      case '/api/v1/market/calendar':
+        return Response.json({ events: [], coverage: [] });
+      case '/api/v1/market/calendar/external':
+        return Response.json({
+          status: 'disconnected',
+          events: [],
+          budget_exhausted: false,
+        });
       case '/api/v1/market/products':
         return Response.json({ as_of: asOf, items: [access] });
       case '/api/v1/market/instruments':
@@ -422,6 +430,7 @@ function mockWeb(
         }
         return Response.json({ id: 'default', revision, instrument_ids: ids });
       case '/api/v1/watchlists/us-stocks':
+      case '/api/v1/watchlists/option-anomalies':
       case '/api/v1/watchlists/crypto-perps': {
         const id = path.split('/').at(-1)!;
         const current = namedGroups.get(id) ?? {

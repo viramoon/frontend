@@ -68,8 +68,8 @@ describe('终端路由', () => {
     ]);
   });
 
-  it('keeps all registered routes in group order and carries both replay parameters', () => {
-    mount('/blog?market=replay&research=replay');
+  it('keeps all registered routes in group order and carries replay parameters', () => {
+    mount('/blog?market=replay&research=replay&calendar=replay');
     const nav = within(screen.getByRole('navigation', { name: '主导航' }));
     expect(
       nav.getAllByRole('button').map((group) => group.textContent),
@@ -94,6 +94,7 @@ describe('终端路由', () => {
         '系统运维',
         [
           '/alerts',
+          '/calendar',
           '/settings/integrations',
           '/settings/notifications',
           '/system',
@@ -104,7 +105,11 @@ describe('终端路由', () => {
       fireEvent.click(nav.getByRole('button', { name }));
       expect(
         nav.getAllByRole('link').map((link) => link.getAttribute('href')),
-      ).toEqual(paths.map((path) => `${path}?market=replay&research=replay`));
+      ).toEqual(
+        paths.map(
+          (path) => `${path}?market=replay&research=replay&calendar=replay`,
+        ),
+      );
     }
     expect(nav.getByRole('link', { name: '博客' })).toHaveAttribute(
       'aria-current',

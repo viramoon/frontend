@@ -36,3 +36,10 @@ export type ChartMarker = {
   price?: string;
   quantity?: string;
 };
+
+export type ChartTimeEvent = {
+  id: string;
+  time: string;
+  label: string;
+  pending?: boolean;
+};
