@@ -18,6 +18,7 @@ import type {
 import { AppRoutes } from '../app/routes/AppRoutes';
 import {
   maximumDrawdown,
+  summarizeDrawdowns,
   summarizeGreeks,
 } from '../features/portfolio-risk/riskMath';
 
@@ -169,6 +170,62 @@ it('does not request or render a snapshot for an unauthenticated browser', async
   expect(await screen.findByText('此页面需要 web 管理员会话。')).toBeVisible();
   expect(screen.queryByRole('region', { name: '净希腊值' })).toBeNull();
   expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it('distinguishes the recovery of the worst loss from a later drawdown', async () => {
+  const history = equityPoints(
+    '100',
+    '50',
+    '99.999999999999999999',
+    '100.00',
+    '120',
+    '108',
+  );
+  mount({
+    state: 'available',
+    snapshot: {
+      ...snapshot,
+      as_of: history[5].at,
+      equity: '108',
+      equity_history: history,
+    },
+  });
+  const panel = within(await screen.findByRole('region', { name: '最大回撤' }));
+  expect(panel.getByText('50%')).toBeVisible();
+  expect(panel.getByText('首次收复前高')).toBeVisible();
+  expect(panel.getByText('100.00 USD')).toBeVisible();
+  expect(panel.getByText('2000-01-04 12:00:00 UTC')).toBeVisible();
+  expect(panel.getByText('距前高 10%')).toBeVisible();
+  expect(panel.getByText('2000-01-06 12:00:00 UTC')).toBeVisible();
+});
+
+it('does not carry the recovery of an earlier loss into a deeper unfinished drawdown', () => {
+  const history = equityPoints('100', '70', '100', '130', '52', '65');
+  expect(summarizeDrawdowns(history)).toMatchObject({
+    maximum: {
+      percent: '60',
+      peak: history[3],
+      trough: history[4],
+      recovery: null,
+    },
+    latest: { point: history[5], percent: '50' },
+  });
+});
+
+it('marks a recovered maximum as flat at the most recent usable observation', () => {
+  const history = equityPoints('100', '80', '100', 'missing');
+  expect(summarizeDrawdowns(history)).toMatchObject({
+    maximum: { recovery: history[2] },
+    latest: { point: history[2], percent: '0' },
+  });
+});
+
+it('reports the most recent comparable valuation on a continuously rising series', () => {
+  const history = equityPoints('100', '110', '120');
+  expect(summarizeDrawdowns(history)).toEqual({
+    maximum: { percent: '0' },
+    latest: { point: history[2], percent: '0' },
+  });
 });
 
 it('shows a disconnected account separately from empty holdings', async () => {

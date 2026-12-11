@@ -5,7 +5,7 @@ import { DataState, displayDataTime } from '../../components/TerminalStates';
 import { OperationError } from '../../domain/operations';
 import {
   concentrationThreshold,
-  maximumDrawdown,
+  summarizeDrawdowns,
   summarizeConcentration,
   summarizeGreeks,
 } from './riskMath';
@@ -95,37 +95,60 @@ function Drawdown({
   equity_history,
   currency,
 }: Pick<PortfolioSnapshot, 'equity_history' | 'currency'>) {
-  const maximum = maximumDrawdown(equity_history);
+  const summary = summarizeDrawdowns(equity_history);
   return (
     <section className="risk-panel" aria-labelledby="risk-drawdown">
       <h2 id="risk-drawdown">最大回撤</h2>
-      {maximum === null ? (
+      {summary === null ? (
         <p className="risk-note">当前快照没有足够的净权益历史计算回撤。</p>
       ) : (
         <>
-          <p className="risk-reading risk-number">{maximum.percent}%</p>
-          {maximum.peak && maximum.trough && (
-            <dl className="risk-metrics">
-              {(
+          <p className="risk-reading risk-number">{summary.maximum.percent}%</p>
+          <dl className="risk-metrics">
+            {summary.maximum.peak &&
+              (
                 [
-                  ['峰值', maximum.peak],
-                  ['低水位', maximum.trough],
+                  ['峰值', summary.maximum.peak],
+                  ['低水位', summary.maximum.trough],
+                  ['首次收复前高', summary.maximum.recovery],
                 ] as const
               ).map(([label, point]) => (
                 <div key={label}>
                   <dt>{label}</dt>
                   <dd>
-                    <span className="risk-number">
-                      {point.equity} {currency}
-                    </span>
-                    <time className="risk-number" dateTime={point.at}>
-                      {displayDataTime(point.at)}
-                    </time>
+                    {point ? (
+                      <>
+                        <span className="risk-number">
+                          {point.equity} {currency}
+                        </span>
+                        <time className="risk-number" dateTime={point.at}>
+                          {displayDataTime(point.at)}
+                        </time>
+                      </>
+                    ) : (
+                      '截至最近有效估值仍未收复'
+                    )}
                   </dd>
                 </div>
               ))}
-            </dl>
-          )}
+            <div>
+              <dt>最近有效估值</dt>
+              <dd>
+                <span className="risk-number">
+                  距前高 {summary.latest.percent}%
+                </span>
+                <time
+                  className="risk-number"
+                  dateTime={summary.latest.point.at}
+                >
+                  {displayDataTime(summary.latest.point.at)}
+                </time>
+              </dd>
+            </div>
+          </dl>
+          <p className="risk-note">
+            按已返回的账户净权益计算，出入金也会影响读数。
+          </p>
         </>
       )}
     </section>

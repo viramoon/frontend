@@ -71,15 +71,25 @@ export function summarizeConcentration(
   return { total: positions.length, covered, concentrated };
 }
 
-export function maximumDrawdown(history: readonly PortfolioEquityPoint[]) {
+function lossPercent(loss: bigint, basis: bigint) {
+  if (loss === 0n) return '0';
+  // Keep the ratios exact until display, including declines too small to round up.
+  const integer = (loss * 1_000_000n + basis / 2n) / basis;
+  return integer === 0n ? '<0.0001' : format({ integer, scale: 4 });
+}
+
+export function summarizeDrawdowns(history: readonly PortfolioEquityPoint[]) {
   let peak: { value: Decimal; point: PortfolioEquityPoint } | undefined;
-  let comparable = false;
+  let latest:
+    | { loss: bigint; basis: bigint; point: PortfolioEquityPoint }
+    | undefined;
   let largest:
     | {
         loss: bigint;
         basis: bigint;
         peak: PortfolioEquityPoint;
         trough: PortfolioEquityPoint;
+        recovery: PortfolioEquityPoint | null;
       }
     | undefined;
 
@@ -94,27 +104,42 @@ export function maximumDrawdown(history: readonly PortfolioEquityPoint[]) {
     const scale = Math.max(value.scale, peak.value.scale);
     const basis = atScale(peak.value, scale);
     const close = atScale(value, scale);
-    comparable = true;
+    const loss = close < basis ? basis - close : 0n;
+    latest = { loss, basis, point };
     if (close >= basis) {
+      if (largest && !largest.recovery) largest.recovery = point;
       peak = { value, point };
       continue;
     }
 
-    const loss = basis - close;
     if (!largest || loss * largest.basis > largest.loss * basis) {
-      largest = { loss, basis, peak: peak.point, trough: point };
+      largest = {
+        loss,
+        basis,
+        peak: peak.point,
+        trough: point,
+        recovery: null,
+      };
     }
   }
 
-  if (!comparable) return null;
-  if (!largest) return { percent: '0' };
-
-  // Rank the ratios exactly. Round only the displayed percentage, to four decimal places.
-  const integer =
-    (largest.loss * 1_000_000n + largest.basis / 2n) / largest.basis;
+  if (!latest) return null;
   return {
-    percent: integer === 0n ? '<0.0001' : format({ integer, scale: 4 }),
-    peak: largest.peak,
-    trough: largest.trough,
+    maximum: largest
+      ? {
+          percent: lossPercent(largest.loss, largest.basis),
+          peak: largest.peak,
+          trough: largest.trough,
+          recovery: largest.recovery,
+        }
+      : { percent: '0' },
+    latest: {
+      point: latest.point,
+      percent: lossPercent(latest.loss, latest.basis),
+    },
   };
+}
+
+export function maximumDrawdown(history: readonly PortfolioEquityPoint[]) {
+  return summarizeDrawdowns(history)?.maximum ?? null;
 }
