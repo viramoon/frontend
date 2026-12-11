@@ -11,7 +11,7 @@ import {
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import type {
   Alert,
   ChannelTest,
@@ -78,6 +78,10 @@ const alert: Alert = {
 };
 
 let client: QueryClient;
+
+beforeAll(async () => {
+  await import('../app/routes/OperationsRoutes');
+});
 
 function mount(path: string) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
