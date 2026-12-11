@@ -78,6 +78,14 @@ export type AlertCondition =
   | 'backtest_completed'
   | 'backup_succeeded'
   | 'market_anomaly'
+  | 'price_breakout'
+  | 'price_breakdown'
+  | 'rapid_price_move'
+  | 'volume_spike'
+  | 'option_premium_spike'
+  | 'gamma_flip_touch'
+  | 'call_wall_touch'
+  | 'put_wall_touch'
   | 'market_permission_denied'
   | 'smtp_unavailable';
 
