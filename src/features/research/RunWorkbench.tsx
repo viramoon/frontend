@@ -16,6 +16,7 @@ import {
   LoadFailure,
   PendingSubmission,
 } from './ResearchStates';
+import { RunCharts } from './RunCharts';
 import type { RunSubmission } from './useRunSubmission';
 import { FillReview } from './FillReview';
 import {
@@ -365,6 +366,7 @@ function Result({
           </dl>
         )}
       </div>
+      <RunCharts currency={result.currency} equity={result.equity} />
       <section className="result-section" aria-labelledby="strategy-manifest">
         <h3 id="strategy-manifest">运行清单</h3>
         <dl className="research-facts">

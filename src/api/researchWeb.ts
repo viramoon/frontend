@@ -7,9 +7,9 @@ import type {
   ResearchAdapter,
   Revision,
   RunDetail,
+  RunPerformance,
   RunRequest,
   RunResult,
-  RunReview,
   RunSummary,
 } from '../domain/research/adapter';
 import { adminMutationHeaders, privateOptions } from './adminWeb';
@@ -72,28 +72,20 @@ function reportedDecimal(value: unknown) {
     : null;
 }
 
-function reviewView(result: Record<string, unknown>): RunReview {
-  const windows = Array.isArray(result.windows) ? result.windows : [];
-  const longest = windows
+function performanceView(value: unknown): RunPerformance | undefined {
+  if (!Array.isArray(value)) return;
+  const longest = value
     .map(object)
     .find(({ window }) => window === 'longest_sample');
-  const metrics = object(longest?.metrics);
+  if (longest?.coverage !== 'full') return;
+  const metrics = object(longest.metrics);
   return {
-    equity: Object.entries(object(result.equity))
-      .filter(([session]) => sessionDate(session) !== undefined)
-      .map(([session, value]) => ({ session, value: reportedDecimal(value) }))
-      .sort((left, right) => left.session.localeCompare(right.session)),
-    performance:
-      longest?.coverage === 'full'
-        ? {
-            start: text(longest.actual_start),
-            end: text(longest.actual_end),
-            riskFree: text(longest.rf_source),
-            sharpe: reportedDecimal(metrics.sharpe),
-            maxDrawdown: reportedDecimal(metrics.max_drawdown_pct),
-            turnover: reportedDecimal(metrics.turnover_pct),
-          }
-        : undefined,
+    start: text(longest.actual_start),
+    end: text(longest.actual_end),
+    riskFree: text(longest.rf_source),
+    sharpe: reportedDecimal(metrics.sharpe),
+    maxDrawdown: reportedDecimal(metrics.max_drawdown_pct),
+    turnover: reportedDecimal(metrics.turnover_pct),
   };
 }
 
@@ -263,10 +255,15 @@ function resultView(report: BacktestSummary): RunResult | null {
   const data = object(manifest.data);
   const calendar = object(manifest.calendar);
   const costs = object(manifest.costs);
+  const equity = object(result.equity);
   return {
     currency: report.currency,
-    finalEquity: decimal(object(result.equity)[text(result.pnl_as_of) ?? '']),
-    review: reviewView(result),
+    finalEquity: decimal(equity[text(result.pnl_as_of) ?? '']),
+    equity: Object.entries(equity)
+      .filter(([session]) => sessionDate(session) !== undefined)
+      .map(([session, value]) => ({ session, value: reportedDecimal(value) }))
+      .sort((left, right) => left.session.localeCompare(right.session)),
+    performance: performanceView(result.windows),
     manifest: {
       planVersion: text(manifest.plan_version) ?? '未提供',
       engine: text(object(manifest.engine).id) ?? '未提供',

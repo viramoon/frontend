@@ -11,7 +11,7 @@ import {
   type RunDetail,
   type RunRequest,
   type RunResult,
-  type RunReview,
+  type RunPerformance,
 } from '../../domain/research/adapter';
 import { decimalDifference, monthlyReturns } from './reviewMath';
 import './run-review.css';
@@ -25,7 +25,7 @@ const rows = [
 function coverageCell(
   id: string,
   detail: UseQueryResult<RunDetail | null>,
-  performance: RunReview['performance'],
+  performance: RunPerformance | undefined,
 ) {
   if (detail.isPaused) return '离线，等候重新读取';
   if (detail.isPending) return <span role="status">正在读取</span>;
@@ -93,7 +93,7 @@ export function RunComparison({
       detail.isSuccess &&
       !detail.isPaused &&
       detail.data?.status === 'succeeded'
-        ? detail.data.result?.review?.performance
+        ? detail.data.result?.performance
         : undefined,
   }));
   return (
@@ -201,8 +201,8 @@ export function MonthlyHeatmap({
   request: RunRequest;
 }) {
   const months = useMemo(
-    () => monthlyReturns(result.review?.equity ?? [], request),
-    [result.review, request],
+    () => monthlyReturns(result.equity, request),
+    [result.equity, request],
   );
   const years = [...new Set(months.map(({ month }) => month.slice(0, 4)))];
   const byMonth = new Map(months.map((month) => [month.month, month]));
