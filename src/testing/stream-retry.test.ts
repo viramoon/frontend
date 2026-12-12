@@ -108,6 +108,12 @@ const observation = `event: observation\nid: ${cursor}\ndata: ${JSON.stringify({
   observation: {
     clue: {
       con_id: 123,
+      generation: '1',
+      cohort: {
+        underlying_con_id: 1,
+        expiry: '2026-02-20',
+        session_segment: 0,
+      },
       status: 'pending_verification',
       observed_at: '2026-01-01T00:00:00Z',
       rule_version: 'synthetic',
@@ -416,4 +422,178 @@ it('uses verified option keepalives for freshness, then refreshes a quiet feed w
     status: 'connecting',
     rows: [expect.objectContaining({ id: `event:${cursor}` })],
   });
+});
+
+it('resumes an idle foreground option feed after three missed heartbeats and releases its timer', async () => {
+  const { feeds, fetch, update } = options();
+  await vi.advanceTimersByTimeAsync(0);
+  feeds[0].send(live('base') + observation);
+  await vi.advanceTimersByTimeAsync(20_000);
+  feeds[0].send(': keepalive\n\n');
+  await vi.advanceTimersByTimeAsync(44_999);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(fetch.mock.calls[0][0].signal.aborted).toBe(true);
+  expect(update).toHaveBeenLastCalledWith({
+    status: 'reconnecting',
+    rows: [expect.objectContaining({ id: `event:${cursor}` })],
+  });
+  await vi.advanceTimersByTimeAsync(500);
+  expect(fetch.mock.calls[1][0].headers.get('Last-Event-ID')).toBe(cursor);
+  stops.pop()!();
+  await vi.advanceTimersByTimeAsync(90_000);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it('does not advance the resume position past a conflicting publication', async () => {
+  const { feeds, fetch, update } = options();
+  await vi.advanceTimersByTimeAsync(0);
+  feeds[0].send(live('base') + observation);
+  await vi.advanceTimersByTimeAsync(0);
+  const conflict = observation.replace(cursor, 'changed-id');
+  const later = observation
+    .replace(cursor, 'next')
+    .replace('"seq":"9007199254740993"', '"seq":"9007199254740994"');
+  feeds[0].send(conflict + later);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(update).toHaveBeenLastCalledWith({
+    status: 'unavailable',
+    rows: [expect.objectContaining({ id: `event:${cursor}` })],
+  });
+  await vi.advanceTimersByTimeAsync(500);
+  expect(fetch.mock.calls[1][0].headers.get('Last-Event-ID')).toBe(cursor);
+});
+
+it('aborts and retries a stalled recovery snapshot without reusing the old feed', async () => {
+  const first = feed();
+  const fetch = vi
+    .fn<(request: Request) => Promise<Response>>()
+    .mockResolvedValueOnce(first.response)
+    .mockImplementation(
+      (request) =>
+        new Promise((_, reject) => {
+          request.signal.addEventListener(
+            'abort',
+            () => reject(request.signal.reason),
+            { once: true },
+          );
+        }),
+    );
+  vi.stubGlobal('fetch', fetch);
+  const update = vi.fn<Parameters<typeof watchOptionFlow>[1]>();
+  stops.push(watchOptionFlow(123, update));
+  await vi.advanceTimersByTimeAsync(0);
+  first.send(
+    'event: reset_required\ndata: {"schema_version":"1.0","con_id":123,"reason":"cursor_unavailable","snapshot":"/api/v1/options/flow/snapshot"}\n\n',
+  );
+  await vi.advanceTimersByTimeAsync(0);
+  expect(new URL(fetch.mock.calls[1][0].url).pathname).toBe(
+    '/api/v1/options/flow/snapshot',
+  );
+  await vi.advanceTimersByTimeAsync(45_000);
+  expect(fetch.mock.calls[1][0].signal.aborted).toBe(true);
+  expect(update).toHaveBeenLastCalledWith({ status: 'unavailable', rows: [] });
+  await vi.advanceTimersByTimeAsync(500);
+  expect(fetch.mock.calls[2][0].url).toEqual(fetch.mock.calls[1][0].url);
+});
+
+it('clears restricted rows without waiting for an authorization error body to complete', async () => {
+  const first = feed();
+  const cancel = vi.fn();
+  const denied = new Response(new ReadableStream({ cancel }), { status: 403 });
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(first.response)
+    .mockResolvedValueOnce(denied);
+  vi.stubGlobal('fetch', fetch);
+  const update = vi.fn<Parameters<typeof watchOptionFlow>[1]>();
+  stops.push(watchOptionFlow(123, update));
+  await vi.advanceTimersByTimeAsync(0);
+  first.send(live('base') + observation);
+  await vi.advanceTimersByTimeAsync(0);
+  first.close();
+  await vi.advanceTimersByTimeAsync(500);
+  expect(update).toHaveBeenLastCalledWith({ status: 'denied', rows: [] });
+  expect(cancel).toHaveBeenCalledOnce();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it('releases invalid successful response bodies before another option feed attempt', async () => {
+  const cancel = vi.fn();
+  const response = new Response(new ReadableStream({ cancel }), {
+    headers: { 'Content-Type': 'text/html' },
+  });
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
+  const update = vi.fn<Parameters<typeof watchOptionFlow>[1]>();
+  stops.push(watchOptionFlow(123, update));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(update).toHaveBeenLastCalledWith({ status: 'unavailable', rows: [] });
+  expect(cancel).toHaveBeenCalledOnce();
+});
+
+it.each([
+  ['missing expiry', '"expiry":"2026-02-20"', '"expiry":null'],
+  [
+    'invalid generation',
+    '"generation":"1"',
+    '"generation":"18446744073709551616"',
+  ],
+  [
+    'invalid evidence',
+    '"delta_contracts":"9007199254740993"',
+    '"delta_contracts":"1e2"',
+  ],
+  ['invalid time', '2026-01-01T00:00:00Z', 'not-a-time'],
+  [
+    'unsafe coverage',
+    '"coverage":null',
+    '"coverage":{"con_id":123,"covered":[],"uncovered":[null],"unknown":[],"access":{"source":"ibkr","product":"opra","display_live":true,"license":"synthetic"}}',
+  ],
+])('does not apply an observation with %s', async (_, original, invalid) => {
+  const { feeds, fetch, update } = options();
+  await vi.advanceTimersByTimeAsync(0);
+  const bad = observation.replace(original, invalid);
+  expect(bad).not.toBe(observation);
+  feeds[0].send(live('base') + bad);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(update).toHaveBeenLastCalledWith({ status: 'unavailable', rows: [] });
+  await vi.advanceTimersByTimeAsync(500);
+  expect(fetch.mock.calls[1][0].headers.get('Last-Event-ID')).toBe('base');
+});
+
+it('does not accept different evidence for a previously applied publication', async () => {
+  const { feeds, fetch, update } = options();
+  await vi.advanceTimersByTimeAsync(0);
+  feeds[0].send(live('base') + observation);
+  await vi.advanceTimersByTimeAsync(0);
+  feeds[0].send(
+    observation.replace(
+      '"delta_contracts":"9007199254740993"',
+      '"delta_contracts":"25"',
+    ),
+  );
+  await vi.advanceTimersByTimeAsync(0);
+  expect(update).toHaveBeenLastCalledWith({
+    status: 'unavailable',
+    rows: [expect.objectContaining({ id: `event:${cursor}` })],
+  });
+  await vi.advanceTimersByTimeAsync(500);
+  expect(fetch.mock.calls[1][0].headers.get('Last-Event-ID')).toBe(cursor);
+});
+
+it('immediately withdraws live observations when display permission is revoked', async () => {
+  const { feeds, fetch, update } = options();
+  await vi.advanceTimersByTimeAsync(0);
+  feeds[0].send(live('base') + observation);
+  await vi.advanceTimersByTimeAsync(0);
+  feeds[0].send(
+    observation.replace('"display_live":true', '"display_live":false'),
+  );
+  await vi.advanceTimersByTimeAsync(0);
+  expect(update).toHaveBeenLastCalledWith({ status: 'denied', rows: [] });
+  expect(fetch.mock.calls[0][0].signal.aborted).toBe(true);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(fetch).toHaveBeenCalledTimes(1);
 });

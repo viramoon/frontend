@@ -697,3 +697,61 @@ it('keeps explicit replay entirely local without a live subscribe action', async
   expect(screen.queryByRole('button', { name: '订阅实时观察' })).toBeNull();
   expect(calls).toHaveLength(0);
 });
+
+it('keeps the expanded record linked to the same evidence when a newer publication arrives', async () => {
+  const stream = feed();
+  const calls = mount(() => stream.response);
+  await subscribe();
+  await waitFor(() => expect(calls).toHaveLength(1));
+  await stream.send(
+    live(cursor('initial')) + observation(cursor('original'), '9', 1),
+  );
+  const table = await screen.findByRole('table', { name: '实时观察流水' });
+  const button = within(table).getByRole('button', { name: '证据' });
+  fireEvent.click(button);
+  const target = button.getAttribute('aria-controls')!;
+  const evidence = document.getElementById(target)!;
+  expect(evidence).toHaveTextContent('1000000.000000000000000001');
+  await stream.send(observation(cursor('newer'), '10', 2));
+  expect(button).toHaveAttribute('aria-controls', target);
+  expect(document.getElementById(target)).toBe(evidence);
+  expect(evidence).toHaveTextContent('1000000.000000000000000001');
+  expect(button).toHaveAttribute('aria-expanded', 'true');
+});
+
+it('rejects a malformed recovery page and does not subscribe using its cursor', async () => {
+  const first = feed();
+  const hold = pendingResponse();
+  const calls = mount((_, url) => {
+    if (url.pathname === sse) return first.response;
+    const item = clue(1);
+    Object.assign(item.clue, { generation: '18446744073709551616' });
+    if (calls.length > 2) return hold.promise;
+    return snapshotResponse(url, cursor('bad'), [item]);
+  });
+  await subscribe();
+  await waitFor(() => expect(calls).toHaveLength(1));
+  await first.send(reset);
+  expect(await screen.findByText(/实时观察上游不可用/)).toBeVisible();
+  expect(screen.queryByText(/累计放量/)).toBeNull();
+  await waitFor(() => expect(calls.length).toBeGreaterThanOrEqual(3), {
+    timeout: 3000,
+  });
+  expect(new URL(calls[2].url).pathname).toBe(snapshot);
+  expect(calls[2].headers.get('Last-Event-ID')).toBeNull();
+});
+
+it('handles an unfinished forbidden recovery response without another connection attempt', async () => {
+  const first = feed();
+  const cancel = vi.fn();
+  const calls = mount((_, url) => {
+    if (url.pathname === sse) return first.response;
+    return new Response(new ReadableStream({ cancel }), { status: 403 });
+  });
+  await subscribe();
+  await waitFor(() => expect(calls).toHaveLength(1));
+  await first.send(reset);
+  expect(await screen.findByText('无权查看实时观察')).toBeVisible();
+  expect(cancel).toHaveBeenCalledOnce();
+  expect(calls).toHaveLength(2);
+});
