@@ -23,6 +23,7 @@ import type {
   MarketWatermarks,
   WalRecord,
 } from '../api/generated/types.gen';
+import { createWebMarketAdapter } from '../api/market';
 import { AppRoutes } from '../app/routes/AppRoutes';
 
 const instrument = 'SYNTH.XNAS';
@@ -468,7 +469,9 @@ function mockWeb(
           coverage: scanned.coverage,
           records: scanned.records.filter(
             ({ event }) =>
-              event.kind === 'trade' &&
+              (event.kind === 'trade' ||
+                (event.kind === 'correction' &&
+                  event.payload.replacement.kind === 'trade')) &&
               (!from ||
                 (event.exchange_ts !== null &&
                   BigInt(event.exchange_ts) >= BigInt(nanos(from)))) &&
@@ -1540,4 +1543,209 @@ it('shows a web option contract pending response and keeps replay explicit', asy
   mount('/options/flow?market=replay');
   expect(await screen.findByText('Fixture · 示例数据')).toBeVisible();
   expect(unexpected).toEqual([]);
+});
+
+it('keeps the original watchlist revision while a second writer refreshes the catalog', async () => {
+  const { calls } = mockWeb();
+  const adapter = createWebMarketAdapter();
+  const web = adapter.web!;
+  const stop = adapter.start();
+  try {
+    await waitFor(() => expect(web.catalog).toBe('ready'));
+    const fetcher = globalThis.fetch;
+    let release!: () => void;
+    const headers = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.stubGlobal('fetch', async (request: Request) => {
+      if (new URL(request.url).pathname === '/api/v1/me/capabilities')
+        await headers;
+      return fetcher(request);
+    });
+    const draft = [instrument];
+    const pending = web.save(draft);
+    draft.push('LATER.XNAS');
+    const path = '/api/v1/watchlists/default';
+    await fetcher(
+      new Request(location.origin + path, {
+        method: 'PUT',
+        body: JSON.stringify({ revision: 3, instrument_ids: ['OTHER.XNAS'] }),
+      }),
+    );
+    web.refresh();
+    await waitFor(() => expect(web.saved).toEqual(['OTHER.XNAS']));
+    release();
+    await pending;
+    const puts = calls.filter(
+      (call) => call.path === path && call.request.method === 'PUT',
+    );
+    expect(await puts[1].request.json()).toEqual({
+      revision: 3,
+      instrument_ids: [instrument],
+    });
+    expect(web.saved).toEqual(['OTHER.XNAS']);
+    expect(web.message).toBe('自选已在其他页面更新，请核对后重试。');
+  } finally {
+    stop();
+  }
+});
+
+it('hides stale live depth, keeps historical snapshots and resumes on a fresh catalog', async () => {
+  let stale = true;
+  const { calls } = mockWeb(
+    true,
+    false,
+    rows,
+    undefined,
+    () =>
+      Response.json({
+        state: 'ready',
+        source,
+        items: [{ instrument, stale }],
+      }),
+    { indexed: true },
+  );
+  mount('/trading');
+  await screen.findByRole('table', { name: '逐笔成交' });
+  const books = () =>
+    calls.filter(
+      ({ path, query }) =>
+        path.endsWith('/market-partition-records') &&
+        query.get('channel') === 'book',
+    );
+  expect(books()).toHaveLength(1);
+  expect(depth().getByText('盘口陈旧')).toBeVisible();
+  expect(depth().queryByRole('table')).toBeNull();
+  expect(quotes().getByRole('table', { name: '场所最优报价' })).toBeVisible();
+
+  const cutoff = screen.getByLabelText('结束日期（不含）');
+  fireEvent.change(cutoff, { target: { value: '2026-11-21' } });
+  expect(
+    await screen.findByRole('table', { name: '场所订单簿' }),
+  ).toBeVisible();
+  expect(books().some(({ query }) => query.has('until_available_ns'))).toBe(
+    true,
+  );
+  fireEvent.change(cutoff, { target: { value: '' } });
+  expect(await screen.findByText('盘口陈旧')).toBeVisible();
+  stale = false;
+  act(() => MockEvents.opened.at(-1)?.frame('reset', {}));
+  expect(
+    await screen.findByRole('table', { name: '场所订单簿' }),
+  ).toBeVisible();
+});
+
+const nextDelta = {
+  ...rows[3].event,
+  kind: 'delta',
+  seq: (BigInt(epoch) + 5n).toString(),
+  payload: { updates: [{ side: 'bid', price, quantity: '42' }] },
+};
+
+it('marks only the subscribed book live when the L1 quote has its own partition', async () => {
+  const mixed = [
+    ...rows,
+    row(6, asOf, 'l1', { kind: 'snapshot', payload: snapshot }),
+  ];
+  mockWeb(true, false, mixed, undefined, undefined, { indexed: true });
+  mount('/trading');
+  await screen.findByRole('table', { name: '场所订单簿' });
+  const socket = MockSocket.opened.at(-1)!;
+  act(() => {
+    socket.onopen?.();
+    socket.frame({ type: 'checkpoint', after: '6' });
+    socket.frame(nextDelta);
+  });
+  expect(socket.sent).toMatchObject([{ channel: 'book' }]);
+  expect(depth().getByText(/盘口时效 实时/)).toBeVisible();
+  expect(depth().getByText('42')).toBeVisible();
+  expect(quotes().getByText('已更新')).not.toHaveClass('freshness-live');
+  expect(quotes().getByText('报价快照')).toBeVisible();
+  expect(
+    quotes().getByRole('table', { name: '场所最优报价' }),
+  ).toHaveTextContent(size);
+  act(() => socket.onclose?.());
+  expect(depth().getByText('连接中断')).toBeVisible();
+  expect(quotes().getByText('已更新')).not.toHaveClass('freshness-live');
+});
+
+it('accepts the same indexed baseline after a disconnect for both depth and quotes', async () => {
+  mockWeb(true, false, rows, undefined, undefined, { indexed: true });
+  mount('/trading');
+  await screen.findByRole('table', { name: '场所订单簿' });
+  const first = MockSocket.opened.at(-1)!;
+  act(() => {
+    first.onopen?.();
+    first.frame({ type: 'checkpoint', after: '5' });
+    first.onclose?.();
+  });
+  expect(depth().queryByRole('table')).toBeNull();
+  await waitFor(() => expect(MockSocket.opened.at(-1)).not.toBe(first), {
+    timeout: 3000,
+  });
+  const second = MockSocket.opened.at(-1)!;
+  act(() => {
+    second.onopen?.();
+    second.frame(rows[3].event);
+    second.frame({ type: 'checkpoint', after: '5' });
+    second.frame(nextDelta);
+  });
+  expect(second.sent).toMatchObject([{ after: '3' }]);
+  expect(depth().getByText('42')).toBeVisible();
+  expect(
+    quotes().getByRole('table', { name: '场所最优报价' }),
+  ).toHaveTextContent('42');
+});
+
+it('keeps the revised trade time and price across separate WAL pages and an original redelivery', async () => {
+  const original = rows[1];
+  const correction: WalRecord = {
+    ...original,
+    position: '3',
+    event: {
+      ...original.event,
+      kind: 'correction',
+      schema_version: '1.0',
+      seq: (BigInt(original.event.seq) + 1n).toString(),
+      revision: '1',
+      exchange_ts: nanos('2026-11-17T12:00:01Z'),
+      receive_ts: nanos('2026-11-17T12:00:02Z'),
+      first_available_ts: nanos('2026-11-17T12:00:02Z'),
+      payload: {
+        target_epoch: original.event.epoch,
+        target_seq: original.event.seq,
+        replacement: {
+          kind: 'trade',
+          payload: { price: '110', quantity: size, side: 'unknown' },
+        },
+      },
+    },
+  };
+  const path = '/api/v1/market/trades';
+  const { calls } = mockWeb(
+    true,
+    false,
+    [rows[0], original, correction, { ...original, position: '4' }],
+    undefined,
+    undefined,
+    { pageCaps: { [path]: 1 } },
+  );
+  mount('/trading');
+  await screen.findByRole('table', { name: '场所订单簿' });
+  fireEvent.change(screen.getByLabelText('起始日期'), {
+    target: { value: '2026-11-17' },
+  });
+  await screen.findByText('WAL 已扫描 3 条 · 位置 (1, 4]');
+  const table = trades().getByRole('table');
+  expect(table.querySelectorAll('tbody tr')).toHaveLength(1);
+  expect(within(table).getByText('110')).toBeVisible();
+  expect(table.querySelector('time')).toHaveAttribute(
+    'datetime',
+    '2026-11-17T12:00:01.000000000Z',
+  );
+  expect(
+    calls
+      .filter((call) => call.path === path && call.query.has('from'))
+      .map((call) => call.query.get('after')),
+  ).toEqual(['1', '2', '3']);
 });

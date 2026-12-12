@@ -48,13 +48,14 @@ function mount(url = '/backtests') {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  return render(
+  const view = render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[url]}>
         <Backtests />
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return { ...view, client };
 }
 
 function setup(handler: (request: Request) => Promise<Response> | Response) {
@@ -582,4 +583,39 @@ describe('research results', () => {
       await screen.findByText('暂无模拟成交。');
     },
   );
+});
+
+it('prefills an instrument deep link after cold catalog load and preserves edits on refresh', async () => {
+  let data = dataset;
+  setup((request) =>
+    new URL(request.url).pathname === prefix + '/datasets'
+      ? json({ items: [data] })
+      : json({ items: [] }),
+  );
+  const { client } = mount('/backtests?instrument=IBM.XNYS');
+  await screen.findByRole('option', { name: /IBM.XNYS/ });
+  const values = () =>
+    ['历史标的', '起始日期', '结束日期'].map(
+      (name) => (screen.getByLabelText(name) as HTMLInputElement).value,
+    );
+  expect(values()).toEqual([
+    dataset.instrument,
+    dataset.first_session,
+    dataset.last_session,
+  ]);
+  fireEvent.change(screen.getByLabelText('起始日期'), {
+    target: { value: '2024-03-04' },
+  });
+  data = { ...dataset, last_session: '2026-01-02' };
+  await client.invalidateQueries();
+  await waitFor(() =>
+    expect(screen.getByLabelText('结束日期').getAttribute('max')).toBe(
+      data.last_session,
+    ),
+  );
+  expect(values()).toEqual([
+    dataset.instrument,
+    '2024-03-04',
+    dataset.last_session,
+  ]);
 });

@@ -28,12 +28,20 @@ export type Alert = {
     disposition: Disposition;
     duplicate_count: number;
     id: string;
+    /**
+     * Whether this event belongs to the currently active incident. Null for observations without an incident.
+     */
+    incident_active?: boolean | null;
     last_duplicate_at?: string | null;
     observed_at: string;
     phase: Phase;
     rule_id?: string | null;
     sequence: string;
     severity: Severity;
+    /**
+     * Active manual silence on this alert only, independent of its rule.
+     */
+    silenced_until?: string | null;
 };
 
 export type AlertPage = {
@@ -2242,6 +2250,10 @@ export type Rule = {
     reminder_seconds?: number | null;
     revision: number;
     severity: Severity;
+    /**
+     * Active manual silence on this rule only. Null when inactive.
+     */
+    silenced_until?: string | null;
 };
 
 export type RuleConfig = {

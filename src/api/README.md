@@ -74,19 +74,19 @@ K 线发布序列经生成客户端读取 `GET /api/v1/market/chart`。浏览器
 
 主图启用 GEX 叠加后使用同源 W8 `GET /api/v1/options/exposure`，传入当前 `underlying_id` 和 `scenario=call_long_put_short`。绘制前核验返回标的、情景、显示许可、完整覆盖及 `max_spot_age_seconds`。水平虚线使用发布的 `lower_spot`、`upper_spot` 和已有净 GEX 极值行权价。切换标的或关闭叠加会取消读取并撤下旧点位。[行情终端](../features/market/README.md)
 
-顶栏搜索和行情页面共享同一授权行情适配器。搜索只包含已通过产品、许可和分区验证的标的，行情页仍可展示既有诊断状态。默认自选继续自动读取 `default`。选中额外分组后用同一 `GET/PUT /watchlists/{id}` 读取或保存 `us-stocks`、`crypto-perps` 和 `option-anomalies`。每组单独读取 revision，409 或转发结果未知时核对同一 ID。正式组成员仅在当前授权适配器中缓存，保存由 web 持久化。服务端沿用既有组并集语义。[分组操作](../features/market/README.md#搜索与自选分组)
+顶栏搜索和行情页面共享同一授权行情适配器。搜索只包含已通过产品、许可和分区验证的标的，行情页仍可展示既有诊断状态。默认自选继续自动读取 `default`。选中额外分组后用同一 `GET/PUT /watchlists/{id}` 读取或保存 `us-stocks`、`crypto-perps` 和 `option-anomalies`。保存时一并固定分组成员和对应的 revision。等待 CSRF 请求头时收到的目录刷新不会改变待提交版本。409 或转发结果未知时核对同一 ID。正式组成员仅在当前授权适配器中缓存，保存由 web 持久化。服务端沿用既有组并集语义。[分组操作](../features/market/README.md#搜索与自选分组)
 
 券商线路预算通过 W8 的 `GET /api/v1/market/subscriptions/budget` 读取。页面显示 `account_lines` 上限、`reserve_lines` 预留、`stock_lines` 常驻、`hot_lines` 热点及 `rotation_lines` 轮换行数。预算接口明确返回 `finance_contract_pending` 或无法提供有效预算时显示「券商线路额度待接入」。Web 订阅槽位独立读取 `GET /api/v1/market/subscriptions` 的 `web.active`、`web.limit` 与 `web.available`。其中 `finance_lines` 是兼容字段，券商状态以 W8 响应为准。管理员权限确认后同时发起目录和两项额度读取，空目录或目录读取失败时仍展示取得的额度。HTTP 401 触发会话撤回流程。
 
-适配器优先通过 `/market/projection/market-partitions` 分页取得获准展示的标的、分区、可用起点、最近快照和投影水位。打开页面读取目录，选中标的后通过 `/market/projection/market-partition-records` 按分区和投影水位查询有限记录。基准和已加载自选组的小时线按需读取少量记录，分区末位置和许可一致时复用缓存。目录接口返回 404 的产品沿用原有 WAL 适配器，从产品持久前缀按 `next_after` 续读，允许因字节上限提前返回的短页。数据仅驻留当前授权视图的内存，撤权或离开页面时清除。
+适配器优先通过 `/market/projection/market-partitions` 分页取得获准展示的标的、分区、可用起点、最近快照和投影水位。打开页面读取目录，选中标的后通过 `/market/projection/market-partition-records` 按分区和投影水位查询有限记录。同一轮选择内，最优报价与深度来自同一盘口分区且查询截止时间一致时，共用一次读取和快照校验。基准和已加载自选组的小时线按需读取少量记录，分区末位置和许可一致时复用缓存。目录接口返回 404 的产品沿用原有 WAL 适配器，从产品持久前缀按 `next_after` 续读，允许因字节上限提前返回的短页。数据仅驻留当前授权视图的内存，撤权或离开页面时清除。
 
-逐笔在 UTC 半开区间内按交易所时间筛选，缺少交易所时间时用接收时间。投影适配器单次返回最新一页，显示是否有更早记录。投影盘口用结束日午夜前的首次可用时间过滤，最多查四页以核对快照与后续增量。原有 WAL 适配器按固定 `through` 翻页，用过滤前的 `scanned_records` 验证游标，并从已验证 WAL 补入只有接收时间的逐笔。完全早于对应采集起点的区间跳过细节读取，调整日期时取消旧请求。[日期与覆盖语义](../features/market/README.md#数据类别与覆盖)
+逐笔在 UTC 半开区间内按交易所时间筛选，缺少交易所时间时用接收时间。同一分区的历史更正按目标 epoch、seq 合并，保留最高修订号及其信封中的时间。重复到达的原记录或低版本更正不会覆盖已应用的修订。投影适配器单次返回最新一页，显示是否有更早记录。投影盘口用结束日午夜前的首次可用时间过滤，最多查四页以核对快照与后续增量。原有 WAL 适配器按固定 `through` 翻页，用过滤前的 `scanned_records` 验证游标，并从已验证 WAL 补入只有接收时间的逐笔。完全早于对应采集起点的区间跳过细节读取，调整日期时取消旧请求。[日期与覆盖语义](../features/market/README.md#数据类别与覆盖)
 
-[同源行情 WebSocket](marketWebStream.ts) 读取 `/api/v1/stream/market` 的 F1 帧和 web 控制帧，使用 bigint 校验分区序号。投影视图仅在最近快照与产品投影水位相距不超过 512 个 WAL 位置时打开流，从快照之前开始重放。快照超出该窗口时，页面按周期读取投影。断连、缺口或重置时清除旧盘口，重新建立快照。原生 EventSource 读取 `/api/v1/events` 的 `permissions` 与 `reset`，权限撤回清除可见数据、关闭两个流并取消 REST。合成适配器用于显式回放和测试。[W6 契约差异](#w6-契约差异)
+[同源行情 WebSocket](marketWebStream.ts) 读取 `/api/v1/stream/market` 的 F1 帧和 web 控制帧，使用 bigint 校验分区序号。投影视图仅在最近快照与产品投影水位相距不超过 512 个 WAL 位置时打开流，从快照之前开始重放。快照超出该窗口时，页面按周期读取投影。断连、缺口或重置时清除旧盘口，重新建立快照。重连后的投影重放允许从同一快照重新建立基线。同一次连接内，流适配器校验并应用增量，深度与同分区最优报价共用其结果。原生 EventSource 读取 `/api/v1/events` 的 `permissions` 与 `reset`，权限撤回清除可见数据、关闭两个流并取消 REST。合成适配器用于显式回放和测试。[W6 契约差异](#w6-契约差异)
 
 行情 WebSocket 和期权观察 SSE 的重试从 1 秒上限开始指数退避，每次在 0 到当次上限之间均匀抽取等待时间。后台将当次上限扩大至四倍，并与前台共用 15 秒的硬上限。切回前台立即执行排队重试。仍连接的流会检查最近 30 秒内是否确认了订阅或收到通过校验的数据，期权 SSE 的保活也计入。无近期活动时，行情释放旧连接后用同一 checkpoint 重开，期权用最近已应用的游标重开。检查期间保留已确认数据，行情数据本身的陈旧标记继续由上游状态决定。
 
-活动行情订阅收到有效 checkpoint 后标记为已连接，断连或重置时撤去标记。界面只为实时且新鲜的读数添加状态圆点动效。
+活动行情订阅收到有效 checkpoint 后只标记对应分区为已连接，断连或重置时撤去标记。若盘口与 L1 独立，盘口订阅期间 L1 仍显示定期读取的报价快照。界面只为实时且新鲜的读数添加状态圆点动效。
 
 ## 期权视图适配层
 
@@ -118,9 +118,13 @@ K 线发布序列经生成客户端读取 `GET /api/v1/market/chart`。浏览器
 
 W3 的收件地址和全局邮件静默时段由 web 配置。[合成实现](operationsFixture.ts) 只在测试或故事中显式注入，并继续提供告警的一小时静默和解除。
 
+告警页用 `incident_active` 判断事件是否属于当前事故。已恢复的历史触发记录保留在完整列表，同一主题再次触发也不会让旧记录进入持续告警筛选。仅对当前活动的备份告警额外核对一次 Drive 水位。旧版 web 缺少该字段时沿用事件阶段和处理结果，无法区分前后两轮事故。
+
+回测完成、期权权利金突增、收盘价突破和跌破阈值的规则固定为单次触发。旧规则的触发次数若超过 1，页面会提示原值，用户保存规则后才改为 1。
+
 ### W5 主动静默
 
-U9 使用已锁定的 W5 生成操作。在告警和通知规则的列表及详情中分别读取 `/api/v1/alerts/{id}/silence` 与 `/api/v1/notification-rules/{id}/silence`。两个列表保留 W3 分页，逐项分批读取静默状态。只在 `SilenceStatus.active` 为真时将 `silence.until` 填入 `silencedUntil`。到期或解除后，W5 仍可返回审计记录，卡片显示「未静默」。
+告警和通知规则的列表及详情直接读取各自的 `silenced_until`，值为 `null` 表示该目标未静默。每页最多 100 项。只有旧版 web 省略该字段时，客户端才按目标读取 `/api/v1/alerts/{id}/silence` 或 `/api/v1/notification-rules/{id}/silence`，每批最多并发 4 个请求。此时只在 `SilenceStatus.active` 为真时采用 `silence.until`，忽略已到期或解除的审计记录。
 
 在同一路径发 `PUT` 设置静默，JSON 带未来的 RFC 3339 `until` 和去除首尾空白的 `reason`。以无请求体的 `DELETE` 解除。两种写入都要求管理员通知权限、同源会话、`Origin` 和 `X-CSRF-Token`。写入或解除后重新读取状态。连接中断或 HTTP 504 时先向 W5 核对结果，无法确认时提示用户检查最新状态。
 

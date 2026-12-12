@@ -102,12 +102,14 @@ export function Backtests() {
           {catalog.isError && (
             <QueryFailure retry={() => void catalog.refetch()} />
           )}
-          <BacktestForm
-            key={prepared?.instrument ?? requestedInstrument ?? ''}
-            datasets={catalog.data?.items ?? []}
-            prepared={prepared}
-            onAccepted={show}
-          />
+          {(!requestedInstrument || catalog.data) && (
+            <BacktestForm
+              key={requestedInstrument ?? ''}
+              datasets={catalog.data?.items ?? []}
+              prepared={prepared}
+              onAccepted={show}
+            />
+          )}
           {requestedInstrument && catalog.isSuccess && !prepared && (
             <p className="job-note">
               {requestedInstrument} 暂无匹配的历史数据集。

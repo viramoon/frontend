@@ -352,6 +352,137 @@ const existingSilence = {
 };
 const localDeadline = '2099-01-03T13:12';
 
+it('uses each incident cycle and its inline silence across alert pages', async () => {
+  const original: Alert = {
+    ...alert,
+    condition: 'price_breakout',
+    rule_id: ruleId,
+    incident_active: false,
+    silenced_until: null,
+  };
+  const recovered: Alert = {
+    ...original,
+    id: '10000000-0000-4000-8000-000000000005',
+    sequence: '9007199254741000',
+    phase: 'recovered',
+  };
+  const current: Alert = {
+    ...original,
+    id: '10000000-0000-4000-8000-000000000006',
+    sequence: '9007199254741001',
+    incident_active: true,
+    silenced_until: existingSilence.until,
+  };
+  const { unexpected } = mockWeb((url) => {
+    if (url.pathname === capabilities) return Response.json(admin);
+    if (url.pathname === alerts)
+      return Response.json(
+        url.searchParams.get('cursor') === recovered.sequence
+          ? { items: [original] }
+          : { items: [current, recovered], next_cursor: recovered.sequence },
+      );
+    if (url.pathname === `${alerts}/${original.id}`)
+      return Response.json(original);
+    throw new Error('Unexpected per-alert request');
+  });
+  const user = userEvent.setup();
+  mount('/alerts');
+  expect(await screen.findAllByText('已恢复')).toHaveLength(2);
+  await user.click(screen.getByLabelText('只看尚未确认的持续告警'));
+  const card = within(screen.getByRole('region', { name: '收盘价突破阈值' }));
+  expect(card.getByText('持续中')).toBeVisible();
+  expect(card.getByText('2000-01-03 13:00:00 UTC')).toBeVisible();
+  await expect(webAlerts.detail(original.id)).resolves.toMatchObject({
+    active: false,
+    silencedUntil: null,
+  });
+  expect(unexpected).toEqual([]);
+});
+
+it('keeps closed and unverified Drive events out of current backup checks', async () => {
+  const { fetch } = mockWeb((url) => {
+    if (url.pathname !== alerts) throw new Error('Unexpected extra read');
+    const event = { ...alert, condition: 'backup_stale', silenced_until: null };
+    return Response.json({
+      items: [
+        { ...event, incident_active: false },
+        {
+          ...event,
+          id: '10000000-0000-4000-8000-000000000005',
+          incident_active: null,
+        },
+      ],
+    });
+  });
+  await expect(webAlerts.list()).resolves.toMatchObject([
+    { active: false },
+    { active: null },
+  ]);
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it('reads 1000 alerts in ten list requests with no per-alert silence reads', async () => {
+  const { fetch, unexpected } = mockWeb((url) => {
+    if (url.pathname !== alerts)
+      throw new Error('Unexpected per-alert request');
+    const before = Number(url.searchParams.get('cursor') ?? '1001');
+    const items = Array.from({ length: 100 }, (_, index) => {
+      const sequence = String(before - index - 1);
+      return {
+        ...alert,
+        id: `10000000-0000-4000-8000-${sequence.padStart(12, '0')}`,
+        sequence,
+        incident_active: false,
+        silenced_until: null,
+      };
+    });
+    return Response.json({
+      items,
+      next_cursor: before > 101 ? items[99].sequence : null,
+    });
+  });
+  await expect(webAlerts.list()).resolves.toHaveLength(1000);
+  expect(fetch).toHaveBeenCalledTimes(10);
+  expect(unexpected).toEqual([]);
+});
+
+it('reads inline rule silence and corrects a legacy discrete threshold on explicit save', async () => {
+  let current: Rule = {
+    ...rule,
+    condition: 'backtest_completed',
+    min_occurrences: 3,
+    silenced_until: existingSilence.until,
+  };
+  const { unexpected } = mockWeb(async (url, request) => {
+    if (url.pathname === capabilities) return Response.json(admin);
+    if (url.pathname === rules) return Response.json({ items: [current] });
+    if (url.pathname === `${rules}/${ruleId}`) {
+      if (request.method === 'PUT') {
+        expectWrite(request);
+        const body = await request.json();
+        expect(body.min_occurrences).toBe(1);
+        current = { ...current, ...body, revision: 5 };
+      }
+      return Response.json(current);
+    }
+    throw new Error('Unexpected per-rule request');
+  });
+  const user = userEvent.setup();
+  mount('/settings/notifications');
+  const item = within(await screen.findByRole('region', { name: '回测完成' }));
+  expect(item.getByText(/已保存的次数为 3/)).toBeVisible();
+  expect(item.getByLabelText('触发次数')).toHaveValue(1);
+  expect(item.getByLabelText('触发次数')).toHaveAttribute('readonly');
+  expect(item.getByText('2000-01-03 13:00:00 UTC')).toBeVisible();
+  await expect(webNotifications.detail(ruleId)).resolves.toMatchObject({
+    silencedUntil: existingSilence.until,
+  });
+  expect(current.min_occurrences).toBe(3);
+  await user.click(item.getByRole('button', { name: '保存规则' }));
+  expect(await item.findByText(/修订 5/)).toBeVisible();
+  expect(unexpected).toEqual([]);
+});
+
 async function submitSilence(
   item: ReturnType<typeof within>,
   user: ReturnType<typeof userEvent.setup>,

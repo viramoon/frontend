@@ -239,18 +239,23 @@ export function historyRows(
   type Row = Message & {
     exchange_ts: Event['exchange_ts'];
     receive_ts: string;
+    revision: string;
   };
   const rows = new Map<string, Row>();
   for (const { event } of records) {
     if (!matches(event, track)) continue;
-    if (event.kind === kind) rows.set(event.epoch + '/' + event.seq, event);
+    if (event.kind === kind) {
+      const id = event.epoch + '/' + event.seq;
+      if (!rows.has(id)) rows.set(id, event);
+    }
     if (
       event.kind === 'correction' &&
       event.payload.replacement.kind === kind
     ) {
       const id = event.payload.target_epoch + '/' + event.payload.target_seq;
-      const original = rows.get(id);
-      rows.set(id, { ...(original ?? event), ...event.payload.replacement });
+      if (u64(event.revision) <= u64(rows.get(id)?.revision ?? '0')) continue;
+      // The target identifies the row, but its revised clocks belong to this envelope.
+      rows.set(id, { ...event, ...event.payload.replacement });
     }
   }
   return rows;

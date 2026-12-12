@@ -25,6 +25,12 @@ function RuleCard({
 }) {
   const { pending, error, message, run } = useOperation(refresh);
   const title = `rule-${rule.id}`;
+  const singleOccurrence = [
+    'backtest_completed',
+    'option_premium_spike',
+    'price_breakout',
+    'price_breakdown',
+  ].includes(rule.condition);
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -71,13 +77,21 @@ function RuleCard({
             <input
               type="number"
               name="occurrences"
-              defaultValue={rule.minOccurrences}
+              defaultValue={singleOccurrence ? 1 : rule.minOccurrences}
+              readOnly={singleOccurrence}
               min={1}
-              max={100}
+              max={singleOccurrence ? 1 : 100}
               step={1}
               required
             />
           </label>
+          {singleOccurrence && (
+            <p>
+              此类事件按单次触发，触发次数固定为 1。
+              {rule.minOccurrences !== 1 &&
+                `已保存的次数为 ${rule.minOccurrences}，保存规则后改为 1。`}
+            </p>
+          )}
           <label>
             冷却时间（秒）
             <input

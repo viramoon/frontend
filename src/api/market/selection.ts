@@ -7,7 +7,12 @@ import type { InstrumentStatus } from '../generated/types.gen';
 import { WebRequestError } from '../index';
 import type { selectionTracks } from '../marketWebModel';
 import { readChartHistory } from './bars';
-import { readBook, readDerivatives, readQuote } from './quotes';
+import {
+  readBook,
+  readDerivatives,
+  readIndexedBook,
+  readQuote,
+} from './quotes';
 import { http } from './request';
 import { readTrades } from './trades';
 
@@ -60,9 +65,15 @@ export async function readSelection(
         .toISOString()
         .replace('.000Z', '.999999999Z')
     : undefined;
+  // Only the same indexed partition without a depth cutoff has identical queries.
+  const sharedBook =
+    book?.indexed && allowBook && book === quote && !until
+      ? readIndexedBook(book, undefined, signal)
+      : undefined;
   const results = await Promise.allSettled([
-    quote && readQuote(quote, options),
-    book && allowBook ? readBook(book, until, asOf, signal) : undefined,
+    quote && readQuote(quote, options, sharedBook),
+    sharedBook ??
+      (book && allowBook ? readBook(book, until, asOf, signal) : undefined),
     trade && allowTrades ? readTrades(trade, dates, signal) : undefined,
     period
       ? readChartHistory(instrument, tracks, period, indicators, signal)

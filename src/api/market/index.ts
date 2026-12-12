@@ -17,7 +17,7 @@ import type {
 import {
   applyBookEvent,
   waitingForBook,
-  type BookEvent,
+  type BookState,
 } from '../../domain/market/orderBook';
 import type { WatchlistRadarSeries } from '../../domain/market/watchlistRadar';
 import { adminMutationHeaders, hasAdminProduct } from '../adminWeb';
@@ -362,6 +362,10 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
     work = controller;
     const signal = AbortSignal.any([lifecycle.signal, controller.signal]);
     const range = options.detailRange ?? { start: '', end: '' };
+    const live = !range.start && !range.end;
+    const staleBook = live && statuses.get(request.id)?.stale;
+    // Hide a previously current book before waiting for the next REST reads.
+    if (staleBook) publish();
     const selected = selectionTracks(tracks, request.id, options.period);
     const view = await readSelection(
       instrument,
@@ -389,11 +393,15 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
       ? undefined
       : selected.trade?.availableFrom;
     const streamTrack = approvedBook ?? selected.quote;
-    let latestBook: BookEvent | undefined = bookValue?.event;
-    const receivers = new Set<(event: BookEvent) => void>();
-    function receive(event: BookEvent) {
-      latestBook = event;
-      for (const listener of receivers) listener(event);
+    let latestBook: BookState = staleBook
+      ? { kind: 'waiting', reason: '盘口陈旧' }
+      : bookValue?.event
+        ? applyBookEvent(waitingForBook, bookValue.event)
+        : waitingForBook;
+    const receivers = new Set<(state: BookState) => void>();
+    function receive(state: BookState) {
+      latestBook = state;
+      for (const listener of receivers) listener(state);
     }
     const book: BookSource | undefined = approvedBook?.availableFrom
       ? {
@@ -404,7 +412,7 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
           timeliness: '已采集',
           subscribe(listener) {
             receivers.add(listener);
-            if (latestBook) listener(latestBook);
+            listener(latestBook);
             return () => {
               receivers.delete(listener);
             };
@@ -453,76 +461,72 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
       reading = { availability: 'unavailable' };
     publish();
 
-    if (streamTrack && !range.start && !range.end) {
-      const publishBook = (event: BookEvent) => {
-        if (approvedBook === streamTrack) receive(event);
-      };
-      const initial =
-        approvedBook === streamTrack ? bookValue?.event : quoteValue?.event;
-      let quoteBook = initial
-        ? applyBookEvent(waitingForBook, initial)
-        : waitingForBook;
+    if (streamTrack && live && !staleBook) {
+      const streamsBook = approvedBook === streamTrack;
+      const streamsQuote = selected.quote === streamTrack;
+      function disconnect(reason: '连接中断' | '盘口失同步') {
+        if (streamsBook) receive({ kind: 'waiting', reason });
+        if (
+          reading.availability !== 'ready' &&
+          reading.availability !== 'stale'
+        )
+          return;
+        reading = {
+          ...reading,
+          book,
+          ...(streamsQuote && {
+            availability: 'stale',
+            streaming: false,
+            quote: reason === '盘口失同步' ? undefined : reading.quote,
+          }),
+        };
+        publish();
+      }
+
       stopStream = openMarketStream({
         track: streamTrack,
-        initial,
+        initial: streamsBook ? bookValue?.event : quoteValue?.event,
         onSubscribed() {
-          if (
-            reading.availability === 'ready' ||
-            reading.availability === 'stale'
-          ) {
-            reading = { ...reading, streaming: true };
-            publish();
-          }
-          void updateQuota(signal);
-        },
-        onBook(event) {
-          publishBook(event);
-          if (
-            streamTrack !== selected.quote ||
-            (reading.availability !== 'ready' &&
-              reading.availability !== 'stale')
-          )
-            return;
-          quoteBook = applyBookEvent(quoteBook, event);
-          if (quoteBook.kind !== 'current') return;
-          reading = {
-            ...reading,
-            availability: view.status?.stale ? 'stale' : 'ready',
-            asOf: quoteBook.asOf,
-            quote: {
-              ...reading.quote,
-              bid: quoteBook.bids[0],
-              ask: quoteBook.asks[0],
-            },
-          };
-          publish();
-        },
-        onUnavailable() {
-          quoteBook = waitingForBook;
-          publishBook({ kind: 'unavailable', reason: '连接中断' });
-          if (
-            reading.availability === 'ready' ||
-            reading.availability === 'stale'
-          ) {
-            reading = { ...reading, availability: 'stale', streaming: false };
-            publish();
-          }
-        },
-        onDenied: revoke,
-        onReset() {
-          publishBook({ kind: 'unavailable', reason: '盘口失同步' });
           if (
             reading.availability === 'ready' ||
             reading.availability === 'stale'
           ) {
             reading = {
               ...reading,
-              availability: 'stale',
-              streaming: false,
-              quote: streamTrack === selected.quote ? undefined : reading.quote,
+              streaming: streamsQuote,
+              book:
+                streamsBook && book && !reading.freshnessUnknown
+                  ? { ...book, timeliness: '实时' }
+                  : book,
             };
             publish();
           }
+          void updateQuota(signal);
+        },
+        onBook({ state }) {
+          if (streamsBook) receive(state);
+          if (
+            !streamsQuote ||
+            (reading.availability !== 'ready' &&
+              reading.availability !== 'stale')
+          )
+            return;
+          reading = {
+            ...reading,
+            availability: 'ready',
+            asOf: state.asOf,
+            quote: {
+              ...reading.quote,
+              bid: state.bids[0],
+              ask: state.asks[0],
+            },
+          };
+          publish();
+        },
+        onUnavailable: () => disconnect('连接中断'),
+        onDenied: revoke,
+        onReset() {
+          disconnect('盘口失同步');
           refreshTimer = setTimeout(() => void refreshCatalog(), 3000);
         },
       });
@@ -684,19 +688,19 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
       (messageGroup === id ? message : undefined) ??
       unsupportedMessage(watchlists.get(id)),
     save(instrument_ids, id = 'default') {
+      // A concurrent catalog refresh can complete while mutation headers load.
+      const revision = watchlists.get(id)?.revision;
+      const instruments = [...instrument_ids];
       const readSaved = (signal: AbortSignal) => readWatchlist(id, signal);
       return write(
         async (headers, signal) => {
-          const watchlist = watchlists.get(id);
-          if (!watchlist) throw new Error('Watchlist revision unavailable');
+          if (revision === undefined)
+            throw new Error('Watchlist revision unavailable');
           const { data, response } = await putWatchlist({
             ...http(signal),
             headers,
             path: { id },
-            body: {
-              revision: watchlist.revision,
-              instrument_ids: [...instrument_ids],
-            },
+            body: { revision, instrument_ids: instruments },
           });
           if (!signal.aborted && catalog === 'ready') {
             acceptWatchlist(id, data);

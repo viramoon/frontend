@@ -116,6 +116,9 @@ export function MarketQuotes({
                 </p>
               )}
               <div className="market-quote-comparison">
+                {web && !reading.streaming && (
+                  <span className="terminal-badge">报价快照</span>
+                )}
                 <Change quote={reading.quote} />
                 {reading.marketDataType !== undefined && (
                   <span className="terminal-badge">
