@@ -258,7 +258,14 @@ it('pushes exact evidence, retains applied observations, and resumes by opaque I
     name: /累计放量.*待历史核验/,
   });
   expect(pushed).toHaveLength(2);
-  const pushedRow = within(pushed[1]);
+  expect(
+    pushed.map((row) =>
+      row.querySelector('.flow-cell-time time')?.getAttribute('datetime'),
+    ),
+  ).toEqual([clue(1).clue.observed_at, clue(2).clue.observed_at]);
+  const pushedRow = within(
+    screen.getByRole('row', { name: /13:30:01.*待历史核验/ }),
+  );
   expect(
     pushedRow.getByRole('cell', {
       name: '1000000.000000000000000001 估计',
@@ -346,6 +353,65 @@ it('discards the old view and stream on reset, then uses the same-contract REST 
     await screen.findByRole('row', { name: /13:30:04.*待历史核验/ }),
   ).toBeVisible();
   expect(screen.getAllByText(/累计放量/)).toHaveLength(2);
+});
+
+it('restores the newest publication first even when its evidence has an earlier timestamp', async () => {
+  const first = feed();
+  const second = feed();
+  const acquired = cursor('snapshot');
+  let opens = 0;
+  const calls = mount((_request, url) => {
+    if (url.pathname === sse) return (++opens === 1 ? first : second).response;
+    expect(url.pathname).toBe(snapshot);
+    return snapshotResponse(url, acquired, [clue(3), clue(1)]);
+  });
+  await subscribe();
+  await waitFor(() => expect(calls).toHaveLength(1));
+  await first.send(reset);
+  await waitFor(() => expect(calls).toHaveLength(3));
+  await second.send(live(acquired) + observation(cursor('fresh'), '42', 2));
+  const table = await screen.findByRole('table', { name: '实时观察流水' });
+  const times = Array.from(
+    table.querySelectorAll('.flow-cell-time time'),
+    (time) => time.getAttribute('datetime'),
+  );
+  expect(times).toEqual(
+    [2, 1, 3].map((ordinal) => clue(ordinal).clue.observed_at),
+  );
+});
+
+it('keeps only the latest 100 publications without resurrecting evicted observations on replay', async () => {
+  const first = feed();
+  const second = feed();
+  let opens = 0;
+  const calls = mount((_request, url) => {
+    expect(url.pathname).toBe(sse);
+    return (++opens === 1 ? first : second).response;
+  });
+  await subscribe();
+  await waitFor(() => expect(calls).toHaveLength(1));
+  const firstFrame = observation(cursor('1'), '1', 1);
+  const following = Array.from({ length: 100 }, (_, index) => {
+    const seq = String(index + 2);
+    return observation(cursor(seq), seq, 2);
+  });
+  await first.send(live(cursor('base')) + firstFrame + following.join(''));
+  const table = await screen.findByRole('table', { name: '实时观察流水' });
+  expect(table.querySelectorAll('.flow-cell-time time')).toHaveLength(100);
+  expect(screen.getByText(/当前显示最近 100 条观察/)).toBeVisible();
+  expect(within(table).queryByText(/13:30:01/)).toBeNull();
+  await first.close();
+  await waitFor(() => expect(calls).toHaveLength(2), { timeout: 3000 });
+  expect(calls[1].headers.get('Last-Event-ID')).toBe(cursor('101'));
+  await second.send(
+    live(cursor('101')) + firstFrame + observation(cursor('102'), '102', 3),
+  );
+  expect(table.querySelectorAll('.flow-cell-time time')).toHaveLength(100);
+  expect(within(table).queryByText(/13:30:01/)).toBeNull();
+  expect(table.querySelector('.flow-cell-time time')).toHaveAttribute(
+    'datetime',
+    clue(3).clue.observed_at,
+  );
 });
 
 it('retries a failed recovery snapshot before subscribing and accepts an empty snapshot', async () => {

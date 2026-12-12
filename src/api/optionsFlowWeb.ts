@@ -11,9 +11,33 @@ import { streamNeedsCheck, streamRetry } from './streamRetry';
 
 type LiveObservation = {
   id: string;
+  sequence?: bigint;
   access: ProductPolicy;
   observation: OptionFlowObservation;
 };
+
+export const optionFlowWindowSize = 100;
+
+function insertObservation(
+  rows: LiveObservation[],
+  entry: LiveObservation & { sequence: bigint },
+) {
+  if (
+    rows.some((row) => row.id === entry.id || row.sequence === entry.sequence)
+  )
+    return rows;
+  // Snapshot rows predate every resumed event and have no sequence.
+  const older = rows.findIndex(
+    (row) => row.sequence === undefined || row.sequence < entry.sequence,
+  );
+  const position = older === -1 ? rows.length : older;
+  if (position === optionFlowWindowSize) return rows;
+  return [
+    ...rows.slice(0, position),
+    entry,
+    ...rows.slice(position, optionFlowWindowSize - 1),
+  ];
+}
 
 export type OptionFlowStatus =
   | 'connecting'
@@ -134,7 +158,6 @@ export function watchOptionFlow(
   let cursor: string | undefined;
   let sequence: bigint | undefined;
   let rows: LiveObservation[] = [];
-  const applied = new Set<string>();
   let recovering = false;
   let active: { lastActivity: number; refresh(): void } | undefined;
   const retry = streamRetry(
@@ -172,11 +195,14 @@ export function watchOptionFlow(
     )
       throw new Error('Invalid option-flow snapshot');
     cursor = data.cursor;
-    rows = snapshot.items.map((observation, index) => ({
-      id: `snapshot:${index}`,
-      access: snapshot.access,
-      observation,
-    }));
+    rows = snapshot.items
+      .slice(-optionFlowWindowSize)
+      .reverse()
+      .map((observation, index) => ({
+        id: `snapshot:${index}`,
+        access: snapshot.access,
+        observation,
+      }));
     recovering = false;
     publish('connecting');
   }
@@ -265,16 +291,15 @@ export function watchOptionFlow(
           isObservation(frame.observation, conId)
         ) {
           attempt.lastActivity = Date.now();
-          if (id === cursor || applied.has(id)) return;
-          rows = [
-            {
-              id: 'event:' + id,
-              access: frame.access,
-              observation: frame.observation,
-            },
-            ...rows,
-          ];
-          applied.add(id);
+          if (id === cursor) return;
+          const nextRows = insertObservation(rows, {
+            id: 'event:' + id,
+            sequence: nextSequence,
+            access: frame.access,
+            observation: frame.observation,
+          });
+          if (nextRows === rows) return;
+          rows = nextRows;
           // A late observation can still be displayed without moving the
           // resume position backwards.
           if (sequence === undefined || nextSequence > sequence) {
@@ -316,7 +341,6 @@ export function watchOptionFlow(
         cursor = undefined;
         sequence = undefined;
         rows = [];
-        applied.clear();
         if (restoring) schedule('recovering');
         else void run();
       } else if (outcome === 'pending') {
