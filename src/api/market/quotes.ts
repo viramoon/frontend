@@ -38,17 +38,21 @@ function bookWindow(track: Track) {
   return { ...range, after: (seed - 1n).toString(), through };
 }
 
-export function readQuote(track: Track, options: ReturnType<typeof http>) {
+export function readQuote(
+  track: Track,
+  options: ReturnType<typeof http>,
+  sharedBook?: ReturnType<typeof readIndexedBook>,
+) {
   if (track.indexed) {
-    return readIndexedBook(track, undefined, options.signal).then(
-      ({ event, asOf }) => ({
-        bid: event?.bids[0],
-        ask: event?.asks[0],
-        time: event?.asOf ?? asOf,
-        state: event ? ('observed' as const) : ('unknown' as const),
-        event,
-      }),
-    );
+    return (
+      sharedBook ?? readIndexedBook(track, undefined, options.signal)
+    ).then(({ event, asOf }) => ({
+      bid: event?.bids[0],
+      ask: event?.asks[0],
+      time: event?.asOf ?? asOf,
+      state: event ? ('observed' as const) : ('unknown' as const),
+      event,
+    }));
   }
   return marketQuotes({ ...options, query: bookWindow(track) }).then(
     ({ data }) => {
@@ -75,7 +79,7 @@ export function readQuote(track: Track, options: ReturnType<typeof http>) {
   );
 }
 
-async function readIndexedBook(
+export async function readIndexedBook(
   track: Track,
   until: string | undefined,
   signal: AbortSignal,

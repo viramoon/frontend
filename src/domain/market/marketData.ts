@@ -1,7 +1,7 @@
 import type { ChartBar, ChartIndicator } from './chart';
 import type { ChartStudyRequest, StudyDefinition } from './chartStudies';
 import type { DetailDateRange } from './detailRange';
-import type { BookEvent, Level } from './orderBook';
+import type { BookEvent, BookState, Level } from './orderBook';
 import type { StrategyWatchlist } from './watchlist';
 import type { WatchlistRadarSeries } from './watchlistRadar';
 export type { Level } from './orderBook';
@@ -63,7 +63,8 @@ export type BookSource = {
   timeliness: '实时' | '延迟' | '回放' | '已采集';
   availableFrom?: string;
   coverage?: string;
-  subscribe(receive: (event: BookEvent) => void): () => void;
+  // Live sources deliver an already validated state. Replays feed raw events.
+  subscribe(receive: (event: BookEvent | BookState) => void): () => void;
   replay?: readonly BookEvent[];
 };
 

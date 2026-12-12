@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { readMarketBenchmarks } from '../api/marketBenchmarks';
 import type { InstrumentStatus, WalRecord } from '../api/generated/types.gen';
-import type { Track } from '../api/marketWebModel';
+import { tradeRows, type Track } from '../api/marketWebModel';
 
 const partition = {
   instrument_id: 'BTC-USD-PERP.HYPERLIQUID',
@@ -137,4 +137,67 @@ it('orders same-nanosecond trades by their exact sequence and applies correction
   ).toMatchObject({
     sample: { price: '105', change: '-6' },
   });
+});
+
+it('keeps the highest trade revision and its clock across page boundaries and WAL redelivery', () => {
+  const original = trade('1', '100', '1770000000');
+  const correction = (
+    seq: string,
+    revision: string,
+    price: string,
+  ): WalRecord => ({
+    position: seq,
+    generation: '1',
+    event: {
+      ...trade(seq, price, '1770000001').event,
+      kind: 'correction',
+      revision,
+      receive_ts: '1770000002000000000',
+      payload: {
+        target_epoch: original.event.epoch,
+        target_seq: original.event.seq,
+        replacement: {
+          kind: 'trade',
+          payload: { ...original.event.payload, price },
+        },
+      },
+    },
+  });
+  const first = correction('2', '9007199254740992', '105');
+  const latest = correction('3', '9007199254740993', '110');
+  const track: Track = {
+    kind: 'trade',
+    partition,
+    window: {
+      policy,
+      records: [],
+      durable: '5',
+      observedAt: '2026-02-02T02:40:02Z',
+    },
+  };
+  for (const records of [
+    [latest],
+    [original, first, latest],
+    [
+      original,
+      latest,
+      { ...original, position: '4' },
+      { ...first, position: '5' },
+    ],
+  ]) {
+    expect(tradeRows(records, track)).toEqual([
+      {
+        id: '1/1',
+        price: '110',
+        quantity: '1',
+        time: '2026-02-02T02:40:01.000000000Z',
+      },
+    ]);
+  }
+  expect(
+    tradeRows(
+      [original, { ...latest, event: { ...latest.event, exchange_ts: null } }],
+      track,
+    )[0].time,
+  ).toBe('2026-02-02T02:40:02.000000000Z');
 });

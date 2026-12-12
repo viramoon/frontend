@@ -71,22 +71,30 @@ function deliveryView(delivery: ChannelTestDelivery): Delivery {
   };
 }
 
-function activeUntil({ active, silence }: SilenceStatus) {
+type SilenceTarget = { id: string; silenced_until?: string | null };
+type ReadSilence = (id: string) => Promise<SilenceStatus>;
+
+async function activeUntil(entry: SilenceTarget, read: ReadSilence) {
+  // A null deadline is authoritative. Only older servers omit this field.
+  if (entry.silenced_until !== undefined) return entry.silenced_until;
+  const { active, silence } = await read(entry.id);
   return active ? (silence?.until ?? null) : null;
 }
 
-// W5 exposes one read per target. Keep list hydration within web's read pool.
-async function mapSilences<T extends { id: string }, View>(
+// Limit concurrent requests to the old per-target W5 endpoint during upgrades.
+async function mapSilences<T extends SilenceTarget, View>(
   entries: T[],
-  read: (id: string) => Promise<SilenceStatus>,
-  view: (entry: T, silence: SilenceStatus) => View,
+  read: ReadSilence,
+  view: (entry: T, until: string | null) => View,
 ) {
+  if (entries.every((entry) => entry.silenced_until !== undefined))
+    return entries.map((entry) => view(entry, entry.silenced_until ?? null));
   const items: View[] = [];
   for (let index = 0; index < entries.length; index += 4) {
     const batch = entries.slice(index, index + 4);
     items.push(
       ...(await Promise.all(
-        batch.map(async (entry) => view(entry, await read(entry.id))),
+        batch.map(async (entry) => view(entry, await activeUntil(entry, read))),
       )),
     );
   }
@@ -146,42 +154,46 @@ function manualSilence(target: 'alert' | 'rule'): ManualSilenceActions {
   };
 }
 
+function incidentActive(alert: WebAlert) {
+  if (alert.incident_active !== undefined) return alert.incident_active;
+  // Older servers only expose the event phase and disposition.
+  if (alert.phase === 'recovered') return false;
+  return alert.disposition === 'observed' || alert.disposition === 'ignored'
+    ? null
+    : true;
+}
+
+function needsBackupStatus(alert: WebAlert) {
+  return alert.condition === 'backup_stale' && incidentActive(alert) === true;
+}
+
 function backupForAlerts(alerts: WebAlert[], signal?: AbortSignal) {
-  return alerts.some(
-    (alert) =>
-      alert.condition === 'backup_stale' && alert.phase === 'triggered',
-  )
+  return alerts.some(needsBackupStatus)
     ? webRecovery.backup(signal).catch(() => null)
     : null;
+}
+
+function backupActivity(backup: DriveBackup | null) {
+  if (backup?.state === 'disabled') return false;
+  if (!backup || backup.state === 'unavailable' || backup.ageSeconds === null)
+    return null;
+  return backup.overdue;
 }
 
 function alertView(
   alert: WebAlert,
   backup: DriveBackup | null,
-  silence: SilenceStatus,
+  silencedUntil: string | null,
 ): Alert {
-  const backupEvent = alert.condition === 'backup_stale';
-  const active =
-    alert.phase === 'recovered'
-      ? false
-      : backupEvent
-        ? backup?.state === 'disabled'
-          ? false
-          : backup &&
-              backup.state !== 'unavailable' &&
-              backup.ageSeconds !== null
-            ? backup.overdue
-            : null
-        : alert.disposition === 'observed' || alert.disposition === 'ignored'
-          ? null
-          : true;
+  const checkBackup = needsBackupStatus(alert);
+  const active = checkBackup ? backupActivity(backup) : incidentActive(alert);
   return {
     id: alert.id,
     condition: alert.condition,
     severity: alert.severity,
     active,
     inactiveReason:
-      backupEvent && alert.phase === 'triggered' && active === false
+      checkBackup && active === false
         ? backup?.state === 'disabled'
           ? 'backup_disabled'
           : backup?.alert
@@ -190,12 +202,15 @@ function alertView(
         : undefined,
     observedAt: alert.observed_at,
     acknowledgedAt: alert.acknowledged_at ?? null,
-    silencedUntil: activeUntil(silence),
+    silencedUntil,
     deliveries: alert.deliveries.map(deliveryView),
   };
 }
 
-function ruleView(rule: WebRule, silence: SilenceStatus): NotificationRule {
+function ruleView(
+  rule: WebRule,
+  silencedUntil: string | null,
+): NotificationRule {
   return {
     id: rule.id,
     condition: rule.condition,
@@ -205,7 +220,7 @@ function ruleView(rule: WebRule, silence: SilenceStatus): NotificationRule {
     emailEnabled: rule.email_enabled,
     minOccurrences: rule.min_occurrences,
     cooldownSeconds: rule.cooldown_seconds ?? null,
-    silencedUntil: activeUntil(silence),
+    silencedUntil,
   };
 }
 
@@ -221,7 +236,7 @@ export const webAlerts = {
       return mapSilences(
         alerts,
         (id) => readAlertSilence(id, signal),
-        (alert, silence) => alertView(alert, backup, silence),
+        (alert, until) => alertView(alert, backup, until),
       );
     }),
   detail: (id, signal?: AbortSignal) =>
@@ -231,11 +246,11 @@ export const webAlerts = {
         path: { id },
         signal,
       });
-      const [backup, silence] = await Promise.all([
+      const [backup, until] = await Promise.all([
         backupForAlerts([alert], signal),
-        readAlertSilence(id, signal),
+        activeUntil(alert, (target) => readAlertSilence(target, signal)),
       ]);
-      return alertView(alert, backup, silence);
+      return alertView(alert, backup, until);
     }),
   manualSilence: manualSilence('alert'),
   acknowledge: (id) =>
@@ -280,11 +295,11 @@ export const webNotifications = {
     }),
   detail: (id, signal?: AbortSignal) =>
     request(async () => {
-      const [rule, silence] = await Promise.all([
-        getRule({ ...options, path: { id }, signal }),
-        readRuleSilence(id, signal),
-      ]);
-      return ruleView(rule.data, silence);
+      const { data } = await getRule({ ...options, path: { id }, signal });
+      return ruleView(
+        data,
+        await activeUntil(data, (target) => readRuleSilence(target, signal)),
+      );
     }),
   manualSilence: manualSilence('rule'),
   saveRule: (id, revision, settings) =>

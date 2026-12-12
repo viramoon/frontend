@@ -100,7 +100,9 @@ export function useCalendarView(
   const externalData = denied(external.error) ? undefined : external.data;
   for (const event of [...ruleEvents, ...(externalData?.events ?? [])]) {
     const time = Date.parse(event.starts_at);
-    if (time >= from && time < until) events.set(event.id, event);
+    const overlaps =
+      event.ends_at == null ? time >= from : Date.parse(event.ends_at) > from;
+    if (time < until && overlaps) events.set(event.id, event);
   }
   return {
     events: [...events.values()],

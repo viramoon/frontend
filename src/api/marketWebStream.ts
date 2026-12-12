@@ -3,6 +3,7 @@ import {
   applyBookEvent,
   waitingForBook,
   type BookEvent,
+  type BookState,
 } from '../domain/market/orderBook';
 import { bookEvent, matches, u64, type Track } from './marketWebModel';
 import { streamNeedsCheck, streamRetry } from './streamRetry';
@@ -18,7 +19,9 @@ export function openMarketStream({
 }: {
   track: Track;
   initial?: BookEvent;
-  onBook: (event: BookEvent) => void;
+  onBook: (
+    event: BookEvent & { state: Extract<BookState, { kind: 'current' }> },
+  ) => void;
   onSubscribed: () => void;
   onReset: () => void;
   onDenied: () => void;
@@ -133,7 +136,7 @@ export function openMarketStream({
         if (state.kind === 'waiting') reset();
         else {
           lastActivity = Date.now();
-          onBook(next);
+          onBook({ ...next, state });
         }
       } catch {
         reset();

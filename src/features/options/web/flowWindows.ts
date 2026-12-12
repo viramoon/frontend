@@ -10,11 +10,32 @@ export const emptyFlowWindow: FlowWindow = {
   verified: false,
 };
 
-export function readFlowWindow({ start, end }: FlowWindow) {
-  const from = new Date(start + 'Z');
-  const until = new Date(end + 'Z');
-  if (from < until)
-    return { start: from.toISOString(), end: until.toISOString() };
+const easternDay = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/New_York',
+});
+
+export function readFlowWindow({ start, end, verified }: FlowWindow) {
+  if (
+    ![start, end].every((value) =>
+      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.0{1,3})?)?$/.test(value),
+    )
+  )
+    return;
+  const from = Date.parse(start + 'Z');
+  const until = Date.parse(end + 'Z');
+  if (!(from < until)) return;
+  const range = {
+    start: new Date(from).toISOString(),
+    end: new Date(until).toISOString(),
+  };
+  if (!range.start.startsWith(start) || !range.end.startsWith(end)) return;
+  // The exclusive upper bound may be midnight of the next Eastern date.
+  if (
+    verified &&
+    (from < 0 || easternDay.format(from) !== easternDay.format(until - 1000))
+  )
+    return;
+  return range;
 }
 
 const minute = 60_000;
@@ -47,10 +68,14 @@ export const flowPresets = [
     },
   },
   {
-    name: '上一日（UTC）· 核验',
+    name: '上一日（UTC）· 观察',
     window: (now: number): FlowWindow => {
       const end = Math.floor(now / day) * day;
-      return { start: utcInput(end - day), end: utcInput(end), verified: true };
+      return {
+        start: utcInput(end - day),
+        end: utcInput(end),
+        verified: false,
+      };
     },
   },
 ];

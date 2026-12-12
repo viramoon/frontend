@@ -1,16 +1,21 @@
 import '@testing-library/jest-dom/vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   cleanup,
   render,
   renderHook,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { MarketChart } from '../components/MarketChart';
-import { useCalendarWatchlist } from '../app/routes/CalendarView';
+import {
+  useCalendarView,
+  useCalendarWatchlist,
+} from '../app/routes/CalendarView';
 import type { WebMarketControls } from '../domain/market/marketData';
 import {
   NextUp,
@@ -133,4 +138,42 @@ it('locates an existing bar from a chart event without selecting a future time',
   );
   expect(screen.getByText(/图表时段之后/)).toBeVisible();
   expect(screen.queryByRole('button', { name: /合成未来/ })).toBeNull();
+});
+
+it('keeps intervals overlapping midnight and applies half-open boundaries to point events', async () => {
+  const start = '2026-11-26T05:00:00Z';
+  const from = '2026-11-27T00:00:00Z';
+  const until = '2026-12-11T00:00:00Z';
+  const events = [
+    { id: 'overlap', starts_at: start, ends_at: '2026-11-27T05:00:00Z' },
+    { id: 'ended', starts_at: start, ends_at: from },
+    { id: 'before', starts_at: start },
+    { id: 'first', starts_at: from, ends_at: null },
+    { id: 'after', starts_at: until },
+  ];
+  const client = new QueryClient();
+  vi.stubGlobal('fetch', async (request: Request) =>
+    Response.json({
+      events: request.url.includes('external') ? [] : events,
+    }),
+  );
+  try {
+    const { result } = renderHook(
+      () => useCalendarView(undefined, false, '2026-11-27'),
+      {
+        wrapper: ({ children }) => (
+          <QueryClientProvider client={client}>{children}</QueryClientProvider>
+        ),
+      },
+    );
+    await waitFor(() =>
+      expect(result.current.events.map(({ id }) => id)).toEqual([
+        'overlap',
+        'first',
+      ]),
+    );
+  } finally {
+    vi.unstubAllGlobals();
+    client.clear();
+  }
 });

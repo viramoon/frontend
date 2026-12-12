@@ -9,6 +9,7 @@ import {
 } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Flow } from '../features/options/web/Flow';
+import { readFlowWindow } from '../features/options/web/flowWindows';
 
 const access = {
   source: 'ibkr',
@@ -20,19 +21,24 @@ const access = {
   backup_personal_drive: false,
 };
 
-function mount(contractId: string) {
+function mount(
+  contractId: string,
+  page?: (offset: number) => { at: string; next: number | null },
+) {
   const read = vi.fn(async (request: Request) => {
     const { pathname, searchParams } = new URL(request.url);
     const verified = pathname.endsWith('/verification');
+    const data = page?.(Number(searchParams.get('offset')));
+    const at = data?.at ?? searchParams.get('end');
     return Response.json({
       con_id: Number(searchParams.get('con_id')),
       start: searchParams.get('start'),
       end: searchParams.get('end'),
       access,
-      next_offset: null,
+      next_offset: data?.next ?? null,
       ...(verified
         ? {
-            verified_at: searchParams.get('end'),
+            verified_at: at,
             counts: {
               verified: 0,
               unknown: 0,
@@ -43,7 +49,7 @@ function mount(contractId: string) {
             issues: [],
             observation_coverage: null,
           }
-        : { as_of: searchParams.get('end'), items: [] }),
+        : { as_of: at, items: [] }),
     });
   });
   vi.stubGlobal('fetch', read);
@@ -84,15 +90,40 @@ it('applies only the supported UTC window and mode, without reading before a con
   expect(read).not.toHaveBeenCalled();
 
   setContract('9001');
-  fireEvent.click(screen.getByRole('button', { name: '上一日（UTC）· 核验' }));
-  expect(await screen.findByText('所选区间暂无核验成交')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '上一日（UTC）· 观察' }));
+  expect(await screen.findByText('所选区间暂无观察线索')).toBeVisible();
   expect(read).toHaveBeenCalledTimes(1);
   const { pathname, searchParams } = new URL(read.mock.calls[0][0].url);
-  expect(pathname).toBe('/api/v1/options/flow/verification');
+  expect(pathname).toBe('/api/v1/options/flow/observations');
   expect(Object.fromEntries(searchParams)).toEqual({
     con_id: '9001',
     start: '2026-11-18T00:00:00.000Z',
     end: '2026-11-19T00:00:00.000Z',
+    offset: '0',
+    limit: '20',
+  });
+
+  fireEvent.change(screen.getByLabelText('流水类型'), {
+    target: { value: 'verified' },
+  });
+  expect(screen.getByRole('alert')).toHaveTextContent('同一美东日期');
+  fireEvent.click(screen.getByRole('button', { name: '读取流水' }));
+  expect(read).toHaveBeenCalledTimes(1);
+  fireEvent.change(screen.getByLabelText('开始时间（UTC）'), {
+    target: { value: '2026-11-18T15:00:01' },
+  });
+  fireEvent.change(screen.getByLabelText('结束时间（UTC，不含）'), {
+    target: { value: '2026-11-18T16:00' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: '读取流水' }));
+  expect(await screen.findByText('所选区间暂无核验成交')).toBeVisible();
+  expect(read).toHaveBeenCalledTimes(2);
+  const report = new URL(read.mock.calls[1][0].url);
+  expect(report.pathname).toBe('/api/v1/options/flow/verification');
+  expect(Object.fromEntries(report.searchParams)).toEqual({
+    con_id: '9001',
+    start: '2026-11-18T15:00:01.000Z',
+    end: '2026-11-18T16:00:00.000Z',
     offset: '0',
     limit: '20',
   });
@@ -137,3 +168,62 @@ it('persists only the named filter settings and applies them to the newly select
   expect(request.pathname).toBe('/api/v1/options/flow/observations');
   expect(request.searchParams.get('con_id')).toBe('9002');
 });
+
+it.each([
+  ['2026-11-19T04:59:59', '2026-11-19T05:00'],
+  ['2026-07-19T03:59:59', '2026-07-19T04:00'],
+])(
+  'checks Eastern midnight for a half-open verification starting at %s',
+  (start, end) => {
+    expect(readFlowWindow({ start, end, verified: true })).toBeDefined();
+    expect(
+      readFlowWindow({ start, end: end + ':01', verified: true }),
+    ).toBeUndefined();
+    expect(
+      readFlowWindow({ start, end: end + ':01', verified: false }),
+    ).toBeDefined();
+  },
+);
+
+it.each(['observed', 'verified'])(
+  'restarts %s flow from the first page when the publication changes',
+  async (mode) => {
+    const offsets: number[] = [];
+    const { read } = mount('9001', (offset) => {
+      offsets.push(offset);
+      return {
+        at:
+          offsets.length <= 2 ? '2026-11-19T14:00:00Z' : '2026-11-19T14:10:00Z',
+        next: offset < 40 ? offset + 20 : null,
+      };
+    });
+    fireEvent.change(screen.getByLabelText('流水类型'), {
+      target: { value: mode },
+    });
+    fireEvent.change(screen.getByLabelText('开始时间（UTC）'), {
+      target: { value: '2026-11-19T13:00' },
+    });
+    fireEvent.change(screen.getByLabelText('结束时间（UTC，不含）'), {
+      target: { value: '2026-11-19T14:00' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '读取流水' }));
+    fireEvent.click(await screen.findByRole('button', { name: '下一页流水' }));
+    expect(
+      await screen.findByRole('button', { name: '流水首页' }),
+    ).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '下一页流水' }));
+    expect(await screen.findByText(/流水快照已更新/)).toBeVisible();
+    expect(
+      await screen.findByRole('button', { name: '下一页流水' }),
+    ).toBeVisible();
+    expect(screen.queryByRole('button', { name: '流水首页' })).toBeNull();
+    expect(offsets).toEqual([0, 20, 40, 0]);
+    expect(
+      read.mock.calls.every(([request]) =>
+        request.url.includes(
+          mode === 'verified' ? '/verification?' : '/observations?',
+        ),
+      ),
+    ).toBe(true);
+  },
+);

@@ -43,6 +43,7 @@ export function FlowFilters({
         <input
           name="start"
           type="datetime-local"
+          step={1}
           value={filters.start}
           onChange={(event) =>
             onWindowChange({ ...filters, start: event.target.value })
@@ -55,6 +56,7 @@ export function FlowFilters({
         <input
           name="end"
           type="datetime-local"
+          step={1}
           value={filters.end}
           onChange={(event) =>
             onWindowChange({ ...filters, end: event.target.value })

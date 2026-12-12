@@ -4,7 +4,6 @@ import { flowPresets, readFlowWindow, type FlowWindow } from './flowWindows';
 const storageKey = 'fertile.options.flow-presets.v1';
 const nameLimit = 40;
 const presetLimit = 16;
-const localDateTime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 
 type SavedPreset = { name: string; window: FlowWindow };
 
@@ -25,8 +24,6 @@ function isSavedPreset(value: unknown): value is SavedPreset {
     typeof verified === 'boolean' &&
     typeof start === 'string' &&
     typeof end === 'string' &&
-    localDateTime.test(start) &&
-    localDateTime.test(end) &&
     Boolean(readFlowWindow({ start, end, verified }))
   );
 }
@@ -113,7 +110,8 @@ export function FlowPresets({
         ))}
       </div>
       <p className="option-note">
-        预设沿用现有合约和 UTC 查询区间。历史核验仅返回已发布的同一区间报告。
+        预设沿用现有合约和 UTC
+        查询区间。历史核验需要已发布报告的精确区间，起止时间须为整秒且区间限于同一美东日期。
         当前流水接口没有 0DTE、权利金、主动方向或置信度筛选。
       </p>
       <details className="option-flow-preset-management">

@@ -29,8 +29,11 @@ function createBookStore(source?: BookSource) {
   let state: BookState = waitingForBook;
   let step = 0;
   let publish = () => {};
-  function receive(event: BookEvent) {
-    state = applyBookEvent(state, event);
+  function receive(event: BookEvent | BookState) {
+    state =
+      event.kind === 'waiting' || event.kind === 'current'
+        ? event
+        : applyBookEvent(state, event);
     publish();
   }
   return {
