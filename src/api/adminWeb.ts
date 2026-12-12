@@ -54,8 +54,15 @@ export async function openAdminSession(token: string) {
   );
 }
 
-export async function adminMutationHeaders(product: Product) {
-  const data = await readCapabilities(AbortSignal.timeout(10_000));
+export async function adminMutationHeaders(
+  product: Product,
+  signal?: AbortSignal,
+) {
+  const deadline = AbortSignal.timeout(10_000);
+  const data = await readCapabilities(
+    signal ? AbortSignal.any([signal, deadline]) : deadline,
+  );
+  signal?.throwIfAborted();
   if (
     data.subject !== 'admin' ||
     !data.products.includes(product) ||

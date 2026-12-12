@@ -20,6 +20,7 @@ import {
   type BookState,
 } from '../../domain/market/orderBook';
 import type { WatchlistRadarSeries } from '../../domain/market/watchlistRadar';
+import { OperationError } from '../../domain/operations';
 import { adminMutationHeaders, hasAdminProduct } from '../adminWeb';
 import {
   getMarketDepthFocus,
@@ -112,16 +113,29 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
   function clearSelection() {
     clearTimeout(refreshTimer);
     work?.abort();
+    work = undefined;
+    key = undefined;
     stopStream?.();
     stopStream = undefined;
     reading = { availability: 'loading' };
     history = undefined;
   }
 
-  function revoke() {
+  function endSession(state: 'loading' | 'denied') {
+    lifecycle?.abort();
+    clearInterval(poll);
     clearSelection();
     catalogWork?.abort();
+    catalogWork = undefined;
     stopEvents?.();
+    stopEvents = undefined;
+    current = undefined;
+    statuses.clear();
+    indicators = [];
+    busy = false;
+    message = undefined;
+    messageGroup = undefined;
+    focusWriteVersion = 0;
     instruments = [];
     approvedInstruments = [];
     tracks = [];
@@ -134,13 +148,21 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
     focus = undefined;
     quota = undefined;
     brokerBudget = undefined;
-    catalog = 'denied';
-    reading = { availability: 'denied' };
+    catalog = state;
+    reading = { availability: state };
+  }
+
+  function revoke() {
+    if (!lifecycle || lifecycle.signal.aborted) return;
+    endSession('denied');
     publish();
   }
 
   function denied(error: unknown) {
-    return error instanceof WebRequestError && error.status === 401;
+    return (
+      (error instanceof WebRequestError && error.status === 401) ||
+      (error instanceof OperationError && error.code === 'forbidden')
+    );
   }
 
   async function updateQuota(signal: AbortSignal) {
@@ -209,6 +231,7 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
           getMarketDepthFocus(options),
           marketIndicators(options),
         ]);
+      signal.throwIfAborted();
       const permitted = policies.filter(
         (item) => item.display_live && item.record_local,
       );
@@ -303,8 +326,13 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
         !discovered.some((item) => item.status === 'rejected')
           ? 'ready'
           : 'unavailable';
+      // Synchronize the selected view before notifying a catalog subscriber.
+      // A removed instrument must not leave its previous live stream attached.
+      if (current) {
+        if (catalog === 'ready') void loadCurrent();
+        else clearSelection();
+      }
       publish();
-      if (current) void loadCurrent();
       if (tracks.some((track) => track.indexed)) {
         const watched = new Set(
           [...watchlists.values()].flatMap(
@@ -355,8 +383,8 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
       return;
     const { request, options } = current;
     const instrument = instruments.find(({ id }) => id === request.id);
-    if (!instrument) return;
     clearSelection();
+    if (!instrument) return;
     key = request.id;
     const controller = new AbortController();
     work = controller;
@@ -461,7 +489,7 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
       reading = { availability: 'unavailable' };
     publish();
 
-    if (streamTrack && live && !staleBook) {
+    if (!signal.aborted && streamTrack && live && !staleBook) {
       const streamsBook = approvedBook === streamTrack;
       const streamsQuote = selected.quote === streamTrack;
       function disconnect(reason: '连接中断' | '盘口失同步') {
@@ -550,7 +578,7 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
     messageGroup = groupId;
     publish();
     try {
-      const headers = await adminMutationHeaders(product);
+      const headers = await adminMutationHeaders(product, signal);
       if (signal.aborted || catalog !== 'ready') return;
       await action(headers, signal);
     } catch (error) {
@@ -778,15 +806,23 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
       request.id === key && current?.options.period === period
         ? history
         : undefined,
-    async readIndicatorCatalog(signal) {
+    async readIndicatorCatalog(caller) {
+      const signal = lifecycle
+        ? AbortSignal.any([lifecycle.signal, caller])
+        : caller;
       try {
-        return await readMarketChartIndicators(http(signal).signal);
+        const result = await readMarketChartIndicators(http(signal).signal);
+        signal.throwIfAborted();
+        return result;
       } catch (error) {
         if (!signal.aborted && denied(error)) revoke();
         throw error;
       }
     },
-    async publishedHistory(request, period, { indicators, signal }) {
+    async publishedHistory(request, period, { indicators, signal: caller }) {
+      const signal = lifecycle
+        ? AbortSignal.any([lifecycle.signal, caller])
+        : caller;
       const instrument = instruments.find(({ id }) => id === request.id);
       if (!instrument || catalog !== 'ready') return;
       const selection = selectionTracks(tracks, request.id, period);
@@ -800,14 +836,22 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
               indicators,
               http(signal).signal,
             );
+            signal.throwIfAborted();
             if (published || indicators) return published;
           } catch (error) {
             if (indicators || chartAccessError(error, signal)) throw error;
           }
         }
-        return indicators
-          ? undefined
-          : await readChartHistory(instrument, selection, period, [], signal);
+        if (indicators) return;
+        const result = await readChartHistory(
+          instrument,
+          selection,
+          period,
+          [],
+          signal,
+        );
+        signal.throwIfAborted();
+        return result;
       } catch (error) {
         if (!signal.aborted && denied(error)) revoke();
         throw error;
@@ -824,17 +868,9 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
       };
     },
     start() {
+      if (lifecycle) endSession('loading');
       const controller = new AbortController();
       lifecycle = controller;
-      catalog = 'loading';
-      busy = false;
-      message = undefined;
-      messageGroup = undefined;
-      watchlists.clear();
-      groupStates.clear();
-      radar.clear();
-      publish();
-      void refreshCatalog();
       const events = new EventSource('/api/v1/events');
       stopEvents = () => events.close();
       events.addEventListener(
@@ -878,23 +914,15 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
           });
       });
       poll = setInterval(() => {
-        if (catalog !== 'denied') void refreshCatalog();
+        if (!controller.signal.aborted) void refreshCatalog();
       }, 60_000);
+      void refreshCatalog();
+      publish();
       return () => {
-        controller.abort();
-        clearSelection();
-        catalogWork?.abort();
-        stopEvents?.();
-        windows.clear();
-        samples.clear();
-        watchlists.clear();
-        groupStates.clear();
-        approvedInstruments = [];
-        instruments = [];
-        tracks = [];
-        radar.clear();
-        catalog = 'loading';
-        clearInterval(poll);
+        if (lifecycle !== controller) return;
+        endSession('loading');
+        lifecycle = undefined;
+        publish();
       };
     },
   };

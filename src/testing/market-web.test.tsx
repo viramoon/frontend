@@ -25,6 +25,12 @@ import type {
 } from '../api/generated/types.gen';
 import { createWebMarketAdapter } from '../api/market';
 import { readBook } from '../api/market/quotes';
+import {
+  readPartitionCatalog,
+  readPartitionRecords,
+} from '../api/market/partitions';
+import { readWindow } from '../api/market/wal';
+import { marketTracks, type Track } from '../api/marketWebModel';
 import { foldBook, level } from '../api/marketWebModel';
 import { AppRoutes } from '../app/routes/AppRoutes';
 
@@ -1820,4 +1826,383 @@ it('keeps the revised trade time and price across separate WAL pages and an orig
       .filter((call) => call.path === path && call.query.has('from'))
       .map((call) => call.query.get('after')),
   ).toEqual(['1', '2', '3']);
+});
+
+const selectedMarket = {
+  id: instrument,
+  cryptoMarket: 'binance-spot',
+} as const;
+const selectedOptions = { period: null, pinned: [], follow: null };
+const tradePartition: Track = {
+  partition: { instrument_id: instrument, source, product, channel: 'trades' },
+  window: { policy: access, records: [], durable: '5', observedAt: asOf },
+  kind: 'trade',
+  indexed: { through: '5', latestPosition: '5', lastAvailable: asOf },
+};
+
+function projectionReply(
+  records: WalRecord[],
+  next_before: string | null = null,
+) {
+  return Response.json({
+    access,
+    as_of: asOf,
+    records,
+    next_before,
+    through: '5',
+    projected_through: '5',
+  });
+}
+
+it.each([
+  { name: 'another partition', records: [rows[0], rows[4]] },
+  {
+    name: 'another license',
+    records: [{ ...rows[4], event: { ...rows[4].event, license: 'other' } }],
+  },
+  { name: 'repeated positions', records: [rows[1], rows[1], rows[4]] },
+  { name: 'descending positions', records: [rows[4], rows[1]] },
+  {
+    name: 'ahead of the pinned cutoff',
+    records: [{ ...rows[4], position: '6' }],
+  },
+  { name: 'zero generation', records: [{ ...rows[4], generation: '0' }] },
+  { name: 'wrong cursor', records: [rows[1], rows[4]], cursor: '3' },
+  { name: 'empty page with a cursor', records: [], cursor: '2' },
+  {
+    name: 'exclusive upper bound',
+    records: [rows[4]],
+    bounds: { before: '5' },
+  },
+  {
+    name: 'outside event time',
+    records: [rows[4]],
+    bounds: { until_ns: rows[4].event.exchange_ts! },
+  },
+  {
+    name: 'outside availability',
+    records: [rows[4]],
+    bounds: { until_available_ns: rows[4].event.first_available_ts },
+  },
+  {
+    name: 'too many records',
+    records: [rows[1], rows[4]],
+    bounds: { limit: 1 },
+  },
+])(
+  'rejects a projection page with $name',
+  async ({ records, cursor, bounds }) => {
+    vi.stubGlobal('fetch', async () => projectionReply(records, cursor));
+    await expect(
+      readPartitionRecords(
+        tradePartition,
+        new AbortController().signal,
+        bounds,
+      ),
+    ).rejects.toThrow();
+  },
+);
+
+it('keeps a short ordered partition page with the exact continuation', async () => {
+  vi.stubGlobal('fetch', async () => projectionReply([rows[1]], '2'));
+  const page = await readPartitionRecords(
+    tradePartition,
+    new AbortController().signal,
+    { before: '5' },
+  );
+  expect(page.records).toEqual([rows[1]]);
+  expect(page.next_before).toBe('2');
+});
+
+it.each([
+  { latest_position: '6', latest_snapshot_position: '3' },
+  { latest_position: '4', latest_snapshot_position: '5' },
+  { latest_position: '0', latest_snapshot_position: null },
+  { latest_position: '4', latest_snapshot_position: '0' },
+])(
+  'rejects an impossible directory position $latest_position / $latest_snapshot_position',
+  async (item) => {
+    vi.stubGlobal('fetch', async () =>
+      Response.json({
+        access,
+        as_of: asOf,
+        projected_through: '5',
+        next_after: null,
+        items: [
+          {
+            instrument_id: instrument,
+            channel: 'book',
+            venue: 'XNAS',
+            asset_kind: 'stock',
+            kinds: ['snapshot'],
+            first_available_ts: '100',
+            last_available_ts: '200',
+            ...item,
+          },
+        ],
+      }),
+    );
+    await expect(
+      readPartitionCatalog(access, new AbortController().signal),
+    ).rejects.toThrow();
+  },
+);
+
+it.each([
+  { product: 'another' },
+  { source: 'another' },
+  { license: 'other' },
+  { venue: 'OTHER' },
+  { receive_ts: '-1' },
+  { exchange_ts: '18446744073709551616' },
+  { kind: 'not_an_event' },
+  { revision: '2' },
+  { kind: 'reset', seq: '1' },
+  {
+    kind: 'correction',
+    revision: '1',
+    payload: {
+      target_epoch: rows[0].event.epoch,
+      target_seq: rows[0].event.seq,
+      replacement: { kind: 'snapshot', payload: snapshot },
+    },
+  },
+])(
+  'does not checkpoint a WAL page with inconsistent event metadata %j',
+  async (change) => {
+    mockWeb();
+    const base = globalThis.fetch;
+    const checkpoint = vi.fn();
+    vi.stubGlobal('fetch', async (request: Request) => {
+      const response = await base(request);
+      if (!new URL(request.url).pathname.endsWith('/market/wal'))
+        return response;
+      const data = await response.json();
+      Object.assign(data.records[0].event, change);
+      return Response.json(data);
+    });
+    await expect(
+      readWindow(access, new AbortController().signal, undefined, checkpoint),
+    ).rejects.toThrow();
+    expect(checkpoint).not.toHaveBeenCalled();
+  },
+);
+
+it('rejects a directory page beyond the requested limit', async () => {
+  vi.stubGlobal('fetch', async () =>
+    Response.json({
+      access,
+      as_of: asOf,
+      projected_through: '101',
+      items: Array.from({ length: 101 }, (_, index) => ({
+        instrument_id: instrument,
+        channel: 'book-' + String(index).padStart(3, '0'),
+        venue: 'XNAS',
+        asset_kind: 'stock',
+        kinds: ['snapshot'],
+        first_available_ts: '100',
+        last_available_ts: '200',
+        latest_position: String(index + 1),
+        latest_snapshot_position: String(index + 1),
+      })),
+      next_after: null,
+    }),
+  );
+  await expect(
+    readPartitionCatalog(access, new AbortController().signal),
+  ).rejects.toThrow('Oversized partition page');
+});
+
+it.each([undefined, false, ''])(
+  'rejects a missing or malformed directory continuation %j',
+  async (next_after) => {
+    vi.stubGlobal('fetch', async () =>
+      Response.json({
+        access,
+        as_of: asOf,
+        projected_through: '5',
+        items: [],
+        next_after,
+      }),
+    );
+    await expect(
+      readPartitionCatalog(access, new AbortController().signal),
+    ).rejects.toThrow();
+  },
+);
+
+it('isolates records per partition and preserves control and correction order', () => {
+  const gap: WalRecord = {
+    ...rows[0],
+    position: '6',
+    event: {
+      ...rows[0].event,
+      kind: 'gap',
+      payload: { reason: 'synthetic-gap', from_ts: '1', to_ts: '2' },
+    },
+  };
+  const records = [...rows, gap];
+  const result = marketTracks([
+    { policy: access, durable: '6', observedAt: asOf, records },
+  ]);
+  expect(
+    result.tracks.map((track) =>
+      track.window.records.map((record) => record.position),
+    ),
+  ).toEqual([['1', '4', '6'], ['2', '5'], ['3']]);
+  expect(result.tracks[0].snapshot).toBe(rows[3]);
+  expect(result.tracks.every((track) => track.window.durable === '6')).toBe(
+    true,
+  );
+  expect(records).toHaveLength(6);
+});
+
+it('clears a vanished selection and its stream on the same catalog publication', async () => {
+  mockWeb();
+  const adapter = createWebMarketAdapter();
+  const stop = adapter.start();
+  const unwatch = adapter.watch!(selectedMarket, selectedOptions);
+  try {
+    await waitFor(() =>
+      expect(adapter.read(selectedMarket).availability).toBe('ready'),
+    );
+    const socket = MockSocket.opened.at(-1)!;
+    expect(socket.closed).toBe(false);
+    const fetcher = globalThis.fetch;
+    vi.stubGlobal('fetch', async (request: Request) => {
+      const path = new URL(request.url).pathname;
+      if (path === '/api/v1/market/products')
+        return Response.json({ items: [], as_of: asOf });
+      if (path === '/api/v1/market/instruments')
+        return Response.json({ items: [], state: 'ready', source });
+      return fetcher(request);
+    });
+    const stale: string[] = [];
+    const unsubscribe = adapter.subscribe(() => {
+      if (
+        adapter.web?.catalog === 'ready' &&
+        !adapter.instruments.length &&
+        adapter.read(selectedMarket).availability === 'ready'
+      )
+        stale.push('stale');
+    });
+    adapter.web!.refresh();
+    await waitFor(() => expect(adapter.instruments).toHaveLength(0));
+    unsubscribe();
+    expect(stale).toEqual([]);
+    expect(socket.closed).toBe(true);
+    expect(adapter.read(selectedMarket)).toEqual({ availability: 'empty' });
+  } finally {
+    unwatch();
+    stop();
+  }
+});
+
+it('discards focus, quota and line counts between authorized sessions', async () => {
+  mockWeb(true, false, rows, () => Response.json(brokerBudget));
+  const adapter = createWebMarketAdapter();
+  const web = adapter.web!;
+  const stop = adapter.start();
+  await waitFor(() => expect(web.catalog).toBe('ready'));
+  await web.setFocus(instrument);
+  expect(web.focus).toBe(instrument);
+  expect(web.quota).toBeDefined();
+  expect(web.brokerBudget).toBeDefined();
+  stop();
+  expect(web.focus).toBeUndefined();
+  expect(web.quota).toBeUndefined();
+  expect(web.brokerBudget).toBeUndefined();
+  expect(web.saved).toBeUndefined();
+  expect(adapter.instruments).toEqual([]);
+  const next = adapter.start();
+  try {
+    expect(web.focus).toBeUndefined();
+    expect(web.quota).toBeUndefined();
+  } finally {
+    next();
+  }
+});
+
+it('cannot deliver an old session cleanup or event to a replacement session', async () => {
+  mockWeb();
+  const adapter = createWebMarketAdapter();
+  const first = adapter.start();
+  const old = MockEvents.opened.at(-1)!;
+  const second = adapter.start();
+  const active = MockEvents.opened.at(-1)!;
+  try {
+    first();
+    expect(old.closed).toBe(true);
+    expect(active.closed).toBe(false);
+    old.frame('permissions', { state: 'revoked' });
+    await waitFor(() => expect(adapter.web!.catalog).toBe('ready'));
+  } finally {
+    second();
+  }
+});
+
+it('aborts capability and indicator reads with the owning session and ignores late denials', async () => {
+  mockWeb();
+  const adapter = createWebMarketAdapter();
+  const first = adapter.start();
+  await waitFor(() => expect(adapter.web!.catalog).toBe('ready'));
+  const fetcher = globalThis.fetch;
+  const pending: Request[] = [];
+  let release!: () => void;
+  const ready = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  vi.stubGlobal('fetch', async (request: Request) => {
+    const path = new URL(request.url).pathname;
+    if (
+      path === '/api/v1/me/capabilities' ||
+      path === '/api/v1/market/chart/indicators'
+    ) {
+      pending.push(request);
+      await ready;
+      return Response.json({}, { status: 401 });
+    }
+    return fetcher(request);
+  });
+  const primary = adapter.web!.save([instrument]);
+  const indicators = adapter.readIndicatorCatalog!(
+    new AbortController().signal,
+  ).catch(() => undefined);
+  await waitFor(() => expect(pending).toHaveLength(2));
+  first();
+  const next = adapter.start();
+  try {
+    await waitFor(() => expect(adapter.web!.catalog).toBe('ready'));
+    release();
+    await Promise.all([primary, indicators]);
+    expect(pending.every((request) => request.signal.aborted)).toBe(true);
+    expect(adapter.web!.catalog).toBe('ready');
+    expect(adapter.web!.busy).toBe(false);
+  } finally {
+    release();
+    next();
+  }
+});
+
+it('clears the whole view when a mutation capability check loses the market product', async () => {
+  const { calls } = mockWeb();
+  const adapter = createWebMarketAdapter();
+  const stop = adapter.start();
+  try {
+    await waitFor(() => expect(adapter.web!.catalog).toBe('ready'));
+    const fetcher = globalThis.fetch;
+    vi.stubGlobal('fetch', async (request: Request) =>
+      new URL(request.url).pathname === '/api/v1/me/capabilities'
+        ? Response.json({ subject: 'anonymous', products: ['market_status'] })
+        : fetcher(request),
+    );
+    await adapter.web!.setFocus(instrument);
+    expect(adapter.web!.catalog).toBe('denied');
+    expect(adapter.instruments).toHaveLength(0);
+    expect(adapter.web!.busy).toBe(false);
+    expect(MockEvents.opened.at(-1)?.closed).toBe(true);
+    expect(calls.some(({ request }) => request.method === 'PUT')).toBe(false);
+  } finally {
+    stop();
+  }
 });

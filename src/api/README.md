@@ -66,6 +66,10 @@ W2a REST WAL 可返回新事件。永续摘要沿用 `/market/derivatives` 中�
 
 ## 行情视图适配层
 
+目录、分页、指标、图表和写入前的能力查询归属于启动它们的会话。结束或撤权会取消请求、定时器和连接，并清除缓存、额度与焦点。旧会话的回调和清理函数不能更新新会话。目录移除标的时，同一次通知就会撤下原有报价。
+
+[分区读取](market/partitions.ts) 核对目录水位、快照位置、分页方向、条数、分区标识和 UTC 半开区间。只有显式空游标表示末页。[行情记录校验](marketWebModel.ts) 在缓存或使用前核对来源、产品、许可、场所、事件版本、时钟、代次和修订目标。产品 WAL 依旧保存完整原始顺序，每个分区只引用自己的记录，控制消息与更正保留在原位置。
+
 [W2a web 适配器](marketWeb.ts) 实现 [MarketDataAdapter](../domain/market/marketData.ts)。正式行情路由先检查 `restricted_market_data` 管理员会话，再经唯一生成客户端读取标的和产品、WAL 与水位、K 线、指标列、最优报价、盘口、逐笔和永续上下文。读取使用 `no-store`。默认自选 GET/PUT 使用 `default` 自选 ID 和服务端 revision，409 后读回服务器状态。深度焦点可设置或清除，写入带 Origin 和 CSRF。W15 订阅需求转发失败时，适配器用对应 GET 核对 web 保存的选择。[第 3 批契约差异](#第-3-批契约差异)
 
 [原导入入口](marketWeb.ts) 继续导出 `createWebMarketAdapter`。适配器的目录、会话与选中标的状态集中在 [market/index.ts](market/index.ts)。[selection.ts](market/selection.ts) 汇总所选标的的读取结果与拒绝状态，[quotes.ts](market/quotes.ts)、[trades.ts](market/trades.ts) 和 [bars.ts](market/bars.ts) 分别处理报价与盘口、逐笔、K 线与指标。[wal.ts](market/wal.ts) 验证产品窗口和位置，[request.ts](market/request.ts) 提供共用的请求选项与分页读取。
