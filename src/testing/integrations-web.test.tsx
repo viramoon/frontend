@@ -499,6 +499,8 @@ it('uses web Drive age and alert while the observation stalls, preserves exact w
   const { unexpected } = mockWeb((request, url) => {
     expect(request.method).toBe('GET');
     if (url.pathname === backupPath) return Response.json(backup);
+    if (url.pathname === '/api/v1/system/dependencies')
+      return Response.json({}, { status: 503 });
     if (url.pathname === gapsPath)
       return Response.json(
         url.searchParams.get('offset') === '0'

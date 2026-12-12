@@ -11,6 +11,7 @@ import {
   WebSystemDetails,
 } from '../../features/system/SystemDetails';
 import { WebRecovery } from '../../features/system/WebRecovery';
+import { DependencyHealth } from '../../features/system/DependencyHealth';
 import { AdminProductAccess } from './AdminProductAccess';
 
 type OperationsProps = {
@@ -89,11 +90,12 @@ export function SystemRoute({ operations, resetTest }: OperationsProps) {
     <>
       <WebSystemDetails />
       <AdminProductAccess
-        title="备份与采集质量"
+        title="外部依赖、备份与采集质量"
         product="integrations"
         heading="h2"
         resetTest={resetTest}
       >
+        <DependencyHealth />
         <WebRecovery adapter={webRecovery} />
       </AdminProductAccess>
     </>
