@@ -14,7 +14,7 @@ import {
 } from '../../../api/optionsFlowWeb';
 import { DataState, displayDataTime } from '../../../components/TerminalStates';
 import { decimalKeys } from '../decimal';
-import { FlowTable, type FlowTableEntry } from '../FlowTable';
+import { FlowTable, FlowTableView, type FlowTableEntry } from '../FlowTable';
 import { Source, unknownReading } from './ReadComponents';
 
 const liveStatus: Record<OptionFlowStatus, string> = {
@@ -26,6 +26,14 @@ const liveStatus: Record<OptionFlowStatus, string> = {
   denied: '无权查看实时观察',
   unavailable: '实时观察上游不可用，等待重试',
 };
+
+function liveEntry({
+  id,
+  observation,
+  access,
+}: OptionFlowView['rows'][number]) {
+  return observationTableEntry(id, observation, access);
+}
 
 export function LiveFlow({ conId }: { conId: number }) {
   const [view, setView] = useState<OptionFlowView>({
@@ -58,11 +66,10 @@ export function LiveFlow({ conId }: { conId: number }) {
         </p>
       )}
       {view.rows.length > 0 && (
-        <FlowTable
+        <FlowTableView
           label="实时观察流水"
-          entries={view.rows.map(({ id, observation, access }) =>
-            observationTableEntry(id, observation, access),
-          )}
+          entries={view.rows}
+          toEntry={liveEntry}
         />
       )}
     </section>
