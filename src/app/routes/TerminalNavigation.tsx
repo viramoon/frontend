@@ -12,7 +12,14 @@ export function TerminalNavigation({ actions }: { actions?: ReactNode }) {
   } | null>(null);
   const nav = useRef<HTMLElement>(null);
   const drawer = useRef<HTMLDialogElement>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const active = open?.locationKey === location.key ? open : null;
+
+  useEffect(() => {
+    // History navigation can change the page without clicking any menu link.
+    setOpen(null);
+    if (drawer.current?.open) drawer.current.close();
+  }, [location.key]);
 
   useEffect(() => {
     if (!active) return;
@@ -142,7 +149,7 @@ export function TerminalNavigation({ actions }: { actions?: ReactNode }) {
                   id={`navigation-${id}`}
                   hidden={!expanded}
                 >
-                  {renderLinks(links)}
+                  {expanded && renderLinks(links)}
                 </div>
               </div>
             );
@@ -155,7 +162,10 @@ export function TerminalNavigation({ actions }: { actions?: ReactNode }) {
           aria-controls="navigation-drawer"
           aria-haspopup="dialog"
           aria-label="打开导航菜单"
-          onClick={() => drawer.current?.showModal()}
+          onClick={() => {
+            drawer.current?.showModal();
+            setDrawerOpen(true);
+          }}
         >
           <span className="nav-menu-icon" aria-hidden="true" />
           菜单
@@ -166,6 +176,9 @@ export function TerminalNavigation({ actions }: { actions?: ReactNode }) {
         id="navigation-drawer"
         aria-labelledby="navigation-title"
         ref={drawer}
+        onClose={(event) => {
+          if (!event.currentTarget.open) setDrawerOpen(false);
+        }}
         onClick={(event) => {
           if (event.target === event.currentTarget) drawer.current?.close();
         }}
@@ -178,16 +191,17 @@ export function TerminalNavigation({ actions }: { actions?: ReactNode }) {
             </button>
           </div>
           <nav aria-label="主导航">
-            {navigationGroups.map(({ id, label, links }) => (
-              <section
-                className="nav-drawer-group"
-                key={id}
-                aria-labelledby={`drawer-${id}`}
-              >
-                <h3 id={`drawer-${id}`}>{label}</h3>
-                {renderLinks(links, true)}
-              </section>
-            ))}
+            {drawerOpen &&
+              navigationGroups.map(({ id, label, links }) => (
+                <section
+                  className="nav-drawer-group"
+                  key={id}
+                  aria-labelledby={`drawer-${id}`}
+                >
+                  <h3 id={`drawer-${id}`}>{label}</h3>
+                  {renderLinks(links, true)}
+                </section>
+              ))}
           </nav>
         </div>
       </dialog>

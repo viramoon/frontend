@@ -23,6 +23,10 @@ export function InstrumentSearch({ replay }: { replay: boolean }) {
   const location = useLocation();
   const navigate = useNavigate();
 
+  useEffect(() => {
+    setOpen(false);
+  }, [location.key]);
+
   const show = useCallback(() => {
     opener.current =
       document.activeElement instanceof HTMLElement

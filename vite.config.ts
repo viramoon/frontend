@@ -60,7 +60,7 @@ export default defineConfig({
         manualChunks(id) {
           const dependency = id.split('/node_modules/').at(-1);
           if (!dependency || dependency === id) return;
-          if (/^lightweight-charts\//.test(dependency))
+          if (/^(lightweight-charts|fancy-canvas)\//.test(dependency))
             return 'lightweight-charts';
           if (
             /^(react|react-dom|react-router|react-router-dom|scheduler)\//.test(

@@ -1,20 +1,12 @@
 import { lazy, Suspense, type ComponentProps } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { DataState } from '../../components/TerminalStates';
-import type { MarketDataAdapter } from '../../domain/market/marketData';
-import { NextUp } from '../../features/calendar/DecisionCalendar';
-import { BenchmarkStrip } from '../../features/market/BenchmarkStrip';
-import { MarketTerminal } from '../../features/market/MarketTerminal';
+import type { MarketTerminal } from '../../features/market/MarketTerminal';
 import { AdminProductAccess } from './AdminProductAccess';
-import {
-  chartEvents,
-  useCalendarView,
-  useCalendarWatchlist,
-} from './CalendarView';
 import { useAuthorizedMarket } from './MarketSession';
 import { routeRegistry, terminalHref } from './registry';
 import { RouteSkeleton } from './RouteSkeleton';
 
+const LiveMarket = lazy(() => import('./LiveMarket'));
 const MarketReplay = lazy(() => import('./MarketReplay'));
 const CalendarReplay = lazy(() => import('./CalendarReplay'));
 
@@ -27,32 +19,8 @@ export type MarketView = Pick<
   | 'renderPanels'
 >;
 
-function DashboardCalendar({
-  adapter,
-  view,
-  calendarHref,
-}: {
-  adapter: MarketDataAdapter;
-  view: MarketView;
-  calendarHref: string;
-}) {
-  const watchlist = useCalendarWatchlist(
-    view.renderPanels ? undefined : adapter.web,
-  );
-  const data = useCalendarView(watchlist, !view.renderPanels);
-  return (
-    <>
-      {!view.renderPanels && <NextUp data={data} calendarHref={calendarHref} />}
-      <MarketTerminal
-        adapter={adapter}
-        {...view}
-        calendarEvents={(instrument) => chartEvents(data.events, instrument)}
-      />
-    </>
-  );
-}
-
-function LiveMarket({
+// Subscribe as soon as access is granted, in parallel with loading the chart.
+function AuthorizedMarket({
   view,
   calendarHref,
 }: {
@@ -61,22 +29,9 @@ function LiveMarket({
 }) {
   const adapter = useAuthorizedMarket();
   return (
-    <>
-      {!view.trading && !view.renderPanels && (
-        <BenchmarkStrip read={adapter.benchmark} />
-      )}
-      {adapter.web?.catalog === 'loading' && !view.renderPanels ? (
-        <DataState kind="loading" title="正在读取 web 行情目录" />
-      ) : view.trading || adapter.web?.catalog === 'denied' ? (
-        <MarketTerminal adapter={adapter} {...view} />
-      ) : (
-        <DashboardCalendar
-          adapter={adapter}
-          view={view}
-          calendarHref={calendarHref}
-        />
-      )}
-    </>
+    <Suspense fallback={<RouteSkeleton />}>
+      <LiveMarket adapter={adapter} view={view} calendarHref={calendarHref} />
+    </Suspense>
   );
 }
 
@@ -118,7 +73,7 @@ export function MarketRoute({
       heading="h2"
       product="restricted_market_data"
     >
-      <LiveMarket
+      <AuthorizedMarket
         view={props}
         calendarHref={terminalHref(
           routeRegistry.calendar.path,

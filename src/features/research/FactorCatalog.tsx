@@ -14,6 +14,7 @@ import {
 import { FixtureNotice, LoadFailure } from './ResearchStates';
 import { FactorScreener } from './FactorScreener';
 import { decimalDifference } from './reviewMath';
+import './research.css';
 
 const stateLabel = {
   research_only: '研究专用 · 只读',
