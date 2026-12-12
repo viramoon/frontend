@@ -810,7 +810,44 @@ it('uses live W4 catalogue and status routes while reading W3 mail health', asyn
       last_outcome: 'rejected',
     },
   };
-  const { fetch, unexpected } = mockWeb((url) => {
+  let checks = 0;
+  const { fetch, unexpected } = mockWeb((url, request) => {
+    if (url.pathname === '/api/v1/system/dependencies') {
+      expect(request.cache).toBe('no-store');
+      expect(request.credentials).toBe('same-origin');
+      expect(request.method).toBe('GET');
+      expect(url.search).toBe('');
+      checks++;
+      if (checks === 2) return Response.json({}, { status: 503 });
+      if (checks === 3) return Response.json({ checked_at: time, checks: [] });
+      return Response.json({
+        checked_at: time,
+        checks: [
+          {
+            dependency: 'market_api',
+            method: 'http',
+            state: 'reachable',
+            latency_ms: 0,
+            http_status: 200,
+          },
+          {
+            dependency: 'broker_api',
+            method: 'tcp',
+            state: 'slow',
+            latency_ms: 523,
+          },
+          {
+            dependency: 'google_drive',
+            method: 'http',
+            state: 'http_error',
+            http_status: 503,
+            latency_ms: 108,
+          },
+          { dependency: 'ibkr', method: 'tcp', state: 'timeout' },
+          { dependency: 'thetadata', state: 'unconfigured' },
+        ],
+      });
+    }
     if (url.pathname === capabilities)
       return Response.json({
         ...admin,
@@ -859,6 +896,31 @@ it('uses live W4 catalogue and status routes while reading W3 mail health', asyn
   expect(drive.getByText('异地备份已关闭')).toBeVisible();
   expect(drive.getByText('最后可恢复到')).toBeVisible();
   expect(drive.queryByRole('alert')).not.toBeInTheDocument();
+  const health = within(
+    await screen.findByRole('region', { name: '外部依赖连接' }),
+  );
+  expect(await health.findByText('行情 API')).toBeVisible();
+  expect(health.getByText('0 ms')).toBeVisible();
+  expect(health.getByText('券商 API')).toBeVisible();
+  expect(health.getByText('523 ms')).toBeVisible();
+  expect(health.getByText('延迟偏高')).toBeVisible();
+  expect(health.getByText('Google Drive')).toBeVisible();
+  expect(health.getByText('HTTP 503')).toBeVisible();
+  expect(health.getByText('IBKR')).toBeVisible();
+  expect(health.getByText('连接超时')).toBeVisible();
+  expect(health.getByText('ThetaData')).toBeVisible();
+  expect(health.getByText('未配置')).toBeVisible();
+  const refresh = health.getByRole('button', { name: '刷新连接状态' });
+  for (const attempt of [2, 3]) {
+    await user.click(refresh);
+    expect(await health.findByRole('alert')).toHaveTextContent(
+      '暂时无法读取连接状态',
+    );
+    expect(health.queryByText('可达')).toBeNull();
+    expect(checks).toBe(attempt);
+  }
+  await user.click(refresh);
+  expect(await health.findByText('可达')).toBeVisible();
   const mail = within(screen.getByRole('region', { name: '邮件投递状态' }));
   expect(await mail.findByText('邮件渠道 · 降级')).toBeVisible();
   expect(mail.getByText('中继拒绝')).toBeVisible();
@@ -871,4 +933,23 @@ it('uses live W4 catalogue and status routes while reading W3 mail health', asyn
     ).toBe(true),
   );
   expect(unexpected).toEqual([]);
+});
+
+it('keeps dependency probes behind the administrator session', async () => {
+  const { fetch } = mockWeb((url) =>
+    url.pathname === capabilities
+      ? Response.json(anonymous)
+      : Response.json({}, { status: 503 }),
+  );
+  mount('/system');
+  expect(
+    await screen.findByRole('button', { name: '建立管理员会话' }),
+  ).toBeVisible();
+  expect(screen.queryByRole('region', { name: '外部依赖连接' })).toBeNull();
+  expect(
+    fetch.mock.calls.some(
+      ([request]) =>
+        new URL(request.url).pathname === '/api/v1/system/dependencies',
+    ),
+  ).toBe(false);
 });

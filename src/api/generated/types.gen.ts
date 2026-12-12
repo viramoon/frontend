@@ -489,6 +489,17 @@ export type ConflictRules = {
     whole_lot_remainder_order: Array<string>;
 };
 
+export type ConnectionCheck = {
+    dependency: Dependency;
+    http_status?: number | null;
+    /**
+     * Milliseconds to a TCP handshake or HTTP response headers. Not throughput.
+     */
+    latency_ms?: number | null;
+    method?: null | ProbeMethod;
+    state: DependencyProbeState;
+};
+
 export type ConnectionState = 'connected' | 'degraded' | 'disconnected';
 
 export type Connector = 'binance_spot' | 'binance_usd_m' | 'hyperliquid_perp' | 'licensed_options' | 'ibkr_paper' | 'strategy_file' | 'research_file' | 'smtp' | 'google_drive';
@@ -612,6 +623,15 @@ export type DeliveryDeferral = {
 export type DeliveryKind = 'alert' | 'reminder' | 'recovery' | 'test' | 'outage_digest';
 
 export type DeliveryStatus = 'pending' | 'sending' | 'accepted' | 'failed' | 'summarized' | 'suppressed';
+
+export type Dependency = 'market_api' | 'broker_api' | 'google_drive' | 'ibkr' | 'thetadata';
+
+export type DependencyHealth = {
+    checked_at: string;
+    checks: Array<ConnectionCheck>;
+};
+
+export type DependencyProbeState = 'unconfigured' | 'reachable' | 'slow' | 'http_error' | 'unreachable' | 'timeout';
 
 export type DepthBook = {
     access: ProductPolicy;
@@ -1958,6 +1978,8 @@ export type PortfolioView = {
     snapshot: PortfolioSnapshot;
     state: 'available';
 };
+
+export type ProbeMethod = 'http' | 'tcp';
 
 export type Product = 'system' | 'backtests' | 'market_status' | 'backtest_submission' | 'integrations' | 'restricted_market_data' | 'notifications' | 'strategy_research' | 'portfolio';
 
@@ -6146,6 +6168,28 @@ export type MarketStreamErrors = {
 };
 
 export type MarketStreamError2 = MarketStreamErrors[keyof MarketStreamErrors];
+
+export type DependencyHealthData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/system/dependencies';
+};
+
+export type DependencyHealthErrors = {
+    400: ErrorBody;
+    401: ErrorBody;
+    403: ErrorBody;
+    504: ErrorBody;
+};
+
+export type DependencyHealthError = DependencyHealthErrors[keyof DependencyHealthErrors];
+
+export type DependencyHealthResponses = {
+    200: DependencyHealth;
+};
+
+export type DependencyHealthResponse = DependencyHealthResponses[keyof DependencyHealthResponses];
 
 export type StatusData = {
     body?: never;
