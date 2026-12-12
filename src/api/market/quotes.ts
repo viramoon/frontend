@@ -128,19 +128,33 @@ export async function readBook(
       matches(event, track) &&
       (!until || wireTime(event.first_available_ts) < until),
   );
-  const seed = recorded.map(({ event }) => event.kind).lastIndexOf('snapshot');
+  let seed = recorded.length - 1;
+  while (seed >= 0 && recorded[seed].event.kind !== 'snapshot') seed--;
   const last = recorded.at(-1);
   if (seed === -1 || !last)
     return {
       event: undefined,
       coverage: `授权 WAL 已核对至位置 ${track.window.durable} · 区间无盘口快照`,
     };
-  const first = recorded[seed].position;
-  if (u64(last.position) - u64(first) >= BigInt(historyLimit)) {
-    // The book REST view only folds one page. Carry the verified baseline
-    // through the committed sequence when the selected state spans pages.
+  // Keep all adjacent copies of the seed so a conflicting redelivery cannot
+  // appear to be an independent snapshot at the start of the selected range.
+  const baseline = recorded[seed].event;
+  let start = seed;
+  while (
+    start > 0 &&
+    recorded[start - 1].event.epoch === baseline.epoch &&
+    recorded[start - 1].event.seq === baseline.seq
+  )
+    start--;
+  const first = recorded[start].position;
+  if (
+    start !== seed ||
+    u64(last.position) - u64(first) >= BigInt(historyLimit)
+  ) {
+    // Fold the verified WAL locally for repeated seeds and ranges that
+    // exceed the single-page REST view.
     return {
-      event: foldBook(recorded.slice(seed)),
+      event: foldBook(recorded.slice(start)),
       coverage: `授权 WAL 已核对至位置 ${track.window.durable} · 盘口位置 [${first}, ${last.position}]`,
     };
   }

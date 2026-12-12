@@ -4,6 +4,7 @@ import { openMarketStream } from '../api/marketWebStream';
 import { watchOptionFlow } from '../api/optionsFlowWeb';
 import { streamRetry } from '../api/streamRetry';
 
+// Fixed synthetic frames and a simulated clock exercise stream recovery.
 const partition = {
   source: 'synthetic',
   product: 'test-equity',
@@ -50,6 +51,7 @@ function market() {
   const onBook = vi.fn();
   const onUnavailable = vi.fn();
   const onReset = vi.fn();
+  const onDenied = vi.fn();
   const stop = openMarketStream({
     track,
     initial: {
@@ -64,10 +66,10 @@ function market() {
     onUnavailable,
     onReset,
     onSubscribed: vi.fn(),
-    onDenied: vi.fn(),
+    onDenied,
   });
   stops.push(stop);
-  return { stop, onBook, onUnavailable, onReset };
+  return { stop, onBook, onUnavailable, onReset, onDenied };
 }
 
 function feed() {
@@ -155,6 +157,121 @@ afterEach(() => {
   for (const stop of stops.splice(0)) stop();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+it('recovers after socket construction fails and cancels a pending send retry on stop', () => {
+  vi.stubGlobal(
+    'WebSocket',
+    class {
+      constructor() {
+        throw new Error('synthetic transport unavailable');
+      }
+    },
+  );
+  const { stop, onUnavailable } = market();
+  expect(onUnavailable).toHaveBeenCalledTimes(1);
+  vi.stubGlobal('WebSocket', Socket);
+  vi.advanceTimersByTime(500);
+  const [first] = Socket.opened;
+  first.send.mockImplementationOnce(() => {
+    throw new Error('synthetic send failure');
+  });
+  first.onopen?.();
+  expect(first.close).toHaveBeenCalledTimes(1);
+  expect(onUnavailable).toHaveBeenCalledTimes(2);
+  stop();
+  vi.advanceTimersByTime(60_000);
+  show('hidden');
+  show('visible');
+  expect(Socket.opened).toHaveLength(1);
+});
+
+it.each(['invalid_subscription', 'product_unavailable'])(
+  'does not keep retrying %s',
+  (code) => {
+    const { onUnavailable } = market();
+    Socket.opened[0].frame({ type: 'error', code });
+    vi.advanceTimersByTime(60_000);
+    expect(onUnavailable).toHaveBeenCalledTimes(1);
+    expect(Socket.opened).toHaveLength(1);
+  },
+);
+
+it.each(['finance_unavailable', 'subscription_quota_exceeded'])(
+  'retries %s once from the last confirmed cursor and ignores the abandoned socket',
+  (code) => {
+    const { onUnavailable, onReset, onDenied } = market();
+    const [first] = Socket.opened;
+    first.frame({ type: 'checkpoint', after: checkpoint });
+    first.frame({ type: 'error', code });
+    expect(first.close).toHaveBeenCalledTimes(1);
+    expect(onUnavailable).toHaveBeenCalledTimes(1);
+    first.frame({ type: 'reset' });
+    first.onclose?.();
+    vi.advanceTimersByTime(499);
+    expect(Socket.opened).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(Socket.opened).toHaveLength(2);
+    const second = Socket.opened[1];
+    second.onopen?.();
+    expect(second.send).toHaveBeenCalledExactlyOnceWith(
+      JSON.stringify({ type: 'subscribe', ...partition, after: checkpoint }),
+    );
+    second.frame({ type: 'error', code: 'authorization_revoked' });
+    second.onclose?.();
+    vi.advanceTimersByTime(60_000);
+    expect(Socket.opened).toHaveLength(2);
+    expect(onDenied).toHaveBeenCalledTimes(1);
+    expect(onUnavailable).toHaveBeenCalledTimes(1);
+    expect(onReset).not.toHaveBeenCalled();
+  },
+);
+
+it('discards an invalid socket snapshot instead of selecting a false best level', () => {
+  const { onReset, onBook } = market();
+  const [socket] = Socket.opened;
+  socket.frame({
+    ...partition,
+    venue: 'XNAS',
+    schema_version: '1.0',
+    license: 'synthetic-display',
+    kind: 'snapshot',
+    epoch: '1',
+    seq: '2',
+    receive_ts: '1767225600001000000',
+    payload: {
+      bids: [
+        { price: '4.00', quantity: '2' },
+        { price: '4.01', quantity: '3' },
+      ],
+      asks: [],
+    },
+  });
+  expect(socket.close).toHaveBeenCalledTimes(1);
+  expect(onBook).not.toHaveBeenCalled();
+  expect(onReset).toHaveBeenCalledTimes(1);
+});
+
+it('allows an initial replay prefix but clears a subsequent sequence regression', () => {
+  const { onReset, onBook } = market();
+  const [socket] = Socket.opened;
+  const message = {
+    ...partition,
+    venue: 'XNAS',
+    schema_version: '1.0',
+    license: 'synthetic-display',
+    kind: 'delta',
+    epoch: '1',
+    receive_ts: '1767225600001000000',
+    payload: { updates: [{ price: '1.00', quantity: '2', side: 'bid' }] },
+  };
+  socket.frame({ ...message, seq: '1' });
+  expect(onReset).not.toHaveBeenCalled();
+  socket.frame({ ...message, seq: '2' });
+  expect(onBook).toHaveBeenCalledTimes(1);
+  socket.frame({ ...message, seq: '1' });
+  expect(onReset).toHaveBeenCalledTimes(1);
+  expect(socket.close).toHaveBeenCalledTimes(1);
 });
 
 it('samples the full retry interval and maintains the 15-second exponential cap', () => {

@@ -693,6 +693,22 @@ test('pre-push peels annotated tags and checks the same Git blobs', async (t) =>
   );
 });
 
+test('depth and reconnect fixtures require their registered provenance', async (t) => {
+  const { git, run, write } = await repository(t);
+  for (const path of [
+    'src/testing/order-book.test.ts',
+    'src/testing/stream-retry.test.ts',
+  ]) {
+    write(path, 'export const sample = [];\n');
+    await git('add', path);
+    checkRejected(
+      await run('node', ['scripts/check-data-guard.mjs', '--staged']),
+      'fixture-provenance',
+    );
+    await git('reset', '--', path);
+  }
+});
+
 test('registered U3 configuration requires a provenance marker and still checks content', async (t) => {
   const { git, run, write } = await repository(t);
   const path = 'src/features/research/fixtures/entry-exit.yaml';

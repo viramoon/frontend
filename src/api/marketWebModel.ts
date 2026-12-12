@@ -17,6 +17,7 @@ import type {
 import { finerPeriods } from '../domain/market/marketPeriods';
 import {
   applyBookEvent,
+  isZeroQuantity,
   waitingForBook,
   type BookEvent,
   type BookState,
@@ -67,10 +68,17 @@ export function decimal(value: unknown) {
   return value;
 }
 
-export function level(value: BookLevel) {
+function updateLevel(value: BookLevel) {
   const quantity = decimal(value.quantity);
   if (quantity.startsWith('-')) throw new Error('Negative level quantity');
   return { price: decimal(value.price), quantity };
+}
+
+export function level(value: BookLevel) {
+  const result = updateLevel(value);
+  if (isZeroQuantity(result.quantity))
+    throw new Error('Empty level outside a delta');
+  return result;
 }
 
 export function checkPolicy(access: ProductPolicy, policy: ProductPolicy) {
@@ -352,7 +360,7 @@ export function bookEvent(
       updates: event.payload.updates.map((update) => {
         if (update.side !== 'bid' && update.side !== 'ask')
           throw new Error('Unknown book side');
-        return { ...level(update), side: update.side };
+        return { ...updateLevel(update), side: update.side };
       }),
     };
   if (state.kind === 'current')
@@ -366,11 +374,26 @@ export function foldBook(records: readonly WalRecord[]): BookEvent | undefined {
     if (
       previous &&
       event.epoch === previous.epoch &&
-      event.seq === previous.seq &&
-      event.kind === previous.kind &&
-      JSON.stringify(event.payload) === JSON.stringify(previous.payload)
-    )
+      event.seq === previous.seq
+    ) {
+      // Only the receive clock can change on redelivery. A conflicting
+      // snapshot cannot establish a trustworthy baseline at this position.
+      if (
+        event.kind !== previous.kind ||
+        event.asset_kind !== previous.asset_kind ||
+        event.cursor !== previous.cursor ||
+        event.revision !== previous.revision ||
+        event.exchange_ts !== previous.exchange_ts ||
+        event.first_available_ts !== previous.first_available_ts ||
+        JSON.stringify(event.payload) !== JSON.stringify(previous.payload)
+      )
+        state = {
+          kind: 'waiting',
+          position: { epoch: u64(event.epoch), seq: u64(event.seq) },
+          reason: '盘口失同步：同一序号内容冲突',
+        };
       continue;
+    }
     previous = event;
     const next = bookEvent(event, state);
     if (next) state = applyBookEvent(state, next);

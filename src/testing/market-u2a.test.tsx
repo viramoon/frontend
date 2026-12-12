@@ -58,6 +58,32 @@ afterEach(() => {
 });
 
 describe('U2a 行情终端', () => {
+  it('updates opposite-side cumulative scale and depth when only bids change', () => {
+    const inputs = {
+      asks: [{ price: '3.001', quantity: '2' }],
+      currency: 'USD',
+      unit: 'shares',
+      measure: 'cumulative' as const,
+      setMeasure: vi.fn(),
+    };
+    const { rerender } = render(
+      <OrderBookLadder {...inputs} bids={[{ price: '2', quantity: '4' }]} />,
+    );
+    const ask = () => screen.getByRole('row', { name: /^卖 1 / });
+    const total = () => within(ask()).getAllByRole('cell').at(-1);
+    expect(total()).toHaveTextContent(/^2$/);
+    expect(ask().style.getPropertyValue('--book-depth')).toContain('50.00%');
+    rerender(
+      <OrderBookLadder
+        {...inputs}
+        bids={[{ price: '2', quantity: '8.000' }]}
+      />,
+    );
+    expect(total()).toHaveTextContent(/^2\.000$/);
+    expect(ask().style.getPropertyValue('--book-depth')).toContain('25.00%');
+    expect(total()?.querySelector('[data-market-tick]')).toBeNull();
+  });
+
   it('compares exact displayed price and quantity ticks, skipping equal values', () => {
     const bid = { price: '1.000000000000000011', quantity: '20.000' };
     const inputs = {

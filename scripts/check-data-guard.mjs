@@ -72,6 +72,14 @@ const fixtureSources = new Map([
     '// A fixed clock and literals generate each mock WAL row. No provider samples are used.',
   ],
   [
+    'src/testing/order-book.test.ts',
+    '// Synthetic depth batches use seed 9173 and no provider observations.',
+  ],
+  [
+    'src/testing/stream-retry.test.ts',
+    '// Fixed synthetic frames and a simulated clock exercise stream recovery.',
+  ],
+  [
     'src/features/research/fixtures/candidates.ts',
     '// These are fixed replay scenarios using existing synthetic market instruments.',
   ],
