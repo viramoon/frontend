@@ -158,7 +158,15 @@ test('production routes defer non-entry pages and fetch fixtures only for replay
     /^\/assets\/(?:analysisChartRenderer|zrender)-.*\.js$/.test(path),
   );
   assert.equal(analysisScripts.length, 2);
+  const marketCharts = [...responses.keys()].filter((path) =>
+    /^\/assets\/lightweight-charts-.*\.js$/.test(path),
+  );
+  assert.equal(marketCharts.length, 1);
   const blogScript = scriptsContaining('暂无文章');
+  const otherResearchPages = [
+    ...scriptsContaining('因子视图'),
+    ...scriptsContaining('历史均线回测'),
+  ];
   const loaded = (scripts, assets) => assets.some((path) => scripts.has(path));
 
   await withOfflinePage(
@@ -167,6 +175,7 @@ test('production routes defer non-entry pages and fetch fixtures only for replay
     async (page, scripts) => {
       await page.getByRole('button', { name: '建立管理员会话' }).waitFor();
       assert.ok(!loaded(scripts, blogScript));
+      assert.ok(!loaded(scripts, marketCharts));
       assert.ok(!loaded(scripts, analysisScripts));
       const nav = page.getByRole('navigation', { name: '主导航' });
       await nav.getByRole('button', { name: '系统运维' }).click();
@@ -190,6 +199,7 @@ test('production routes defer non-entry pages and fetch fixtures only for replay
       await page.getByRole('heading', { name: '博客' }).waitFor();
       await page.getByText('暂无文章', { exact: true }).waitFor();
       assert.ok(loaded(scripts, blogScript));
+      assert.ok(!loaded(scripts, marketCharts));
       assert.ok(!loaded(scripts, analysisScripts));
       assert.ok(!fixtureScripts.some((assets) => loaded(scripts, assets)));
     },
@@ -206,6 +216,8 @@ test('production routes defer non-entry pages and fetch fixtures only for replay
       path,
       async (page, scripts) => {
         await page.getByText(expected, { exact: true }).waitFor();
+        assert.ok(!loaded(scripts, marketCharts), path);
+        assert.ok(!loaded(scripts, otherResearchPages), path);
         assert.ok(!loaded(scripts, analysisScripts), path);
         assert.ok(
           !fixtureScripts.some((assets) => loaded(scripts, assets)),
@@ -227,6 +239,10 @@ test('production routes defer non-entry pages and fetch fixtures only for replay
       path,
       async (page, scripts) => {
         await page.getByText(expected, { exact: true }).waitFor();
+        if (path === '/dashboard') assert.ok(loaded(scripts, marketCharts));
+        if (path !== '/dashboard' && path !== '/portfolio')
+          assert.ok(!loaded(scripts, marketCharts), path);
+        assert.ok(!loaded(scripts, otherResearchPages), path);
         assert.deepEqual(
           fixtureScripts.map((assets) => loaded(scripts, assets)),
           fixtureScripts.map((_assets, fixture) => fixture === index),
@@ -237,6 +253,51 @@ test('production routes defer non-entry pages and fetch fixtures only for replay
     );
   }
 });
+
+for (const [name, target, marker, expected] of [
+  ['blog', '/blog?offset=0#workspace', '暂无文章', '暂无文章'],
+  [
+    'research replay',
+    '/strategies?research=replay#workspace',
+    'fertile.fixture-strategy-runs.v1',
+    '查看示例策略详情',
+  ],
+]) {
+  test(`missing ${name} module recovers on explicit retry at the same URL`, async () => {
+    const api = new Map([
+      [
+        '/api/v1/me/capabilities',
+        { json: { subject: 'anonymous', products: [] } },
+      ],
+      ['/api/v1/blog/posts', { json: { items: [], next_offset: null } }],
+    ]);
+    await withOfflinePage(
+      { width: 1440, height: 900 },
+      '/dashboard',
+      async (page) => {
+        const assets = scriptsContaining(marker);
+        assert.equal(assets.length, 1);
+        const asset = origin + assets[0];
+        await page.route(asset, (route) => route.fulfill({ status: 404 }));
+        let documents = 0;
+        page.on('request', (request) => {
+          if (request.isNavigationRequest()) documents++;
+        });
+        await page.goto(origin + target);
+        const card = page.getByRole('region', { name: '页面错误' });
+        await card.waitFor();
+        await page.getByRole('navigation', { name: '主导航' }).waitFor();
+        assert.equal(documents, 1);
+        await page.unroute(asset);
+        await card.getByRole('button').click();
+        await page.getByText(expected, { exact: true }).waitFor();
+        assert.equal(documents, 2);
+        assert.equal(page.url(), origin + target);
+      },
+      { search: '', api },
+    );
+  });
+}
 
 async function withTerminal(viewport, exercise) {
   await withOfflinePage(viewport, '/dashboard', async (page) => {
@@ -354,6 +415,12 @@ test('tablet navigation uses a single row and its drawer closes on Escape or sel
       await drawer.getByRole('link', { name: '交易' }).click();
       await drawer.waitFor({ state: 'hidden' });
       await page.waitForURL('**/trading?market=replay&research=replay');
+      await menu.click();
+      await drawer.waitFor();
+      await page.goBack();
+      await page.waitForURL('**/dashboard?market=replay&research=replay');
+      await drawer.waitFor({ state: 'hidden' });
+      await page.getByRole('region', { name: '行情终端' }).waitFor();
     },
     { search: '?market=replay&research=replay' },
   );
@@ -605,6 +672,14 @@ test('keyboard symbol search opens the exact replay chart and restores focus on 
         ),
         true,
       );
+      await page.keyboard.press('Control+k');
+      await input.waitFor();
+      await page.goBack();
+      await page.waitForURL('**/dashboard?market=replay&research=replay');
+      await dialog.waitFor({ state: 'hidden' });
+      await page.goForward();
+      await page.waitForURL('**/dashboard?*instrument=AAPL.XNAS*');
+      assert.equal(await dialog.count(), 0);
     },
     { search: '?market=replay&research=replay' },
   );
@@ -697,6 +772,42 @@ test('mobile quote drawer captures only the seeded synthetic replay', async () =
       'none',
     );
   });
+});
+
+test('portfolio amounts and history are readable while the plot downloads', async () => {
+  const api = new Map([
+    [
+      '/api/v1/me/capabilities',
+      { json: { subject: 'anonymous', products: [] } },
+    ],
+  ]);
+  await withOfflinePage(
+    { width: 390, height: 844 },
+    '/portfolio',
+    async (page) => {
+      await page.getByRole('button', { name: '建立管理员会话' }).waitFor();
+      const { promise, resolve } = Promise.withResolvers();
+      const equity = page.getByRole('region', { name: '净权益曲线' });
+      await page.route('**/assets/lightweight-charts-*.js', async (route) => {
+        await promise;
+        await route.fallback();
+      });
+      try {
+        await page.goto(origin + '/portfolio?portfolio=replay', {
+          waitUntil: 'domcontentloaded',
+        });
+        await equity.getByText('200000.000000000000000001 USD').waitFor();
+        await equity.getByText('净权益历史明细').click();
+        await equity.getByText('197700.125000', { exact: true }).waitFor();
+        assert.equal(await equity.locator('canvas').count(), 0);
+      } finally {
+        resolve();
+      }
+      await equity.locator('canvas').first().waitFor();
+      await equity.getByRole('region', { name: '净权益历史表' }).waitFor();
+    },
+    { search: '', api },
+  );
 });
 
 test('mobile portfolio replay renders the equity curve and contains wide holdings', async () => {

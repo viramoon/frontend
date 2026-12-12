@@ -50,15 +50,11 @@ const StrategyDetail = lazy(() =>
   })),
 );
 const FactorCatalog = lazy(() =>
-  loadResearchRoutes().then(({ FactorCatalog }) => ({
+  import('../../features/research/FactorCatalog').then(({ FactorCatalog }) => ({
     default: FactorCatalog,
   })),
 );
-const BacktestRoute = lazy(() =>
-  loadResearchRoutes().then(({ BacktestRoute }) => ({
-    default: BacktestRoute,
-  })),
-);
+const BacktestRoute = lazy(() => import('./BacktestRoute'));
 
 const loadOperationsRoutes = () => import('./OperationsRoutes');
 const IntegrationsRoute = lazy(() =>
@@ -156,7 +152,7 @@ export function AppRoutes({
   operations?: OperationsAdapter;
   marketReplay?: boolean;
 } = {}) {
-  const { pathname } = useLocation();
+  const { pathname, search: query } = useLocation();
   const [search] = useSearchParams();
   const example =
     useMatch(routeRegistry.strategyDetail.path)?.params.id === 'example' &&
@@ -196,10 +192,12 @@ export function AppRoutes({
             {!research && !replay && (example || fixtureRun) ? (
               <ResearchReplayRedirect />
             ) : replayResearch ? (
-              <ReplayRoutes
-                operations={operations}
-                marketReplay={marketReplay}
-              />
+              <RouteErrorBoundary resetKey={pathname + query}>
+                <ReplayRoutes
+                  operations={operations}
+                  marketReplay={marketReplay}
+                />
+              </RouteErrorBoundary>
             ) : (
               <TerminalRoutes
                 key={research?.source ?? 'web'}

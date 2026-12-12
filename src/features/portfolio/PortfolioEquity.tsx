@@ -1,75 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
-import {
-  ColorType,
-  LineSeries,
-  createChart,
-  type UTCTimestamp,
-} from 'lightweight-charts';
+import { lazy, Suspense, useState } from 'react';
 import type { PortfolioEquityPoint } from '../../api/generated/types.gen';
 import { displayDataTime } from '../../components/TerminalStates';
 
-function useEquityPlot(history: PortfolioEquityPoint[]) {
-  const host = useRef<HTMLDivElement>(null);
-  const [hover, setHover] = useState<string>();
-
-  useEffect(() => {
-    const container = host.current;
-    if (
-      !container ||
-      typeof ResizeObserver !== 'function' ||
-      typeof CanvasRenderingContext2D !== 'function'
-    )
-      return;
-
-    const points = new Map<UTCTimestamp, PortfolioEquityPoint>();
-    for (const point of history) {
-      const time = (Date.parse(point.at) / 1000) as UTCTimestamp;
-      if (Number.isFinite(time) && Number.isFinite(Number(point.equity)))
-        points.set(time, point);
-    }
-    if (points.size === 0) return;
-
-    const chart = createChart(container, {
-      autoSize: true,
-      layout: {
-        attributionLogo: false,
-        textColor: '#beb5d2',
-        background: { type: ColorType.Solid, color: '#111022' },
-      },
-      grid: {
-        horzLines: { color: '#302c46' },
-        vertLines: { color: '#302c46' },
-      },
-      rightPriceScale: { visible: false },
-      timeScale: { borderColor: '#44405b' },
-      handleScroll: false,
-      handleScale: false,
-    });
-    const series = chart.addSeries(LineSeries, {
-      color: '#e9bcdf',
-      lineWidth: 2,
-      pointMarkersVisible: true,
-      priceLineVisible: false,
-      lastValueVisible: false,
-    });
-    // The canvas needs approximate coordinates. Readouts use the original strings.
-    series.setData(
-      [...points]
-        .sort(([a], [b]) => a - b)
-        .map(([time, point]) => ({ time, value: Number(point.equity) })),
-    );
-    chart.timeScale().fitContent();
-    chart.subscribeCrosshairMove(({ time }) => {
-      setHover(typeof time === 'number' ? points.get(time)?.at : undefined);
-    });
-    return () => chart.remove();
-  }, [history]);
-
-  return {
-    host,
-    selected: history.find((point) => point.at === hover) ?? history.at(-1),
-  };
-}
+const PortfolioPlot = lazy(() => import('./PortfolioPlot'));
 
 export function PortfolioEquity({
   history,
@@ -78,7 +11,9 @@ export function PortfolioEquity({
   history: PortfolioEquityPoint[];
   currency: string;
 }) {
-  const { host, selected } = useEquityPlot(history);
+  const [hover, setHover] = useState<string>();
+  const selected =
+    history.find((point) => point.at === hover) ?? history.at(-1);
   return (
     <section
       className="portfolio-panel"
@@ -94,7 +29,15 @@ export function PortfolioEquity({
               {selected.equity} {currency}
             </span>
           </p>
-          <div className="portfolio-chart" ref={host} aria-hidden="true" />
+          <Suspense
+            fallback={
+              <div className="portfolio-chart" role="status">
+                正在加载净权益曲线…
+              </div>
+            }
+          >
+            <PortfolioPlot history={history} onHover={setHover} />
+          </Suspense>
           <a
             className="portfolio-note"
             href="https://www.tradingview.com/"
