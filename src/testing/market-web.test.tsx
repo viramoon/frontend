@@ -24,6 +24,8 @@ import type {
   WalRecord,
 } from '../api/generated/types.gen';
 import { createWebMarketAdapter } from '../api/market';
+import { readBook } from '../api/market/quotes';
+import { foldBook, level } from '../api/marketWebModel';
 import { AppRoutes } from '../app/routes/AppRoutes';
 
 const instrument = 'SYNTH.XNAS';
@@ -132,6 +134,76 @@ const rows = [
     payload: { price, quantity: size, side: 'unknown' },
   }),
 ];
+
+it('rejects a zero-size quoted level outside a delta', () => {
+  expect(() => level({ price, quantity: '0.000' })).toThrow();
+});
+
+it('keeps both copies of a conflicting baseline in a cross-page replay', async () => {
+  const first = row(1, asOf, 'book', { kind: 'snapshot', payload: snapshot });
+  const conflict = row(1, asOf, 'book', {
+    kind: 'snapshot',
+    payload: { ...snapshot, asks: [] },
+  });
+  const last: WalRecord = {
+    ...first,
+    position: '130',
+    event: {
+      ...first.event,
+      schema_version: '1.0',
+      kind: 'delta',
+      seq: (BigInt(first.event.seq) + 1n).toString(),
+      payload: { updates: [{ side: 'bid', price, quantity: '2' }] },
+    },
+  };
+  const { event } = await readBook(
+    {
+      kind: 'book',
+      partition: {
+        source,
+        product,
+        channel: 'book',
+        instrument_id: instrument,
+      },
+      window: {
+        records: [first, { ...conflict, position: '2' }, last],
+        policy: access,
+        observedAt: asOf,
+        durable: last.position,
+      },
+    },
+    undefined,
+    undefined,
+    new AbortController().signal,
+  );
+  expect(event).toBeUndefined();
+});
+
+it('distinguishes a repeated snapshot from a conflicting position during historical replay', () => {
+  const first = row(1, asOf, 'book', { kind: 'snapshot', payload: snapshot });
+  const repeated = {
+    ...first,
+    position: '2',
+    event: { ...first.event, receive_ts: nanos('2026-11-21T12:00:01Z') },
+  };
+  expect(foldBook([first, repeated])).toMatchObject({
+    kind: 'snapshot',
+    bids: snapshot.bids,
+  });
+  const conflicting = row(1, asOf, 'book', {
+    kind: 'snapshot',
+    payload: { ...snapshot, bids: [{ price, quantity: '8.00' }] },
+  });
+  expect(foldBook([first, { ...conflicting, position: '2' }])).toBeUndefined();
+  const later = row(3, asOf, 'book', { kind: 'snapshot', payload: snapshot });
+  expect(
+    foldBook([first, { ...conflicting, position: '2' }, later]),
+  ).toMatchObject({
+    kind: 'snapshot',
+    seq: BigInt(later.event.seq),
+  });
+});
+
 const coverage = {
   after: '0',
   through: '5',

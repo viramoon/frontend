@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import { memo, useMemo, type CSSProperties } from 'react';
 import { bookDecimal, type Level } from '../../domain/market/orderBook';
 import { MarketTick } from './MarketTick';
 import './order-book.css';
@@ -6,7 +6,8 @@ import './order-book.css';
 export type DepthMeasure = 'quantity' | 'cumulative';
 
 function decimalPlaces(value: string) {
-  return value.split('.')[1]?.length ?? 0;
+  const point = value.indexOf('.');
+  return point < 0 ? 0 : value.length - point - 1;
 }
 
 function exactText(value: bigint, places: number) {
@@ -18,23 +19,18 @@ function exactText(value: bigint, places: number) {
   return `${sign}${digits.slice(0, -places)}.${digits.slice(-places)}`;
 }
 
-function ladderRows(
-  levels: readonly Level[],
-  side: 'bid' | 'ask',
-  places: number,
-) {
-  const ordered = levels.map((level) => ({
-    ...level,
-    priceKey: bookDecimal(level.price),
-  }));
-  ordered.sort((left, right) => {
-    if (left.priceKey === right.priceKey) return 0;
-    const byPrice = left.priceKey < right.priceKey ? -1 : 1;
-    return side === 'ask' ? byPrice : -byPrice;
-  });
+function quantityPlaces(levels: readonly Level[]) {
+  return levels.reduce(
+    (max, level) => Math.max(max, decimalPlaces(level.quantity)),
+    0,
+  );
+}
 
+// BookState stores each side in validated best-first order. Accumulate in
+// that order, then reverse only the visual placement of the ask rows.
+function ladderRows(levels: readonly Level[], places: number) {
   let cumulative = 0n;
-  return ordered.map(({ price, quantity }, index) => {
+  return levels.map(({ price, quantity }, index) => {
     const quantityKey = bookDecimal(quantity, places);
     cumulative += quantityKey;
     return { price, quantity, quantityKey, cumulative, rank: index + 1 };
@@ -45,6 +41,44 @@ function barLength(value: bigint, maximum: bigint) {
   if (value <= 0n || maximum === 0n) return '0%';
   return `max(1px, ${exactText((value * 10_000n) / maximum, 2)}%)`;
 }
+
+const LadderRow = memo(function LadderRow({
+  side,
+  rank,
+  price,
+  quantity,
+  amount,
+  maximum,
+  cumulativePlaces,
+}: Level & {
+  side: 'bid' | 'ask';
+  rank: number;
+  amount: bigint;
+  maximum: bigint;
+  cumulativePlaces?: number;
+}) {
+  return (
+    <tr
+      data-side={side}
+      style={{ '--book-depth': barLength(amount, maximum) } as CSSProperties}
+    >
+      <th scope="row">
+        {side === 'bid' ? '买' : '卖'} {rank}
+      </th>
+      <td>
+        <MarketTick value={price} />
+      </td>
+      <td>
+        <MarketTick value={quantity} />
+      </td>
+      {cumulativePlaces !== undefined && (
+        <td>
+          <MarketTick value={exactText(amount, cumulativePlaces)} />
+        </td>
+      )}
+    </tr>
+  );
+});
 
 export function OrderBookLadder({
   bids,
@@ -63,12 +97,11 @@ export function OrderBookLadder({
   measure: DepthMeasure;
   setMeasure: (measure: DepthMeasure) => void;
 }) {
-  const places = [...bids, ...asks].reduce(
-    (max, level) => Math.max(max, decimalPlaces(level.quantity)),
-    0,
-  );
-  const bidRows = ladderRows(bids, 'bid', places);
-  const askRows = ladderRows(asks, 'ask', places);
+  const bidPlaces = useMemo(() => quantityPlaces(bids), [bids]);
+  const askPlaces = useMemo(() => quantityPlaces(asks), [asks]);
+  const places = Math.max(bidPlaces, askPlaces);
+  const bidRows = useMemo(() => ladderRows(bids, places), [bids, places]);
+  const askRows = useMemo(() => ladderRows(asks, places), [asks, places]);
   const bestBid = bidRows[0]?.price;
   const bestAsk = askRows[0]?.price;
   const spreadPlaces = Math.max(
@@ -96,28 +129,16 @@ export function OrderBookLadder({
     side: 'bid' | 'ask',
   ) {
     return rows.map((row) => (
-      <tr
+      <LadderRow
         key={row.rank}
-        data-side={side}
-        style={
-          { '--book-depth': barLength(row[valueKey], maximum) } as CSSProperties
-        }
-      >
-        <th scope="row">
-          {side === 'bid' ? '买' : '卖'} {row.rank}
-        </th>
-        <td>
-          <MarketTick value={row.price} />
-        </td>
-        <td>
-          <MarketTick value={row.quantity} />
-        </td>
-        {cumulative && (
-          <td>
-            <MarketTick value={exactText(row.cumulative, places)} />
-          </td>
-        )}
-      </tr>
+        side={side}
+        rank={row.rank}
+        price={row.price}
+        quantity={row.quantity}
+        amount={row[valueKey]}
+        maximum={maximum}
+        cumulativePlaces={cumulative ? places : undefined}
+      />
     ));
   }
 

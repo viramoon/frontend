@@ -63,11 +63,33 @@ export function openMarketStream({
     socket.close();
   }
 
+  function reconnect() {
+    checking = false;
+    if (track.indexed) after = baseline;
+    state = waitingForBook;
+    onUnavailable();
+    retry.schedule();
+  }
+
   function connect() {
     const url = new URL('/api/v1/stream/market', window.location.origin);
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-    const connection = new WebSocket(url);
+    let connection: WebSocket;
+    try {
+      connection = new WebSocket(url);
+    } catch {
+      reconnect();
+      return;
+    }
+    function retryConnection() {
+      // The server has already refused or dropped this subscription.
+      // Ignore queued messages and the subsequent close notification.
+      socket = undefined;
+      connection.close();
+      reconnect();
+    }
     let confirmed = false;
+    let replaying = state.kind === 'current';
     socket = connection;
     lastActivity = Date.now();
     connection.onopen = () => {
@@ -77,20 +99,22 @@ export function openMarketStream({
         ...track.partition,
         after: after.toString(),
       };
-      connection.send(JSON.stringify(command));
+      try {
+        connection.send(JSON.stringify(command));
+      } catch {
+        retryConnection();
+      }
     };
     connection.onclose = () => {
       if (stopped || socket !== connection) return;
       socket = undefined;
-      if (track.indexed) after = baseline;
       if (checking) {
+        if (track.indexed) after = baseline;
         checking = false;
         connect();
         return;
       }
-      state = waitingForBook;
-      onUnavailable();
-      retry.schedule();
+      reconnect();
     };
     connection.onmessage = ({ data }) => {
       if (stopped || socket !== connection) return;
@@ -101,6 +125,7 @@ export function openMarketStream({
           const checkpoint = u64(message.after);
           if (checkpoint < after) throw new Error('Regressed checkpoint');
           after = checkpoint;
+          if (checkpoint >= durable) replaying = false;
           lastActivity = Date.now();
           retry.reset();
           if (!confirmed) {
@@ -110,6 +135,13 @@ export function openMarketStream({
           return;
         }
         if (message.type === 'error') {
+          if (
+            message.code === 'finance_unavailable' ||
+            message.code === 'subscription_quota_exceeded'
+          ) {
+            retryConnection();
+            return;
+          }
           stop();
           if (message.code === 'authorization_revoked') onDenied();
           else onUnavailable();
@@ -128,8 +160,13 @@ export function openMarketStream({
         if (
           prior &&
           (epoch < prior.epoch || (epoch === prior.epoch && seq <= prior.seq))
-        )
-          return;
+        ) {
+          // A REST seed can already include this prefix. Once the stream
+          // catches up it must remain strictly ordered on this connection.
+          if (replaying) return;
+          throw new Error('Regressed book position');
+        }
+        replaying = false;
         const next = bookEvent(event, state);
         if (!next) return;
         state = applyBookEvent(state, next);
