@@ -47,7 +47,10 @@ export function u64(value: unknown): bigint {
 }
 
 export function wireTime(value: string) {
-  const nanos = u64(value);
+  return formatNanos(u64(value));
+}
+
+function formatNanos(nanos: bigint) {
   const second = nanos / 1_000_000_000n;
   const fraction = (nanos % 1_000_000_000n).toString().padStart(9, '0');
   return (
@@ -83,13 +86,79 @@ export function level(value: BookLevel) {
 
 export function checkPolicy(access: ProductPolicy, policy: ProductPolicy) {
   if (
-    !access.display_live ||
-    !access.record_local ||
+    access.display_live !== true ||
+    access.record_local !== true ||
+    !access.license ||
     access.source !== policy.source ||
     access.product !== policy.product ||
     access.license !== policy.license
   )
     throw new Error('Market policy changed');
+}
+
+function matchesVenue(event: Event) {
+  const separator = event.instrument_id.lastIndexOf('.');
+  return (
+    separator > 0 &&
+    !!event.venue &&
+    event.instrument_id.slice(separator + 1) === event.venue
+  );
+}
+
+// A product WAL can contain several partitions and v2 control events.
+// Validate its provenance before exposing a checkpoint or building a track.
+export function checkRecord(record: WalRecord, policy: ProductPolicy) {
+  const { event } = record;
+  const context =
+    event.kind === 'perpetual_context' ||
+    event.kind === 'funding_rate' ||
+    event.kind === 'open_interest';
+  const control =
+    event.kind === 'gap' ||
+    event.kind === 'reset' ||
+    event.kind === 'heartbeat' ||
+    event.kind === 'status';
+  const validVersion =
+    event.schema_version === '1.0'
+      ? control ||
+        event.kind === 'snapshot' ||
+        event.kind === 'delta' ||
+        event.kind === 'trade' ||
+        event.kind === 'bar_closed' ||
+        event.kind === 'correction'
+      : event.schema_version === '2.0' &&
+        event.asset_kind === 'perpetual' &&
+        (context || control);
+  const epoch = u64(event.epoch);
+  const seq = u64(event.seq);
+  if (
+    !validVersion ||
+    event.source !== policy.source ||
+    event.product !== policy.product ||
+    event.license !== policy.license ||
+    !matchesVenue(event) ||
+    !event.channel ||
+    u64(record.generation) === 0n ||
+    epoch === 0n ||
+    (event.kind === 'reset' && seq !== 0n)
+  )
+    throw new Error('Inconsistent WAL record');
+  if (event.kind === 'correction') {
+    const targetEpoch = u64(event.payload.target_epoch);
+    const targetSeq = u64(event.payload.target_seq);
+    if (
+      u64(event.revision) === 0n ||
+      targetEpoch === 0n ||
+      targetEpoch > epoch ||
+      (targetEpoch === epoch && targetSeq >= seq)
+    )
+      throw new Error('Invalid WAL correction target');
+  } else if (event.revision !== '0') {
+    throw new Error('Only corrections can change a revision');
+  }
+  u64(event.receive_ts);
+  if (event.exchange_ts !== null) u64(event.exchange_ts);
+  u64(event.first_available_ts);
 }
 
 export function checkView(view: MarketViewMetadata, track: Track) {
@@ -108,7 +177,7 @@ export function matches(event: Event, track: Track) {
     event.license === window.policy.license &&
     event.schema_version ===
       (event.kind === 'perpetual_context' ? '2.0' : '1.0') &&
-    event.instrument_id.split('.').at(-1) === event.venue
+    matchesVenue(event)
   );
 }
 
@@ -161,23 +230,42 @@ export function marketInstrument(
   };
 }
 
+type PartitionRows = {
+  records: WalRecord[];
+  track?: Track;
+  first?: bigint;
+};
+
 export function marketTracks(windows: readonly ProductWindow[]) {
   const instruments = new Map<string, MarketInstrument>();
-  const tracks = new Map<string, Track>();
+  const tracks: Track[] = [];
   for (const window of windows) {
+    // Controls and corrections can precede the first displayable record.
+    // Keep their original WAL order and share record objects with the cache.
+    const partitions = new Map<string, Map<string, PartitionRows>>();
     for (const record of window.records) {
-      const event = record.event;
-      const { instrument_id, asset_kind, kind } = event;
+      const { event } = record;
+      const { instrument_id, asset_kind, kind, channel } = event;
       if (asset_kind === 'option') continue;
-      if (!instruments.has(instrument_id)) {
+      let channels = partitions.get(instrument_id);
+      if (!channels) {
         const instrument = marketInstrument(
           instrument_id,
           asset_kind,
-          event.product,
+          window.policy.product,
         );
         if (!instrument) continue;
-        instruments.set(instrument_id, instrument);
+        if (!instruments.has(instrument_id))
+          instruments.set(instrument_id, instrument);
+        channels = new Map();
+        partitions.set(instrument_id, channels);
       }
+      let group = channels.get(channel);
+      if (!group) {
+        group = { records: [] };
+        channels.set(channel, group);
+      }
+      group.records.push(record);
       if (
         kind !== 'snapshot' &&
         kind !== 'trade' &&
@@ -185,24 +273,31 @@ export function marketTracks(windows: readonly ProductWindow[]) {
         kind !== 'perpetual_context'
       )
         continue;
-      const trackKind = kind === 'snapshot' ? bookKind(event.channel) : kind;
-      const partition = {
-        source: event.source,
-        product: event.product,
-        instrument_id,
-        channel: event.channel,
-      };
-      const key = JSON.stringify(partition);
-      const track = tracks.get(key) ?? { kind: trackKind, partition, window };
-      if (!matches(event, track)) continue;
-      const day = wireTime(event.first_available_ts).slice(0, 10);
-      if (!track.availableFrom || day < track.availableFrom)
-        track.availableFrom = day;
-      if (kind === 'snapshot') track.snapshot = record;
-      tracks.set(key, track);
+      if (!group.track) {
+        group.track = {
+          kind: kind === 'snapshot' ? bookKind(channel) : kind,
+          partition: {
+            source: window.policy.source,
+            product: window.policy.product,
+            instrument_id,
+            channel,
+          },
+          window: { ...window, records: group.records },
+        };
+        tracks.push(group.track);
+      }
+      const available = u64(event.first_available_ts);
+      if (group.first === undefined || available < group.first) {
+        group.first = available;
+        group.track.availableFrom = wireTime(event.first_available_ts).slice(
+          0,
+          10,
+        );
+      }
+      if (kind === 'snapshot') group.track.snapshot = record;
     }
   }
-  return { instruments, tracks: [...tracks.values()] };
+  return { instruments, tracks };
 }
 
 export function selectionTracks(
@@ -269,14 +364,16 @@ export function historyRows(
   return rows;
 }
 
-export function barRows(records: readonly WalRecord[], track: Track) {
-  const bars = new Map<string, ChartBar>();
+export function barRows(
+  records: readonly WalRecord[],
+  track: Track,
+  recent?: number,
+): ChartBar[] {
+  const bars = new Map<bigint, Omit<ChartBar, 'time'>>();
   for (const event of historyRows(records, track, 'bar_closed').values()) {
     if (event.kind !== 'bar_closed') continue;
     const { open_ts, open, high, low, close, volume } = event.payload;
-    const time = wireTime(open_ts);
-    bars.set(time, {
-      time,
+    bars.set(u64(open_ts), {
       open: decimal(open),
       high: decimal(high),
       low: decimal(low),
@@ -284,7 +381,16 @@ export function barRows(records: readonly WalRecord[], track: Track) {
       volume: decimal(volume),
     });
   }
-  return [...bars.values()].sort((a, b) => a.time.localeCompare(b.time));
+  // Validate the full series, formatting only the timestamps actually shown.
+  const times = [...bars.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const selected =
+    recent === undefined
+      ? times
+      : times.slice(Math.max(0, times.length - recent));
+  return selected.map((time) => ({
+    time: formatNanos(time),
+    ...bars.get(time)!,
+  }));
 }
 
 export function tradeTime(event: Pick<Event, 'exchange_ts' | 'receive_ts'>) {

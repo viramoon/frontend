@@ -2,6 +2,7 @@ import { marketWal, marketWatermarks } from '../generated/sdk.gen';
 import type { MarketTradesData, ProductPolicy } from '../generated/types.gen';
 import {
   checkPolicy,
+  checkRecord,
   matches,
   u64,
   type ProductWindow,
@@ -79,6 +80,7 @@ export async function readWindow(
     )
       throw new Error('Incomplete WAL page');
     signal.throwIfAborted();
+    for (const record of data.records) checkRecord(record, policy);
     records.push(...data.records);
     after = String(end);
     // Keep verified progress for a later retry. Publish only at the fixed cutoff.
@@ -90,8 +92,10 @@ export async function readWindow(
 export function viewWindow(
   track: Track,
 ): MarketTradesData['query'] & { channel: string } {
-  const rows = [...track.window.records].reverse();
-  const last = rows.find(({ event }) => matches(event, track));
+  const rows = track.window.records;
+  let index = rows.length - 1;
+  while (index >= 0 && !matches(rows[index].event, track)) index--;
+  const last = rows[index];
   // A sparse partition can have its latest confirmed record outside the default
   // recent product page. Report the page that contains that known record.
   if (

@@ -2,7 +2,7 @@ import type { InstrumentStatus } from './generated/types.gen';
 import {
   decimal,
   historyRows,
-  tradeTime,
+  wireTime,
   u64,
   type Track,
 } from './marketWebModel';
@@ -59,33 +59,55 @@ function newestTradeFirst(left: string, right: string) {
       : 1;
 }
 
+type Sample = { id: string; time: bigint; price: string };
+
+function newer(a: Sample, b: Sample, trade: boolean) {
+  return (
+    a.time > b.time ||
+    (trade && a.time === b.time && newestTradeFirst(a.id, b.id) < 0)
+  );
+}
+
 function sampleForTrack(track: Track) {
   if (track.kind !== 'trade' && track.kind !== 'bar_closed') return;
   try {
-    const rows = new Map<string, { asOf: string; price: string }>();
+    const trade = track.kind === 'trade';
+    let latest: Sample | undefined;
+    let previous: Sample | undefined;
     for (const [id, event] of historyRows(
       track.window.records,
       track,
       track.kind,
     )) {
-      const asOf = tradeTime(event);
-      if (event.kind === 'trade') {
-        rows.set(id, { asOf, price: decimal(event.payload.price) });
-      } else if (event.kind === 'bar_closed') {
-        rows.set(asOf, { asOf, price: decimal(event.payload.close) });
+      if (event.kind !== 'trade' && event.kind !== 'bar_closed') continue;
+      const current = {
+        id,
+        time: u64(event.exchange_ts ?? event.receive_ts),
+        price: decimal(
+          event.kind === 'trade' ? event.payload.price : event.payload.close,
+        ),
+      };
+      // Equal bar times represent the same close. Equal trade times can
+      // represent distinct observations, ordered by their F1 position.
+      if (!latest || newer(current, latest, trade)) {
+        previous = latest;
+        latest = current;
+      } else if (!trade && current.time === latest.time) {
+        latest = current;
+      } else if (
+        !previous ||
+        newer(current, previous, trade) ||
+        (!trade && current.time === previous.time)
+      ) {
+        previous = current;
       }
     }
-    const [latest, previous] = [...rows].sort(
-      ([leftId, left], [rightId, right]) =>
-        right.asOf.localeCompare(left.asOf) ||
-        (track.kind === 'trade' ? newestTradeFirst(leftId, rightId) : 0),
-    );
     if (!latest) return;
-    const { asOf, price } = latest[1];
+    const { price } = latest;
     return {
       price,
-      asOf,
-      change: previous ? decimalChange(price, previous[1].price) : undefined,
+      asOf: wireTime(latest.time.toString()),
+      change: previous ? decimalChange(price, previous.price) : undefined,
       changeBasis: track.kind === 'trade' ? '较前笔' : '较同周期前收',
       source: `${track.partition.source} · ${track.partition.product} · ${track.kind === 'trade' ? '成交' : '收盘'}`,
     };

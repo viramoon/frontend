@@ -201,3 +201,47 @@ it('keeps the highest trade revision and its clock across page boundaries and WA
     )[0].time,
   ).toBe('2026-02-02T02:40:02.000000000Z');
 });
+
+it('uses the two newest distinct bar times after out-of-order and repeated closes', () => {
+  const bar = (seq: string, seconds: string, close: string): WalRecord => {
+    const record = trade(seq, close, seconds);
+    return {
+      ...record,
+      event: {
+        ...record.event,
+        kind: 'bar_closed',
+        payload: {
+          open_ts: ((BigInt(seconds) - 60n) * 1000000000n).toString(),
+          open: close,
+          close,
+          high: close,
+          low: close,
+          volume: '2',
+        },
+      },
+    };
+  };
+  const records = [
+    bar('1', '1770000120', '110'),
+    bar('2', '1770000000', '91'),
+    bar('3', '1770000060', '100'),
+    bar('4', '1770000120', '105'),
+    bar('5', '1770000060', '101'),
+    bar('6', '1769999940', '92'),
+  ];
+  const track: Track = {
+    kind: 'bar_closed',
+    partition,
+    window: {
+      policy,
+      records,
+      durable: '6',
+      observedAt: '2026-02-02T02:42:00Z',
+    },
+  };
+  expect(
+    readMarketBenchmarks([track], new Map(), false).get('BTC'),
+  ).toMatchObject({
+    sample: { price: '105', change: '+4', changeBasis: '较同周期前收' },
+  });
+});
