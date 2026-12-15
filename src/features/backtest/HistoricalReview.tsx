@@ -18,7 +18,11 @@ import {
   ReviewFillsTable,
   ReviewMarketChart,
 } from '../../components/BacktestTradeReview';
-import type { ReviewFill } from '../../domain/backtestReview';
+import { useAdminProduct, useAdminSession } from '../../hooks/useAdminProduct';
+import type {
+  ReviewFill,
+  ReviewMarketState,
+} from '../../domain/backtestReview';
 
 const pageLimit = 50;
 
@@ -45,8 +49,12 @@ export function HistoricalReview({
     queryKey: [...queryKey, 'series'],
     queryFn: ({ signal }) => readBacktestReview(id, signal),
   });
+  const session = useAdminSession();
+  const access = useAdminProduct('restricted_market_data', !!session);
+  const allowed = !session || (access.isSuccess && access.data === true);
   const bars = useQuery({
-    queryKey: [...queryKey, 'bars', instrument, anchor],
+    enabled: allowed,
+    queryKey: [...queryKey, 'bars', instrument, anchor, access.generation],
     queryFn: ({ signal }) =>
       readBacktestReviewBars(
         id,
@@ -56,9 +64,19 @@ export function HistoricalReview({
     gcTime: 0,
     staleTime: 0,
   });
-  const market = readReviewMarketState(bars);
+  const market: ReviewMarketState = allowed
+    ? readReviewMarketState(bars)
+    : {
+        kind: access.offline
+          ? 'offline'
+          : access.isError
+            ? 'error'
+            : access.isPending
+              ? 'loading'
+              : 'denied',
+      };
   const barRange =
-    bars.isSuccess && bars.data.state === 'available'
+    allowed && bars.isSuccess && bars.data.state === 'available'
       ? {
           start: bars.data.bars.at(0)?.session,
           end: bars.data.bars.at(-1)?.session,
@@ -137,7 +155,7 @@ export function HistoricalReview({
           state={market.kind === 'ready' ? { ...market, source } : market}
           fills={markerFills}
           selectedIds={selectedFill ? [selectedFill.id] : undefined}
-          retry={() => void bars.refetch()}
+          retry={() => void (allowed ? bars.refetch() : access.refetch())}
         />
         {market.kind === 'ready' && (
           <BacktestReviewNotice

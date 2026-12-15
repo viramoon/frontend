@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
-import { hasAdminProduct } from '../../api/adminWeb';
+import { useAdminSession } from '../../hooks/useAdminProduct';
 import { WebRequestError } from '../../api';
 import {
   eventDateQuery,
@@ -78,15 +78,12 @@ export function useCalendarView(
     queryKey: ['market-calendar', 'external'],
     queryFn: ({ signal }) => readExternalCalendar(signal),
   });
-  const access = useQuery({
-    ...options,
-    enabled: withHoldings,
-    queryKey: ['u4-access', 'portfolio'],
-    queryFn: ({ signal }) => hasAdminProduct('portfolio', signal),
-  });
+  const products = useAdminSession()?.products;
+  const canReadHoldings =
+    withHoldings && products?.includes('portfolio') === true;
   const positions = useQuery({
     ...options,
-    enabled: withHoldings && access.isSuccess && access.data === true,
+    enabled: canReadHoldings,
     queryKey: ['market-calendar', 'portfolio-symbols'],
     queryFn: ({ signal }) => portfolioSymbols(signal),
   });
@@ -108,12 +105,7 @@ export function useCalendarView(
     events: [...events.values()],
     watching: [
       ...(saved ?? []),
-      ...(withHoldings &&
-      access.isSuccess &&
-      access.data === true &&
-      positions.isSuccess
-        ? positions.data
-        : []),
+      ...(canReadHoldings && positions.isSuccess ? positions.data : []),
     ],
     loading: rules.isPending && external.isPending,
     rulesUnavailable: rules.isError,

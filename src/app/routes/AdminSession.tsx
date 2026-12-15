@@ -1,0 +1,96 @@
+import {
+  onlineManager,
+  QueryClientContext,
+  type QueryKey,
+} from '@tanstack/react-query';
+import { useContext, useLayoutEffect, useState, type ReactNode } from 'react';
+import { observeAdminSession, type SessionEvent } from '../../api/adminWeb';
+import type { Product } from '../../api/generated/types.gen';
+
+import {
+  accessKey,
+  AdminSessionContext,
+  type Session,
+} from '../../hooks/useAdminProduct';
+
+function privateQuery({
+  queryKey: [group, source, part],
+}: {
+  queryKey: QueryKey;
+}) {
+  return (
+    ((group === 'research' || group === 'u4' || group === 'portfolio') &&
+      source === 'web') ||
+    group === 'options-web' ||
+    group === 'market-calendar' ||
+    (group === 'backtest-review' && part === 'bars')
+  );
+}
+
+export function AdminSession({ children }: { children: ReactNode }) {
+  const client = useContext(QueryClientContext);
+  const [session, setSession] = useState<Session>(() => ({
+    generation: 0,
+    offline: !onlineManager.isOnline(),
+  }));
+  useLayoutEffect(() => {
+    if (!client) return;
+    const replace = (
+      products?: Product[],
+      current?: Product,
+      failed = false,
+    ) => {
+      // Removing a query cancels its retryer, including requests whose
+      // underlying adapter does not consume the abort signal.
+      client.removeQueries({ predicate: privateQuery });
+      client.removeQueries({ queryKey: accessKey, type: 'inactive' });
+      for (const query of client
+        .getQueryCache()
+        .findAll({ queryKey: accessKey })) {
+        const product = query.queryKey[1] as Product;
+        if (product === current) continue;
+        void client.cancelQueries({ queryKey: query.queryKey, exact: true });
+        client.setQueryData(
+          query.queryKey,
+          products?.includes(product) ?? false,
+        );
+      }
+      setSession((previous) => ({
+        generation: previous.generation + 1,
+        offline: !onlineManager.isOnline(),
+        products,
+        failed,
+      }));
+    };
+    const receive = (event: SessionEvent) => {
+      if (event.kind === 'check') {
+        replace(event.products, event.product, !event.products);
+      } else {
+        if (event.kind === 'login') replace();
+        void client.invalidateQueries({ queryKey: accessKey });
+      }
+    };
+    let stop = onlineManager.isOnline()
+      ? observeAdminSession(receive)
+      : undefined;
+    const unsubscribe = onlineManager.subscribe((online) => {
+      if (!online) {
+        stop?.();
+        replace();
+      } else {
+        stop = observeAdminSession(receive);
+        setSession((previous) => ({ ...previous, offline: false }));
+        void client.invalidateQueries({ queryKey: accessKey });
+      }
+    });
+    return () => {
+      unsubscribe();
+      stop?.();
+    };
+  }, [client]);
+  return (
+    <AdminSessionContext.Provider value={session}>
+      {children}
+    </AdminSessionContext.Provider>
+  );
+}

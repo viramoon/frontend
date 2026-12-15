@@ -1,6 +1,6 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { FormEvent, ReactNode } from 'react';
-import { hasAdminProduct, openAdminSession } from '../../api/adminWeb';
+import { Fragment, type FormEvent, type ReactNode } from 'react';
+import { openAdminSession } from '../../api/adminWeb';
+import { useAdminProduct } from '../../hooks/useAdminProduct';
 import type { Product } from '../../api/generated/types.gen';
 import { OperationError } from '../../domain/operations';
 import {
@@ -12,25 +12,17 @@ export function AdminProductAccess({
   title,
   children,
   deniedFallback,
-  resetTest,
   product,
   heading: Heading = 'h1',
 }: {
   title: string;
   children: ReactNode;
   deniedFallback?: ReactNode;
-  resetTest?: () => void;
   product: Product;
   heading?: 'h1' | 'h2';
 }) {
-  const client = useQueryClient();
-  const access = useQuery({
-    queryKey: ['u4-access', product],
-    queryFn: ({ signal }) => hasAdminProduct(product, signal),
-    staleTime: 0,
-    refetchInterval: 30_000,
-  });
-  const { pending, error, message, run } = useOperation(access.refetch);
+  const access = useAdminProduct(product);
+  const { pending, error, message, run } = useOperation();
 
   function login(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -42,17 +34,12 @@ export function AdminProductAccess({
     void run(async () => {
       if (!token) throw new OperationError('invalid');
       await openAdminSession(token);
-      client.removeQueries({ queryKey: ['u4', 'web'] });
-      resetTest?.();
-      await client.invalidateQueries({
-        queryKey: ['u4-access'],
-        refetchType: 'none',
-      });
     }, '会话请求已完成，请核对权限。');
   }
 
   if (access.isSuccess) {
-    if (access.data) return children;
+    if (access.data)
+      return <Fragment key={access.generation}>{children}</Fragment>;
     if (deniedFallback) return deniedFallback;
   }
   return (
@@ -61,7 +48,9 @@ export function AdminProductAccess({
       aria-labelledby="notification-access-title"
     >
       <Heading id="notification-access-title">{title}</Heading>
-      {access.isPending || access.isError ? (
+      {access.offline ? (
+        <p role="status">网络离线，恢复连接后将重新核对管理员会话。</p>
+      ) : access.isPending || access.isError ? (
         <OperationsReadState
           failed={access.isError}
           retry={() => void access.refetch()}

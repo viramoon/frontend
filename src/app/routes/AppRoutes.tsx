@@ -23,6 +23,8 @@ import {
 } from '../../domain/research/adapter';
 import { useRunSubmission } from '../../features/research/useRunSubmission';
 import { AdminProductAccess } from './AdminProductAccess';
+import { AdminSession } from './AdminSession';
+import { useAdminSession } from '../../hooks/useAdminProduct';
 import { InstrumentSearch } from './InstrumentSearch';
 import { MarketRoute } from './MarketRoutes';
 import { MarketSession } from './MarketSession';
@@ -143,6 +145,14 @@ function useResearchSubmission(adapter: ResearchAdapter) {
   });
 }
 
+function SessionProviders({ children }: { children: ReactNode }) {
+  return (
+    <AdminSession>
+      <MarketSession>{children}</MarketSession>
+    </AdminSession>
+  );
+}
+
 export function AppRoutes({
   research,
   operations,
@@ -173,7 +183,7 @@ export function AppRoutes({
     search.get('market') === 'replay' ||
     (researchPage && (replayResearch || research?.source === 'fixture'));
   return (
-    <MarketSession>
+    <SessionProviders>
       <SymbolSession replay={actionReplay}>
         <a className="skip-link" href="#workspace">
           跳至主要内容
@@ -210,7 +220,7 @@ export function AppRoutes({
           </Suspense>
         </main>
       </SymbolSession>
-    </MarketSession>
+    </SessionProviders>
   );
 }
 
@@ -224,12 +234,18 @@ function TerminalRoutes({
   const params = new URLSearchParams(search);
   const replay = marketReplay || params.get('market') === 'replay';
   const submission = useResearchSubmission(research);
-  const [emailTestKey, setEmailTestKey] = useState<string | null>(null);
+  const generation = useAdminSession()?.generation;
+  const [emailTest, setEmailTest] = useState<{
+    generation?: number;
+    key: string;
+  }>();
+  const emailTestKey =
+    emailTest?.generation === generation ? (emailTest?.key ?? null) : null;
+  function setEmailTestKey(key: string | null) {
+    setEmailTest(key ? { generation, key } : undefined);
+  }
 
-  const operationsProps = {
-    operations,
-    resetTest: () => setEmailTestKey(null),
-  };
+  const operationsProps = { operations };
   function researchAccess(title: string, body: ReactNode) {
     return guarded ? (
       <AdminProductAccess title={title} product="strategy_research">

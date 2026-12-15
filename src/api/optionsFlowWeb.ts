@@ -164,7 +164,7 @@ function isObservation(item: OptionFlowObservation | undefined, conId: number) {
 }
 
 const fetchAuthorized: typeof fetch = async (input, init) => {
-  const response = await fetch(input, init);
+  const response = await privateOptions.fetch(input, init);
   if (response.status !== 401 && response.status !== 403) return response;
   // Revoke display rights on receipt of the status, even if the peer never
   // finishes its error body. Preserve the status for the generated REST client.

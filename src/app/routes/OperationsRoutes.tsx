@@ -16,24 +16,19 @@ import { AdminProductAccess } from './AdminProductAccess';
 
 type OperationsProps = {
   operations?: OperationsAdapter;
-  resetTest: () => void;
 };
 
-export function IntegrationsRoute({ operations, resetTest }: OperationsProps) {
+export function IntegrationsRoute({ operations }: OperationsProps) {
   return operations ? (
     <Integrations adapter={operations.integrations} fixture />
   ) : (
-    <AdminProductAccess
-      title="接口设置"
-      product="integrations"
-      resetTest={resetTest}
-    >
+    <AdminProductAccess title="接口设置" product="integrations">
       <WebIntegrations adapter={webIntegrations} />
     </AdminProductAccess>
   );
 }
 
-export function AlertsRoute({ operations, resetTest }: OperationsProps) {
+export function AlertsRoute({ operations }: OperationsProps) {
   const alerts = (
     <Alerts
       adapter={operations?.alerts ?? webAlerts}
@@ -43,11 +38,7 @@ export function AlertsRoute({ operations, resetTest }: OperationsProps) {
   return operations ? (
     alerts
   ) : (
-    <AdminProductAccess
-      title="事件"
-      product="notifications"
-      resetTest={resetTest}
-    >
+    <AdminProductAccess title="事件" product="notifications">
       {alerts}
     </AdminProductAccess>
   );
@@ -55,7 +46,6 @@ export function AlertsRoute({ operations, resetTest }: OperationsProps) {
 
 export function NotificationsRoute({
   operations,
-  resetTest,
   testKey,
   setTestKey,
 }: OperationsProps & {
@@ -73,17 +63,13 @@ export function NotificationsRoute({
   return operations ? (
     notifications
   ) : (
-    <AdminProductAccess
-      title="通知设置"
-      product="notifications"
-      resetTest={resetTest}
-    >
+    <AdminProductAccess title="通知设置" product="notifications">
       {notifications}
     </AdminProductAccess>
   );
 }
 
-export function SystemRoute({ operations, resetTest }: OperationsProps) {
+export function SystemRoute({ operations }: OperationsProps) {
   return operations ? (
     <SystemDetails read={operations.readSystem} fixture />
   ) : (
@@ -93,7 +79,6 @@ export function SystemRoute({ operations, resetTest }: OperationsProps) {
         title="外部依赖、备份与采集质量"
         product="integrations"
         heading="h2"
-        resetTest={resetTest}
       >
         <DependencyHealth />
         <WebRecovery adapter={webRecovery} />
