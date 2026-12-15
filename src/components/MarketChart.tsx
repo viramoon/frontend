@@ -6,7 +6,7 @@ import type {
   ChartPriceLevel,
   ChartTimeEvent,
 } from '../domain/market/chart';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   DataState,
   displayDataTime,
@@ -54,9 +54,11 @@ function ExactValueTooltip({
   const comparisonBar = comparison?.bars.find(
     (row) => canvasTime(row.time) === canvasTime(bar.time),
   );
-  const activeMarkers = markers?.filter(
-    ({ barTime }) => canvasTime(barTime) === canvasTime(bar.time),
-  );
+  const activeMarkers = useMemo(() => {
+    if (!markers?.length) return;
+    const time = canvasTime(bar.time);
+    return markers.filter(({ barTime }) => canvasTime(barTime) === time);
+  }, [bar.time, markers]);
   return (
     <div className="market-chart-reading" id={id}>
       <div className="market-chart-reading-heading">

@@ -78,7 +78,7 @@ W2a REST WAL 可返回新事件。永续摘要沿用 `/market/derivatives` 中�
 
 [原导入入口](marketWeb.ts) 继续导出 `createWebMarketAdapter`。适配器的目录、会话与选中标的状态集中在 [market/index.ts](market/index.ts)。[selection.ts](market/selection.ts) 汇总所选标的的读取结果与拒绝状态，[quotes.ts](market/quotes.ts)、[trades.ts](market/trades.ts) 和 [bars.ts](market/bars.ts) 分别处理报价与盘口、逐笔、K 线与指标。[wal.ts](market/wal.ts) 验证产品窗口和位置，[request.ts](market/request.ts) 提供共用的请求选项与分页读取。
 
-K 线发布序列经生成客户端读取 `GET /api/v1/market/chart`。浏览器从获准显示的 WAL 产品选择标的、来源和产品，并核对返回的周期、复权口径和许可。指标请求采用 finance 已有的版本化配置，精确数值、预热和缺值按发布顺序读取。对应周期未发布时，已验证的 WAL 或授权发布细周期可用于完整时间桶聚合。基准读取与主图分别校验来源。比较基准时优先查目标周期的发布序列。该周期不支持直接查询、返回 404 或经验证为空时，再查获准的原生分区和更细周期。单次比较读取不会重复查询同一发布序列。授权拒绝、服务故障和来源校验失败会终止本次比较。取消后丢弃迟到结果。已有回测成交使用同源作业详情 GET 并按标的、币种和时间匹配。[行情终端](../features/market/README.md)
+K 线发布序列经生成客户端读取 `GET /api/v1/market/chart`。浏览器从获准显示的 WAL 产品选择标的、来源和产品，并核对返回的周期、复权口径和许可。指标请求采用 finance 已有的版本化配置，精确数值、预热和缺值按发布顺序读取。对应周期未发布时，已验证的 WAL 或授权发布细周期可用于完整时间桶聚合。基准读取与主图分别校验来源。比较基准时优先查目标周期的发布序列。该周期不支持直接查询、返回 404 或经验证为空时，再查获准的原生分区和更细周期。单次比较读取不会重复查询同一发布序列。授权拒绝、服务故障和来源校验失败会终止本次比较。取消后丢弃迟到结果。[已有回测成交](marketChartMarkers.ts)使用同源作业详情 GET，核对作业、标的和币种。成交按 UTC 纳秒时间筛选并升序排列，同一时刻保持来源顺序。价格和数量沿用精确十进制文本。[行情终端](../features/market/README.md)
 
 主图启用 GEX 叠加后使用同源 W8 `GET /api/v1/options/exposure`，传入当前 `underlying_id` 和 `scenario=call_long_put_short`。绘制前核验返回标的、情景、显示许可、完整覆盖及 `max_spot_age_seconds`。水平虚线使用发布的 `lower_spot`、`upper_spot` 和已有净 GEX 极值行权价。切换标的或关闭叠加会取消读取并撤下旧点位。[行情终端](../features/market/README.md)
 
