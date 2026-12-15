@@ -826,9 +826,13 @@ export function MarketTerminal({
                   )}
                   {benchmarkEnabled && (
                     <p className="market-chart-provenance">
-                      {reference && comparisonBars.length > 0
-                        ? `SPY 基准 · ${reference.source} · ${reference.adjustment}`
-                        : '该周期暂无可比较的 SPY 报价'}
+                      {benchmarkResult?.failed
+                        ? '无法读取 SPY 基准'
+                        : adapter.publishedHistory && !benchmarkResult
+                          ? '正在读取 SPY 基准…'
+                          : reference && comparisonBars.length > 0
+                            ? `SPY 基准 · ${reference.source} · ${reference.adjustment}`
+                            : '该周期暂无可比较的 SPY 报价'}
                     </p>
                   )}
                   {backtest.status && (

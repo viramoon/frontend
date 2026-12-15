@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { readBacktestChartMarkers } from '../../api/marketChartMarkers';
 import type { ChartBar, ChartMarker } from '../../domain/market/chart';
 import type { ChartStudyRequest } from '../../domain/market/chartStudies';
@@ -18,37 +18,37 @@ export function usePublishedHistory(
   enabled: boolean,
   indicators: ChartStudyRequest,
 ) {
-  const scope = JSON.stringify([
-    id,
-    cryptoMarket,
-    period,
-    typeof indicators === 'boolean'
-      ? indicators
-      : indicators.map(({ id }) => id),
-  ]);
+  const query = useMemo(
+    () =>
+      enabled && id
+        ? { adapter, request: { id, cryptoMarket }, period, indicators }
+        : undefined,
+    [adapter, cryptoMarket, enabled, id, indicators, period],
+  );
   const [result, setResult] = useState<{
-    adapter: MarketDataAdapter;
-    scope: string;
+    query: typeof query;
     history?: MarketHistory;
+    failed?: boolean;
   }>();
   useEffect(() => {
-    if (!enabled || !id || !adapter.publishedHistory) return;
+    if (!query?.adapter.publishedHistory) return;
     const controller = new AbortController();
-    const request = { id, cryptoMarket };
-    void adapter
-      .publishedHistory(request, period, {
-        indicators,
+    void query.adapter
+      .publishedHistory(query.request, query.period, {
+        indicators: query.indicators,
         signal: controller.signal,
       })
-      .catch(() => undefined)
-      .then((history) => {
-        if (!controller.signal.aborted) setResult({ adapter, scope, history });
-      });
+      .then(
+        (history) => {
+          if (!controller.signal.aborted) setResult({ query, history });
+        },
+        () => {
+          if (!controller.signal.aborted) setResult({ query, failed: true });
+        },
+      );
     return () => controller.abort();
-  }, [adapter, cryptoMarket, enabled, id, indicators, period, scope]);
-  return enabled && result?.adapter === adapter && result.scope === scope
-    ? result
-    : undefined;
+  }, [query]);
+  return query && result?.query === query ? result : undefined;
 }
 
 function candleEnd(bar: ChartBar, period: MarketPeriod) {
