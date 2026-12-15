@@ -129,10 +129,11 @@ const ReviewJournal = lazy(() =>
 );
 
 function useResearchSubmission(adapter: ResearchAdapter) {
+  const { key } = useLocation();
   const [search] = useSearchParams();
   const navigate = useNavigate();
   const queryClient = useContext(QueryClientContext);
-  return useRunSubmission(adapter, (run) => {
+  function accept(run: string) {
     void queryClient?.invalidateQueries({
       queryKey: ['research', adapter.source, 'runs'],
     });
@@ -142,7 +143,8 @@ function useResearchSubmission(adapter: ResearchAdapter) {
         search,
       ),
     );
-  });
+  }
+  return useRunSubmission(adapter, accept, key);
 }
 
 function SessionProviders({ children }: { children: ReactNode }) {

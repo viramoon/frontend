@@ -71,6 +71,13 @@ export async function readBacktestJob(
   return parseJobResponse<WebJob>(data);
 }
 
+function acceptedJob(body: unknown) {
+  const result = parseJobResponse<{ id: string }>(body);
+  if (typeof result?.id !== 'string' || !isJobId(result.id))
+    throw new Error('Invalid accepted job ID');
+  return result;
+}
+
 export async function submitBacktest(
   body: SubmitRequest,
   key: string,
@@ -84,7 +91,7 @@ export async function submitBacktest(
     headers: { ...headers, 'Idempotency-Key': key },
     signal: AbortSignal.timeout(10_000),
   });
-  return parseJobResponse<{ id: string }>(data);
+  return acceptedJob(data);
 }
 
 export async function lookupBacktest(key: string, auth?: Auth) {
@@ -94,5 +101,5 @@ export async function lookupBacktest(key: string, auth?: Auth) {
     headers: { 'Idempotency-Key': key },
     signal: AbortSignal.timeout(10_000),
   });
-  return parseJobResponse<{ id: string }>(data);
+  return acceptedJob(data);
 }
