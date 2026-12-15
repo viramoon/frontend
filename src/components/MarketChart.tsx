@@ -273,7 +273,7 @@ export function MarketChart({
       }
       if (
         active.current.view.setData(
-          { bars, indicators: selectedIndicators },
+          { bars, indicators: selectedIndicators, initial },
           comparison,
           markers,
           priceLevels,
