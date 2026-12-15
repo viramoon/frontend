@@ -51,7 +51,12 @@ import {
   type Track,
 } from '../marketWebModel';
 import { openMarketStream } from '../marketWebStream';
-import { projectionTrack, readChartHistory } from './bars';
+import {
+  projectionTrack,
+  readChartHistory,
+  refreshHistory,
+  sameChartAccess,
+} from './bars';
 import { readPartitionCatalog } from './partitions';
 import { readMarketSamples } from './recentRecords';
 import { collectPages, http } from './request';
@@ -314,6 +319,13 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
           });
         }
       }
+      const retainedHistory =
+        history &&
+        current &&
+        key === current.request.id &&
+        sameChartAccess(key, tracks, view.tracks)
+          ? history
+          : undefined;
       instruments = [...view.instruments.values()];
       tracks = view.tracks;
       statuses = new Map(observed.map((item) => [item.instrument, item]));
@@ -333,7 +345,7 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
       // Synchronize the selected view before notifying a catalog subscriber.
       // A removed instrument must not leave its previous live stream attached.
       if (current) {
-        if (catalog === 'ready') void loadCurrent();
+        if (catalog === 'ready') void loadCurrent(retainedHistory);
         else clearSelection();
       }
       publish();
@@ -377,7 +389,7 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
     }
   }
 
-  async function loadCurrent() {
+  async function loadCurrent(retainedHistory?: MarketHistory) {
     if (
       !current ||
       !lifecycle ||
@@ -390,6 +402,9 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
     clearSelection();
     if (!instrument) return;
     key = request.id;
+    // Only a catalog refresh of this watch can retain history. Quotes, depth
+    // and live subscriptions must always be rebuilt from the new catalog.
+    history = retainedHistory;
     const controller = new AbortController();
     work = controller;
     const signal = AbortSignal.any([lifecycle.signal, controller.signal]);
@@ -413,6 +428,7 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
     });
     if (signal.aborted) return;
     if (!view?.source) {
+      history = undefined;
       reading = { availability: view ? 'empty' : 'unavailable' };
       publish();
       return;
@@ -455,7 +471,7 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
       quoteValue?.state === 'observed' && (quoteValue.bid || quoteValue.ask)
         ? { bid: quoteValue.bid, ask: quoteValue.ask }
         : undefined;
-    history = barsValue;
+    history = refreshHistory(retainedHistory, barsValue);
     reading = {
       availability: view.status?.stale ? 'stale' : 'ready',
       freshnessUnknown: view.status === undefined,

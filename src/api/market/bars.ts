@@ -1,4 +1,4 @@
-import type { ChartIndicator } from '../../domain/market/chart';
+import { sameChartBar, type ChartIndicator } from '../../domain/market/chart';
 import type {
   MarketHistory,
   MarketInstrument,
@@ -16,12 +16,57 @@ import {
   checkView,
   coverageText,
   decimal,
+  matchesPolicy,
   type selectionTracks,
   type Track,
+  u64,
 } from '../marketWebModel';
 import { indexedCoverage, readPartitionRecords } from './partitions';
 import { http } from './request';
 import { viewWindow } from './wal';
+
+// A chart can come from a native partition, a published series or finer bars.
+// Require continuity for all candidate sources, including fallback partitions.
+export function sameChartAccess(
+  instrument: string,
+  previous: readonly Track[],
+  next: readonly Track[],
+) {
+  const forInstrument = (track: Track) =>
+    track.partition.instrument_id === instrument;
+  const before = previous.filter(forInstrument);
+  const after = next.filter(forInstrument);
+  return (
+    before.length > 0 &&
+    before.length === after.length &&
+    before.every((track, index) => {
+      const current = after[index];
+      return (
+        track.kind === current.kind &&
+        track.partition.source === current.partition.source &&
+        track.partition.product === current.partition.product &&
+        track.partition.channel === current.partition.channel &&
+        matchesPolicy(current.window.policy, track.window.policy) &&
+        !!track.indexed === !!current.indexed &&
+        u64(track.window.durable) <= u64(current.window.durable)
+      );
+    })
+  );
+}
+
+export function refreshHistory(
+  previous: MarketHistory | undefined,
+  next: MarketHistory | undefined,
+) {
+  if (
+    previous &&
+    next &&
+    previous.bars.length === next.bars.length &&
+    previous.bars.every((bar, index) => sameChartBar(bar, next.bars[index]))
+  )
+    return { ...next, bars: previous.bars };
+  return next;
+}
 
 async function readWalChartHistory(
   track: Track,

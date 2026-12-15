@@ -84,16 +84,19 @@ export function level(value: BookLevel) {
   return result;
 }
 
+export function matchesPolicy(access: ProductPolicy, policy: ProductPolicy) {
+  return (
+    access.display_live === true &&
+    access.record_local === true &&
+    !!access.license &&
+    access.source === policy.source &&
+    access.product === policy.product &&
+    access.license === policy.license
+  );
+}
+
 export function checkPolicy(access: ProductPolicy, policy: ProductPolicy) {
-  if (
-    access.display_live !== true ||
-    access.record_local !== true ||
-    !access.license ||
-    access.source !== policy.source ||
-    access.product !== policy.product ||
-    access.license !== policy.license
-  )
-    throw new Error('Market policy changed');
+  if (!matchesPolicy(access, policy)) throw new Error('Market policy changed');
 }
 
 function matchesVenue(event: Event) {
