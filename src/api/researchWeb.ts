@@ -12,6 +12,8 @@ import type {
   RunResult,
   RunSummary,
 } from '../domain/research/adapter';
+import { OperationError } from '../domain/operations';
+import { runWindow } from '../domain/research/runWindow';
 import { adminMutationHeaders, privateOptions } from './adminWeb';
 import { backtestReviewSchema } from './backtestReview';
 import {
@@ -233,9 +235,12 @@ function evaluationView(report: FactorEvaluationItem): FactorReport {
 }
 
 function requestView(request: BundleRequestView, bars?: string): RunRequest {
+  const original = {
+    start: text(request.start) ?? '',
+    end: text(request.end) ?? '',
+  };
   return {
-    start: request.start,
-    end: request.end,
+    ...(runWindow(original) ?? original),
     datasetId: bars ?? '未提供',
     revision: revision({
       ...request.source,
@@ -423,13 +428,15 @@ export const webResearch: ResearchAdapter = {
     }
   },
   async submit({ revision: { id, version }, start, end }, key) {
+    const window = runWindow({ start, end });
+    if (!window) throw new OperationError('invalid');
     const headers = await adminMutationHeaders('backtest_submission');
     return submitBacktest(
       {
         strategy: 'StrategyBundle',
         source: { kind: 'registered', id, version },
-        start: start + 'T00:00:00Z',
-        end: end + 'T00:00:00Z',
+        start: window.start + 'T00:00:00Z',
+        end: window.end + 'T00:00:00Z',
       },
       key,
       headers,

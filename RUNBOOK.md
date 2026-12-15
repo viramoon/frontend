@@ -115,6 +115,8 @@ curl -fsS http://127.0.0.1:8090/api/v1/backtests/datasets
 2. 核对编译锁定的日线来源与点时股票池，填写 UTC 半开时间窗。在登记成功后的上传预览或登记版本预览中提交配置回测。finance 负责校验并锁定回测输入。提交超时后按原键确认，只有明确查无原作业才使用同键同参数重试。刷新 `/backtests?run=<id>` 核对作业状态、可用的运行清单与实际模拟成交。
 3. 在 `/factors` 核对实际因子定义、只读研究状态及评价报告。缺失的指标显示「不可用」。无管理员会话时研究页提示登录。`/backtests` 的公开历史列表可匿名翻页，`/backtests?job=<id>` 保留原深链。
 
+在配置作业详情点击「复制参数并调整」。按 UTC 核对起始日和不含的结束日。例如从 2000 年 2 月 1 日到 3 月 1 日的窗口覆盖闰日，结束日仍显示 3 月 1 日。复制不会提交作业。若提示原作业时间窗无效，重新选择两个日期后再提交。离线运行 `pnpm exec vitest run src/testing/run-window.test.tsx` 可核对日期框、提交报文及跨月收益。
+
 ### 研究离线回放
 
 先打开 `/strategies?research=replay`，或在 `/factors` 与配置回测 URL 上追加 `research=replay`。不带版本参数的旧 `/strategies/example` 会打开合成示例。旧目录的版本链接优先读取已登记的 W2b 版本，无研究权限或未登记该版本时使用匹配的本地示例。登记版本 `example@2.0.0` 可通过 `/strategies/example?version=2.0.0` 进入正式预览。持有旧作业的同一浏览器会话可直接打开 `/backtests?run=fixture-1` 等旧链接，查看原有合成运行清单。下列操作使用带 Fixture 标记的合成数据。

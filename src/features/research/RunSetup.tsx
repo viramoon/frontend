@@ -8,6 +8,11 @@ import {
   type ResearchAdapter,
   type RunRequest,
 } from '../../domain/research/adapter';
+import {
+  firstRunDay,
+  lastRunEnd,
+  runWindow,
+} from '../../domain/research/runWindow';
 import { LoadFailure } from './ResearchStates';
 import type { RunSubmission } from './useRunSubmission';
 
@@ -36,10 +41,11 @@ function WebRunForm({
   submission,
   initial,
 }: Omit<SetupProps, 'adapter'>) {
-  const [start, setStart] = useState(initial?.start ?? '');
-  const [end, setEnd] = useState(initial?.end ?? '');
+  const original = initial && runWindow(initial);
+  const [start, setStart] = useState(original?.start ?? '');
+  const [end, setEnd] = useState(original?.end ?? '');
   const [search] = useSearchParams();
-  const valid = start >= '1970-01-01' && end <= '2101-01-01' && start < end;
+  const window = runWindow({ start, end });
   return (
     <section
       className="backtest-panel research-stack"
@@ -50,16 +56,18 @@ function WebRunForm({
         日线来源 <code>{plan.bars}</code> · 点时股票池{' '}
         <code>{plan.universe}</code>
       </p>
+      {initial && !original && !window && (
+        <p role="alert">原作业时间窗无效，请重新选择 UTC 起止日期。</p>
+      )}
       <form
         className="research-form"
         onSubmit={(event) => {
           event.preventDefault();
-          if (valid && !submission.pending)
+          if (window && !submission.busy && !submission.pending)
             void submission.create({
               revision: plan.revision,
               datasetId: plan.bars,
-              start,
-              end,
+              ...window,
             });
         }}
       >
@@ -70,7 +78,7 @@ function WebRunForm({
               <input
                 type="date"
                 required
-                min="1970-01-01"
+                min={firstRunDay}
                 max="2100-12-31"
                 value={start}
                 onChange={(event) => setStart(event.target.value)}
@@ -81,15 +89,19 @@ function WebRunForm({
               <input
                 type="date"
                 required
-                min={start || '1970-01-01'}
-                max="2101-01-01"
+                min={start || firstRunDay}
+                max={lastRunEnd}
                 value={end}
                 onChange={(event) => setEnd(event.target.value)}
               />
             </label>
           </div>
           <div className="backtest-actions">
-            <button type="submit" className="submit-backtest" disabled={!valid}>
+            <button
+              type="submit"
+              className="submit-backtest"
+              disabled={!window}
+            >
               提交配置回测
             </button>
             <Link to={researchHref('/backtests?view=strategy', search)}>
