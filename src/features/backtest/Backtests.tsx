@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { datasetsOptions, type Dataset, type JobStatus } from '../../api';
 import { SymbolBadge } from '../../components/SymbolBadge';
 import {
@@ -217,10 +217,11 @@ function BacktestForm({
   const [shares, setShares] = useState('10');
   const [validation, setValidation] = useState('');
   const credential = useRef<HTMLInputElement>(null);
+  const { key } = useLocation();
   const submission = useSubmission((id) => {
     if (credential.current) credential.current.value = '';
     onAccepted(id);
-  });
+  }, key);
   const dataset = datasets.find((d) => d.instrument === instrument);
 
   function select(value: string) {
