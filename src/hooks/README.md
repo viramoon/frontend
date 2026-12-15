@@ -2,4 +2,4 @@
 
 仅容纳无功能依赖、可跨页面复用的 hook；业务查询与领域状态留在 features 的 hooks。共享 hook 不创建第二个 API client。
 
-TBD：首批通用 hook 和验证方式，由实际需求驱动，本次不创建实现。
+[管理员授权](useAdminProduct.ts) 供页面、标的搜索和公开作业中的受限日线使用。权限变更与缓存清理由[应用层](../app/routes/AdminSession.tsx)统一管理。见[会话回归](../testing/admin-session.test.tsx)。

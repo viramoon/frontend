@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useLocation } from 'react-router-dom';
+import { adminWriteSignal } from '../../api/adminWeb';
 import { updateWatchlist } from '../../api/market/watchlistActions';
 import { SymbolActionsContext } from '../../components/symbolActions';
 import {
@@ -62,7 +63,9 @@ export function SymbolSession({
   const mode = replay ? 'replay' : 'live';
   const [groups, setGroups] = useState(readGroups);
   const [, notifyReplay] = useReducer((revision: number) => revision + 1, 0);
-  const pending = useRef<Promise<void>>(Promise.resolve());
+  const pending = useRef<{ owner?: AbortSignal; tail: Promise<void> }>({
+    tail: Promise.resolve(),
+  });
 
   useEffect(() => {
     function sync(event: StorageEvent) {
@@ -91,20 +94,27 @@ export function SymbolSession({
     notifyReplay();
   }, []);
 
-  function enqueue(work: () => Promise<void>) {
-    const result = pending.current.then(work);
-    pending.current = result.catch(() => {});
+  function enqueue(work: (owner?: AbortSignal) => Promise<void>) {
+    const owner = replay ? undefined : adminWriteSignal();
+    const previous = pending.current;
+    const tail = previous.owner === owner ? previous.tail : Promise.resolve();
+    const result = tail.then(() => {
+      if (owner?.aborted) throw new Error('会话已更换，未提交排队的自选更新。');
+      return work(owner);
+    });
+    pending.current = { owner, tail: result.catch(() => {}) };
     return result;
   }
 
   function addToWatchlist(ids: readonly string[]) {
-    return enqueue(async () => {
+    return enqueue(async (owner) => {
       if (!replay) {
-        const result = await updateWatchlist('default', (current) => [
-          ...current,
-          ...ids,
-        ]);
-        market?.refresh();
+        const result = await updateWatchlist(
+          'default',
+          (current) => [...current, ...ids],
+          owner,
+        );
+        if (!owner?.aborted) market?.refresh();
         if (result === 'subscription-unconfirmed')
           throw new Error('自选已保存，订阅需求未获确认。');
         if (result === 'subscription-rejected')
@@ -137,7 +147,7 @@ export function SymbolSession({
     label: string;
     instrumentIds: readonly string[];
   }) {
-    return enqueue(async () => {
+    return enqueue(async (owner) => {
       if (!isStrategyWatchlist(id)) throw new Error('策略自选分组 ID 无效。');
       const members = watchlistMembers(
         instrumentIds,
@@ -148,9 +158,11 @@ export function SymbolSession({
         register({ id, label });
         return;
       }
-      const result = await updateWatchlist(id, () => members);
-      register({ id, label });
-      void market?.readGroup?.(id);
+      const result = await updateWatchlist(id, () => members, owner);
+      if (!owner?.aborted) {
+        register({ id, label });
+        void market?.readGroup?.(id);
+      }
       if (result === 'subscription-unconfirmed')
         throw new Error('分组已保存，订阅需求未获确认。');
       if (result === 'subscription-rejected')

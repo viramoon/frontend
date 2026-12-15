@@ -21,7 +21,11 @@ import {
 } from '../../domain/market/orderBook';
 import type { WatchlistRadarSeries } from '../../domain/market/watchlistRadar';
 import { OperationError } from '../../domain/operations';
-import { adminMutationHeaders, hasAdminProduct } from '../adminWeb';
+import {
+  adminMutationHeaders,
+  hasAdminProduct,
+  recheckAdminSession,
+} from '../adminWeb';
 import {
   getMarketDepthFocus,
   getWatchlist,
@@ -885,8 +889,11 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
               event.state !== 'authorized' ||
               !Array.isArray(event.products) ||
               !event.products.includes(product)
-            )
+            ) {
               revoke();
+              if (event.kind === 'permissions' && event.state === 'revoked')
+                recheckAdminSession();
+            }
           } catch {
             revoke();
           }

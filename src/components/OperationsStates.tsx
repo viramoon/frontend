@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import {
   OperationError,
   operationsFixtureSeed,
@@ -163,7 +163,14 @@ export function OperationsReadState({
 
 // Request bodies stay out of React Query's mutation cache. Error bodies are
 // never presented, even when an adapter throws an unexpected error.
-export function useOperation(refresh: () => Promise<unknown>) {
+export function useOperation(refresh?: () => Promise<unknown>) {
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const busy = useRef(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -186,7 +193,7 @@ export function useOperation(refresh: () => Promise<unknown>) {
       );
     } finally {
       try {
-        await refresh();
+        if (mounted.current) await refresh?.();
       } finally {
         busy.current = false;
         setPending(false);

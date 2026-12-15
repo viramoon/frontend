@@ -29,14 +29,17 @@ function savedStatus(
 export async function updateWatchlist(
   id: string,
   change: (current: readonly string[]) => readonly string[],
+  owner?: AbortSignal,
 ) {
   const path = { id };
   async function read() {
+    const timeout = AbortSignal.timeout(10_000);
     const { data } = await getWatchlist({
       ...privateOptions,
       path,
-      signal: AbortSignal.timeout(10_000),
+      signal: owner ? AbortSignal.any([owner, timeout]) : timeout,
     });
+    owner?.throwIfAborted();
     if (
       data.id !== id ||
       !Number.isSafeInteger(data.revision) ||
@@ -49,6 +52,7 @@ export async function updateWatchlist(
   try {
     const headers = await adminMutationHeaders(product);
     const current = await read();
+    owner?.throwIfAborted();
     const members = watchlistMembers(change(current.instrument_ids));
     if (equal(current.instrument_ids, members)) return savedStatus(current);
     try {
@@ -67,7 +71,13 @@ export async function updateWatchlist(
       if (status === 409)
         throw new Error('自选已在其他页面更新，请核对后重试。');
       if (status !== 502 && status !== 503 && status !== 504) throw error;
-      const saved = await read();
+      // A PUT may already have been accepted. Never verify it with a
+      // replacement session or imply that switching sessions undid it.
+      if (owner?.aborted)
+        throw new Error('无法确认保存结果，请核对自选后重试。');
+      const saved = await read().catch(() => {
+        throw new Error('无法确认保存结果，请核对自选后重试。');
+      });
       if (equal(saved.instrument_ids, members))
         return 'subscription-unconfirmed';
       throw new Error('无法确认保存结果，请核对自选后重试。');

@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { hasAdminProduct } from '../../api/adminWeb';
+import { useAdminProduct } from '../../hooks/useAdminProduct';
 import { OperationError } from '../../domain/operations';
 import type { MarketInstrument } from '../../domain/market/marketData';
 import { useSearchMarket } from './MarketSession';
@@ -140,13 +140,7 @@ function SearchItems({ replay, choose }: { replay: boolean; choose: Choose }) {
         await import('../../features/market/fixtureAdapter')
       ).fixtureAdapter.instruments.filter(({ kind }) => kind !== 'diagnostic'),
   });
-  const access = useQuery({
-    queryKey: ['u4-access', product],
-    enabled: !replay && !screen,
-    queryFn: ({ signal }) => hasAdminProduct(product, signal),
-    staleTime: 0,
-    refetchInterval: 30_000,
-  });
+  const access = useAdminProduct(product, !replay && !screen);
   const adapter = useSearchMarket(
     !screen && !replay && access.isSuccess && access.data === true,
   );
@@ -182,7 +176,8 @@ function SearchItems({ replay, choose }: { replay: boolean; choose: Choose }) {
       failed = true;
     } else if (replay && fixture.isPending) status = '正在读取合成标的目录…';
     else if (!replay) {
-      if (access.isPending) status = '正在核对行情权限…';
+      if (access.offline) status = '网络离线，等待重新核对行情权限。';
+      else if (access.isPending) status = '正在核对行情权限…';
       else if (access.isError) {
         status =
           access.error instanceof OperationError &&

@@ -2,11 +2,12 @@ import {
   createContext,
   useContext,
   useEffect,
-  useState,
+  useMemo,
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
 import { createWebMarketAdapter } from '../../api/marketWeb';
+import { useAdminSession } from '../../hooks/useAdminProduct';
 
 function createSession() {
   const adapter = createWebMarketAdapter();
@@ -34,7 +35,8 @@ function createSession() {
 const Context = createContext<ReturnType<typeof createSession> | null>(null);
 
 export function MarketSession({ children }: { children: ReactNode }) {
-  const [session] = useState(createSession);
+  const generation = useAdminSession()?.generation;
+  const session = useMemo(createSession, [generation]);
   return <Context.Provider value={session}>{children}</Context.Provider>;
 }
 
