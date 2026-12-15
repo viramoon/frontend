@@ -1814,3 +1814,36 @@ test('factor screener filters replay ranks, adds the results to replay watchlist
     );
   }
 });
+
+test('replay chart keeps the keyboard selection when its container narrows', async () => {
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 320, height: 700 },
+  ]) {
+    await withTerminal(viewport, async (page, _terminal, chart) => {
+      await page.mouse.move(1, 1);
+      const slider = chart.getByRole('slider', { name: 'K 线时间' });
+      await slider.press('Home');
+      assert.equal(await slider.inputValue(), '0');
+      const date = await slider.getAttribute('aria-valuetext');
+      const narrowed = await chart
+        .locator('.market-chart-canvas')
+        .evaluate(async (host) => {
+          const width = host.clientWidth;
+          host.style.width = '55%';
+          const frame = () =>
+            new Promise((resolve) =>
+              host.ownerDocument.defaultView.requestAnimationFrame(resolve),
+            );
+          await frame();
+          await frame();
+          return host.clientWidth < width;
+        });
+      assert.ok(narrowed);
+      assert.equal(await slider.inputValue(), '0');
+      assert.equal(await slider.getAttribute('aria-valuetext'), date);
+      await slider.press('End');
+      assert.equal(await slider.inputValue(), await slider.getAttribute('max'));
+    });
+  }
+});

@@ -91,6 +91,7 @@ function canvasBar(bar: ChartBar) {
 }
 
 type Snapshot = {
+  initial: number;
   bars: readonly ChartBar[];
   indicators: readonly ChartIndicator[];
 };
@@ -244,11 +245,69 @@ export function createMarketCanvas(
     let previousMarkers: readonly ChartMarker[] | undefined;
     let previousLevels: readonly ChartPriceLevel[] | undefined;
     let priceLines: IPriceLine[] = [];
-    chart.subscribeCrosshairMove(({ time }) => {
+    let selected: number | undefined;
+    let pointer: { clientX: number; clientY: number } | undefined;
+
+    let positioning = false;
+    function position(index: number) {
+      const bar = snapshot?.bars[index];
+      if (!bar || positioning) return;
+      positioning = true;
+      try {
+        const time = canvasTime(bar.time);
+        const range = timescale.getVisibleLogicalRange();
+        if (range) {
+          // A comparison can add timestamps outside the primary series.
+          const logical = timescale.timeToIndex(time);
+          if (
+            logical !== null &&
+            (logical < range.from || logical > range.to)
+          ) {
+            const width = range.to - range.from;
+            const from = Math.max(0, logical - width / 2);
+            timescale.setVisibleLogicalRange({ from, to: from + width });
+          }
+        }
+        chart.setCrosshairPosition(Number(bar.close), time, candles);
+      } finally {
+        positioning = false;
+      }
+    }
+
+    chart.subscribeCrosshairMove(({ time, point, sourceEvent }) => {
+      if (sourceEvent) {
+        if (
+          sourceEvent.clientX !== pointer?.clientX ||
+          sourceEvent.clientY !== pointer?.clientY
+        )
+          selected = undefined;
+        pointer = {
+          clientX: sourceEvent.clientX,
+          clientY: sourceEvent.clientY,
+        };
+      } else if (!point && time === undefined) pointer = undefined;
+
+      // The chart reuses the old pixel on resize. Keep an explicit selection
+      // at its bar until the user actually moves the pointer.
+      if (selected !== undefined) {
+        if (typeof time !== 'number' || positions.get(time) !== selected)
+          position(selected);
+        return;
+      }
       if (typeof time !== 'number') return;
       const index = positions.get(time);
       if (index !== undefined && snapshot) onSelect(snapshot.bars, index);
     });
+
+    // Wheel zoom and a drag can recalculate the scale before a pointer move.
+    function releaseSelection() {
+      selected = undefined;
+    }
+    container.addEventListener('wheel', releaseSelection, {
+      capture: true,
+      passive: true,
+    });
+    container.addEventListener('pointerdown', releaseSelection, true);
 
     return {
       setData(
@@ -260,6 +319,15 @@ export function createMarketCanvas(
         const refresh = refreshKind(snapshot, next);
         const appended =
           refresh === 'tail' && next.bars.length !== snapshot?.bars.length;
+        const follow =
+          selected !== undefined &&
+          snapshot &&
+          selected === snapshot.bars.length - 1 &&
+          snapshot.bars !== next.bars;
+        if (refresh === 'reset' && selected !== undefined) {
+          selected = undefined;
+          chart.clearCrosshairPosition();
+        } else if (follow) selected = next.initial;
         snapshot = next;
         if (refresh === 'tail') {
           const index = next.bars.length - 1;
@@ -369,24 +437,17 @@ export function createMarketCanvas(
           candles.applyOptions({ autoscaleInfoProvider });
         }
         if (refresh === 'reset') timescale.fitContent();
+        else if (follow && selected !== undefined) position(selected);
         return refresh;
       },
       moveCrosshair(index: number) {
-        const bar = snapshot?.bars[index];
-        if (!bar) return;
-        const range = timescale.getVisibleLogicalRange();
-        if (range && (index < range.from || index > range.to)) {
-          const width = range.to - range.from;
-          const from = Math.max(0, index - width / 2);
-          timescale.setVisibleLogicalRange({ from, to: from + width });
-        }
-        chart.setCrosshairPosition(
-          Number(bar.close),
-          canvasTime(bar.time),
-          candles,
-        );
+        if (!snapshot?.bars[index]) return;
+        selected = index;
+        position(index);
       },
       remove() {
+        container.removeEventListener('wheel', releaseSelection, true);
+        container.removeEventListener('pointerdown', releaseSelection, true);
         chart.remove();
       },
     };
