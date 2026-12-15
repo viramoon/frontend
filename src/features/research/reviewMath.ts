@@ -1,5 +1,5 @@
 import { returnPercentage } from '../../domain/decimal';
-import { sessionDate } from '../../utils/sessionDate';
+import { runWindow } from '../../domain/research/runWindow';
 import type { RunRequest, RunResult } from '../../domain/research/adapter';
 
 export { compareDecimals, decimalDifference } from '../../domain/decimal';
@@ -18,17 +18,10 @@ export function monthlyReturns(
   equity: RunResult['equity'],
   request: Pick<RunRequest, 'start' | 'end'>,
 ): MonthReturn[] {
-  const start = sessionDate(request.start.slice(0, 10));
-  const end = sessionDate(request.end.slice(0, 10));
-  if (
-    !start ||
-    !end ||
-    start >= end ||
-    equity.length === 0 ||
-    start.getUTCFullYear() < 1970 ||
-    end.getUTCFullYear() > 2101
-  )
-    return [];
+  const window = runWindow(request);
+  if (!window || equity.length === 0) return [];
+  const start = new Date(window.start);
+  const end = new Date(window.end);
   const observed = new Map<string, RunResult['equity'][number][]>();
   for (const point of equity) {
     const month = point.session.slice(0, 7);
