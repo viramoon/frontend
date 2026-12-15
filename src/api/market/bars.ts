@@ -113,7 +113,7 @@ export function projectionTrack(tracks: ReturnType<typeof selectionTracks>) {
   );
 }
 
-export function chartAccessError(error: unknown, signal: AbortSignal) {
+function chartAccessError(error: unknown, signal: AbortSignal) {
   return (
     signal.aborted ||
     (error instanceof WebRequestError &&
@@ -127,17 +127,24 @@ export async function readChartHistory(
   period: MarketPeriod,
   indicators: readonly ('close' | 'volume')[],
   signal: AbortSignal,
+  mode: 'primary' | 'comparison' = 'primary',
 ): Promise<MarketHistory | undefined> {
   if (tracks.bar && !tracks.bar.indexed) {
     try {
       const native = await readWalChartHistory(tracks.bar, indicators, signal);
       if (native) return native;
     } catch (error) {
-      if (chartAccessError(error, signal)) throw error;
+      if (
+        chartAccessError(error, signal) ||
+        (mode === 'comparison' &&
+          !(error instanceof WebRequestError && error.status === 404))
+      )
+        throw error;
     }
   }
   const track = projectionTrack(tracks);
-  if (track) {
+  // Comparisons already checked this period before consulting raw partitions.
+  if (track && mode === 'primary') {
     try {
       const published = await readProjectedMarketChart(
         track,
@@ -190,6 +197,7 @@ export async function readChartHistory(
     const publishedSignal = http(signal).signal;
     try {
       for (const source of finerPeriods(period)) {
+        publishedSignal.throwIfAborted();
         const published = await readProjectedMarketChart(
           track,
           source,
@@ -214,7 +222,7 @@ export async function readChartHistory(
         };
       }
     } catch (error) {
-      if (chartAccessError(error, signal)) throw error;
+      if (mode === 'comparison' || chartAccessError(error, signal)) throw error;
     }
   }
 }

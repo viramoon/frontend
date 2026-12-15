@@ -51,7 +51,7 @@ import {
   type Track,
 } from '../marketWebModel';
 import { openMarketStream } from '../marketWebStream';
-import { chartAccessError, projectionTrack, readChartHistory } from './bars';
+import { projectionTrack, readChartHistory } from './bars';
 import { readPartitionCatalog } from './partitions';
 import { readMarketSamples } from './recentRecords';
 import { collectPages, http } from './request';
@@ -831,20 +831,17 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
       if (!instrument || catalog !== 'ready') return;
       const selection = selectionTracks(tracks, request.id, period);
       try {
+        signal.throwIfAborted();
         const source = projectionTrack(selection);
         if (source) {
-          try {
-            const published = await readProjectedMarketChart(
-              source,
-              period,
-              indicators,
-              http(signal).signal,
-            );
-            signal.throwIfAborted();
-            if (published || indicators) return published;
-          } catch (error) {
-            if (indicators || chartAccessError(error, signal)) throw error;
-          }
+          const published = await readProjectedMarketChart(
+            source,
+            period,
+            indicators,
+            http(signal).signal,
+          );
+          signal.throwIfAborted();
+          if (published) return published;
         }
         if (indicators) return;
         const result = await readChartHistory(
@@ -853,6 +850,7 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
           period,
           [],
           signal,
+          'comparison',
         );
         signal.throwIfAborted();
         return result;
