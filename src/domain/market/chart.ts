@@ -9,6 +9,20 @@ export type ChartBar = {
   provisional?: boolean;
 };
 
+export function sameChartBar(a: ChartBar, b: ChartBar) {
+  return (
+    a === b ||
+    (a.time === b.time &&
+      a.open === b.open &&
+      a.high === b.high &&
+      a.low === b.low &&
+      a.close === b.close &&
+      a.volume === b.volume &&
+      a.end === b.end &&
+      a.provisional === b.provisional)
+  );
+}
+
 export type IndicatorPoint =
   | { status: 'ready'; values: readonly (string | null)[] }
   | { status: 'warmup' | 'undefined' };

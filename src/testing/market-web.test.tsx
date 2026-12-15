@@ -24,6 +24,7 @@ import type {
   WalRecord,
 } from '../api/generated/types.gen';
 import { createWebMarketAdapter } from '../api/market';
+import { sameChartAccess } from '../api/market/bars';
 import { readBook } from '../api/market/quotes';
 import {
   readPartitionCatalog,
@@ -32,6 +33,7 @@ import {
 import { readWindow } from '../api/market/wal';
 import { marketTracks, type Track } from '../api/marketWebModel';
 import { foldBook, level } from '../api/marketWebModel';
+import { MarketTerminal } from '../features/market/MarketTerminal';
 import { AppRoutes } from '../app/routes/AppRoutes';
 
 const instrument = 'SYNTH.XNAS';
@@ -2055,6 +2057,228 @@ it('isolates records per partition and preserves control and correction order', 
     true,
   );
   expect(records).toHaveLength(6);
+});
+
+function chartPage(close = price) {
+  const hours = ['08', '09', '10'].map((hour) => `2026-11-20T${hour}:00:00Z`);
+  return Response.json({
+    series: {
+      source,
+      product,
+      instrument_id: instrument,
+      timeframe: '1h',
+      adjustment: 'raw',
+    },
+    provenance: {
+      license,
+      display: 'authorized_display',
+      calendar_id: 'synthetic',
+      market_timezone: 'UTC',
+    },
+    as_of: asOf,
+    next_start: null,
+    indicators: [],
+    coverage: { returned_closed_bars: 2, returned_provisional: false },
+    rows: hours.slice(0, 2).map((open_ts, index) => ({
+      bar: {
+        open_ts,
+        end_ts: hours[index + 1],
+        open: price,
+        high: '102',
+        low: '99',
+        close: index ? price : close,
+        volume: size,
+      },
+      provisional: false,
+      indicator_values: [],
+    })),
+  });
+}
+
+function pendingChart() {
+  const { unexpected } = mockWeb(true, false, rows, undefined, undefined, {
+    indexed: true,
+  });
+  const fetcher = globalThis.fetch;
+  const replies: Array<(reply: Response) => void> = [];
+  const jobs = vi.fn(() =>
+    Response.json({
+      id: 42,
+      status: 'succeeded',
+      request: {},
+      summary: {
+        currency: 'USD',
+        strategy_report: {
+          fills: [
+            {
+              instrument_id: instrument,
+              fill_ts: nanos('2026-11-20T08:30:00Z'),
+              side: 'buy',
+              price,
+              quantity: size,
+            },
+          ],
+        },
+      },
+    }),
+  );
+  vi.stubGlobal('fetch', async (request: Request) => {
+    const path = new URL(request.url).pathname;
+    if (path === '/api/v1/market/chart')
+      return new Promise<Response>((resolve) => replies.push(resolve));
+    if (path === '/api/v1/backtests/42') return jobs();
+    return fetcher(request);
+  });
+  return { replies, jobs, unexpected };
+}
+
+it('keeps the selected candle and fills during an authorized catalog refresh', async () => {
+  const { replies, jobs, unexpected } = pendingChart();
+  const adapter = createWebMarketAdapter();
+  const stop = adapter.start();
+  const ui = render(
+    <MarketTerminal adapter={adapter} instrument={instrument} />,
+  );
+  try {
+    await waitFor(() => expect(replies).toHaveLength(1));
+    await act(async () => replies[0](chartPage()));
+    const slider = await screen.findByRole('slider', { name: 'K 线时间' });
+    fireEvent.change(slider, { target: { value: '0' } });
+    fireEvent.click(screen.getByText('叠加与标记'));
+    fireEvent.change(screen.getByLabelText('已有回测作业 ID'), {
+      target: { value: '42' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '读取成交' }));
+    const fills = await screen.findByRole('list', { name: 'K 线标记' });
+    expect(fills).toHaveTextContent(price);
+    const bars = adapter.history(selectedMarket, '1h')!.bars;
+    const socket = MockSocket.opened.at(-1)!;
+    act(() => adapter.web!.refresh());
+    await waitFor(() => expect(replies).toHaveLength(2));
+    expect(socket.closed).toBe(true);
+    expect(adapter.read(selectedMarket)).toEqual({ availability: 'loading' });
+    expect(slider).toBeInTheDocument();
+    expect(screen.getByText(/暂时显示上次读取的 K 线/)).toBeVisible();
+    expect(fills).toHaveTextContent(price);
+    await act(async () => replies[1](chartPage()));
+    await waitFor(() => expect(MockSocket.opened).toHaveLength(2));
+    expect(adapter.history(selectedMarket, '1h')!.bars).toBe(bars);
+    expect(slider).toHaveValue('0');
+    expect(fills).toBeVisible();
+    expect(jobs).toHaveBeenCalledTimes(1);
+
+    act(() => adapter.web!.refresh());
+    await waitFor(() => expect(replies).toHaveLength(3));
+    const corrected = '100.123456789012345679';
+    await act(async () => replies[2](chartPage(corrected)));
+    await waitFor(() =>
+      expect(adapter.history(selectedMarket, '1h')?.bars[0].close).toBe(
+        corrected,
+      ),
+    );
+    expect(jobs).toHaveBeenCalledTimes(1);
+    act(() => adapter.web!.refresh());
+    await waitFor(() => expect(replies).toHaveLength(4));
+    await act(async () => replies[3](Response.json({}, { status: 403 })));
+    await waitFor(() =>
+      expect(adapter.history(selectedMarket, '1h')).toBeUndefined(),
+    );
+    expect(screen.queryByRole('slider', { name: 'K 线时间' })).toBeNull();
+    expect(screen.queryByRole('list', { name: 'K 线标记' })).toBeNull();
+    expect(unexpected).toEqual([]);
+  } finally {
+    ui.unmount();
+    stop();
+  }
+});
+
+it.each(['revocation', 'unwatch', 'reset', 'switch'] as const)(
+  'drops retained history immediately on %s and ignores a late chart response',
+  async (reason) => {
+    const { replies } = pendingChart();
+    const adapter = createWebMarketAdapter();
+    const stop = adapter.start();
+    const unwatch = adapter.watch!(selectedMarket, {
+      ...selectedOptions,
+      period: '1h',
+    });
+    try {
+      await waitFor(() => expect(replies).toHaveLength(1));
+      replies[0](chartPage());
+      await waitFor(() =>
+        expect(adapter.history(selectedMarket, '1h')?.bars).toHaveLength(2),
+      );
+      const prior = adapter.history(selectedMarket, '1h');
+      adapter.web!.refresh();
+      await waitFor(() => expect(replies).toHaveLength(2));
+      expect(adapter.history(selectedMarket, '1h')).toBe(prior);
+      expect(adapter.history(selectedMarket, '1d')).toBeUndefined();
+      const events = MockEvents.opened.at(-1)!;
+      if (reason === 'revocation')
+        events.frame('permissions', {
+          schema_version: '1.0',
+          kind: 'permissions',
+          state: 'revoked',
+          products: [],
+        });
+      if (reason === 'unwatch') unwatch();
+      if (reason === 'reset') events.frame('reset', {});
+      if (reason === 'switch')
+        adapter.watch!(
+          { ...selectedMarket, id: 'SECOND.XNAS' },
+          {
+            ...selectedOptions,
+            period: '1h',
+          },
+        );
+      expect(adapter.history(selectedMarket, '1h')).toBeUndefined();
+      replies[1](chartPage());
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(adapter.history(selectedMarket, '1h')).toBeUndefined();
+      expect(MockSocket.opened).toHaveLength(1);
+      expect(MockSocket.opened[0].closed).toBe(true);
+    } finally {
+      unwatch();
+      stop();
+    }
+  },
+);
+
+it('requires the same authorized partitions and non-regressing watermarks to retain a chart', () => {
+  const { window, partition } = tradePartition;
+  const before = [tradePartition];
+  const retains = (track: Track) =>
+    sameChartAccess(instrument, before, [track]);
+  expect(sameChartAccess(instrument, before, [])).toBe(false);
+  expect(sameChartAccess(instrument, [], [])).toBe(false);
+  expect(
+    retains({ ...tradePartition, window: { ...window, durable: '10' } }),
+  ).toBe(true);
+  expect(
+    retains({ ...tradePartition, window: { ...window, durable: '4' } }),
+  ).toBe(false);
+  expect(retains({ ...tradePartition, indexed: undefined })).toBe(false);
+  expect(retains({ ...tradePartition, kind: 'quote' })).toBe(false);
+  for (const change of [
+    { source: 'other' },
+    { product: 'other' },
+    { instrument_id: 'SECOND.XNAS' },
+    { channel: 'other' },
+  ])
+    expect(
+      retains({ ...tradePartition, partition: { ...partition, ...change } }),
+    ).toBe(false);
+  for (const change of [
+    { license: 'other' },
+    { display_live: false },
+    { record_local: false },
+  ])
+    expect(
+      retains({
+        ...tradePartition,
+        window: { ...window, policy: { ...access, ...change } },
+      }),
+    ).toBe(false);
 });
 
 it('clears a vanished selection and its stream on the same catalog publication', async () => {

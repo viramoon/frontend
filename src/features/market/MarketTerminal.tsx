@@ -158,7 +158,14 @@ export function MarketTerminal({
         : '';
   const unavailable = hasReading(reading) ? undefined : reading.availability;
   const primaryHistory =
-    quoted && !trading ? adapter.history(request, prefs.period) : undefined;
+    !trading && (quoted || (web && reading.availability === 'loading'))
+      ? adapter.history(request, prefs.period)
+      : undefined;
+  const chartInstrument =
+    quoted ??
+    (primaryHistory && selected
+      ? { instrument: selected.id, currency: selected.currency }
+      : undefined);
   const published = usePublishedHistory(
     adapter,
     requestId,
@@ -212,11 +219,11 @@ export function MarketTerminal({
   }, [history?.bars, reference]);
   const backtest = useBacktestMarkers(
     jobId,
-    quoted?.instrument ?? '',
-    quoted?.currency ?? '',
+    chartInstrument?.instrument ?? '',
+    chartInstrument?.currency ?? '',
     history?.bars,
     prefs.period,
-    !trading && !!web && !!quoted,
+    !trading && !!web && !!chartInstrument,
   );
   const book = selected?.kind === 'l1-only' ? undefined : quoted?.book;
   const depth = useMarketDepth(book?.availableFrom ? book : undefined);
@@ -814,9 +821,14 @@ export function MarketTerminal({
                 detail="展示上次记录的报价与 K 线。"
               />
             )}
-            {quoted ? (
+            {chartInstrument ? (
               history ? (
                 <>
+                  {!quoted && (
+                    <p className="market-chart-provenance" role="status">
+                      正在更新行情，暂时显示上次读取的 K 线。
+                    </p>
+                  )}
                   {studiesEnabled && web && !selectedIndicators?.length && (
                     <p className="market-chart-provenance" role="status">
                       {published
@@ -841,10 +853,10 @@ export function MarketTerminal({
                     </p>
                   )}
                   <MarketChart
-                    key={`${quoted.instrument}/${prefs.period}`}
+                    key={`${chartInstrument.instrument}/${prefs.period}`}
                     bars={history.bars}
                     instrument={selected.id}
-                    currency={quoted.currency}
+                    currency={chartInstrument.currency}
                     quantityUnit={selected.quantityUnit}
                     timeZone={timeZone}
                     indicator={indicator}
@@ -859,7 +871,7 @@ export function MarketTerminal({
                         : undefined
                     }
                     markers={backtest.markers}
-                    events={calendarEvents?.(quoted.instrument)}
+                    events={calendarEvents?.(chartInstrument.instrument)}
                     priceLevels={
                       gex?.status === 'ready' ? gex.levels : undefined
                     }

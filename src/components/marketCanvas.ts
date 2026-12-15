@@ -16,13 +16,14 @@ import {
   type UTCTimestamp,
 } from 'lightweight-charts';
 import { displayDataTime, type DisplayTimeZone } from './TerminalStates';
-import type {
-  ChartBar,
-  ChartComparison,
-  ChartIndicator,
-  ChartMarker,
-  ChartPriceLevel,
-  IndicatorPoint,
+import {
+  sameChartBar,
+  type ChartBar,
+  type ChartComparison,
+  type ChartIndicator,
+  type ChartMarker,
+  type ChartPriceLevel,
+  type IndicatorPoint,
 } from '../domain/market/chart';
 
 const background = '#15172a';
@@ -107,18 +108,8 @@ function equalPoint(previous?: IndicatorPoint, next?: IndicatorPoint) {
 }
 
 function equalRow(previous: Snapshot, next: Snapshot, index: number) {
-  const a = previous.bars[index];
-  const b = next.bars[index];
   return (
-    (a === b ||
-      (a.time === b.time &&
-        a.open === b.open &&
-        a.high === b.high &&
-        a.low === b.low &&
-        a.close === b.close &&
-        a.volume === b.volume &&
-        a.end === b.end &&
-        a.provisional === b.provisional)) &&
+    sameChartBar(previous.bars[index], next.bars[index]) &&
     next.indicators.every((indicator, column) =>
       equalPoint(
         previous.indicators[column]?.points[index],
