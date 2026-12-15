@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { readBacktestChartMarkers } from '../../api/marketChartMarkers';
-import type { ChartBar, ChartMarker } from '../../domain/market/chart';
+import type { ChartBar } from '../../domain/market/chart';
 import type { ChartStudyRequest } from '../../domain/market/chartStudies';
 import type {
   CryptoMarket,
@@ -8,7 +8,7 @@ import type {
   MarketHistory,
   MarketPeriod,
 } from '../../domain/market/marketData';
-import { periodMilliseconds } from '../../domain/market/marketPeriods';
+import { alignMarkers, markerWindow } from './markerAlignment';
 
 export function usePublishedHistory(
   adapter: MarketDataAdapter,
@@ -51,19 +51,6 @@ export function usePublishedHistory(
   return query && result?.query === query ? result : undefined;
 }
 
-function candleEnd(bar: ChartBar, period: MarketPeriod) {
-  if (bar.end) return bar.end;
-  if (period === '1d' || period === '1w') return;
-  return new Date(
-    Date.parse(bar.time) + periodMilliseconds[period],
-  ).toISOString();
-}
-
-function nanosecondKey(time: string) {
-  const [seconds, fraction = ''] = time.replace(/Z$/, '').split('.');
-  return seconds + '.' + fraction.padEnd(9, '0');
-}
-
 export function useBacktestMarkers(
   jobId: string,
   instrument: string,
@@ -72,61 +59,59 @@ export function useBacktestMarkers(
   period: MarketPeriod,
   enabled: boolean,
 ) {
-  const from = bars?.[0]?.time;
-  const last = bars?.at(-1);
-  const until = last && candleEnd(last, period);
-  const scope = `${jobId}/${instrument}/${currency}/${period}/${from}/${until}`;
+  const active = Boolean(enabled && jobId && instrument && currency);
+  const range = useMemo(
+    () => (active && bars?.length ? markerWindow(bars, period) : undefined),
+    [active, bars, period],
+  );
+  const from = range?.from;
+  const until = range?.until;
+  const request = useMemo(
+    () =>
+      from && until
+        ? { jobId, instrument, currency, period, from, until }
+        : undefined,
+    [jobId, instrument, currency, period, from, until],
+  );
   const [result, setResult] = useState<{
-    scope: string;
+    request: typeof request;
     events: Awaited<ReturnType<typeof readBacktestChartMarkers>>;
     failed?: boolean;
   }>();
   useEffect(() => {
-    if (!enabled || !jobId || !from || !until || !instrument) return;
+    if (!request) {
+      setResult(undefined);
+      return;
+    }
     const controller = new AbortController();
     void readBacktestChartMarkers({
-      jobId,
-      instrument,
-      currency,
-      from,
-      until,
+      ...request,
       signal: controller.signal,
     }).then(
       (events) => {
-        if (!controller.signal.aborted) setResult({ scope, events });
+        if (!controller.signal.aborted) setResult({ request, events });
       },
       () => {
         if (!controller.signal.aborted)
-          setResult({ scope, events: [], failed: true });
+          setResult({ request, events: [], failed: true });
       },
     );
     return () => controller.abort();
-  }, [currency, enabled, from, instrument, jobId, scope, until]);
+  }, [request]);
+  const current = request && result?.request === request ? result : undefined;
+  const markers = useMemo(
+    () =>
+      range && bars && current && !current.failed
+        ? alignMarkers(bars, period, range.ordered, current.events)
+        : undefined,
+    [range, bars, period, current],
+  );
   if (!enabled || !jobId) return {};
-  if (!until || !from) return { status: '当前周期缺少可核验的成交标记范围' };
-  if (result?.scope !== scope) return { status: '正在读取已有回测成交…' };
-  if (result.failed) return { status: '无法读取所选回测的成交' };
-  const markers: ChartMarker[] = result.events.flatMap((event) => {
-    const time = nanosecondKey(event.time);
-    const bar = bars?.find((row) => {
-      const end = candleEnd(row, period);
-      return (
-        end !== undefined &&
-        nanosecondKey(row.time) <= time &&
-        time < nanosecondKey(end)
-      );
-    });
-    if (!bar) return [];
-    return [
-      {
-        ...event,
-        barTime: bar.time,
-        label: event.side === 'buy' ? '模拟买入' : '模拟卖出',
-      },
-    ];
-  });
+  if (!range) return { status: '当前周期缺少可核验的成交标记范围' };
+  if (!current) return { status: '正在读取已有回测成交…' };
+  if (current.failed) return { status: '无法读取所选回测的成交' };
   return {
     markers,
-    status: markers.length ? undefined : '所选回测在当前标的和时间范围无成交',
+    status: markers?.length ? undefined : '所选回测在当前标的和时间范围无成交',
   };
 }

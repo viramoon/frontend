@@ -10,7 +10,7 @@ export type MarketChartMarker = {
   quantity: string;
 };
 
-function utcTime(value: string) {
+export function normalizeMarkerTime(value: string) {
   const match = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?Z$/.exec(
     value,
   );
@@ -22,6 +22,7 @@ function utcTime(value: string) {
     new Date(timestamp).toISOString().slice(0, 19) !== seconds
   )
     return;
+  if (fraction.length === 9) return value;
   return `${seconds}.${fraction.padEnd(9, '0')}Z`;
 }
 
@@ -73,8 +74,8 @@ export async function readBacktestChartMarkers({
   until: string;
   signal?: AbortSignal;
 }): Promise<MarketChartMarker[]> {
-  const start = utcTime(from);
-  const end = utcTime(until);
+  const start = normalizeMarkerTime(from);
+  const end = normalizeMarkerTime(until);
   if (!isJobId(jobId) || !instrument || !start || !end || start >= end)
     return [];
 
@@ -105,7 +106,7 @@ export async function readBacktestChartMarkers({
       ? (summary.research?.audit.recent_fills ?? []).flatMap((fill, index) =>
           fillMarker(
             `${jobId}/${index}`,
-            utcTime(fill.executed_at),
+            normalizeMarkerTime(fill.executed_at),
             fill.side,
             fill.price,
             Number.isSafeInteger(fill.shares) ? String(fill.shares) : undefined,
