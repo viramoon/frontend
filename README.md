@@ -6,6 +6,10 @@ fertile 的前端界面与 submodule。采用 React + TypeScript + Vite SPA，�
 
 管理员可在 `/alerts` 和 `/settings/notifications` 通过 W5 对单条告警或通知规则设置静默截止时间和原因，也可提前解除。页面展示服务端确认的有效截止时间。[离线验证设置、通知与系统页](RUNBOOK.md#离线验证设置通知与系统页)
 
+[市场雷达](src/features/radar/README.md) 位于 `/market/radar`。从仪表盘打开，或按 Ctrl/Cmd + K 输入 `radar SPY`。盘前看连续日线选出的候选，盘中查看 IBKR 实际覆盖和 ThetaData 期权大单，盘后核对补录与漏报。选「0DTE」按最后交易日筛选，点期权根对比两日公布的 OI。用 `/market/radar?market=replay` 查看离线示例。正式采集默认关闭。
+
+[期权持仓量](src/features/options/README.md#持仓量与-0dte) 位于 `/options/interest`。从仪表盘打开，或按 Ctrl/Cmd + K 输入 `oi SPY`。默认看今日到期，可指定到期日，按美东时刻比较前后两日的 Call、Put 和同合约变化。用 `/options/interest?market=replay` 体验合成回放。正式数据只在获授权的采集进程内滚动保留七个美东日期，重启清空。
+
 `/options/flow` 通过 W16 订阅所选合约的实时观察，断线后按游标续传，流重置后从快照恢复。通过 W9 按 UTC 区间读取观察和逐笔核验。`/options/exposure` 通过 W8 读取 GEX、OI、期权链与标的的 Nasdaq 场所深度。管理员使用同源会话。服务明确返回 `finance_contract_pending` 时，页面提示「待接入」。`?market=replay` 可浏览带 Fixture 标记的合成数据。[期权页验收](RUNBOOK.md#验证期权页)
 
 `/strategies`、`/factors` 和 `/backtests?view=strategy` 通过 W2b 读取管理员研究数据。上传 YAML 可校验并登记不可变版本，也可直接选择登记版本，再提交配置回测。作业可按原键找回，`?run=<id>` 显示运行清单与模拟成交。`/backtests?job=<id>` 保留历史均线深链，匿名列表按 web 返回的整数游标翻页。`?research=replay` 可使用完整的合成工作流。旧 `/strategies/example` 与 `/backtests?run=fixture-<序号>` 链接继续访问本地合成记录。旧目录的版本深链优先使用可访问的 W2b 登记版本，也可在缺少登记时打开对应合成示例。[研究工作台操作](RUNBOOK.md#验证策略因子与配置回测)

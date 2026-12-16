@@ -95,6 +95,27 @@ curl -fsS http://127.0.0.1:8090/api/v1/backtests/datasets
 
 订阅会话与恢复数据保存在浏览器内存。停止观察后可再次订阅，刷新页面也会开启新的浏览器会话。部署沿用 fertile 的服务清单和配套 web 静态托管。IBKR 保持 paper 只读。[接口与恢复窗口](src/api/README.md#期权视图适配层)
 
+### 核对市场雷达
+
+运行 `pnpm exec vitest run src/testing/market-radar.test.tsx src/testing/options-interest.test.tsx`，构建后运行 `pnpm test:visual`。固定样本的纽约日期为 2026-11-19。浏览器测试覆盖 1440、390 和 320 像素宽度。
+
+1. 打开 `/market/radar?market=replay`，确认 Fixture 与回放标记，候选池第一页 25 行。展开 SPY，核对盘前参考、分钟柱与历史停查提示。Ctrl/Cmd + K 输入 `radar SPY` 可直接筛选该标的，输入 `radar` 回到全部候选。
+2. 选「0DTE」，核对 SPXW 当日到期与 SPX 次日到期分别链接至对应系列。打开 SPXW 两日 OI，搜索 6100 可见 Call 和 Put 各一行。检查缺报与零张分别表示。
+3. 在期权大单选择疑似扫单，最低权利金填 230000 美元。展开唯一匹配项，核对 255750 美元及报价依据。从该行进入 OI 后退，筛选和回放参数仍在。盘后复盘的「仅漏报」可见 FAR。
+4. 实际接入前按[采集说明](https://github.com/viramoon/finance/blob/main/docs/integrations/market-radar.md) 在本机完成授权与离线检查。使用管理员会话打开未带回放参数的页面。503 时检查功能开关和可用来源，401 或 403 时核对会话与行情权限。断网、停查、授权不足均不自动切换至合成或付费来源。
+5. 正式环境先核对有效容量、订阅数、实时数和指标就绪数，再查看大单覆盖时段与当日中断。启用保护清单时，确认没有名单离线提示。不要把所有者健康探针当作行情验证。检查暂停后快照提示和退出登录后私有数据撤下。
+
+[口径与限制](src/features/radar/README.md) · [正式接口](src/api/README.md#市场雷达)
+
+### 核对两日持仓量与 0DTE
+
+运行 `pnpm exec vitest run src/testing/options-interest-model.test.ts src/testing/options-interest.test.tsx`。用 `pnpm build` 和 `pnpm test:visual` 复核宽窄屏。系统只装 Chromium 时可将环境变量 `CHROME_BIN` 设为该可执行文件的绝对路径。
+
+1. 打开 `/options/interest?market=replay`，核对 Fixture 和回放标记。SPY 在模拟美东 11 月 19 日到期，末次 Call 为 210 张，Put 为 620 张，合计 830 张。前日合计 810 张，匹配 3 份合约，变化 +20（+2.47%）。检查 0DTE 的现货采样时间和 Gamma 覆盖。
+2. 在时间轴选择同合约差值，再用方向键检查缺口。切换回合计并选择按日排列。展开逐时读数，观察日 10:05 和对比日 09:45 应分别缺报。选择 314 档，核对真实的零值与横杠的区别。
+3. 切换至 11 月 27 日到期，检查未完整覆盖时 Put/Call 留空，今日到期估值消失。切到 QQQ 检查空态。使用返回键恢复筛选。用 Ctrl/Cmd + K 输入 `oi AAPL` 验证标的切换保留回放。
+4. 正式页需要 web 管理员、授权的 OPRA 展示和启用的采集进程。先核对快照时间、合约覆盖和业务日。刚启动时前日为空属正常情况，需同一进程跨日接收真实读数。若提示限流，稍后手动刷新。断线时先检查采集状态，不能将已接收的旧值当作当前价格。切勿通过截图、下载或日志保存许可受限的正文。
+
 ### 期权离线回放
 
 下列步骤使用 `/options/flow?market=replay` 和 `/options/exposure?market=replay`。运行 `pnpm test`，并在 `pnpm build` 后运行 `pnpm test:visual`。

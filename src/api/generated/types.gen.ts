@@ -539,6 +539,19 @@ export type CryptoMarketEvidence = {
     snapshot: boolean;
 };
 
+export type DailyScreen = {
+    as_of: string;
+    atr?: string | null;
+    close: string;
+    distance_atr?: string | null;
+    high_20?: string | null;
+    low_20?: string | null;
+    ma_20?: string | null;
+    oversold_at?: string | null;
+    priority: number;
+    rsi?: string | null;
+};
+
 export type Dataset = {
     asset_type: string;
     calendar: string;
@@ -1004,7 +1017,21 @@ export type FactorWindowSummary = {
     window: FactorWindowBounds;
 };
 
+export type Factors = {
+    close: string;
+    end_minute: number;
+    rsi_1m?: string | null;
+    rsi_5m?: string | null;
+    volume_ratio?: string | null;
+    /**
+     * Approximation from regular session typical prices, never tick VWAP.
+     */
+    vwap_estimate?: string | null;
+};
+
 export type FeeClass = 'free' | 'unavailable';
+
+export type FeedState = 'disabled' | 'connecting' | 'connected' | 'offline' | 'refused' | 'paused';
 
 export type Fill = {
     commission: string;
@@ -1277,6 +1304,85 @@ export type Integration = {
     rollback_versions: Array<number>;
 };
 
+export type InterestChange = {
+    calls?: string | null;
+    matched_contracts: number;
+    puts?: string | null;
+};
+
+export type InterestContract = {
+    con_id: number;
+    current?: null | InterestMark;
+    multiplier: DecimalText;
+    previous?: null | InterestMark;
+    right: InterestRight;
+    strike: DecimalText;
+};
+
+export type InterestDay = {
+    /**
+     * IBKR ticks do not confirm the OI settlement date.
+     */
+    business_date?: string | null;
+    candidate_contracts: number;
+    discovery_complete: boolean;
+    points: Array<InterestPoint>;
+    session_date: string;
+    truncated: boolean;
+};
+
+export type InterestMark = {
+    observed_at: string;
+    value: string;
+};
+
+export type InterestPoint = {
+    /**
+     * Latest observed level on each side so far today. Missing sides stay null.
+     */
+    calls?: string | null;
+    change?: null | InterestChange;
+    /**
+     * Start of the bucket in minutes from Eastern midnight.
+     */
+    minute: number;
+    /**
+     * Last receipt in this bucket, not an exchange timestamp.
+     */
+    observed_at: string;
+    observed_contracts: number;
+    puts?: string | null;
+};
+
+export type InterestRight = 'call' | 'put';
+
+export type InterestUnderlying = {
+    con_id: number;
+    instrument_id?: null | InstrumentId;
+    symbol: string;
+};
+
+export type InterestWindow = {
+    as_of: string;
+    /**
+     * Eastern receipt dates for this exact underlying and expiry.
+     */
+    available_dates: Array<string>;
+    available_expiries: Array<string>;
+    bucket_minutes: number;
+    contracts: Array<InterestContract>;
+    current: InterestDay;
+    expiry: string;
+    latest_change?: null | InterestChange;
+    market_date: string;
+    phase: SchedulerPhase;
+    previous?: null | InterestDay;
+    retained_from: string;
+    started_at: string;
+    underlying_con_id?: number | null;
+    underlyings: Array<InterestUnderlying>;
+};
+
 export type IsolatedRestore = {
     point: string;
     recoverable_at: string;
@@ -1320,6 +1426,8 @@ export type L1Sample = {
 };
 
 export type LineSchedulerPhase = 'starting' | 'online' | 'reconnecting' | 'stopped';
+
+export type LineState = 'waiting' | 'pending' | 'subscribed' | 'live' | 'stale' | 'delayed' | 'blocked' | 'closed';
 
 export type LocalDrivePreview = {
     available_bytes?: string | null;
@@ -1821,6 +1929,11 @@ export type OptionHistoryPage = {
     underlying_con_id: number;
 };
 
+export type OptionInterestResponse = {
+    access: ProductPolicy;
+    window: InterestWindow;
+};
+
 export type OptionMinuteBar = {
     close_ts: U64Text;
     data: ClosedBar;
@@ -1979,6 +2092,8 @@ export type PortfolioView = {
     state: 'available';
 };
 
+export type PrintKind = 'block' | 'sweep' | 'cluster' | 'complex' | 'auction' | 'unclassified';
+
 export type ProbeMethod = 'http' | 'tcp';
 
 export type Product = 'system' | 'backtests' | 'market_status' | 'backtest_submission' | 'integrations' | 'restricted_market_data' | 'notifications' | 'strategy_research' | 'portfolio';
@@ -2107,6 +2222,203 @@ export type QuoteWidening = {
     bid_size: L1Sample;
     spread: DecimalText;
     typical_spread: DecimalText;
+};
+
+export type RadarAlert = {
+    ask?: string | null;
+    bid?: string | null;
+    cluster_premium?: string | null;
+    condition: number;
+    contracts: string;
+    exchange: number;
+    expiry: string;
+    inferred_dealer_change?: string | null;
+    kind: PrintKind;
+    ms: number;
+    premium_estimate: string;
+    price: string;
+    quote_age_ms?: number | null;
+    right: string;
+    root: string;
+    sequence: string;
+    session: string;
+    strike: string;
+    symbol: string;
+    taker: TakerSide;
+};
+
+export type RadarAlertPage = {
+    access: ProductPolicy;
+    coverage: RadarFlowCoverage;
+    next_cursor?: string | null;
+    rows: Array<RadarAlert>;
+    session: string;
+};
+
+export type RadarBudget = {
+    core?: number;
+    expiring?: number;
+    flow?: number;
+    hold_minutes?: number;
+    lines?: number;
+    locked?: number;
+    premarket?: number;
+    replacement_margin?: number;
+    reserve?: number;
+};
+
+export type RadarExpiry = {
+    expiry: string;
+    root: string;
+};
+
+export type RadarFlowCoverage = {
+    connections: number;
+    first_ms?: number | null;
+    interruptions: number;
+    last_ms?: number | null;
+    late: number;
+};
+
+export type RadarGroup = 'locked' | 'core' | 'flow' | 'expiring' | 'premarket';
+
+export type RadarMove = {
+    group: RadarGroup;
+    joined: boolean;
+    minute: number;
+    symbol: string;
+};
+
+export type RadarOiContract = {
+    change?: string | null;
+    current?: string | null;
+    previous?: string | null;
+    right: string;
+    strike: string;
+};
+
+export type RadarOiDay = {
+    business_date?: string | null;
+    calls?: string | null;
+    contracts: number;
+    published: string;
+    puts?: string | null;
+};
+
+export type RadarOiWindow = {
+    access: ProductPolicy;
+    call_change?: string | null;
+    current: RadarOiDay;
+    expiry: string;
+    matched: number;
+    previous: RadarOiDay;
+    put_change?: string | null;
+    root: string;
+    rows: Array<RadarOiContract>;
+    truncated: boolean;
+};
+
+export type RadarOutcome = {
+    captured: boolean;
+    group?: null | RadarGroup;
+    minute: number;
+    return_15m_pct?: string | null;
+    signal: Signal;
+    symbol: string;
+};
+
+export type RadarResponse = {
+    access: Array<ProductPolicy>;
+    alerts: Array<RadarAlert>;
+    budget: RadarBudget;
+    changes: Array<RadarMove>;
+    close_minute: number;
+    expirations: FeedState;
+    generated_at: string;
+    history: FeedState;
+    ib: FeedState;
+    matched: number;
+    minute: number;
+    minutes: FeedState;
+    offset: number;
+    positions: FeedState;
+    regular: boolean;
+    review?: null | RadarReview;
+    rows: Array<RadarRow>;
+    session: string;
+    signals: Array<RadarSignal>;
+    theta: FeedState;
+    totals: RadarTotals;
+};
+
+export type RadarReview = {
+    captured: number;
+    complete: number;
+    detected: number;
+    missed: number;
+    outcomes: Array<RadarOutcome>;
+    partial: number;
+    revised: number;
+    session: string;
+    universe: number;
+    unknown: number;
+    via_flow: number;
+    via_premarket: number;
+};
+
+export type RadarRow = {
+    alert_count: number;
+    consecutive: number;
+    core: boolean;
+    expiring: boolean;
+    flow_at?: number | null;
+    gross_premium: string;
+    group: RadarGroup;
+    history_stopped: boolean;
+    latest?: null | Factors;
+    locked: boolean;
+    premarket?: null | DailyScreen;
+    price?: string | null;
+    quote_ms?: number | null;
+    ready: boolean;
+    score: number;
+    selected_since?: number | null;
+    series: Array<RadarExpiry>;
+    state: LineState;
+    symbol: string;
+    watched: boolean;
+    zero_volume: string;
+};
+
+export type RadarScope = 'all' | 'selected' | 'live' | 'expiring' | 'flow' | 'premarket' | 'waiting';
+
+export type RadarSignal = {
+    emitted_ms: number;
+    group: RadarGroup;
+    minute: number;
+    signal: Signal;
+    symbol: string;
+};
+
+export type RadarTotals = {
+    alerts: number;
+    backfill_errors: number;
+    backfilled: number;
+    blocked: number;
+    candidates: number;
+    corrections: string;
+    daily_ready: number;
+    effective_capacity: number;
+    expiring: number;
+    invalid: string;
+    live: number;
+    premarket: number;
+    protected_overflow: number;
+    ready: number;
+    selected: number;
+    subscribed: number;
+    trades: string;
+    universe: number;
 };
 
 export type RecoveryOutcome = 'tick_backfilled' | 'bar_backfilled' | 'book_restored_from_snapshot' | 'history_unrecoverable';
@@ -2331,6 +2643,8 @@ export type SideInference = {
     rule_version: string;
 };
 
+export type Signal = 'rsi1m' | 'rsi5m' | 'breakout' | 'vwap_reclaim';
+
 export type Silence = {
     end_action?: null | SilenceEndAction;
     ended_at?: string | null;
@@ -2495,6 +2809,8 @@ export type SystemStatus = {
     notifications: NotificationHealth;
     web: WebStatus;
 };
+
+export type TakerSide = 'buy' | 'sell' | 'unknown';
 
 export type TestEvidence = {
     details: MarketEvidence;
@@ -4815,6 +5131,153 @@ export type MarketQuotesResponses = {
 
 export type MarketQuotesResponse = MarketQuotesResponses[keyof MarketQuotesResponses];
 
+export type MarketRadarData = {
+    body?: never;
+    path?: never;
+    query?: {
+        scope?: RadarScope;
+        symbol?: string;
+        offset?: number;
+        limit?: number;
+    };
+    url: '/api/v1/market/radar';
+};
+
+export type MarketRadarErrors = {
+    400: ErrorBody;
+    /**
+     * Authentication required
+     */
+    401: ErrorBody;
+    /**
+     * Product access denied
+     */
+    403: ErrorBody;
+    /**
+     * Read rate limit exceeded
+     */
+    429: ErrorBody;
+    /**
+     * Finance response error
+     */
+    502: ErrorBody;
+    /**
+     * Finance unavailable
+     */
+    503: ErrorBody;
+    /**
+     * Finance read timed out
+     */
+    504: ErrorBody;
+};
+
+export type MarketRadarError = MarketRadarErrors[keyof MarketRadarErrors];
+
+export type MarketRadarResponses = {
+    200: RadarResponse;
+};
+
+export type MarketRadarResponse = MarketRadarResponses[keyof MarketRadarResponses];
+
+export type MarketRadarAlertsData = {
+    body?: never;
+    path?: never;
+    query: {
+        session_date: string;
+        symbol?: string;
+        expiry?: string;
+        kind?: PrintKind;
+        taker?: TakerSide;
+        min_premium?: string;
+        before?: string;
+    };
+    url: '/api/v1/market/radar/alerts';
+};
+
+export type MarketRadarAlertsErrors = {
+    400: ErrorBody;
+    /**
+     * Authentication required
+     */
+    401: ErrorBody;
+    /**
+     * Product access denied
+     */
+    403: ErrorBody;
+    /**
+     * Read rate limit exceeded
+     */
+    429: ErrorBody;
+    /**
+     * Finance response error
+     */
+    502: ErrorBody;
+    /**
+     * Finance unavailable
+     */
+    503: ErrorBody;
+    /**
+     * Finance read timed out
+     */
+    504: ErrorBody;
+};
+
+export type MarketRadarAlertsError = MarketRadarAlertsErrors[keyof MarketRadarAlertsErrors];
+
+export type MarketRadarAlertsResponses = {
+    200: RadarAlertPage;
+};
+
+export type MarketRadarAlertsResponse = MarketRadarAlertsResponses[keyof MarketRadarAlertsResponses];
+
+export type MarketRadarInterestData = {
+    body?: never;
+    path?: never;
+    query: {
+        root: string;
+        expiry: string;
+        session_date?: string;
+        compare_date?: string;
+    };
+    url: '/api/v1/market/radar/interest';
+};
+
+export type MarketRadarInterestErrors = {
+    400: ErrorBody;
+    /**
+     * Authentication required
+     */
+    401: ErrorBody;
+    /**
+     * Product access denied
+     */
+    403: ErrorBody;
+    /**
+     * Read rate limit exceeded
+     */
+    429: ErrorBody;
+    /**
+     * Finance response error
+     */
+    502: ErrorBody;
+    /**
+     * Finance unavailable
+     */
+    503: ErrorBody;
+    /**
+     * Finance read timed out
+     */
+    504: ErrorBody;
+};
+
+export type MarketRadarInterestError = MarketRadarInterestErrors[keyof MarketRadarInterestErrors];
+
+export type MarketRadarInterestResponses = {
+    200: RadarOiWindow;
+};
+
+export type MarketRadarInterestResponse = MarketRadarInterestResponses[keyof MarketRadarInterestResponses];
+
 export type MarketStatusData = {
     body?: never;
     path?: never;
@@ -5830,6 +6293,70 @@ export type OptionsHistoryResponses = {
 };
 
 export type OptionsHistoryResponse = OptionsHistoryResponses[keyof OptionsHistoryResponses];
+
+export type OptionsOpenInterestData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Confirmed equity identifier. Omit both selectors for the default underlying.
+         */
+        underlying_con_id?: number;
+        /**
+         * Equity symbol alternative to underlying_con_id.
+         */
+        symbol?: string;
+        /**
+         * Defaults to the selected Eastern date (0DTE).
+         */
+        expiry?: string;
+        /**
+         * Later observation day. Defaults to the earlier of today ET and expiry.
+         */
+        session_date?: string;
+        /**
+         * Earlier day. Defaults to the preceding date with OI for this expiry.
+         */
+        compare_date?: string;
+    };
+    url: '/api/v1/options/open-interest';
+};
+
+export type OptionsOpenInterestErrors = {
+    400: ErrorBody;
+    /**
+     * Authentication required
+     */
+    401: ErrorBody;
+    /**
+     * Product access denied
+     */
+    403: ErrorBody;
+    /**
+     * Read rate limit exceeded
+     */
+    429: ErrorBody;
+    /**
+     * Finance response error
+     */
+    502: ErrorBody;
+    /**
+     * Finance unavailable
+     */
+    503: ErrorBody;
+    /**
+     * Finance read timed out
+     */
+    504: ErrorBody;
+};
+
+export type OptionsOpenInterestError = OptionsOpenInterestErrors[keyof OptionsOpenInterestErrors];
+
+export type OptionsOpenInterestResponses = {
+    200: OptionInterestResponse;
+};
+
+export type OptionsOpenInterestResponse = OptionsOpenInterestResponses[keyof OptionsOpenInterestResponses];
 
 export type GetPortfolioData = {
     body?: never;

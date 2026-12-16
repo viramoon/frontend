@@ -1,0 +1,719 @@
+.oi-terminal {
+  --oi-now: var(--chart-line-primary);
+  --oi-prior: var(--chart-line-benchmark);
+  --oi-call: var(--chart-gain-ink);
+  --oi-put: var(--color-down);
+  gap: 0.68rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.oi-terminal :is(p, h1, h2) {
+  margin: 0;
+}
+.oi-terminal :is(button, select) {
+  cursor: pointer;
+}
+.oi-terminal button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.oi-terminal a,
+.oi-link {
+  color: var(--accent);
+  font-size: 0.83rem;
+}
+.oi-terminal small,
+.oi-hint,
+.oi-foot,
+.oi-availability,
+.oi-warning {
+  color: var(--muted);
+  font-size: 0.79rem;
+  line-height: 1.55;
+  font-weight: 400;
+}
+.oi-terminal .oi-warning {
+  color: var(--warning);
+}
+.oi-up {
+  color: var(--color-up);
+}
+.oi-down {
+  color: var(--color-down);
+}
+.oi-link,
+.oi-picked button,
+.oi-day-options button {
+  border: none;
+  padding: 0;
+  background: none;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.oi-row,
+.oi-actions,
+.oi-status,
+.oi-coverages,
+.oi-coverage,
+.oi-day-options,
+.oi-table-controls,
+.oi-pagination,
+.oi-plot-caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  min-width: 0;
+}
+.oi-row {
+  justify-content: space-between;
+}
+.oi-title h1 {
+  font-size: clamp(1.45rem, 2.5vw, 2rem);
+  letter-spacing: -0.025em;
+}
+.oi-title h1 small {
+  font-family: var(--mono);
+  font-size: 0.88rem;
+  letter-spacing: 0.02em;
+}
+.oi-terminal h2 {
+  font-size: 1.05rem;
+  line-height: 1.35;
+}
+.oi-terminal h2 small {
+  margin-inline-start: 0.35rem;
+}
+.oi-actions {
+  color: var(--muted);
+  font-size: 0.83rem;
+}
+.oi-actions label {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  cursor: pointer;
+}
+.oi-actions input {
+  accent-color: var(--accent);
+}
+.oi-form {
+  display: grid;
+  align-items: end;
+  grid-template-columns:
+    minmax(10rem, 1fr) minmax(11rem, 1fr) repeat(2, minmax(9rem, 1fr))
+    auto auto;
+  gap: 0.65rem;
+}
+.oi-filters {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  padding: 0.75rem 1rem;
+  display: grid;
+  min-width: 0;
+  gap: 0.6rem;
+}
+.oi-form .option-field :is(input, select),
+.oi-primary,
+.oi-reset,
+.oi-pagination button {
+  min-height: var(--touch-target-height, 2.4rem);
+  font-size: 0.85rem;
+  border-radius: 0.35rem;
+  line-height: 1.35;
+}
+.oi-primary,
+.oi-reset,
+.oi-pagination button {
+  padding: 0.38rem 0.9rem;
+  font-weight: 600;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  background: var(--surface-raised);
+}
+.oi-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.oi-reset[aria-pressed='true'] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.oi-terminal :is(button, a):hover:not(:disabled) {
+  filter: brightness(1.15);
+}
+.oi-terminal :is(button, select, input, a, [tabindex]):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+.oi-day-options {
+  gap: 0.35rem 0.7rem;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.oi-day-options button {
+  font: inherit;
+  font-family: var(--mono);
+  color: var(--oi-now);
+}
+.oi-day-options button[aria-pressed='true'] {
+  color: var(--ink);
+  text-decoration: none;
+}
+.oi-status {
+  color: var(--muted);
+  font-size: 0.8rem;
+  gap: 0.3rem 0.8rem;
+}
+.oi-status strong {
+  font-size: 1.05rem;
+  color: var(--ink);
+}
+.oi-status strong span {
+  font-weight: 500;
+  margin-inline-start: 0.25rem;
+  font-size: 0.92rem;
+}
+.oi-phase {
+  color: var(--warning);
+}
+.oi-phase::before {
+  content: '';
+  display: inline-block;
+  margin-right: 0.4rem;
+  width: 0.46rem;
+  height: 0.46rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+.oi-phase.online {
+  color: var(--color-up);
+}
+.oi-availability:empty,
+.oi-main:empty {
+  display: none;
+}
+.oi-summary,
+.oi-tracker,
+.oi-focus-numbers {
+  display: grid;
+  min-width: 0;
+  align-items: start;
+}
+.oi-summary {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  padding: 0.72rem 0;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  background: var(--paper);
+}
+.oi-summary > div,
+.oi-tracker > div,
+.oi-focus-numbers > div {
+  display: grid;
+  align-content: start;
+  gap: 0.32rem;
+  min-width: 0;
+}
+.oi-summary > div {
+  padding: 0 clamp(0.6rem, 1.6vw, 1.4rem);
+}
+.oi-summary > div + div {
+  border-left: 1px solid var(--line);
+}
+.oi-summary strong,
+.oi-tracker strong,
+.oi-focus-numbers strong {
+  font-size: clamp(1.15rem, 1.7vw, 1.6rem);
+  line-height: 1.2;
+  font-weight: 600;
+  font-family: var(--mono);
+  letter-spacing: -0.03em;
+}
+.oi-summary .oi-change-rate {
+  display: inline-block;
+  margin-inline-start: 0.35rem;
+  font-weight: 500;
+  color: inherit;
+  letter-spacing: 0;
+  font-size: 0.82rem;
+}
+.oi-summary > div:first-child strong {
+  color: var(--oi-now);
+}
+.oi-summary span,
+.oi-tracker span,
+.oi-focus-numbers span {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.oi-coverage {
+  gap: 0.15rem 0.68rem;
+  font-size: 0.77rem;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.oi-coverage strong {
+  color: var(--ink);
+  font-weight: 550;
+}
+.oi-coverages {
+  justify-content: space-between;
+}
+.oi-method {
+  line-height: 1.55;
+}
+.oi-main {
+  display: grid;
+  min-width: 0;
+  gap: 0.8rem;
+}
+.oi-main.focus:has(.oi-timeline) {
+  grid-template-columns: minmax(0, 1fr) clamp(16rem, 23vw, 21rem);
+}
+.oi-focus {
+  gap: 1.05rem;
+  border-top: 2px solid var(--accent);
+  background: linear-gradient(145deg, var(--surface-raised), var(--paper) 60%);
+}
+.oi-focus-numbers {
+  gap: 0.8rem;
+}
+.oi-focus-numbers + .oi-focus-numbers {
+  border-top: 1px solid var(--line);
+  padding-top: 0.85rem;
+}
+.oi-focus-numbers strong {
+  font-size: 1.08rem;
+}
+.oi-side.call {
+  color: var(--oi-call);
+}
+.oi-side.put {
+  color: var(--oi-put);
+}
+.oi-segments {
+  display: inline-flex;
+  padding: 0.18rem;
+  border: 1px solid var(--line);
+  background: var(--surface-recessed);
+  border-radius: 0.45rem;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.oi-segments button {
+  border: none;
+  font: inherit;
+  line-height: 1.45;
+  font-size: 0.8rem;
+  padding: 0.33rem 0.65rem;
+  border-radius: 0.3rem;
+  color: var(--muted);
+  background: none;
+}
+.oi-segments button[aria-pressed='true'] {
+  background: var(--surface-raised);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--market-selected-border);
+}
+.oi-tracker {
+  grid-template-columns: 0.83fr repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  border-block: 1px solid var(--line);
+  padding: 0.52rem 0;
+}
+.oi-tracker strong {
+  font-size: 1.08rem;
+}
+.oi-tracker small {
+  font-size: 0.72rem;
+}
+.oi-picked button {
+  font-size: 0.75rem;
+  color: var(--oi-now);
+  width: fit-content;
+}
+.oi-key {
+  display: inline-block;
+  vertical-align: middle;
+  width: 1.2rem;
+  margin-right: 0.38rem;
+  border-top: 3px solid var(--oi-now);
+}
+.oi-key.previous {
+  border-top: 3px dashed var(--oi-prior);
+}
+.oi-chart-area {
+  background: var(--chart-canvas-surface);
+  padding: 1.45rem 1.9rem 2.65rem 5.85rem;
+  border-radius: 0.35rem;
+  min-width: 0;
+}
+.oi-plot {
+  position: relative;
+  height: clamp(12.5rem, 18vw, 15.5rem);
+  touch-action: pan-y;
+  cursor: crosshair;
+  user-select: none;
+}
+.oi-plot svg,
+.oi-gridline {
+  position: absolute;
+  width: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.oi-plot svg {
+  inset: 0;
+  height: 100%;
+}
+.oi-plot .current {
+  stroke: var(--oi-now);
+  color: var(--oi-now);
+}
+.oi-plot .previous {
+  stroke: var(--oi-prior);
+  color: var(--oi-prior);
+}
+.oi-gridline {
+  border-top: 1px solid var(--chart-border);
+}
+.oi-gridline.zero {
+  border-color: var(--market-selected-border);
+}
+.oi-x-label,
+.oi-gridline span {
+  position: absolute;
+  white-space: nowrap;
+  font: 0.7rem var(--mono);
+  color: var(--chart-muted-ink);
+}
+.oi-gridline span {
+  right: calc(100% + 0.63rem);
+  transform: translateY(-50%);
+}
+.oi-x-label {
+  top: calc(100% + 0.7rem);
+  transform: translateX(-50%);
+}
+.oi-cursor,
+.oi-split {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  border-left: 1px dashed var(--chart-muted-ink);
+  pointer-events: none;
+}
+.oi-split {
+  left: 50%;
+  border-left: 1px solid var(--market-selected-border);
+}
+.oi-split-head {
+  display: flex;
+  justify-content: space-around;
+  font: 0.75rem var(--mono);
+  color: var(--muted);
+}
+.oi-cursor-mark {
+  position: absolute;
+  border: 3px solid currentColor;
+  background: var(--chart-canvas-surface);
+  width: 0.72rem;
+  height: 0.72rem;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+}
+.oi-plot-caption {
+  color: var(--muted);
+  justify-content: space-between;
+  font-size: 0.75rem;
+}
+.oi-series-data summary {
+  color: var(--accent);
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+.oi-series-data .result-table-wrap {
+  max-height: 22rem;
+  overflow: auto;
+  margin-top: 0.7rem;
+}
+
+.oi-contract-grid {
+  display: grid;
+  grid-template-columns: minmax(16rem, 0.85fr) minmax(0, 2fr);
+  gap: 0.8rem;
+  min-width: 0;
+}
+.oi-bands {
+  gap: 0.6rem;
+}
+.oi-band-head,
+.oi-band-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(3.25rem, auto) minmax(0, 1fr);
+  gap: 0.4rem;
+  text-align: center;
+  align-items: center;
+}
+.oi-band-head {
+  font-size: 0.76rem;
+  color: var(--muted);
+  margin-top: 0.4rem;
+}
+.oi-band-head span:first-child {
+  color: var(--oi-call);
+}
+.oi-band-head span:last-child {
+  color: var(--oi-put);
+}
+.oi-band-row {
+  min-width: 0;
+  padding: 0.18rem 0;
+  background: none;
+  color: var(--ink);
+  font: 0.83rem var(--mono);
+  border: 1px solid transparent;
+  border-radius: 0.3rem;
+}
+.oi-band-row[aria-pressed='true'],
+.oi-band-row:hover {
+  background: var(--surface-raised);
+  border-color: var(--market-selected-border);
+}
+.oi-band-row strong {
+  max-width: 7rem;
+}
+.oi-band {
+  position: relative;
+  display: grid;
+  align-items: center;
+  min-height: 1.7rem;
+  text-align: right;
+  padding: 0.12rem 0.35rem;
+  isolation: isolate;
+}
+.oi-band.put {
+  text-align: left;
+}
+.oi-band i {
+  position: absolute;
+  inset: 0 0 0 auto;
+  background: var(--oi-call);
+  opacity: 0.28;
+  border-radius: 0.2rem 0 0 0.2rem;
+  z-index: -1;
+}
+.oi-band.put i {
+  inset: 0 auto 0 0;
+  background: var(--oi-put);
+  border-radius: 0 0.2rem 0.2rem 0;
+}
+.oi-contracts .result-table-wrap {
+  min-width: 0;
+  max-width: 100%;
+  overflow: auto;
+}
+.oi-contracts .result-table small {
+  display: block;
+  font-size: 0.7rem;
+}
+.oi-contracts .result-table,
+.oi-series-data .result-table {
+  white-space: nowrap;
+  font-family: var(--mono);
+}
+.oi-table-controls {
+  gap: 0.4rem;
+}
+.oi-table-controls :is(input, select) {
+  background: var(--surface-input);
+  font-size: 0.78rem;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  min-height: 2.1rem;
+  border-radius: 0.32rem;
+  padding: 0.3rem 0.5rem;
+  max-width: 100%;
+}
+.oi-table-controls input {
+  width: 9rem;
+}
+.oi-pagination {
+  justify-content: end;
+  font-size: 0.8rem;
+}
+.oi-foot {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.oi-day-links,
+.oi-jump {
+  display: flex;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.oi-day-select,
+.oi-jump {
+  display: none;
+}
+.oi-main section,
+.oi-contract-grid {
+  scroll-margin-top: 4.25rem;
+}
+.workspace:has(.oi-terminal) {
+  padding-block-start: 1.15rem;
+}
+@media (max-width: 1079px) {
+  .oi-day-links {
+    display: none;
+  }
+  .oi-day-select {
+    display: inline-flex;
+    gap: 0.75rem;
+    align-items: center;
+  }
+  .oi-day-select select {
+    background: var(--surface-recessed);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: 0.32rem;
+    padding: 0 0.5rem;
+  }
+  .oi-jump {
+    display: flex;
+    gap: 1rem;
+  }
+  .oi-jump a {
+    display: inline-flex;
+    align-items: center;
+    padding-block: 0.35rem;
+  }
+}
+@media (max-width: 1120px) {
+  .oi-form {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .oi-form button {
+    grid-column: span 2;
+  }
+  .oi-main.focus:has(.oi-timeline),
+  .oi-contract-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .oi-focus-numbers {
+    grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
+  }
+  .oi-focus {
+    grid-row: 1;
+    gap: 0.75rem;
+  }
+  .oi-bands {
+    gap: 0.4rem;
+  }
+}
+@media (max-width: 760px) {
+  .oi-terminal {
+    gap: 0.65rem;
+  }
+  .oi-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .oi-form button {
+    grid-column: auto;
+  }
+  .oi-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.85rem 0;
+  }
+  .oi-summary > div:first-child {
+    grid-column: span 2;
+  }
+  .oi-summary > div:nth-child(even) {
+    border-left: 0;
+  }
+  .oi-tracker {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .oi-terminal :is(.oi-coverages, .oi-coverage) {
+    gap: 0.35rem 0.7rem;
+  }
+  .oi-coverage {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+    font-size: 0.72rem;
+  }
+  .oi-coverage + .oi-coverage {
+    padding-top: 0.4rem;
+    border-top: 1px solid var(--line);
+  }
+  .oi-focus-numbers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .oi-focus-numbers > div:nth-child(2):not(:last-child) {
+    grid-row: 2;
+    grid-column: span 2;
+  }
+  .oi-chart-area {
+    padding-left: 4.9rem;
+    padding-right: 1.25rem;
+  }
+  .oi-gridline span,
+  .oi-x-label {
+    font-size: 0.63rem;
+  }
+  .oi-table-controls input {
+    width: 100%;
+  }
+}
+@media (max-width: 520px) {
+  .oi-title h1 small {
+    display: none;
+  }
+  .oi-filters {
+    padding: 0.65rem;
+  }
+  .oi-terminal .oi-form :is(select, input) {
+    font-size: 0.76rem;
+    padding-inline: 0.26rem;
+  }
+  .oi-segments button {
+    padding: 0.35rem 0.48rem;
+    font-size: 0.75rem;
+  }
+  .oi-terminal .oi-summary > div {
+    padding: 0 0.8rem;
+  }
+  .oi-x-label.secondary {
+    display: none;
+  }
+  .oi-tracker strong {
+    font-size: 0.93rem;
+  }
+  .oi-coverages .oi-coverage {
+    font-size: 0.7rem;
+  }
+  .oi-row {
+    gap: 0.5rem;
+  }
+  .oi-status {
+    gap: 0.25rem 0.65rem;
+  }
+  .oi-day-options {
+    gap: 0.38rem 0.6rem;
+  }
+  .oi-form .oi-reset,
+  .oi-form .oi-primary {
+    padding: 0.4rem 0.25rem;
+    font-size: 0.78rem;
+  }
+  .oi-band-row {
+    font-size: 0.76rem;
+  }
+}

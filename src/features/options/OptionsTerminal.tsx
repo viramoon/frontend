@@ -2,6 +2,7 @@ import { DataClassLabel } from '../../components/PanelDataClass';
 import { useEffect, useState } from 'react';
 import { DataState, SourceDetails } from '../../components/TerminalStates';
 import type { OptionsDataAdapter, OptionsReading } from './optionsData';
+import { InterestLink } from './InterestLink';
 import { OptionsExposure } from './OptionsExposure';
 import { OptionsFlow } from './OptionsFlow';
 import './options.css';
@@ -166,6 +167,10 @@ export function OptionsTerminal({
     <div className="options-terminal">
       <header className="option-page-heading">
         {!embedded && <h1>{page === 'flow' ? '期权流水' : '期权敞口'}</h1>}
+        <InterestLink
+          instrument={underlying ? replayMarketIds[underlying] : undefined}
+          replay
+        />
         <label className="option-field">
           标的
           <select

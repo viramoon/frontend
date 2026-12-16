@@ -64,6 +64,14 @@ const fixtureSources = new Map([
     '// Seeded synthetic options and evidence; no vendor or historical observations.',
   ],
   [
+    'src/features/radar/fixture.ts',
+    '// Deterministic synthetic radar. Fixed clock, invented prices and no provider data.',
+  ],
+  [
+    'src/features/options/interest/fixture.ts',
+    '// Deterministic synthetic receipts. Only loaded on explicit market replay.',
+  ],
+  [
     'src/features/portfolio/portfolioFixture.ts',
     '// Hand-authored synthetic account values, independent of any broker or production snapshot.',
   ],

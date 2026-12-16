@@ -259,3 +259,13 @@
     padding-inline: 0.4rem;
   }
 }
+
+.option-interest-link {
+  width: fit-content;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-target-height, 2rem);
+  font-size: 0.86rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}

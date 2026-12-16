@@ -103,6 +103,12 @@ const sessionFetch: typeof fetch = async (input, init) => {
 
 export const privateOptions = { ...sameOrigin, fetch: sessionFetch };
 
+// Keep route/session cancellation while bounding a stalled browser fetch.
+// The longest upstream market read (Theta history) has a 10-second deadline.
+export function marketReadSignal(signal: AbortSignal) {
+  return AbortSignal.any([signal, AbortSignal.timeout(15_000)]);
+}
+
 export function requestStatus(error: unknown) {
   return error instanceof WebRequestError ? error.status : undefined;
 }
