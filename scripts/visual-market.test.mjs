@@ -2067,6 +2067,10 @@ test('market scanner keeps ranks, coverage, board status and short moves legible
         await list.getByText('历史停查', { exact: true }).waitFor();
         if (width < 500) await choose.selectOption('TOP_PERC_GAIN');
         else await boards.getByRole('link', { name: /^当日涨幅/ }).click();
+        // NVDA is present in both tables. Wait for the destination board
+        // and its page, so the following assertions cannot read the old pool.
+        await radar.getByText('当日涨幅 · 接收中', { exact: true }).waitFor();
+        await radar.getByText('1–25 / 38', { exact: true }).waitFor();
         await list.getByText('NVDA', { exact: false }).first().waitFor();
         assert.match(page.url(), /board=TOP_PERC_GAIN/);
         const first = list.locator('tbody tr').first();

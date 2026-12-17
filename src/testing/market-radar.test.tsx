@@ -612,6 +612,7 @@ it('drills from a ranked offline board into short moves, candidate details, and 
   expect(screen.getAllByText('已超时').length).toBeGreaterThan(0);
   expect(screen.getAllByText('目录不支持').length).toBeGreaterThan(0);
   pickScan('扫描榜单', /^当日涨幅/);
+  expect(await screen.findByText('1–25 / 38')).toBeVisible();
   const gainers = await scanTable();
   expect(gainers.querySelector('tbody tr')).toHaveTextContent('NVDA');
   expect(gainers.querySelector('tbody tr')).toHaveTextContent('上批 #2');
