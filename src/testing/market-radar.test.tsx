@@ -496,3 +496,230 @@ it('aborts stalled market requests without suppressing route cancellation', () =
   timeout.abort();
   expect(second.aborted).toBe(true);
 });
+
+const scanTable = () =>
+  screen.findByRole('table', { name: '扫描结果与实时覆盖' });
+const pickScan = (section: string, pattern: RegExp) =>
+  fireEvent.click(
+    within(screen.getByRole('navigation', { name: section })).getByRole(
+      'link',
+      { name: pattern },
+    ),
+  );
+
+it('keeps board and motion URL fields typed and isolated from other radar views', () => {
+  const parse = (q: string) => radarSelection(new URLSearchParams(q));
+  for (const q of [
+    'board=TOP_PERC_GAIN',
+    'view=signals&focus=scanned',
+    'view=oi&board=HOT_BY_VOLUME',
+    'view=scan&focus=constructor',
+    'view=scan&board=constructor',
+    'view=scan&focus=',
+    'view=scan&focus=rapid_up&focus=multiple',
+    'view=scan&board=MOST_ACTIVE&board=MOST_ACTIVE',
+    'view=scan&board=TOP_PERC_GAIN&session_date=2026-11-19',
+    'view=scan&board=SPX',
+    'view=scan&kind=block',
+    'view=scan&symbol=DU123456',
+    'view=scan&offset=0.5',
+  ])
+    expect(parse(q), q).toBeNull();
+  for (const focus of ['scanned', 'multiple', 'rapid_up', 'rapid_down']) {
+    const value = parse(
+      'view=scan&scope=flow&board=TOP_PERC_GAIN&focus=' +
+        focus +
+        '&offset=25&symbol=spy',
+    )!;
+    expect(value).toMatchObject({
+      view: 'scan',
+      board: 'TOP_PERC_GAIN',
+      focus,
+      scope: 'flow',
+      symbol: 'SPY',
+      offset: 25,
+    });
+    expect(parse(radarSearch(value, 'market=replay'))).toEqual(value);
+  }
+});
+
+it('combines stock rankings with other evidence and keeps deduplicated totals across pages', () => {
+  const rows = replayRadar({ focus: 'scanned', limit: 500 });
+  const s = rows.scanner!;
+  expect(s.boards).toHaveLength(10);
+  expect(s.matched).toBe(rows.matched);
+  expect(s.matched).toBe(new Set(rows.rows.map((r) => r.symbol)).size);
+  expect(
+    rows.rows.some(
+      (r) =>
+        r.symbol === 'VIX' || r.symbol === 'SPX' || r.symbol.startsWith('VX-'),
+    ),
+  ).toBe(false);
+  expect(
+    replayRadar({ focus: 'multiple', symbol: 'AMD', scope: 'premarket' })
+      .rows[0].group,
+  ).toBe('scanner');
+  expect(replayRadar({ focus: 'multiple' }).matched).toBe(s.multiple);
+  for (const b of s.boards) {
+    const first = replayRadar({ board: b.code, focus: 'scanned' });
+    const next = replayRadar({ board: b.code, focus: 'scanned', offset: 25 });
+    const list = [...first.rows, ...next.rows];
+    expect(list.length).toBe(b.matched);
+    expect(first.scanner).toEqual(s);
+    expect(replayRadar({ board: b.code, scope: 'live' }).matched).toBe(b.live);
+    expect(replayRadar({ board: b.code, scope: 'selected' }).matched).toBe(
+      b.selected,
+    );
+    expect(replayRadar({ board: b.code, scope: 'waiting' }).matched).toBe(
+      b.matched - b.selected,
+    );
+    const results = list.map(
+      (r) => r.scan_hits!.find((h) => h.code === b.code)!,
+    );
+    expect(results.map((h) => h.rank)).toEqual(
+      results.map((_, index) => index + 1),
+    );
+    const previous = results.flatMap((h) =>
+      h.previous_rank == null ? [] : [h.previous_rank],
+    );
+    expect(new Set(previous).size).toBe(previous.length);
+    if (b.state !== 'active') expect(list).toHaveLength(0);
+  }
+  for (const focus of ['rapid_up', 'rapid_down'] as const) {
+    const page = replayRadar({ focus, limit: 500 });
+    expect(page.rows.length).toBe(
+      focus === 'rapid_up' ? page.motion!.up : page.motion!.down,
+    );
+    expect(
+      page.rows.every(
+        (r) => r.state === 'live' && r.consecutive >= 4 && r.move_3m_pct,
+      ),
+    ).toBe(true);
+    expect(replayRadar({ focus, scope: 'waiting' }).matched).toBe(0);
+  }
+  expect(
+    replayRadar({ focus: 'rapid_up', symbol: 'QQQ' }).rows[0].move_3m_pct,
+  ).toBe('1');
+  expect(
+    replayRadar({ focus: 'rapid_down', symbol: 'AMD' }).rows[0].move_3m_pct,
+  ).toBe('-1');
+});
+
+it('drills from a ranked offline board into short moves, candidate details, and expiration evidence', async () => {
+  onlineManager.setOnline(false);
+  const { fetch } = mount('?market=replay&view=scan');
+  await scanTable();
+  expect(screen.getAllByText('已超时').length).toBeGreaterThan(0);
+  expect(screen.getAllByText('目录不支持').length).toBeGreaterThan(0);
+  pickScan('扫描榜单', /^当日涨幅/);
+  const gainers = await scanTable();
+  expect(gainers.querySelector('tbody tr')).toHaveTextContent('NVDA');
+  expect(gainers.querySelector('tbody tr')).toHaveTextContent('上批 #2');
+  expect(gainers.querySelector('tbody tr')).toHaveTextContent('+1.278009%');
+  expect(urlText()).toContain('board=TOP_PERC_GAIN');
+  fireEvent.click(screen.getByRole('link', { name: '下一页' }));
+  await screen.findByText('26–38 / 38');
+  expect(urlText()).toContain('offset=25');
+  expect((await scanTable()).querySelector('tbody tr')).toHaveTextContent(
+    '#26',
+  );
+  pickScan('扫描方向', /^3 分急涨/);
+  expect((await scanTable()).querySelector('tbody tr')).toHaveTextContent(
+    'NVDA',
+  );
+  expect(urlText()).not.toContain('offset=');
+  expect(urlText()).toContain('board=TOP_PERC_GAIN');
+  expect(urlText()).toContain('focus=rapid_up');
+  click('NVDA');
+  expect(screen.getByText('当前命中')).toBeVisible();
+  expect(screen.getByRole('link', { name: '查看 NVDA 大单 ›' })).toBeVisible();
+  pickScan('候选范围', /^0DTE$/);
+  const expiry = await scanTable();
+  expect(urlText()).toContain('scope=expiring');
+  expect(urlText()).toContain('focus=rapid_up');
+  expect(urlText()).toContain('board=TOP_PERC_GAIN');
+  fireEvent.click(
+    within(expiry).getByRole('link', { name: 'QQQ ' + today + ' 两日 OI' }),
+  );
+  await oi();
+  expect(urlText()).not.toMatch(/focus=|board=|scope=/);
+  click('测试后退');
+  await scanTable();
+  expect(urlText()).toContain('scope=expiring');
+  pickScan('扫描榜单', /^隐含波动率上升/);
+  expect(await screen.findByText(/隐含波动率上升 · 目录不支持/)).toBeVisible();
+  expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('link', { name: '清除榜单 ×' }));
+  await scanTable();
+  expect(urlText()).not.toContain('board=');
+  expect(urlText()).toContain('focus=rapid_up');
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it('reads scanner parameters through the authorized client without showing old hits after denial', async () => {
+  let allowed = true;
+  const { urls, unexpected } = mount(
+    '?view=scan&scope=live&focus=multiple&board=MOST_ACTIVE&symbol=spy',
+    (url) => {
+      if (url.pathname !== api) return failure(500);
+      return allowed
+        ? Response.json(
+            replayRadar({
+              focus: 'multiple',
+              scope: 'live',
+              board: 'MOST_ACTIVE',
+              symbol: 'SPY',
+            }),
+          )
+        : failure(403);
+    },
+  );
+  expect(await scanTable()).toHaveTextContent('SPY');
+  expect(urls).toHaveLength(1);
+  expect(fromQuery(urls[0])).toEqual({
+    scope: 'live',
+    focus: 'multiple',
+    board: 'MOST_ACTIVE',
+    symbol: 'SPY',
+    offset: '0',
+    limit: '25',
+  });
+  allowed = false;
+  click('刷新');
+  await screen.findByText('没有行情展示权限');
+  expect(
+    screen.queryByRole('navigation', { name: '扫描榜单' }),
+  ).not.toBeInTheDocument();
+  expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  expect(unexpected).toEqual([]);
+});
+
+it('allows live-line moves without the optional scanner and explains missing boards', async () => {
+  const { urls } = mount('?view=scan&board=HIGH_OPEN_GAP', (url) => {
+    const q = fromQuery(url);
+    const synthetic = replayRadar({ focus: 'rapid_up', symbol: 'QQQ' });
+    return Response.json({
+      ...synthetic,
+      scanner: null,
+      budget: { ...synthetic.budget, scanner: null },
+      matched: q.board || q.focus !== 'rapid_up' ? 0 : 1,
+      rows:
+        q.board || q.focus !== 'rapid_up'
+          ? []
+          : synthetic.rows.map((r) => ({ ...r, scan_hits: null })),
+    });
+  });
+  await screen.findByText(/市场扫描未启用/);
+  expect(screen.getByText(/向上跳空 · 未配置/)).toBeVisible();
+  expect(fromQuery(urls[0]).focus).toBe('scanned');
+  fireEvent.click(screen.getByRole('link', { name: '清除榜单 ×' }));
+  await screen.findByText(/市场扫描未启用/);
+  pickScan('扫描方向', /^3 分急涨/);
+  expect(await scanTable()).toHaveTextContent('未命中榜单');
+  expect(fromQuery(urls.at(-1)!)).toEqual({
+    scope: 'all',
+    focus: 'rapid_up',
+    offset: '0',
+    limit: '25',
+  });
+});

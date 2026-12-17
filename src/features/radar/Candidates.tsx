@@ -6,6 +6,7 @@ import type {
   RadarScope,
 } from '../../api/generated/types.gen';
 import {
+  boards,
   clock,
   compareUnsigned,
   exact,
@@ -18,6 +19,8 @@ import {
   type RadarLink,
 } from './model';
 import { Empty, InterestLink, RowDetail, ScrollTable } from './Common';
+
+import { Hits, Move, Rank } from './Scanner';
 
 function Rsi({ value }: { value?: string | null }) {
   if (!value) return <>—</>;
@@ -104,6 +107,9 @@ function Detail({
               label="RSI · 1 分 / 5 分"
               value={exact(m.rsi_1m) + ' / ' + exact(m.rsi_5m)}
             />
+            {page.motion && (
+              <RowDetail label="3 分钟涨跌" value={<Move row={r} />} />
+            )}
             <RowDetail label="估算 VWAP" value={exact(m.vwap_estimate)} />
             <RowDetail label="量比" value={exact(m.volume_ratio)} />
           </dl>
@@ -133,6 +139,7 @@ function Detail({
           查看 {r.symbol} 大单 ›
         </Link>
       </section>
+      <Hits row={r} link={link} />
     </div>
   );
 }
@@ -150,24 +157,30 @@ export function Candidates({
   const { offset, matched, rows } = page;
   const [expanded, setExpanded] = useState<string>();
   const zero = scope === 'expiring';
+  const scan = selection.view === 'scan';
   const more = offset + pageSize < matched && offset + pageSize <= 100_000;
   return (
-    <section className="rd-panel" aria-label="候选标的">
+    <section
+      className="rd-panel"
+      data-scan={scan || undefined}
+      aria-label="候选标的"
+    >
       <div className="rd-between rd-pad rd-scopes">
         <nav className="rd-pills" aria-label="候选范围">
           {(Object.keys(scopes) as RadarScope[]).map((s) => (
             <Link
               key={s}
               aria-current={scope === s ? 'true' : undefined}
-              to={link({ scope: s, symbol })}
+              to={link({ ...selection, scope: s, offset: 0 })}
             >
               {scopes[s]}
             </Link>
           ))}
         </nav>
         <small>
-          {exact(matched)} 个匹配 · 按调度优先级
-          <span className="rd-narrow"> · 横滑看指标 →</span>
+          {exact(matched)} 个匹配 ·{' '}
+          {selection.board ? '按榜单原名次' : '按调度优先级'}
+          {!scan && <span className="rd-narrow"> · 横滑看指标 →</span>}
         </small>
       </div>
       {zero && (
@@ -188,13 +201,22 @@ export function Candidates({
         </p>
       )}
       {rows.length ? (
-        <ScrollTable label="候选池与实时覆盖" variant="pool">
+        <ScrollTable
+          label={scan ? '扫描结果与实时覆盖' : '候选池与实时覆盖'}
+          variant={scan ? 'scanner' : 'pool'}
+        >
           <thead>
             <tr>
               <th>标的 / 分组</th>
+              {scan && (
+                <>
+                  <th>{selection.board ? '榜单' : '最佳命中'} / 名次变化</th>
+                  <th>3 分钟涨跌</th>
+                </>
+              )}
               <th>线路状态</th>
               <th>底层价</th>
-              {zero ? (
+              {scan ? null : zero ? (
                 <>
                   <th>实际期权根 · 到期日</th>
                   <th>0DTE 张数</th>
@@ -206,7 +228,7 @@ export function Candidates({
                 </>
               )}
               <th>1 分 RSI</th>
-              <th>5 分 RSI</th>
+              <th>{scan && zero ? '实际期权根 · 到期日' : '5 分 RSI'}</th>
               <th>分钟状态</th>
               <th>大单</th>
             </tr>
@@ -217,6 +239,9 @@ export function Candidates({
               const observed = r.flow_at != null && page.theta !== 'disabled';
               const m = r.latest;
               const id = 'radar-detail-' + i;
+              const hit = selection.board
+                ? r.scan_hits?.find((h) => h.code === selection.board)
+                : r.scan_hits?.[0];
               return (
                 <Fragment key={r.symbol}>
                   <tr className={open ? 'rd-selected' : ''}>
@@ -237,6 +262,35 @@ export function Candidates({
                         )}
                       </small>
                     </th>
+                    {scan && (
+                      <>
+                        <td>
+                          {hit ? (
+                            <>
+                              <strong>{boards[hit.code]}</strong>
+                              {(r.scan_hits?.length ?? 0) > 1 && (
+                                <span className="rd-zero">
+                                  {r.scan_hits?.length} 榜
+                                </span>
+                              )}
+                              <div>
+                                <Rank hit={hit} />
+                              </div>
+                            </>
+                          ) : (
+                            <span className="rd-muted">未命中榜单</span>
+                          )}
+                        </td>
+                        <td>
+                          <Move row={r} />
+                          <small className="rd-sub">
+                            {r.move_3m_pct != null && m
+                              ? clock(m.end_minute) + ' 闭合'
+                              : '无有效窗口'}
+                          </small>
+                        </td>
+                      </>
+                    )}
                     <td>
                       <span className="rd-state" data-line={r.state}>
                         {states[r.state]}
@@ -253,7 +307,7 @@ export function Candidates({
                       {exact(r.price)}
                       <small className="rd-sub">{instant(r.quote_ms)}</small>
                     </td>
-                    {zero ? (
+                    {scan ? null : zero ? (
                       <>
                         <td>
                           <Series row={r} link={link} />
@@ -269,10 +323,14 @@ export function Candidates({
                       </>
                     )}
                     <td>
-                      <Rsi value={m?.rsi_1m} />
+                      <Rsi value={scan && !r.ready ? undefined : m?.rsi_1m} />
                     </td>
                     <td>
-                      <Rsi value={m?.rsi_5m} />
+                      {scan && zero ? (
+                        <Series row={r} link={link} />
+                      ) : (
+                        <Rsi value={scan && !r.ready ? undefined : m?.rsi_5m} />
+                      )}
                     </td>
                     <td>
                       {r.history_stopped ? (
@@ -324,7 +382,9 @@ export function Candidates({
               ? '当前页已无记录'
               : zero
                 ? '没有匹配的最后交易日合约'
-                : '未找到匹配候选'
+                : scan
+                  ? '没有符合当前筛选的标的'
+                  : '未找到匹配候选'
           }
         >
           {symbol && (
@@ -333,11 +393,27 @@ export function Candidates({
               <Link to={link({ view: 'tape', symbol })}>期权大单</Link>。{' '}
             </>
           )}
+          {scan &&
+            (offset > 0 ||
+              scope !== 'all' ||
+              symbol ||
+              selection.board ||
+              selection.focus !== 'scanned') && (
+              <>
+                <Link to={link({ view: 'scan' })}>重置扫描条件</Link>
+                {' · '}
+              </>
+            )}
           <Link to={link({})}>返回全部候选</Link>
         </Empty>
       )}
       <div className="rd-between rd-pad">
-        <small>点标的展开盘前因子、分钟线和期权明细。横线表示未观测。</small>
+        <small>
+          {scan
+            ? '点标的查看各榜名次、分钟线和期权明细。箭头表示排名变化。'
+            : '点标的展开盘前因子、分钟线和期权明细。'}
+          横线表示未观测。
+        </small>
         {(more || offset > 0) && (
           <nav aria-label="候选分页" className="rd-inline">
             {offset > 0 && (

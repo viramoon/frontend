@@ -249,6 +249,8 @@ export type BlogPostSummary = {
     title: string;
 };
 
+export type BoardState = 'paused' | 'connecting' | 'active' | 'unsupported' | 'refused' | 'offline' | 'stale' | 'paced';
+
 export type BookDelta = {
     updates: Array<BookUpdate>;
 };
@@ -2255,6 +2257,15 @@ export type RadarAlertPage = {
     session: string;
 };
 
+export type RadarBoard = {
+    code: ScannerCode;
+    live: number;
+    matched: number;
+    selected: number;
+    state: BoardState;
+    updated_ms?: number | null;
+};
+
 export type RadarBudget = {
     core?: number;
     expiring?: number;
@@ -2265,6 +2276,7 @@ export type RadarBudget = {
     premarket?: number;
     replacement_margin?: number;
     reserve?: number;
+    scanner?: number | null;
 };
 
 export type RadarExpiry = {
@@ -2280,12 +2292,28 @@ export type RadarFlowCoverage = {
     late: number;
 };
 
-export type RadarGroup = 'locked' | 'core' | 'flow' | 'expiring' | 'premarket';
+export type RadarFocus = 'scanned' | 'multiple' | 'rapid_up' | 'rapid_down';
+
+export type RadarGroup = 'locked' | 'core' | 'flow' | 'scanner' | 'expiring' | 'premarket';
+
+export type RadarHit = {
+    code: ScannerCode;
+    previous_rank?: number | null;
+    rank: number;
+    streak: number;
+};
+
+export type RadarMotion = {
+    down: number;
+    measured: number;
+    up: number;
+};
 
 export type RadarMove = {
     group: RadarGroup;
     joined: boolean;
     minute: number;
+    scan_hit?: null | RadarHit;
     symbol: string;
 };
 
@@ -2340,11 +2368,13 @@ export type RadarResponse = {
     matched: number;
     minute: number;
     minutes: FeedState;
+    motion?: null | RadarMotion;
     offset: number;
     positions: FeedState;
     regular: boolean;
     review?: null | RadarReview;
     rows: Array<RadarRow>;
+    scanner?: null | RadarScanner;
     session: string;
     signals: Array<RadarSignal>;
     theta: FeedState;
@@ -2364,6 +2394,7 @@ export type RadarReview = {
     unknown: number;
     via_flow: number;
     via_premarket: number;
+    via_scanner?: number;
 };
 
 export type RadarRow = {
@@ -2377,10 +2408,12 @@ export type RadarRow = {
     history_stopped: boolean;
     latest?: null | Factors;
     locked: boolean;
+    move_3m_pct?: string | null;
     premarket?: null | DailyScreen;
     price?: string | null;
     quote_ms?: number | null;
     ready: boolean;
+    scan_hits?: Array<RadarHit> | null;
     score: number;
     selected_since?: number | null;
     series: Array<RadarExpiry>;
@@ -2388,6 +2421,16 @@ export type RadarRow = {
     symbol: string;
     watched: boolean;
     zero_volume: string;
+};
+
+export type RadarScanner = {
+    boards: Array<RadarBoard>;
+    live: number;
+    matched: number;
+    multiple: number;
+    rows_per_board: number;
+    seen: number;
+    selected: number;
 };
 
 export type RadarScope = 'all' | 'selected' | 'live' | 'expiring' | 'flow' | 'premarket' | 'waiting';
@@ -2607,6 +2650,8 @@ export type RulePage = {
     items: Array<Rule>;
     next_cursor?: string | null;
 };
+
+export type ScannerCode = 'TOP_PERC_GAIN' | 'TOP_PERC_LOSE' | 'HOT_BY_VOLUME' | 'MOST_ACTIVE' | 'TOP_OPEN_PERC_GAIN' | 'TOP_OPEN_PERC_LOSE' | 'TOP_TRADE_RATE' | 'TOP_VOLUME_RATE' | 'HOT_BY_OPT_VOLUME' | 'TOP_OPT_IMP_VOLAT_GAIN' | 'MOST_ACTIVE_USD' | 'HIGH_OPEN_GAP' | 'LOW_OPEN_GAP' | 'HIGH_VS_13W_HL' | 'LOW_VS_13W_HL' | 'HIGH_VS_26W_HL' | 'LOW_VS_26W_HL' | 'HIGH_VS_52W_HL' | 'LOW_VS_52W_HL' | 'TOP_OPT_IMP_VOLAT_LOSE' | 'HIGH_OPT_IMP_VOLAT_OVER_HIST' | 'HIGH_OPT_VOLUME_PUT_CALL_RATIO' | 'LOW_OPT_VOLUME_PUT_CALL_RATIO' | 'HIGH_STVOLUME_5MIN';
 
 export type SchedulerPhase = 'starting' | 'online' | 'reconnecting' | 'stopped';
 
@@ -3060,6 +3105,45 @@ export type WindowMetrics = {
     turnover_pct?: string | null;
     volatility_pct?: string | null;
 };
+
+/**
+ * Quoted integration revision
+ */
+export type HeaderIfMatch = string;
+
+/**
+ * Required with the session cookie: configured HTTPS origin or matching HTTP loopback origin. With a bearer, if sent, must match the configured HTTPS origin
+ */
+export type HeaderOrigin = string | null;
+
+/**
+ * Required with the session cookie
+ */
+export type HeaderXCsrfToken = string | null;
+
+/**
+ * The exclusive WAL position preceding this page. Defaults to the recent committed window.
+ */
+export type QueryAfter = string;
+
+/**
+ * Required for quotes and book, to avoid mixing channels.
+ */
+export type QueryChannel = ProductToken;
+
+/**
+ * Required except for depth book reads with an active focus.
+ */
+export type QueryInstrumentId = InstrumentId;
+
+export type QueryProduct = string;
+
+export type QuerySource = string;
+
+/**
+ * Inclusive WAL cutoff. Preserve it when following next_after.
+ */
+export type QueryThrough = string;
 
 export type DeleteSessionData = {
     body?: never;
@@ -5136,6 +5220,8 @@ export type MarketRadarData = {
     path?: never;
     query?: {
         scope?: RadarScope;
+        focus?: RadarFocus;
+        board?: ScannerCode;
         symbol?: string;
         offset?: number;
         limit?: number;

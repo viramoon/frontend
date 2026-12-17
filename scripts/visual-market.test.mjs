@@ -2036,3 +2036,78 @@ test('market radar follows a signed alert to OI and back at desktop and mobile w
     });
   }
 });
+
+test('market scanner keeps ranks, coverage, board status and short moves legible without a feed', async () => {
+  for (const width of [1440, 390, 320]) {
+    await withOfflinePage(
+      { width, height: 900 },
+      '/market/radar',
+      async (page) => {
+        const errors = [];
+        page.on('pageerror', (e) => errors.push(e.message));
+        const radar = page.getByRole('region', {
+          name: '市场雷达',
+          exact: true,
+        });
+        await radar
+          .getByRole('link', { name: '市场扫描', exact: true })
+          .click();
+        const list = radar.getByRole('region', { name: '扫描结果与实时覆盖' });
+        const boards = radar.getByRole('navigation', { name: '扫描榜单' });
+        const focus = radar.getByRole('navigation', { name: '扫描方向' });
+        const choose = radar.getByRole('combobox', { name: '快速选择榜单' });
+        const fits = async () =>
+          assert.equal(
+            await page.locator('html').evaluate((el) => el.scrollWidth),
+            width,
+          );
+        await list.waitFor();
+        assert.equal(await boards.locator('a').count(), 10);
+        await fits();
+        await list.getByText('历史停查', { exact: true }).waitFor();
+        if (width < 500) await choose.selectOption('TOP_PERC_GAIN');
+        else await boards.getByRole('link', { name: /^当日涨幅/ }).click();
+        await list.getByText('NVDA', { exact: false }).first().waitFor();
+        assert.match(page.url(), /board=TOP_PERC_GAIN/);
+        const first = list.locator('tbody tr').first();
+        assert.match(await first.innerText(), /NVDA/);
+        assert.match(await first.innerText(), /上批 #2/);
+        assert.match(await first.innerText(), /\+1\.278009%/);
+        await radar.getByRole('link', { name: '下一页', exact: true }).click();
+        await radar.getByText('26–38 / 38').waitFor();
+        assert.match(await first.innerText(), /#26/);
+        await focus.getByRole('link', { name: /^3 分急涨/ }).click();
+        await list.getByRole('button', { name: 'NVDA' }).click();
+        await radar
+          .locator('.rd-hit-detail')
+          .getByText(/当前命中/)
+          .waitFor();
+        assert.equal(await radar.locator('.rd-hit-detail li').count(), 5);
+        assert.equal(
+          await list.evaluate((el) => el.scrollWidth),
+          await list.evaluate((el) => el.clientWidth),
+        );
+        assert.match(page.url(), /focus=rapid_up/);
+        assert.doesNotMatch(page.url(), /offset=/);
+        await fits();
+        await radar.getByRole('link', { name: '候补', exact: true }).click();
+        await radar.getByText(/候补没有实时行情线/).waitFor();
+        await radar.getByRole('link', { name: '切换到实时 ›' }).click();
+        await list.waitFor();
+        if (width < 500) await choose.selectOption('TOP_OPT_IMP_VOLAT_GAIN');
+        else
+          await boards.getByRole('link', { name: /^隐含波动率上升/ }).click();
+        await radar
+          .getByText('隐含波动率上升 · 目录不支持', { exact: true })
+          .waitFor();
+        assert.equal(await list.count(), 0);
+        await radar.getByText('备选扫描方向与配置').click();
+        await radar
+          .getByText('HIGH_OPT_VOLUME_PUT_CALL_RATIO', { exact: true })
+          .waitFor();
+        await fits();
+        assert.deepEqual(errors, []);
+      },
+    );
+  }
+});

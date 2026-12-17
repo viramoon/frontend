@@ -11,6 +11,7 @@ import { marketRadar } from '../../api/generated/sdk.gen';
 import { DataBadges } from '../../components/TerminalStates';
 import { ReadState } from './Common';
 import { Snapshot } from './Snapshot';
+import { Scanner } from './Scanner';
 import { Candidates } from './Candidates';
 import { Tape } from './Tape';
 import { Signals, Review } from './Events';
@@ -26,6 +27,7 @@ import {
   type RadarQuery,
 } from './model';
 import './radar.css';
+import './scanner.css';
 
 type Props = {
   selection: RadarSelection;
@@ -183,6 +185,10 @@ function Monitor({
     scope: scope ?? 'all',
     offset: offset ?? 0,
     limit: pageSize,
+    ...(view === 'scan' && {
+      focus: selection.focus ?? 'scanned',
+      board: selection.board,
+    }),
   };
   const active = (q: { state: { error: unknown } }) =>
     !replay &&
@@ -260,6 +266,9 @@ function Monitor({
             link={link}
             compact={!!view && view !== 'pool'}
           />
+          {view === 'scan' && (
+            <Scanner selection={selection} page={page} link={link} />
+          )}
           {view === 'tape' ? (
             <Tape
               key={ledgerKey}
