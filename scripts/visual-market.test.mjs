@@ -31,6 +31,8 @@ before(async () => {
     ['/settings/notifications', index],
     ['/options/flow', index],
     ['/options/exposure', index],
+    ['/options/interest', index],
+    ['/market/radar', index],
     ['/backtests', index],
     ['/factors', index],
     ['/api/v1/system/status', { status: 503 }],
@@ -47,7 +49,9 @@ before(async () => {
     }
   }
   browser = await chromium.launch({
-    channel: 'chrome',
+    ...(process.env.CHROME_BIN
+      ? { executablePath: process.env.CHROME_BIN }
+      : { channel: 'chrome' }),
     args: ['--host-resolver-rules=MAP * ~NOTFOUND', '--no-proxy-server'],
   });
 });
@@ -139,6 +143,15 @@ test('production routes defer non-entry pages and fetch fixtures only for replay
     ],
     ['/api/v1/strategies', { json: { items: [] } }],
     [
+      '/api/v1/options/open-interest',
+      {
+        status: 503,
+        json: {
+          error: { code: 'finance_unavailable', message: 'synthetic offline' },
+        },
+      },
+    ],
+    [
       '/api/v1/portfolio',
       {
         json: {
@@ -208,6 +221,7 @@ test('production routes defer non-entry pages and fetch fixtures only for replay
 
   for (const [path, expected] of [
     ['/options/flow', '流水合约 IBKR ConId'],
+    ['/options/interest', '回到今日 0DTE'],
     ['/strategies', '暂无登记的策略版本。'],
     ['/portfolio', '账户数据源尚未接入'],
   ]) {
@@ -1844,6 +1858,181 @@ test('replay chart keeps the keyboard selection when its container narrows', asy
       assert.equal(await slider.getAttribute('aria-valuetext'), date);
       await slider.press('End');
       assert.equal(await slider.inputValue(), await slider.getAttribute('max'));
+    });
+  }
+});
+
+test('0DTE shows two synthetic Eastern sessions and inspectable matched OI without network access', async () => {
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 320, height: 844 },
+  ]) {
+    await withOfflinePage(viewport, '/options/interest', async (page) => {
+      const errors = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      const chart = page.getByRole('slider', { name: '按美东时段检查持仓量' });
+      await chart.waitFor();
+      assert.equal(
+        await page.locator('.oi-terminal').getAttribute('data-fixture-seed'),
+        'options-terminal-v1:1801',
+      );
+      await page.getByText('+2.47%', { exact: true }).waitFor();
+      assert.match(
+        await chart.getAttribute('aria-valuetext'),
+        /10:35 ET.*830.*810.*\+20/,
+      );
+      const plot = await chart.boundingBox();
+      assert.ok(plot && plot.width > 150 && plot.height >= 180);
+      if (viewport.width > 1100)
+        assert.ok(plot.y + plot.height <= viewport.height);
+      const title = await page.getByRole('heading', { level: 1 }).boundingBox();
+      const menu = await page.locator('.masthead').boundingBox();
+      assert.ok(menu && title && title.y >= menu.y + menu.height);
+      if (viewport.width < 500) {
+        const trigger = await page.locator('.nav-menu-toggle').boundingBox();
+        assert.ok(
+          trigger && trigger.y + trigger.height <= menu.y + menu.height,
+        );
+        await page.getByRole('link', { name: '时间轴 ↓' }).click();
+      }
+      await assertRendered(chart);
+      await chart.press('Home');
+      assert.match(await chart.getAttribute('aria-valuetext'), /09:30 ET/);
+      await page
+        .getByRole('button', { name: '同合约差值', exact: true })
+        .click();
+      assert.equal(await chart.locator('svg g').count(), 1);
+      await page.getByRole('button', { name: 'Put', exact: true }).click();
+      await page.getByRole('button', { name: '按日排列' }).click();
+      await chart.press('End');
+      assert.match(
+        await chart.getAttribute('aria-valuetext'),
+        /620.*572.*\+48/,
+      );
+      await page.getByText('查看逐时读数', { exact: false }).click();
+      await page.getByRole('columnheader', { name: '对比日 Call' }).waitFor();
+      await page.getByRole('button', { name: /筛选行权价 314/ }).click();
+      const detail = page.getByRole('region', { name: '按合约核对持仓量' });
+      assert.equal(await detail.locator('tbody tr').count(), 1);
+      assert.equal(
+        await detail.locator('tbody td').nth(1).locator('small').textContent(),
+        '10:37:00',
+      );
+      await page
+        .getByLabel('到期日', { exact: true })
+        .selectOption('2026-11-27');
+      await page.getByText('2026-11-27 到期', { exact: true }).waitFor();
+      assert.equal(
+        await page.getByRole('region', { name: '0DTE 专注面板' }).count(),
+        0,
+      );
+      assert.match(page.url(), /market=replay/);
+      await page.getByRole('button', { name: '今日 0DTE' }).click();
+      await page.getByRole('region', { name: '0DTE 专注面板' }).waitFor();
+      assert.equal(
+        await page.locator('html').evaluate((element) => element.scrollWidth),
+        viewport.width,
+      );
+      assert.deepEqual(errors, []);
+    });
+  }
+});
+
+test('market radar follows a signed alert to OI and back at desktop and mobile widths', async () => {
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 390, height: 844 },
+    { width: 320, height: 844 },
+  ]) {
+    await withOfflinePage(viewport, '/market/radar', async (page) => {
+      const errors = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      const shell = page.getByRole('region', { name: '市场雷达', exact: true });
+      await shell.locator('.rd-expand').first().waitFor();
+      assert.equal(
+        await shell.getAttribute('data-fixture-seed'),
+        'radar-session-2026-11-19',
+      );
+      const fits = async () =>
+        assert.equal(
+          await page.locator('html').evaluate((el) => el.scrollWidth),
+          viewport.width,
+        );
+      await fits();
+      await shell.getByRole('button', { name: 'SPY', exact: true }).click();
+      const detail = shell.locator('.rd-expanded');
+      await detail.getByText('20 日均价').waitFor();
+      const bounds = await detail.boundingBox();
+      assert.ok(
+        bounds && bounds.x >= 0 && bounds.x + bounds.width <= viewport.width,
+      );
+      await shell.getByRole('link', { name: '0DTE', exact: true }).click();
+      await shell
+        .getByRole('link', { name: 'SPX 2026-11-20 两日 OI' })
+        .waitFor();
+      await shell
+        .getByRole('link', { name: 'SPXW 2026-11-19 两日 OI' })
+        .click();
+      const oi = shell.getByRole('table', { name: '两日 OI 明细' });
+      await oi.waitFor();
+      assert.equal(await oi.locator('tbody tr').count(), 25);
+      await fits();
+      await shell.getByLabel('搜索行权价').fill('6100');
+      assert.equal(await oi.locator('tbody tr').count(), 2);
+      const tabs = shell.getByRole('navigation', { name: '市场雷达视图' });
+      await tabs.getByRole('link', { name: '期权大单' }).click();
+      const ledger = shell.getByRole('region', { name: '大单成交明细' });
+      await ledger.waitFor();
+      await fits();
+      assert.equal(await ledger.locator('tbody tr').count(), 100);
+      assert.equal(
+        await ledger.evaluate((el) => el.scrollWidth),
+        await ledger.evaluate((el) => el.clientWidth),
+      );
+      const first = ledger.locator('tbody tr').first();
+      await assertRendered(first);
+      await first.locator('button').click();
+      await ledger.getByText(/假设做市商为对侧/).waitFor();
+      if (viewport.width < 500)
+        await shell.locator('.rd-filter-drawer summary').click();
+      await shell
+        .getByRole('combobox', { name: '类型', exact: true })
+        .selectOption('cluster');
+      await shell.getByLabel('最低权利金 · USD').fill('230000');
+      await shell.getByText('筛选大单', { exact: true }).click();
+      await shell.getByText('第 1 页 · 1 条').waitFor();
+      assert.match(await ledger.innerText(), /255,750/);
+      await ledger
+        .getByRole('link', { name: 'SPXW 2026-11-19 两日 OI' })
+        .click();
+      await oi.waitFor();
+      assert.match(page.url(), /session_date=2026-11-19/);
+      await page.goBack();
+      await shell.getByText('第 1 页 · 1 条').waitFor();
+      assert.match(page.url(), /min_premium=230000/);
+      await tabs.getByRole('link', { name: '信号与调度' }).click();
+      await shell.getByRole('table', { name: '实时发出记录' }).waitFor();
+      await fits();
+      await tabs.getByRole('link', { name: '盘后复盘' }).click();
+      await shell.getByRole('button', { name: '仅漏报' }).click();
+      const missed = shell.getByRole('table', { name: '复盘信号明细' });
+      assert.equal(await missed.locator('tbody tr').count(), 1);
+      assert.match(await missed.innerText(), /FAR/);
+      await fits();
+      await page.keyboard.press('Control+k');
+      const dialog = page.getByRole('dialog', { name: '搜索行情标的' });
+      const input = dialog.getByRole('combobox');
+      await input.fill('radar DU12345');
+      await dialog.getByText(/单个有效标的代码/).waitFor();
+      await input.fill('radar spy');
+      await dialog.getByRole('option', { name: '市场雷达 · SPY' }).waitFor();
+      await input.press('Enter');
+      await shell.getByRole('button', { name: 'SPY', exact: true }).waitFor();
+      assert.match(page.url(), /symbol=SPY/);
+      assert.equal(await shell.locator('.rd-expand').count(), 1);
+      await fits();
+      assert.match(page.url(), /market=replay/);
+      assert.deepEqual(errors, []);
     });
   }
 });

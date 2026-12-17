@@ -100,7 +100,19 @@ K 线发布序列经生成客户端读取 `GET /api/v1/market/chart`。浏览器
 
 活动行情订阅收到有效 checkpoint 后只标记对应分区为已连接，断连或重置时撤去标记。若盘口与 L1 独立，盘口订阅期间 L1 仍显示定期读取的报价快照。界面只为实时且新鲜的读数添加状态圆点动效。
 
+## 市场雷达
+
+[雷达入口](../features/radar/RadarPanel.tsx) 仅用生成的同源 web 客户端。所有正式请求都要求 `restricted_market_data`。登录状态变更时清理 `options-web` 前缀的私有缓存。使用 `privateOptions`、`gcTime: 0` 和 `marketReadSignal`，切换查询取消原请求，15 秒超时。不会在浏览器持久化响应、行情或分页游标。
+
+| 生成操作 | GET 路径 | 参数与范围 |
+| --- | --- | --- |
+| `marketRadar` | `/api/v1/market/radar` | 候选范围、底层代码、偏移和页长。返回全池状态、匹配候选、近期事件与复盘。 |
+| `marketRadarAlerts` | `/api/v1/market/radar/alerts` | 按纽约交易日期、底层、到期日、告警类型、主动侧和最低权利金查询。后续页沿用筛选和不透明的 `before` 游标。 |
+| `marketRadarInterest` | `/api/v1/market/radar/interest` | 必填实际期权根和到期日，允许指定公布日和较早的比较日。按需读取，页面不依赖候选池查询。 |
+
 ## 期权视图适配层
+
+[持仓量看板](../features/options/interest/InterestPanel.tsx) 通过生成操作 `optionsOpenInterest` 读取 `GET /api/v1/options/open-interest`，使用同源管理员会话、`cache: no-store`、`gcTime: 0` 和可取消请求。只把选择条件放进地址栏。数据按回放模式和完整查询隔离。页面默认在前台每 30 秒刷新，可暂停或手动刷新。400、401、403、429 会停止该查询的自动刷新。切换标的或失去权限后清走旧读数。0DTE 仅在今日在线且有已确认的 Instrument ID 时额外读取一次绝对情景的 W8 敞口，并只展示与观察日、标的匹配的 `zero_dte`。其他到期日不请求估值。详情见[日期与覆盖口径](../features/options/README.md#持仓量与-0dte)。
 
 [OptionsDataAdapter](../features/options/optionsData.ts) 定义浏览器内部视图接口。两页通过 `underlyings` 获取可选标的，用 `read(underlying, signal)` 读取含来源、流水与敞口的快照。切换标的或卸载时取消读取并丢弃迟到结果。允许两块内容独立为空，区分读取失败、确认无数据、未知分母和未评估 flip。十进制读数用经过验证的普通十进制字符串，时间以 UTC 字符串传入，交易业务日和 OI 基准日用独立日期。当前快照完整提供可浏览的合成结果，筛选在浏览器内进行。
 

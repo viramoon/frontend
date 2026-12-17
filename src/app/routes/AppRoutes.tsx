@@ -76,6 +76,8 @@ const SystemRoute = lazy(() =>
   loadOperationsRoutes().then(({ SystemRoute }) => ({ default: SystemRoute })),
 );
 
+const RadarRoute = lazy(() => import('./RadarRoute'));
+const InterestRoute = lazy(() => import('./InterestRoute'));
 const OptionsMarketRoute = lazy(() =>
   import('./OptionsMarketRoute').then(({ OptionsMarketRoute }) => ({
     default: OptionsMarketRoute,
@@ -265,9 +267,23 @@ function TerminalRoutes({
       <>
         <div className="market-workspace-entry">
           <h1 className="terminal-title">仪表盘</h1>
-          <Link to={terminalHref(routeRegistry.workspace.path, search)}>
-            打开多面板工作台
-          </Link>
+          <div className="market-dashboard-actions">
+            <Link to={terminalHref(routeRegistry.radar.path, search)}>
+              市场雷达
+            </Link>
+            <Link
+              aria-label="0DTE · 持仓量对比"
+              to={terminalHref(routeRegistry.optionInterest.path, search)}
+            >
+              0DTE<span className="market-action-wide"> · 持仓量对比</span>
+            </Link>
+            <Link
+              aria-label="打开多面板工作台"
+              to={terminalHref(routeRegistry.workspace.path, search)}
+            >
+              <span className="market-action-wide">打开多面板</span>工作台
+            </Link>
+          </div>
         </div>
         <MarketRoute replay={replay} />
         <SystemOverview />
@@ -281,6 +297,8 @@ function TerminalRoutes({
     portfolio: <PortfolioRoute />,
     portfolioRisk: <PortfolioRiskRoute />,
     workspace: <MarketWorkspaceRoute replay={replay} />,
+    radar: <RadarRoute replay={replay} />,
+    optionInterest: <InterestRoute replay={replay} />,
     optionFlow: <OptionsMarketRoute replay={replay} page="flow" />,
     optionExposure: <OptionsMarketRoute replay={replay} page="exposure" />,
     strategies: researchAccess(

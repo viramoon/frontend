@@ -4,13 +4,14 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useAdminProduct } from '../../hooks/useAdminProduct';
 import { OperationError } from '../../domain/operations';
 import type { MarketInstrument } from '../../domain/market/marketData';
+import { validRoot } from '../../features/radar/model';
 import { useSearchMarket } from './MarketSession';
 import { routeRegistry, terminalHref } from './registry';
 import { instrumentHref } from './symbolNavigation';
 import './instrument-search.css';
 
 type Choose = (
-  destination: 'chart' | 'flow' | 'screen',
+  destination: 'chart' | 'flow' | 'interest' | 'screen' | 'radar',
   instrument?: string,
 ) => void;
 const product = 'restricted_market_data';
@@ -64,7 +65,14 @@ export function InstrumentSearch({ replay }: { replay: boolean }) {
 
   const choose: Choose = (destination, instrument) => {
     close(false);
-    if (destination === 'screen') {
+    if (destination === 'radar') {
+      const params = new URLSearchParams(terminalHref('', location.search));
+      if (replay) params.set('market', 'replay');
+      if (instrument) params.set('symbol', instrument);
+      void navigate(
+        routeRegistry.radar.path + (params.size ? '?' + params.toString() : ''),
+      );
+    } else if (destination === 'screen') {
       const params = new URLSearchParams(terminalHref('', location.search));
       params.set('view', 'screener');
       if (replay) {
@@ -129,23 +137,31 @@ function SearchItems({ replay, choose }: { replay: boolean; choose: Choose }) {
   const input = useRef<HTMLInputElement>(null);
   const normalized = query.trim().toLowerCase();
   const screen = normalized === 'screen';
+  const radar = /^radar(?:\s|$)/u.test(normalized);
+  const symbol = radar ? normalized.slice(5).trim().toUpperCase() : '';
+  const direct = screen || radar;
+  const invalid = radar && symbol !== '' && !validRoot(symbol);
   const flow = /^flow(?:\s|$)/u.test(normalized);
-  const term = flow ? normalized.replace(/^flow\s*/u, '') : normalized;
+  const interest = /^(?:oi|0dte)(?:\s|$)/u.test(normalized);
+  const term =
+    flow || interest
+      ? normalized.replace(/^(?:flow|oi|0dte)\s*/u, '')
+      : normalized;
   const fixture = useQuery({
     queryKey: ['market', 'symbol-search', 'replay'],
-    enabled: replay && !screen,
+    enabled: replay && !direct,
     networkMode: 'always',
     queryFn: async () =>
       (
         await import('../../features/market/fixtureAdapter')
       ).fixtureAdapter.instruments.filter(({ kind }) => kind !== 'diagnostic'),
   });
-  const access = useAdminProduct(product, !replay && !screen);
+  const access = useAdminProduct(product, !replay && !direct);
   const adapter = useSearchMarket(
-    !screen && !replay && access.isSuccess && access.data === true,
+    !direct && !replay && access.isSuccess && access.data === true,
   );
   const catalog = adapter?.web?.catalog;
-  const instruments: readonly MarketInstrument[] = screen
+  const instruments: readonly MarketInstrument[] = direct
     ? []
     : replay
       ? fixture.isSuccess
@@ -164,13 +180,14 @@ function SearchItems({ replay, choose }: { replay: boolean; choose: Choose }) {
         Number(a.id.toLowerCase().startsWith(term)),
     )
     .slice(0, 30);
-  const count = screen ? 1 : results.length;
-  const showList = screen || (replay ? fixture.isSuccess : catalog === 'ready');
+  const count = invalid ? 0 : direct ? 1 : results.length;
+  const showList = direct || (replay ? fixture.isSuccess : catalog === 'ready');
   const selected = Math.min(active, count - 1);
   const optionId = (index: number) => `${id}-${index}`;
   let status: string | undefined;
   let failed = false;
-  if (!screen) {
+  if (invalid) status = '请在 radar 后输入单个有效标的代码。';
+  if (!direct) {
     if (replay && fixture.isError) {
       status = '合成标的目录暂不可用。';
       failed = true;
@@ -202,8 +219,13 @@ function SearchItems({ replay, choose }: { replay: boolean; choose: Choose }) {
   useEffect(() => input.current?.focus(), []);
 
   function select(index: number) {
-    if (screen) choose('screen');
-    else if (results[index]) choose(flow ? 'flow' : 'chart', results[index].id);
+    if (radar && !invalid) choose('radar', symbol);
+    else if (screen) choose('screen');
+    else if (results[index])
+      choose(
+        flow ? 'flow' : interest ? 'interest' : 'chart',
+        results[index].id,
+      );
   }
 
   return (
@@ -240,11 +262,12 @@ function SearchItems({ replay, choose }: { replay: boolean; choose: Choose }) {
         }}
       />
       <p className="instrument-command-hint">
-        输入 <kbd>flow SPY</kbd> 查看期权流水，或 <kbd>screen</kbd>{' '}
+        输入 <kbd>oi SPY</kbd> 查看 0DTE 持仓量，<kbd>flow SPY</kbd>{' '}
+        查看期权流水，<kbd>radar</kbd> 打开市场雷达，或 <kbd>screen</kbd>{' '}
         打开因子排行。
       </p>
       <ul id={id} role="listbox" aria-label="已授权行情标的" hidden={!count}>
-        {screen ? (
+        {direct && !invalid ? (
           <li
             id={optionId(0)}
             role="option"
@@ -252,7 +275,11 @@ function SearchItems({ replay, choose }: { replay: boolean; choose: Choose }) {
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => select(0)}
           >
-            <strong>因子筛选与排行</strong>
+            <strong>
+              {radar
+                ? '市场雷达' + (symbol ? ' · ' + symbol : '')
+                : '因子筛选与排行'}
+            </strong>
           </li>
         ) : (
           results.map((entry, index) => (
@@ -266,7 +293,7 @@ function SearchItems({ replay, choose }: { replay: boolean; choose: Choose }) {
             >
               <strong>{entry.id}</strong>
               <span>
-                {flow ? '期权流水 · ' : ''}
+                {flow ? '期权流水 · ' : interest ? '0DTE 持仓量 · ' : ''}
                 {entry.name} · {entry.product}
               </span>
             </li>

@@ -68,7 +68,7 @@ export function SymbolBadge({
     setMessage('');
     setPosition({
       left: Math.max(8, Math.min(bounds.left, window.innerWidth - 218)),
-      top: Math.max(8, Math.min(bounds.bottom + 4, window.innerHeight - 204)),
+      top: Math.max(8, Math.min(bounds.bottom + 4, window.innerHeight - 262)),
     });
   }
 
@@ -136,6 +136,7 @@ export function SymbolBadge({
               [
                 ['flow', '查看期权流水'],
                 ['exposure', '查看 GEX 敞口'],
+                ['interest', '查看 0DTE 持仓量'],
                 ['backtest', '准备回测'],
               ] as const
             ).map(([destination, text]) => (

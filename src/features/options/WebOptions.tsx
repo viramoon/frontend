@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { SymbolBadge } from '../../components/SymbolBadge';
+import { InterestLink } from './InterestLink';
 import { Chain } from './web/Chain';
 import { Exposure } from './web/Exposure';
 import { Flow } from './web/Flow';
@@ -31,6 +32,7 @@ export function WebOptions({
   return (
     <section className="options-terminal">
       {!embedded && <h1>{page === 'flow' ? '期权流水' : '期权敞口'}</h1>}
+      {page === 'flow' && <InterestLink instrument={instrument} />}
       {page === 'flow' && instrument && (
         <p className="option-note">
           关联标的 <SymbolBadge instrument={instrument} />

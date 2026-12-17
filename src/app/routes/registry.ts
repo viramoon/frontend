@@ -35,6 +35,8 @@ export const routeRegistry = {
     path: '/portfolio',
     navigation: { label: '账户与组合', group: 'market', end: true },
   },
+  radar: { path: '/market/radar' },
+  optionInterest: { path: '/options/interest' },
   optionFlow: {
     path: '/options/flow',
     navigation: { label: '期权流水', group: 'market' },

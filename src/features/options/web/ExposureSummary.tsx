@@ -35,8 +35,10 @@ export function ExposureModelSummary({ report }: { report: ExposureReport }) {
         </details>
       )}
       <p className="gamma-summary">
-        模型 {report.model_version} · 假设{' '}
-        {exposureScenarioLabels[report.scenario]} · 实测现货{' '}
+        模型 {report.model_version}
+        {report.model_version === 'gex-v1-ibkr-model-gamma-10dp' &&
+          '（模型 Gamma 取十位小数）'}{' '}
+        · 假设 {exposureScenarioLabels[report.scenario]} · 实测现货{' '}
         {report.spot?.value ?? unknownReading}
         {report.spot?.observed_at &&
           ` @ ${displayDataTime(report.spot.observed_at)}`}

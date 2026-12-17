@@ -540,6 +540,12 @@ dd {
   gap: 0.5rem;
 }
 
+.market-dashboard-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
 .market-workspace-entry .terminal-title {
   margin: 0;
 }
@@ -566,6 +572,26 @@ dd {
   }
 }
 
+@media (max-width: 560px) {
+  .market-workspace-entry {
+    gap: 0.375rem;
+  }
+
+  .market-dashboard-actions {
+    gap: 0.375rem;
+  }
+
+  .market-dashboard-actions a {
+    justify-content: center;
+    min-inline-size: 44px;
+    padding-inline: 0.5rem;
+  }
+
+  .market-dashboard-actions .market-action-wide {
+    display: none;
+  }
+}
+
 .route-action {
   margin-top: 1rem;
 }
@@ -579,12 +605,9 @@ dd {
 }
 @media (max-width: 650px) {
   .masthead-inner {
-    flex-direction: column;
-    gap: 0;
+    gap: 0.4rem;
   }
   .brand {
-    align-self: flex-start;
-    padding-block: 0.65rem 0.15rem;
     font-size: 1.65rem;
   }
   .sample-grid {

@@ -4,6 +4,7 @@ import { privateOptions } from '../../../api/adminWeb';
 import { optionsExposure } from '../../../api/generated/sdk.gen';
 import type { DealerScenario } from '../../../api/generated/types.gen';
 import { DataClassLabel } from '../../../components/PanelDataClass';
+import { InterestLink } from '../InterestLink';
 import { ExposureFilters, type ExposureSlice } from './ExposureFilters';
 import { ExposureReadings } from './ExposureReadings';
 import { ExposureModelSummary, ExposureSummary } from './ExposureSummary';
@@ -34,7 +35,10 @@ export function Exposure({
       className="option-panel gamma-panel"
       aria-labelledby="live-option-exposure"
     >
-      <h2 id="live-option-exposure">Gamma 敞口</h2>
+      <div className="option-section-heading">
+        <h2 id="live-option-exposure">Gamma 敞口</h2>
+        <InterestLink instrument={instrument} />
+      </div>
       {report && (
         <ExposureSummary
           report={report}
