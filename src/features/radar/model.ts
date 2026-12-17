@@ -1,5 +1,8 @@
 import type {
+  BoardState,
   FeedState,
+  RadarFocus,
+  ScannerCode,
   LineState,
   MarketRadarAlertsData,
   MarketRadarData,
@@ -22,6 +25,7 @@ export const scopes = {
 } satisfies Record<RadarScope, string>;
 export const groups = {
   locked: '保护',
+  scanner: '扫描',
   core: '常驻',
   expiring: '0DTE',
   flow: '期权异动',
@@ -64,8 +68,51 @@ export const strategies = {
   breakout: '放量突破',
   vwap_reclaim: '上穿 VWAP',
 } satisfies Record<Signal, string>;
+export const boards = {
+  TOP_PERC_GAIN: '当日涨幅',
+  TOP_PERC_LOSE: '当日跌幅',
+  HOT_BY_VOLUME: '异常放量',
+  MOST_ACTIVE: '成交量最活跃',
+  TOP_OPEN_PERC_GAIN: '开盘以来涨幅',
+  TOP_OPEN_PERC_LOSE: '开盘以来跌幅',
+  TOP_TRADE_RATE: '成交笔数速率',
+  TOP_VOLUME_RATE: '成交量速率',
+  HOT_BY_OPT_VOLUME: '期权异常放量',
+  TOP_OPT_IMP_VOLAT_GAIN: '隐含波动率上升',
+  MOST_ACTIVE_USD: '美元成交额',
+  HIGH_OPEN_GAP: '向上跳空',
+  LOW_OPEN_GAP: '向下跳空',
+  HIGH_VS_13W_HL: '接近 13 周高点',
+  LOW_VS_13W_HL: '接近 13 周低点',
+  HIGH_VS_26W_HL: '接近 26 周高点',
+  LOW_VS_26W_HL: '接近 26 周低点',
+  HIGH_VS_52W_HL: '接近 52 周高点',
+  LOW_VS_52W_HL: '接近 52 周低点',
+  TOP_OPT_IMP_VOLAT_LOSE: '隐含波动率下降',
+  HIGH_OPT_IMP_VOLAT_OVER_HIST: '隐波相对历史高',
+  HIGH_OPT_VOLUME_PUT_CALL_RATIO: '期权量看跌/看涨比高',
+  LOW_OPT_VOLUME_PUT_CALL_RATIO: '期权量看跌/看涨比低',
+  HIGH_STVOLUME_5MIN: '近 5 分钟成交量',
+} satisfies Record<ScannerCode, string>;
+export const boardStates = {
+  paused: '时段外暂停',
+  connecting: '等候榜单',
+  active: '接收中',
+  unsupported: '目录不支持',
+  refused: '已拒绝',
+  offline: '离线',
+  stale: '已超时',
+  paced: '限频中',
+} satisfies Record<BoardState, string>;
+export const focuses = {
+  scanned: '全部上榜',
+  multiple: '多榜命中',
+  rapid_up: '3 分急涨',
+  rapid_down: '3 分急跌',
+} satisfies Record<RadarFocus, string>;
 export const views = {
   pool: '候选池',
+  scan: '市场扫描',
   tape: '期权大单',
   signals: '信号与调度',
   review: '盘后复盘',
@@ -80,6 +127,8 @@ export type RadarSelection = {
   view?: View;
   symbol?: string;
   scope?: RadarScope;
+  board?: ScannerCode;
+  focus?: RadarFocus;
   offset?: number;
   interest?: MarketRadarInterestData['query'];
   filters?: TapeFilters;
@@ -156,6 +205,8 @@ export function radarSelection(
   for (const key of [
     'view',
     'scope',
+    'focus',
+    'board',
     'symbol',
     'offset',
     'root',
@@ -171,6 +222,14 @@ export function radarSelection(
   }
   const view = params.get('view') ?? 'pool';
   if (!Object.hasOwn(views, view)) return null;
+  const focus = params.get('focus') ?? undefined;
+  const board = params.get('board') ?? undefined;
+  if (
+    (view !== 'scan' && (focus !== undefined || board !== undefined)) ||
+    (focus !== undefined && !Object.hasOwn(focuses, focus)) ||
+    (board !== undefined && !Object.hasOwn(boards, board))
+  )
+    return null;
   const scope = params.get('scope') ?? 'all';
   const symbol = params.get('symbol')?.toUpperCase();
   const page = params.get('offset') ?? '0';
@@ -235,11 +294,17 @@ export function radarSelection(
   }
   if (
     hasInterest ||
-    (view !== 'pool' && (params.has('offset') || params.has('scope')))
+    (view !== 'pool' &&
+      view !== 'scan' &&
+      (params.has('offset') || params.has('scope')))
   )
     return null;
   return {
     view: view as View,
+    ...(view === 'scan' && {
+      focus: (focus ?? 'scanned') as RadarFocus,
+      board: board as ScannerCode | undefined,
+    }),
     scope: scope as RadarScope,
     symbol,
     offset: Number(page),
@@ -250,7 +315,11 @@ export function radarSearch(next: RadarSelection, base: string) {
   const params = new URLSearchParams(base);
   if (next.view && next.view !== 'pool') params.set('view', next.view);
   if (next.symbol && next.view !== 'oi') params.set('symbol', next.symbol);
-  if (!next.view || next.view === 'pool') {
+  if (next.view === 'scan') {
+    if (next.focus && next.focus !== 'scanned') params.set('focus', next.focus);
+    if (next.board) params.set('board', next.board);
+  }
+  if (!next.view || next.view === 'pool' || next.view === 'scan') {
     if (next.scope && next.scope !== 'all') params.set('scope', next.scope);
     if (next.offset) params.set('offset', String(next.offset));
   }

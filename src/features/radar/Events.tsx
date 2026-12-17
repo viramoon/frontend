@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { RadarResponse } from '../../api/generated/types.gen';
 import {
+  boards,
   clock,
   exact,
   instant,
@@ -71,7 +72,14 @@ export function Signals({ page, link }: Props) {
                   {m.joined ? '+ 入池' : '− 移出'}
                 </b>
                 <SymbolLink link={link} symbol={m.symbol} />
-                <small>{groups[m.group]}</small>
+                <small>
+                  {groups[m.group]}
+                  {m.scan_hit && (
+                    <span className="rd-sub">
+                      {boards[m.scan_hit.code]} #{m.scan_hit.rank}
+                    </span>
+                  )}
+                </small>
               </li>
             ))}
           </ol>
@@ -137,7 +145,11 @@ export function Review({ page, link }: Props) {
             <Metric
               title="盘前 / 异动入池"
               value={exact(r.via_premarket) + ' / ' + exact(r.via_flow)}
-              detail="对应的捕获条数"
+              detail={
+                r.via_scanner == null
+                  ? '对应的捕获条数'
+                  : '另有扫描入池捕获 ' + exact(r.via_scanner) + ' 条'
+              }
             />
           </div>
           <div className="rd-quality">

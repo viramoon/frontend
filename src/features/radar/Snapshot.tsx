@@ -187,6 +187,7 @@ export function Snapshot({
                 'premarket',
                 'expiring',
                 'flow',
+                ...(b.scanner != null ? ['scanner'] : []),
               ] as RadarGroup[]
             ).map((g) => (
               <span key={g}>
@@ -198,7 +199,7 @@ export function Snapshot({
           <p>
             未入池的保护或常驻标的也可能受权限限制。分组空位可借用，最短驻留{' '}
             {b.hold_minutes} 分钟，换入分差 {b.replacement_margin}
-            。候选可来自盘前筛选、到期目录和逐笔成交。超出额度的标的没有实时分钟因子保证。
+            。候选可来自盘前筛选、到期目录、市场扫描和逐笔成交。超出额度的标的没有实时分钟因子保证。
           </p>
           <p>
             实时要求真实行情类型和 90

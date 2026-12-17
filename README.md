@@ -6,7 +6,7 @@ fertile 的前端界面与 submodule。采用 React + TypeScript + Vite SPA，�
 
 管理员可在 `/alerts` 和 `/settings/notifications` 通过 W5 对单条告警或通知规则设置静默截止时间和原因，也可提前解除。页面展示服务端确认的有效截止时间。[离线验证设置、通知与系统页](RUNBOOK.md#离线验证设置通知与系统页)
 
-[市场雷达](src/features/radar/README.md) 位于 `/market/radar`。从仪表盘打开，或按 Ctrl/Cmd + K 输入 `radar SPY`。盘前看连续日线选出的候选，盘中查看 IBKR 实际覆盖和 ThetaData 期权大单，盘后核对补录与漏报。选「0DTE」按最后交易日筛选，点期权根对比两日公布的 OI。用 `/market/radar?market=replay` 查看离线示例。正式采集默认关闭。
+[市场雷达](src/features/radar/README.md) 位于 `/market/radar`。从仪表盘打开，或按 Ctrl/Cmd + K 输入 `radar SPY`。盘前看连续日线选出的候选，盘中查看 IBKR 市场扫描、实时覆盖、3 分钟涨跌和 ThetaData 期权大单，盘后核对补录与漏报。选「0DTE」按最后交易日筛选，点期权根对比两日公布的 OI。用 `/market/radar?market=replay` 查看离线示例。正式采集默认关闭。
 
 [期权持仓量](src/features/options/README.md#持仓量与-0dte) 位于 `/options/interest`。从仪表盘打开，或按 Ctrl/Cmd + K 输入 `oi SPY`。默认看今日到期，可指定到期日，按美东时刻比较前后两日的 Call、Put 和同合约变化。用 `/options/interest?market=replay` 体验合成回放。正式数据只在获授权的采集进程内滚动保留七个美东日期，重启清空。
 

@@ -187,7 +187,7 @@ export function ScrollTable({
 }: {
   label: string;
   children: ReactNode;
-  variant?: 'prints' | 'pool' | 'interest';
+  variant?: 'prints' | 'pool' | 'interest' | 'scanner';
 }) {
   return (
     <div

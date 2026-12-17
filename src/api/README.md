@@ -106,7 +106,7 @@ K 线发布序列经生成客户端读取 `GET /api/v1/market/chart`。浏览器
 
 | 生成操作 | GET 路径 | 参数与范围 |
 | --- | --- | --- |
-| `marketRadar` | `/api/v1/market/radar` | 候选范围、底层代码、偏移和页长。返回全池状态、匹配候选、近期事件与复盘。 |
+| `marketRadar` | `/api/v1/market/radar` | 候选范围、底层代码、偏移和页长。`view=scan` 额外传 `focus=scanned/multiple/rapid_up/rapid_down` 之一，可叠加 `board`。服务端完成交叉筛选、排序和分页，返回全池状态、可选榜单及分钟异动摘要、匹配行、近期事件与复盘。 |
 | `marketRadarAlerts` | `/api/v1/market/radar/alerts` | 按纽约交易日期、底层、到期日、告警类型、主动侧和最低权利金查询。后续页沿用筛选和不透明的 `before` 游标。 |
 | `marketRadarInterest` | `/api/v1/market/radar/interest` | 必填实际期权根和到期日，允许指定公布日和较早的比较日。按需读取，页面不依赖候选池查询。 |
 

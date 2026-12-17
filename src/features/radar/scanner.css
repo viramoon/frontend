@@ -1,0 +1,344 @@
+.rd-scanner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.65rem;
+  padding: 0.85rem 1rem;
+}
+.rd-scan-totals {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.rd-scan-totals b {
+  color: var(--ink);
+}
+.rd-boards {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.48rem;
+}
+.rd-board {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 0.36rem;
+  align-items: end;
+  color: var(--ink);
+  background: var(--surface-recessed);
+  border: 1px solid var(--rd-line);
+  border-radius: 0.46rem;
+  padding: 0.5rem 0.64rem;
+  font-size: 0.82rem;
+}
+.rd-board .rd-between {
+  gap: 0.18rem;
+}
+.rd-board .rd-between small {
+  font-size: 0.7rem;
+}
+.rd-board[aria-current] {
+  border-color: var(--market-selected-border);
+  background: var(--market-control-highlight);
+}
+.rd-board[aria-current] strong {
+  color: var(--accent);
+}
+.rd .rd-board:hover {
+  border-color: var(--accent);
+  text-decoration: none;
+}
+.rd-board:focus-visible {
+  outline-offset: -3px;
+}
+.rd-board-count {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  color: var(--muted);
+  gap: 0 0.3rem;
+  font-size: 0.74rem;
+}
+.rd-board-count b {
+  color: var(--ink);
+  font-size: 1.02rem;
+}
+.rd-board-count span {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.rd-board-count span:first-of-type {
+  color: var(--rd-blue);
+}
+.rd-board-count span:last-of-type {
+  color: var(--color-up);
+}
+.rd-board-meter {
+  display: flex;
+  height: 0.22rem;
+  border-radius: 0.12rem;
+  background: var(--rd-line);
+  overflow: hidden;
+}
+.rd-board-meter i:first-child {
+  background: var(--color-up);
+}
+.rd-board-meter i:nth-child(2) {
+  background: var(--rd-blue);
+}
+.rd-board-meter i:last-child {
+  background: var(--rd-line);
+}
+.rd-focus small {
+  margin-left: auto;
+}
+.rd-hit-detail {
+  grid-column: 1/-1;
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--rd-line);
+}
+.rd-hit-detail ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 0.7rem 1rem;
+  padding: 0;
+  list-style: none;
+  margin: 0;
+}
+.rd-hit-detail li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+.rd-hit-detail li > span {
+  margin-left: auto;
+  text-align: right;
+}
+@media (max-width: 1150px) {
+  .rd-boards {
+    grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr));
+  }
+}
+@media (max-width: 800px) {
+  .rd-scanner {
+    padding: 0.7rem;
+  }
+  .rd-boards {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 11.7rem;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line) var(--surface-input);
+    padding-bottom: 0.35rem;
+  }
+  .rd-board {
+    scroll-snap-align: start;
+  }
+  .rd-focus small {
+    margin-left: 0;
+  }
+  .rd-scan-totals {
+    gap: 0.2rem 0.65rem;
+  }
+}
+@media (max-width: 640px) {
+  .rd-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    text-align: center;
+  }
+  .rd-focus {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.24rem;
+  }
+  .rd-focus a {
+    padding: 0.38rem 0.35rem;
+    text-align: center;
+  }
+  .rd-focus small {
+    grid-column: 1/-1;
+  }
+  .rd-scan-totals {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+}
+
+@media (max-width: 800px) {
+  .rd-scroll[data-table='scanner'] {
+    scroll-padding-top: 0;
+  }
+  .rd-scroll[data-table='scanner'] :is(table, tbody, .rd-extra, .rd-extra td) {
+    display: block;
+  }
+  .rd-scroll[data-table='scanner'] thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .rd-scroll[data-table='scanner'] tbody tr:not(.rd-extra) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      'symbol board board'
+      'price pct status'
+      'rsi series alerts';
+    align-items: center;
+    gap: 0.48rem 0.3rem;
+    padding: 0.65rem;
+    border-bottom: 1px solid var(--rd-line);
+  }
+  .rd-scroll[data-table='scanner'] tbody tr:not(.rd-extra) > * {
+    min-width: 0;
+    background: transparent;
+    border: 0;
+    padding: 0;
+    position: static;
+    box-shadow: none;
+    white-space: normal;
+    text-align: left;
+    font-size: 0.79rem;
+    overflow-wrap: anywhere;
+  }
+  .rd-scroll[data-table='scanner'] tbody tr:is(.rd-selected, :hover) {
+    background: var(--surface-raised);
+  }
+  .rd-scroll[data-table='scanner'] tbody th {
+    grid-area: symbol;
+  }
+  .rd-scroll[data-table='scanner'] tbody td:nth-child(2) {
+    grid-area: board;
+    justify-self: end;
+  }
+  .rd-scroll[data-table='scanner'] tbody td:nth-child(3) {
+    grid-area: pct;
+  }
+  .rd-scroll[data-table='scanner'] tbody td:nth-child(4) {
+    grid-area: status;
+    justify-self: end;
+  }
+  .rd-scroll[data-table='scanner'] tbody td:nth-child(5) {
+    grid-area: price;
+  }
+  .rd-scroll[data-table='scanner'] tbody td:nth-child(6) {
+    grid-area: rsi;
+  }
+  .rd-scroll[data-table='scanner'] tbody td:nth-child(7) {
+    grid-area: series;
+  }
+  .rd-scroll[data-table='scanner'] tbody td:nth-child(7):has(.rd-series) {
+    grid-area: 4/1/5/-1;
+  }
+  .rd-scroll[data-table='scanner'] tbody td:nth-child(8) {
+    grid-column: 1 / -1;
+    display: flex;
+    white-space: normal;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0 0.4rem;
+  }
+  .rd-scroll[data-table='scanner'] tbody td:nth-child(8)::before {
+    content: '分钟状态';
+  }
+  .rd-scroll[data-table='scanner'] tbody td:nth-child(9) {
+    grid-area: alerts;
+    justify-self: end;
+  }
+  .rd-scroll[data-table='scanner'] tbody td::before {
+    font-size: 0.7rem;
+    color: var(--muted);
+    display: block;
+  }
+  .rd-scroll[data-table='scanner'] tbody td:nth-child(3)::before {
+    content: '3 分涨跌';
+  }
+  .rd-scroll[data-table='scanner'] tbody td:nth-child(4)::before {
+    content: '线路';
+  }
+  .rd-scroll[data-table='scanner'] tbody td:nth-child(5)::before {
+    content: '底层价';
+  }
+  .rd-scroll[data-table='scanner'] tbody td:nth-child(6)::before {
+    content: '1 分 RSI';
+  }
+  .rd-scroll[data-table='scanner']
+    tbody
+    td:nth-child(7):not(:has(.rd-series))::before {
+    content: '5 分 RSI';
+  }
+  .rd-scroll[data-table='scanner'] tbody td:nth-child(9)::before {
+    content: '大单';
+  }
+  .rd-scroll[data-table='scanner'] .rd-expanded {
+    width: 100%;
+    padding: 0.72rem;
+  }
+  .rd-scroll[data-table='scanner'] .rd-series a {
+    white-space: normal;
+  }
+}
+
+.rd-picker {
+  display: none;
+}
+.rd-plan {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.rd-plan summary {
+  color: var(--accent);
+  cursor: pointer;
+  width: fit-content;
+}
+.rd-plan p {
+  margin-top: 0.45rem;
+}
+.rd-plan ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 0.45rem 0.75rem;
+  list-style: none;
+  padding: 0;
+  margin-bottom: 0.1rem;
+}
+.rd-plan li {
+  display: grid;
+  gap: 0.2rem;
+  border-top: 1px solid var(--rd-line);
+  padding-top: 0.4rem;
+}
+.rd-plan li span {
+  color: var(--ink);
+}
+.rd-plan code {
+  font-size: 0.76rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 800px) {
+  .rd .rd-picker {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    font-size: 0.8rem;
+  }
+}
+@media (max-width: 640px) {
+  .rd [data-scan] .rd-scopes .rd-pills {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    text-align: center;
+  }
+  .rd [data-scan] .rd-scopes .rd-pills a {
+    padding-inline: 0;
+  }
+  .rd .rd-summary-toggle {
+    text-wrap: balance;
+  }
+}
