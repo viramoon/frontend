@@ -1,3 +1,4 @@
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import type { PortfolioSnapshot } from '../../api/generated/types.gen';
 import { readPortfolio } from '../../api/portfolioWeb';
@@ -177,9 +178,13 @@ function RiskSnapshot({ snapshot }: { snapshot: PortfolioSnapshot }) {
 }
 
 export function PortfolioRisk() {
+  const [search] = useSearchParams();
+  const account = search.get('account') || undefined;
   const result = useQuery({
-    queryKey: ['portfolio', 'web'],
-    queryFn: ({ signal }) => readPortfolio(signal),
+    queryKey: account
+      ? ['portfolio', 'web', 'snapshot', account]
+      : ['portfolio', 'web'],
+    queryFn: ({ signal }) => readPortfolio(signal, account),
     staleTime: 0,
     gcTime: 0,
     refetchInterval: 30_000,
@@ -189,6 +194,22 @@ export function PortfolioRisk() {
   return (
     <section className="portfolio-risk" aria-labelledby="portfolio-risk-title">
       <h1 id="portfolio-risk-title">组合风险</h1>
+      <Link
+        to={
+          '/portfolio?portfolio=accounts' +
+          (account ? '&account=' + encodeURIComponent(account) : '')
+        }
+      >
+        账户总览
+      </Link>
+      {result.isSuccess &&
+        result.data.state === 'available' &&
+        result.data.snapshot.account_id && (
+          <p className="risk-note">
+            {result.data.snapshot.account_id} · {result.data.snapshot.source} ·{' '}
+            {result.data.snapshot.mode} · 只读
+          </p>
+        )}
       {result.isPending ? (
         <DataState kind="loading" title="正在读取组合风险" />
       ) : result.isError ? (
@@ -209,8 +230,14 @@ export function PortfolioRisk() {
       ) : result.data.state === 'disconnected' ? (
         <DataState
           kind="empty"
-          title="账户数据源尚未接入"
-          detail="可用快照会提供持仓、权重和净权益历史。"
+          title={
+            result.data.reason === 'account_selection_required'
+              ? '请选择账户'
+              : result.data.reason === 'account_unavailable'
+                ? '当前账户无可用快照'
+                : '账户数据源尚未接入'
+          }
+          detail="请在账户总览核对采集时间。可用快照会提供持仓、权重和净权益历史。"
         />
       ) : (
         <RiskSnapshot snapshot={result.data.snapshot} />
