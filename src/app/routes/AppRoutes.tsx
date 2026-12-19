@@ -76,6 +76,7 @@ const SystemRoute = lazy(() =>
   loadOperationsRoutes().then(({ SystemRoute }) => ({ default: SystemRoute })),
 );
 
+const HeatmapRoute = lazy(() => import('./HeatmapRoute'));
 const RadarRoute = lazy(() => import('./RadarRoute'));
 const InterestRoute = lazy(() => import('./InterestRoute'));
 const OptionsMarketRoute = lazy(() =>
@@ -271,6 +272,9 @@ function TerminalRoutes({
             <Link to={terminalHref(routeRegistry.radar.path, search)}>
               市场雷达
             </Link>
+            <Link to={terminalHref(routeRegistry.optionHeatmap.path, search)}>
+              期权热力图
+            </Link>
             <Link
               aria-label="0DTE · 持仓量对比"
               to={terminalHref(routeRegistry.optionInterest.path, search)}
@@ -298,6 +302,7 @@ function TerminalRoutes({
     portfolioRisk: <PortfolioRiskRoute />,
     workspace: <MarketWorkspaceRoute replay={replay} />,
     radar: <RadarRoute replay={replay} />,
+    optionHeatmap: <HeatmapRoute replay={replay} />,
     optionInterest: <InterestRoute replay={replay} />,
     optionFlow: <OptionsMarketRoute replay={replay} page="flow" />,
     optionExposure: <OptionsMarketRoute replay={replay} page="exposure" />,

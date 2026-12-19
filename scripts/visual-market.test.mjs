@@ -32,6 +32,7 @@ before(async () => {
     ['/options/flow', index],
     ['/options/exposure', index],
     ['/options/interest', index],
+    ['/options/heatmap', index],
     ['/market/radar', index],
     ['/backtests', index],
     ['/factors', index],
@@ -1935,6 +1936,78 @@ test('0DTE shows two synthetic Eastern sessions and inspectable matched OI witho
       );
       assert.deepEqual(errors, []);
     });
+  }
+});
+
+test('option heatmap follows the contract, checks all four books and opens audit in offline replay', async () => {
+  for (const width of [1440, 390, 320]) {
+    await withOfflinePage(
+      { width, height: 900 },
+      '/options/heatmap',
+      async (page) => {
+        const errors = [];
+        page.on('pageerror', (error) => errors.push(error.message));
+        async function fits() {
+          assert.ok(
+            await page.evaluate(
+              () =>
+                globalThis.document.documentElement.scrollWidth <=
+                globalThis.innerWidth,
+            ),
+          );
+        }
+        const grid = page.getByRole('table', { name: '未平仓量热力图' });
+        await grid.waitFor();
+        assert.equal(await grid.locator('tbody button').count(), 21 * 8);
+        const selected = grid.locator('[aria-pressed=true]');
+        await selected.focus();
+        await selected.press('ArrowRight');
+        await page.keyboard.press('Enter');
+        const detail = page.getByLabel('选中合约');
+        await detail
+          .getByText(/2026-11-20/)
+          .first()
+          .waitFor();
+        const evidence = page.locator('.hm-evidence');
+        for (const method of [
+          '实时实收',
+          '当日顺序',
+          '历史严格',
+          '历史含同毫秒',
+        ]) {
+          await evidence.getByText(method, { exact: true }).first().waitFor();
+        }
+        await fits();
+        const nav = page.getByRole('navigation', { name: '期权研究视图' });
+        await nav.getByRole('button', { name: '0DTE 专区' }).click();
+        await page.getByRole('table', { name: '成交量热力图' }).waitFor();
+        await fits();
+        await nav.getByRole('button', { name: '异常大单' }).click();
+        await page.getByText(/不限到期日与行权价/).waitFor();
+        await fits();
+        await nav.getByRole('button', { name: '采集核验' }).click();
+        await page.getByLabel('每日对账明细').waitFor();
+        await page.getByText('右侧覆盖率', { exact: true }).waitFor();
+        await fits();
+        await page.keyboard.press('Control+k');
+        const dialog = page.getByRole('dialog', { name: '搜索行情标的' });
+        const input = dialog.getByRole('combobox');
+        await input.fill('heatmap DU12345');
+        await dialog.getByText(/单个有效标的代码/).waitFor();
+        await input.fill('heatmap spxw');
+        await dialog
+          .getByRole('option', { name: '期权热力图 · SPXW' })
+          .waitFor();
+        await input.press('Enter');
+        await grid.waitFor();
+        const search = new URL(page.url()).searchParams;
+        assert.equal(search.get('root'), 'SPXW');
+        assert.equal(search.get('market'), 'replay');
+        assert.equal(search.has('view'), false);
+        await fits();
+        assert.deepEqual(errors, []);
+      },
+    );
   }
 });
 

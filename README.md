@@ -8,6 +8,8 @@ fertile 的前端界面与 submodule。采用 React + TypeScript + Vite SPA，�
 
 [市场雷达](src/features/radar/README.md) 位于 `/market/radar`。从仪表盘打开，或按 Ctrl/Cmd + K 输入 `radar SPY`。盘前看连续日线选出的候选，盘中查看 IBKR 市场扫描、实时覆盖、3 分钟涨跌和 ThetaData 期权大单，盘后核对补录与漏报。选「0DTE」按最后交易日筛选，点期权根对比两日公布的 OI。用 `/market/radar?market=replay` 查看离线示例。正式采集默认关闭。
 
+[期权热力图](src/features/options/README.md#期权热力图) 位于 `/options/heatmap`。从仪表盘、雷达、持仓量页或 Ctrl/Cmd + K 输入 `heatmap SPXW` 进入。按实际期权根和纽约交易日查看行权价与到期矩阵、0DTE、异常大单及实收与历史逐笔对账。[离线验收](RUNBOOK.md#核对期权热力图)。
+
 [期权持仓量](src/features/options/README.md#持仓量与-0dte) 位于 `/options/interest`。从仪表盘打开，或按 Ctrl/Cmd + K 输入 `oi SPY`。默认看今日到期，可指定到期日，按美东时刻比较前后两日的 Call、Put 和同合约变化。用 `/options/interest?market=replay` 体验合成回放。正式数据只在获授权的采集进程内滚动保留七个美东日期，重启清空。
 
 `/options/flow` 通过 W16 订阅所选合约的实时观察，断线后按游标续传，流重置后从快照恢复。通过 W9 按 UTC 区间读取观察和逐笔核验。`/options/exposure` 通过 W8 读取 GEX、OI、期权链与标的的 Nasdaq 场所深度。管理员使用同源会话。服务明确返回 `finance_contract_pending` 时，页面提示「待接入」。`?market=replay` 可浏览带 Fixture 标记的合成数据。[期权页验收](RUNBOOK.md#验证期权页)

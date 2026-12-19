@@ -109,6 +109,11 @@ K 线发布序列经生成客户端读取 `GET /api/v1/market/chart`。浏览器
 | `marketRadar` | `/api/v1/market/radar` | 候选范围、底层代码、偏移和页长。`view=scan` 额外传 `focus=scanned/multiple/rapid_up/rapid_down` 之一，可叠加 `board`。服务端完成交叉筛选、排序和分页，返回全池状态、可选榜单及分钟异动摘要、匹配行、近期事件与复盘。 |
 | `marketRadarAlerts` | `/api/v1/market/radar/alerts` | 按纽约交易日期、底层、到期日、告警类型、主动侧和最低权利金查询。后续页沿用筛选和不透明的 `before` 游标。 |
 | `marketRadarInterest` | `/api/v1/market/radar/interest` | 必填实际期权根和到期日，允许指定公布日和较早的比较日。按需读取，页面不依赖候选池查询。 |
+| `marketRadarHeatmap` | `/api/v1/market/radar/heatmap` | 实际根和交易日，可指定 0DTE、行权价中心及两轴分页位置。按精确十进制处理价格、金额与估值 |
+| `marketRadarPrints` | `/api/v1/market/radar/prints` | 传完整合约或全根异常成交过滤。合约首页含分钟、近期交易日与观测覆盖。游标限原查询，历史翻页不自动刷新 |
+| `marketRadarReconciliation` | `/api/v1/market/radar/reconciliation` | 按根请求至多 62 个自然日的采集核验。六组比较保留双向分母和样本数 |
+
+[期权热力图](../features/options/heatmap/reads.tsx) 使用禁缓存的管理员请求。自动刷新开启时前台每 15 秒更新矩阵和逐笔首页，核验每 60 秒更新。遇到 401 或 403 隐藏整个私有视图，限流后手动重试。离开查询后不保留观察缓存。回放只按需加载独立的合成模块。
 
 ## 期权视图适配层
 
