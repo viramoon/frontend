@@ -34,6 +34,7 @@ type Props = {
   link: RadarLink;
   replay: boolean;
   receipts: (symbol?: string) => string;
+  heatmap?: (root?: string) => string;
 };
 
 export function RadarPanel(props: Props) {
@@ -71,15 +72,25 @@ export function RadarPanel(props: Props) {
           <h1 id="radar-title">市场雷达</h1>
           {replay && <DataBadges fixture replay />}
         </div>
-        {replay ? (
-          <Link className="rd-back" to={receipts(selection.symbol)}>
-            IBKR 持仓量时间轴 ↗
-          </Link>
-        ) : (
-          <Link className="rd-back" to={link({ scope: 'expiring' })}>
-            聚焦 0DTE ↗
-          </Link>
-        )}
+        <div className="rd-inline">
+          {props.heatmap && (
+            <Link
+              className="rd-back"
+              to={props.heatmap(selection.interest?.root ?? selection.symbol)}
+            >
+              期权热力图 ↗
+            </Link>
+          )}
+          {replay ? (
+            <Link className="rd-back" to={receipts(selection.symbol)}>
+              IBKR 持仓量时间轴 ↗
+            </Link>
+          ) : (
+            <Link className="rd-back" to={link({ scope: 'expiring' })}>
+              聚焦 0DTE ↗
+            </Link>
+          )}
+        </div>
       </header>
       <nav className="rd-tabs" aria-label="市场雷达视图">
         {(Object.keys(views) as View[]).map((v) => (

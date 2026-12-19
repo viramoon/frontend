@@ -214,9 +214,11 @@ export function InterestPanel({
   replay,
   select,
   radarHref,
+  heatmapHref,
 }: {
   query: Selection;
   radarHref?: string;
+  heatmapHref?: (symbol?: string, day?: string) => string;
   replay: boolean;
   select: (next: Selection) => void;
 }) {
@@ -239,6 +241,10 @@ export function InterestPanel({
     },
   });
   const data = read.isError || read.isPaused ? undefined : read.data;
+  const current = data?.window;
+  const selectedSymbol =
+    current?.underlyings.find((row) => row.con_id === current.underlying_con_id)
+      ?.symbol ?? query.symbol;
   const expired = useSnapshotExpired(
     !replay && data ? read.dataUpdatedAt : undefined,
     60_000,
@@ -298,6 +304,17 @@ export function InterestPanel({
       {radarHref && !denied && (
         <div className="oi-row">
           <small>IBKR OPRA · 按接收时刻记录</small>
+          {heatmapHref &&
+            (selectedSymbol || query.underlying_con_id == null) && (
+              <Link
+                to={heatmapHref(
+                  selectedSymbol,
+                  current?.current.session_date ?? query.session_date,
+                )}
+              >
+                按到期日与行权价查看热力图 ↗
+              </Link>
+            )}
           <Link to={radarHref}>ThetaData 两日公布值 ↗</Link>
         </div>
       )}

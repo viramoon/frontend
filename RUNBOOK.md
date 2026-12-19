@@ -110,6 +110,13 @@ curl -fsS http://127.0.0.1:8090/api/v1/backtests/datasets
 
 [口径与限制](src/features/radar/README.md) · [正式接口](src/api/README.md#市场雷达)
 
+### 核对期权热力图
+
+1. 打开 `/options/heatmap?market=replay`。在 SPY 矩阵用方向键换到期日，回车查看合约。切换情景 GEX，定位行权价，核对方向、单位、零值与空值。
+2. 进入 0DTE，切换 SPX，核对 AM 结算最后交易日。转到异常大单，查看成交价、张数和四组盘口。切换有同毫秒差异的成交，确认未知或配对敏感状态。
+3. 在采集核验切换比较方法和时间段，检查双向覆盖、方向、加权一致率与逐日缺口。按 Ctrl/Cmd + K 输入 `heatmap spxw`，确认保留回放模式并回到全链。以上操作不应访问行情接口。
+4. 已获授权的本地管理员可去掉回放参数，按有采集记录的日期验证。确认只读、撤权后整页隐藏和 429 后手动刷新。没有采集记录时不得自动以回放填充。
+
 ### 核对两日持仓量与 0DTE
 
 运行 `pnpm exec vitest run src/testing/options-interest-model.test.ts src/testing/options-interest.test.tsx`。用 `pnpm build` 和 `pnpm test:visual` 复核宽窄屏。系统只装 Chromium 时可将环境变量 `CHROME_BIN` 设为该可执行文件的绝对路径。

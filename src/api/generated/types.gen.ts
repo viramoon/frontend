@@ -661,6 +661,23 @@ export type ConnectionState = 'connected' | 'degraded' | 'disconnected';
 
 export type Connector = 'binance_spot' | 'binance_usd_m' | 'hyperliquid_perp' | 'licensed_options' | 'ibkr_paper' | 'strategy_file' | 'research_file' | 'smtp' | 'google_drive';
 
+export type ContractCoverage = {
+    days: number;
+    dealer?: string | null;
+    first: string;
+    flow_days: number;
+    last: string;
+    pending_days: number;
+    unknown?: string | null;
+    volume?: string | null;
+};
+
+export type ContractSession = {
+    cell: OptionCell;
+    pending: boolean;
+    session_date: string;
+};
+
 export type ContractVolatility = {
     implied_volatility: DecimalText;
     instrument_id: InstrumentId;
@@ -1745,7 +1762,7 @@ export type MarketPartition = {
     /**
      * Latest recorded snapshot, if any. A subsequent reset can invalidate it.
      */
-    latest_snapshot_position: null | string;
+    latest_snapshot_position: null | U64Text;
     venue: Venue;
 };
 
@@ -1878,7 +1895,7 @@ export type MarketWalPage = {
     /**
      * Exclusive cursor for the next page within `through`. Null at the cutoff.
      */
-    next_after: null | string;
+    next_after: null | U64Text;
     records: Array<WalRecord>;
     through: U64Text;
 };
@@ -1902,7 +1919,7 @@ export type MaybePortfolio = null | PortfolioDecimal;
 
 export type MaybeReview = null | ReviewDecimal;
 
-export type MaybeU64 = null | string;
+export type MaybeU64 = null | U64Text;
 
 /**
  * The event kind tag and its corresponding payload.
@@ -1954,6 +1971,24 @@ export type Metrics = {
      * Percent, exact decimal text.
      */
     return_pct: string;
+};
+
+export type MinuteFlow = {
+    buy?: string | null;
+    dealer?: string | null;
+    premium?: string | null;
+    sell?: string | null;
+    unknown: string;
+    volume: string;
+};
+
+export type MinuteGreeks = {
+    available_ns: string;
+    gamma?: string | null;
+    iv?: string | null;
+    ms: number;
+    spot?: string | null;
+    spot_ms?: number | null;
 };
 
 export type MoneyText = string;
@@ -2017,6 +2052,35 @@ export type OpenInterest = {
     quantity: DecimalText;
 };
 
+export type OptionCell = {
+    buy?: string | null;
+    change?: string | null;
+    dealer?: string | null;
+    eod_volume?: string | null;
+    expiry: string;
+    flow_gex?: string | null;
+    gamma?: string | null;
+    gex?: string | null;
+    greek_ms?: number | null;
+    greek_ns?: string | null;
+    greek_source?: string | null;
+    iv?: string | null;
+    last_trade: string;
+    oi?: string | null;
+    oi_ns?: string | null;
+    premium?: string | null;
+    previous?: string | null;
+    publication_ms?: number | null;
+    right: string;
+    sell?: string | null;
+    spot?: string | null;
+    spot_ms?: number | null;
+    strike: string;
+    tape_volume?: string | null;
+    unknown?: string | null;
+    volume?: string | null;
+};
+
 export type OptionChainContract = {
     con_id: number;
     expiry: string;
@@ -2077,7 +2141,7 @@ export type OptionFlowVerificationPage = {
     /**
      * F3 local WAL watermark for ibkr/opra-history, when local recording is licensed.
      */
-    durable_through: null | string;
+    durable_through: null | U64Text;
     end: string;
     issues: Array<HistoricalIssue>;
     max_quote_age_ms: number;
@@ -2088,6 +2152,21 @@ export type OptionFlowVerificationPage = {
     start: string;
     trades: Array<VerifiedTrade>;
     verified_at: string;
+};
+
+export type OptionHeatmap = {
+    access: ProductPolicy;
+    cells: Array<OptionCell>;
+    expiries: Array<string>;
+    expiry_count: number;
+    expiry_offset: number;
+    pending: boolean;
+    report?: null | OptionSession;
+    root: string;
+    session_date: string;
+    strike_count: number;
+    strike_offset: number;
+    strikes: Array<string>;
 };
 
 export type OptionHistoryPage = {
@@ -2105,14 +2184,139 @@ export type OptionInterestResponse = {
     window: InterestWindow;
 };
 
+export type OptionMark = {
+    net: string;
+    spot: string;
+};
+
+export type OptionMinute = {
+    flow?: null | MinuteFlow;
+    greeks?: null | MinuteGreeks;
+    minute: number;
+};
+
 export type OptionMinuteBar = {
     close_ts: U64Text;
     data: ClosedBar;
 };
 
+export type OptionPrint = {
+    cluster?: string | null;
+    condition: number;
+    exchange: number;
+    expiry: string;
+    inclusive?: null | QuoteMatch;
+    live?: null | QuoteMatch;
+    ms: number;
+    ordered?: null | QuoteMatch;
+    quality: string;
+    right: string;
+    sequence: string;
+    strict?: null | QuoteMatch;
+    strike: string;
+    unusual: boolean;
+};
+
+export type OptionPrintPage = {
+    access: ProductPolicy;
+    before?: string | null;
+    expiry?: string | null;
+    history: Array<ContractSession>;
+    minutes: Array<OptionMinute>;
+    next_cursor?: string | null;
+    observed?: null | ContractCoverage;
+    pending: boolean;
+    right?: string | null;
+    root: string;
+    rows: Array<OptionPrint>;
+    session_date: string;
+    strike?: string | null;
+    unusual: boolean;
+};
+
+export type OptionReconciliation = {
+    access: ProductPolicy;
+    end: string;
+    root: string;
+    sessions: Array<OptionSession>;
+    start: string;
+};
+
+export type OptionSession = {
+    business_date: string;
+    comparisons: Array<PairComparison>;
+    conflicts: number;
+    contracts: number;
+    corrections: number;
+    crossings: Array<FlipCrossing>;
+    curve: Array<OptionMark>;
+    eligible: number;
+    generated_ns: string;
+    interruptions?: number | null;
+    live: number;
+    missing: number;
+    modelled: number;
+    multiplier?: number | null;
+    pending: boolean;
+    positive_oi: number;
+    prior_date: string;
+    recovered: number;
+    rejected: number;
+    released: boolean;
+    same_ms: number;
+    session_date: string;
+    signed: number;
+    source_conflicts?: number | null;
+    sources: Array<OptionTaskCount>;
+    spot?: string | null;
+    /**
+     * Feed-wide count. Invalid packets cannot reliably be attributed to a root.
+     */
+    stream_invalid?: number | null;
+    /**
+     * Still open at the time of the last live-tape observation.
+     */
+    stream_open?: boolean | null;
+    trades: number;
+    unstable: number;
+    unusual: number;
+    valuation_ms?: number | null;
+};
+
+export type OptionTaskCount = {
+    empty: number;
+    failed: number;
+    kind: string;
+    latest?: string | null;
+    paused: number;
+    ready: number;
+    total: number;
+};
+
 export type Page = {
     items: Array<Job>;
     next_cursor?: number | null;
+};
+
+export type PairComparison = {
+    agreed: number;
+    agreed_premium: string;
+    agreement?: string | null;
+    base: number;
+    conflicts: number;
+    coverage?: string | null;
+    effective?: string | null;
+    matched: number;
+    max_weight?: string | null;
+    other: number;
+    pair: string;
+    premium: string;
+    quote_rate?: string | null;
+    quoted: number;
+    same_quote: number;
+    signed: number;
+    signed_rate?: string | null;
+    weighted?: string | null;
 };
 
 export type PaperMarketEvidence = {
@@ -2363,7 +2567,7 @@ export type QualityReport = {
     /**
      * Number of recovered items, or number known missing for an unrecoverable interval.
      */
-    count: null | string;
+    count: null | U64Text;
     from_ts: U64Text;
     instrument_id: InstrumentId;
     outcome: null | RecoveryOutcome;
@@ -2394,6 +2598,26 @@ export type QualityWatermarks = {
 export type QuoteEvidence = {
     age_ms: number;
     quote: HistoricalTickHistoryQuote;
+};
+
+export type QuoteMatch = {
+    ask?: string | null;
+    ask_condition?: number | null;
+    ask_exchange?: number | null;
+    ask_size?: string | null;
+    available_ns: string;
+    bid?: string | null;
+    bid_condition?: number | null;
+    bid_exchange?: number | null;
+    bid_size?: string | null;
+    dealer?: string | null;
+    price: string;
+    quote_ms?: number | null;
+    quote_order?: string | null;
+    side: string;
+    size: string;
+    stream_start_ns?: string | null;
+    trade_order?: string | null;
 };
 
 export type QuoteReason = 'at_or_above_ask' | 'at_or_below_bid' | 'closer_to_ask' | 'closer_to_bid' | 'midpoint' | 'missing_quote' | 'quote_coverage_unknown' | 'trade_overlap_conflict' | 'same_second_unordered' | 'prior_quote_order_unknown' | 'stale_quote' | 'invalid_quote' | 'locked_quote' | 'crossed_quote' | 'provider_quote_flag' | 'provider_trade_flag' | 'complex_leg' | 'condition_unrecognized' | 'inactive_trade' | 'precision_unavailable';
@@ -3298,114 +3522,131 @@ export type MaybePortfolioWritable = null | PortfolioDecimal;
 
 export type MaybeReviewWritable = null | ReviewDecimal;
 
+export type MaybeU64Writable = null | U64Text;
+
 /**
  * Quoted integration revision
  */
-export type HeaderIfMatch = string;
+export type HIfMatch = string;
 
 /**
  * Configured HTTPS origin, or http://127.0.0.1:<port> or http://localhost:<port> matching Host when unset
  */
-export type HeaderOrigin = string;
+export type HOrigin = string;
 
 /**
  * Required with the session cookie: configured HTTPS origin or matching HTTP loopback origin. With a bearer, if sent, must match the configured HTTPS origin
  */
-export type HeaderOrigin2 = string | null;
+export type HOrigin2 = string | null;
 
 /**
  * Configured HTTPS origin with the session cookie
  */
-export type HeaderOrigin3 = string;
+export type HOrigin3 = string;
 
 /**
  * Required with the session cookie
  */
-export type HeaderXCsrfToken = string | null;
+export type HXCsrfToken = string | null;
 
-export type PathId = string;
+/**
+ * Required for browser sessions
+ */
+export type HXCsrfToken2 = string | null;
 
-export type PathId2 = number;
+export type PId = string;
+
+export type PId2 = number;
+
+export type PId3 = string;
 
 /**
  * Email channel ID: email
  */
-export type PathId3 = string;
+export type PId4 = string;
 
-export type PathId4 = string;
+export type PId5 = string;
 
 /**
  * The exclusive WAL position preceding this page. Defaults to the recent committed window.
  */
-export type QueryAfter = string;
+export type QAfter = string;
 
-export type QueryAsOf = string;
-
-/**
- * Required for quotes and book, to avoid mixing channels.
- */
-export type QueryChannel = ProductToken;
+export type QAsOf = string;
 
 /**
  * Required for quotes and book, to avoid mixing channels.
  */
-export type QueryChannel2 = ProductToken;
+export type QChannel = ProductToken;
 
-export type QueryChannel3 = string;
+/**
+ * Required for quotes and book, to avoid mixing channels.
+ */
+export type QChannel2 = ProductToken;
 
-export type QueryConId = number;
+export type QChannel3 = string;
+
+export type QConId = number;
 
 /**
  * Confirmed broker option contract.
  */
-export type QueryConId2 = number;
+export type QConId2 = number;
 
 /**
  * Opaque cursor from the same contract's stream or recovery snapshot.
  */
-export type QueryCursor = string;
+export type QCursor = string;
 
-export type QueryEnd = string;
+export type QEnd = string;
 
-export type QueryFrom = string;
+export type QExpiry = string;
+
+export type QFrom = string;
 
 /**
  * Required except for depth book reads with an active focus.
  */
-export type QueryInstrumentId = InstrumentId;
+export type QInstrumentId = InstrumentId;
 
-export type QueryInstrumentId2 = string;
+export type QInstrumentId2 = string;
 
-export type QueryLimit = number;
+export type QLimit = number;
 
-export type QueryLimit2 = number;
+export type QLimit2 = number;
 
-export type QueryLimit3 = number;
+export type QLimit3 = number;
 
-export type QueryLimit4 = number;
+export type QLimit4 = number;
 
-export type QueryLimit5 = number;
+export type QLimit5 = number;
 
-export type QueryLimit6 = number;
+export type QLimit6 = number;
 
-export type QueryOffset = number;
+export type QOffset = number;
 
-export type QueryProduct = ProductToken;
+export type QOffset2 = number;
 
-export type QueryProduct2 = string;
+export type QProduct = ProductToken;
 
-export type QuerySource = ProductToken;
+export type QProduct2 = string;
 
-export type QuerySource2 = string;
+export type QRoot = string;
 
-export type QueryStart = string;
+export type QSessionDate = string;
+
+export type QSource = ProductToken;
+
+export type QSource2 = string;
+
+export type QStart = string;
 
 /**
  * Inclusive WAL cutoff. Preserve it when following next_after.
  */
-export type QueryThrough = string;
+export type QThrough = string;
 
-export type QueryUntil = string;
+export type QUntil = string;
 
 export type AccountOverviewData = {
     body?: never;
@@ -5384,8 +5625,8 @@ export type MarketProjectedEventData = {
         product: string;
         channel: string;
         instrument_id: string;
-        epoch: string;
-        seq: string;
+        epoch: U64Text;
+        seq: U64Text;
     };
     url: '/api/v1/market/projection/latest';
 };
@@ -5438,23 +5679,23 @@ export type MarketPartitionRecordsData = {
         /**
          * Exclusive upper WAL cursor for loading older records.
          */
-        before?: string;
+        before?: U64Text;
         /**
          * Inclusive projection cutoff. Pass the response's `through` for subsequent pages.
          */
-        through?: string;
+        through?: U64Text;
         /**
          * Inclusive market-event time in UTC nanoseconds.
          */
-        from_ns?: string;
+        from_ns?: U64Text;
         /**
          * Exclusive market-event time in UTC nanoseconds.
          */
-        until_ns?: string;
+        until_ns?: U64Text;
         /**
          * Exclusive first-availability cutoff in UTC nanoseconds.
          */
-        until_available_ns?: string;
+        until_available_ns?: U64Text;
         limit?: number;
     };
     url: '/api/v1/market/projection/market-partition-records';
@@ -5695,6 +5936,56 @@ export type MarketRadarAlertsResponses = {
 
 export type MarketRadarAlertsResponse = MarketRadarAlertsResponses[keyof MarketRadarAlertsResponses];
 
+export type MarketRadarHeatmapData = {
+    body?: never;
+    path?: never;
+    query: {
+        root: string;
+        session_date: string;
+        zero_dte?: boolean;
+        expiry_offset?: number;
+        strike_offset?: number;
+        center?: string;
+    };
+    url: '/api/v1/market/radar/heatmap';
+};
+
+export type MarketRadarHeatmapErrors = {
+    400: ErrorBody;
+    /**
+     * Authentication required
+     */
+    401: ErrorBody;
+    /**
+     * Product access denied
+     */
+    403: ErrorBody;
+    /**
+     * Read rate limit exceeded
+     */
+    429: ErrorBody;
+    /**
+     * Finance response error
+     */
+    502: ErrorBody;
+    /**
+     * Finance unavailable
+     */
+    503: ErrorBody;
+    /**
+     * Finance read timed out
+     */
+    504: ErrorBody;
+};
+
+export type MarketRadarHeatmapError = MarketRadarHeatmapErrors[keyof MarketRadarHeatmapErrors];
+
+export type MarketRadarHeatmapResponses = {
+    200: OptionHeatmap;
+};
+
+export type MarketRadarHeatmapResponse = MarketRadarHeatmapResponses[keyof MarketRadarHeatmapResponses];
+
 export type MarketRadarInterestData = {
     body?: never;
     path?: never;
@@ -5742,6 +6033,104 @@ export type MarketRadarInterestResponses = {
 };
 
 export type MarketRadarInterestResponse = MarketRadarInterestResponses[keyof MarketRadarInterestResponses];
+
+export type MarketRadarPrintsData = {
+    body?: never;
+    path?: never;
+    query: {
+        root: string;
+        session_date: string;
+        expiry?: string;
+        strike?: string;
+        right?: string;
+        unusual?: boolean;
+        before?: string;
+    };
+    url: '/api/v1/market/radar/prints';
+};
+
+export type MarketRadarPrintsErrors = {
+    400: ErrorBody;
+    /**
+     * Authentication required
+     */
+    401: ErrorBody;
+    /**
+     * Product access denied
+     */
+    403: ErrorBody;
+    /**
+     * Read rate limit exceeded
+     */
+    429: ErrorBody;
+    /**
+     * Finance response error
+     */
+    502: ErrorBody;
+    /**
+     * Finance unavailable
+     */
+    503: ErrorBody;
+    /**
+     * Finance read timed out
+     */
+    504: ErrorBody;
+};
+
+export type MarketRadarPrintsError = MarketRadarPrintsErrors[keyof MarketRadarPrintsErrors];
+
+export type MarketRadarPrintsResponses = {
+    200: OptionPrintPage;
+};
+
+export type MarketRadarPrintsResponse = MarketRadarPrintsResponses[keyof MarketRadarPrintsResponses];
+
+export type MarketRadarReconciliationData = {
+    body?: never;
+    path?: never;
+    query: {
+        root: string;
+        start: string;
+        end: string;
+    };
+    url: '/api/v1/market/radar/reconciliation';
+};
+
+export type MarketRadarReconciliationErrors = {
+    400: ErrorBody;
+    /**
+     * Authentication required
+     */
+    401: ErrorBody;
+    /**
+     * Product access denied
+     */
+    403: ErrorBody;
+    /**
+     * Read rate limit exceeded
+     */
+    429: ErrorBody;
+    /**
+     * Finance response error
+     */
+    502: ErrorBody;
+    /**
+     * Finance unavailable
+     */
+    503: ErrorBody;
+    /**
+     * Finance read timed out
+     */
+    504: ErrorBody;
+};
+
+export type MarketRadarReconciliationError = MarketRadarReconciliationErrors[keyof MarketRadarReconciliationErrors];
+
+export type MarketRadarReconciliationResponses = {
+    200: OptionReconciliation;
+};
+
+export type MarketRadarReconciliationResponse = MarketRadarReconciliationResponses[keyof MarketRadarReconciliationResponses];
 
 export type MarketStatusData = {
     body?: never;
@@ -5932,11 +6321,11 @@ export type MarketWalData = {
         /**
          * Exclusive WAL cursor. Omit to start from position zero.
          */
-        after?: string;
+        after?: U64Text;
         /**
          * Inclusive WAL cutoff from a previous page. Omit to use the latest committed prefix.
          */
-        through?: string;
+        through?: U64Text;
         limit?: number;
     };
     url: '/api/v1/market/wal';
@@ -6714,8 +7103,8 @@ export type OptionsHistoryData = {
     path?: never;
     query: {
         underlying_con_id: number;
-        start: string;
-        end: string;
+        start: U64Text;
+        end: U64Text;
         offset?: number;
         limit?: number;
     };
@@ -6860,11 +7249,11 @@ export type MarketFinanceGapsData = {
         /**
          * Inclusive UTC Unix nanosecond bound of the search window.
          */
-        from_ts?: string;
+        from_ts?: U64Text;
         /**
          * Exclusive UTC Unix nanosecond bound of the search window.
          */
-        to_ts?: string;
+        to_ts?: U64Text;
         offset?: number;
         limit?: number;
     };

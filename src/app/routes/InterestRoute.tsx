@@ -56,12 +56,22 @@ export default function InterestRoute({ replay }: { replay: boolean }) {
     setSearch(params);
   }
 
+  function heatmapHref(symbol?: string, day?: string) {
+    const heatmap = new URLSearchParams(base);
+    if (symbol) heatmap.set('root', symbol);
+    if (day) heatmap.set('session_date', day);
+    return (
+      routeRegistry.optionHeatmap.path +
+      (heatmap.size ? '?' + heatmap.toString() : '')
+    );
+  }
   const panel =
     query && !dateProblem(query) ? (
       <InterestPanel
         query={query}
         replay={replay}
         select={select}
+        heatmapHref={heatmapHref}
         radarHref={routeRegistry.radar.path + '?' + radar.toString()}
       />
     ) : (

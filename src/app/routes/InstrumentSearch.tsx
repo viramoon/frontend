@@ -11,7 +11,7 @@ import { instrumentHref } from './symbolNavigation';
 import './instrument-search.css';
 
 type Choose = (
-  destination: 'chart' | 'flow' | 'interest' | 'screen' | 'radar',
+  destination: 'chart' | 'flow' | 'interest' | 'screen' | 'radar' | 'heatmap',
   instrument?: string,
 ) => void;
 const product = 'restricted_market_data';
@@ -65,12 +65,16 @@ export function InstrumentSearch({ replay }: { replay: boolean }) {
 
   const choose: Choose = (destination, instrument) => {
     close(false);
-    if (destination === 'radar') {
+    if (destination === 'radar' || destination === 'heatmap') {
+      const heatmap = destination === 'heatmap';
       const params = new URLSearchParams(terminalHref('', location.search));
       if (replay) params.set('market', 'replay');
-      if (instrument) params.set('symbol', instrument);
+      if (instrument) params.set(heatmap ? 'root' : 'symbol', instrument);
       void navigate(
-        routeRegistry.radar.path + (params.size ? '?' + params.toString() : ''),
+        (heatmap
+          ? routeRegistry.optionHeatmap.path
+          : routeRegistry.radar.path) +
+          (params.size ? '?' + params.toString() : ''),
       );
     } else if (destination === 'screen') {
       const params = new URLSearchParams(terminalHref('', location.search));
@@ -137,10 +141,12 @@ function SearchItems({ replay, choose }: { replay: boolean; choose: Choose }) {
   const input = useRef<HTMLInputElement>(null);
   const normalized = query.trim().toLowerCase();
   const screen = normalized === 'screen';
-  const radar = /^radar(?:\s|$)/u.test(normalized);
-  const symbol = radar ? normalized.slice(5).trim().toUpperCase() : '';
-  const direct = screen || radar;
-  const invalid = radar && symbol !== '' && !validRoot(symbol);
+  const command = /^(radar|heatmap)(?:\s|$)/u.exec(normalized)?.[1];
+  const symbol = command
+    ? normalized.slice(command.length).trim().toUpperCase()
+    : '';
+  const direct = screen || !!command;
+  const invalid = symbol !== '' && !validRoot(symbol);
   const flow = /^flow(?:\s|$)/u.test(normalized);
   const interest = /^(?:oi|0dte)(?:\s|$)/u.test(normalized);
   const term =
@@ -186,7 +192,7 @@ function SearchItems({ replay, choose }: { replay: boolean; choose: Choose }) {
   const optionId = (index: number) => `${id}-${index}`;
   let status: string | undefined;
   let failed = false;
-  if (invalid) status = '请在 radar 后输入单个有效标的代码。';
+  if (invalid) status = `请在 ${command} 后输入单个有效标的代码。`;
   if (!direct) {
     if (replay && fixture.isError) {
       status = '合成标的目录暂不可用。';
@@ -219,7 +225,8 @@ function SearchItems({ replay, choose }: { replay: boolean; choose: Choose }) {
   useEffect(() => input.current?.focus(), []);
 
   function select(index: number) {
-    if (radar && !invalid) choose('radar', symbol);
+    if (command && !invalid)
+      choose(command === 'radar' ? 'radar' : 'heatmap', symbol);
     else if (screen) choose('screen');
     else if (results[index])
       choose(
@@ -263,8 +270,8 @@ function SearchItems({ replay, choose }: { replay: boolean; choose: Choose }) {
       />
       <p className="instrument-command-hint">
         输入 <kbd>oi SPY</kbd> 查看 0DTE 持仓量，<kbd>flow SPY</kbd>{' '}
-        查看期权流水，<kbd>radar</kbd> 打开市场雷达，或 <kbd>screen</kbd>{' '}
-        打开因子排行。
+        查看期权流水，<kbd>heatmap SPY</kbd> 查看期权热力图，
+        <kbd>radar</kbd> 打开市场雷达，或 <kbd>screen</kbd> 打开因子排行。
       </p>
       <ul id={id} role="listbox" aria-label="已授权行情标的" hidden={!count}>
         {direct && !invalid ? (
@@ -276,8 +283,9 @@ function SearchItems({ replay, choose }: { replay: boolean; choose: Choose }) {
             onClick={() => select(0)}
           >
             <strong>
-              {radar
-                ? '市场雷达' + (symbol ? ' · ' + symbol : '')
+              {command
+                ? (command === 'radar' ? '市场雷达' : '期权热力图') +
+                  (symbol ? ' · ' + symbol : '')
                 : '因子筛选与排行'}
             </strong>
           </li>

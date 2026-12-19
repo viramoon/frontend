@@ -72,6 +72,10 @@ const fixtureSources = new Map([
     '// Deterministic synthetic receipts. Only loaded on explicit market replay.',
   ],
   [
+    'src/features/options/heatmap/fixture.ts',
+    '// Hand-designed synthetic observations. Fixed in-memory examples only.',
+  ],
+  [
     'src/features/portfolio/portfolioFixture.ts',
     '// Hand-authored synthetic account values, independent of any broker or production snapshot.',
   ],

@@ -23,8 +23,19 @@ export default function RadarRoute({ replay }: { replay: boolean }) {
       (dest.size ? '?' + dest.toString() : '')
     );
   }
+  function heatmap(root?: string) {
+    const dest = new URLSearchParams(base);
+    if (root) dest.set('root', root);
+    const day =
+      selection?.interest?.session_date ?? selection?.filters?.session_date;
+    if (day) dest.set('session_date', day);
+    return (
+      routeRegistry.optionHeatmap.path +
+      (dest.size ? '?' + dest.toString() : '')
+    );
+  }
   const page = selection ? (
-    <RadarPanel {...{ selection, replay, link, receipts }} />
+    <RadarPanel {...{ selection, replay, link, receipts, heatmap }} />
   ) : (
     <section>
       <h1>市场雷达</h1>
