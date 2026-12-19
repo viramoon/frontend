@@ -1,0 +1,592 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import type {
+  AccountOverview,
+  AccountSummary,
+  AccountEvent,
+} from '../../api/generated/types.gen';
+import { readAccounts } from '../../api/portfolioWeb';
+import { DataState } from '../../components/TerminalStates';
+import { OperationError } from '../../domain/operations';
+import { AccountJournal, type Selection } from './AccountJournal';
+import { AccountHistory, Spark } from './AccountHistory';
+import { AccountAnalytics } from './AccountAnalytics';
+import { accountScope, cohorts } from './accountMath';
+import {
+  Amount,
+  Indicator,
+  Options,
+  State,
+  Stamp,
+  modes,
+  venues,
+  kinds,
+  assets,
+  labels,
+  explain,
+} from './AccountUI';
+import './accounts.css';
+
+export type AccountReplay = {
+  overview: AccountOverview;
+  events: Record<string, AccountEvent[]>;
+  seed: string;
+};
+
+function Holdings({
+  account: a,
+  show,
+}: {
+  account: AccountSummary;
+  show: (s: Selection) => void;
+}) {
+  const paper = a.reconciliation;
+  return (
+    <section className="ac-panel" aria-label="持仓与对账">
+      <div className="ac-row">
+        <h3>
+          持仓与对账 <small>{a.positions.length} 个仓位</small>
+        </h3>
+        {paper && (
+          <button
+            type="button"
+            className="ac-link"
+            onClick={() => show({ kind: 'order' })}
+          >
+            Paper 已核对 {paper.confirmed} / {paper.orders} 笔委托 ·{' '}
+            {paper.position_differences} 项持仓差异 →
+          </button>
+        )}
+      </div>
+      {a.differences.length > 0 && (
+        <div className="ac-alert" role="status">
+          <strong>账本与账户存在数量差异</strong>
+          {a.differences.map((d) => (
+            <p key={d.symbol + '/' + d.bucket}>
+              {d.symbol} · {labels[d.bucket] ?? d.bucket} · 账本 {d.expected} /
+              实际 {d.actual}
+            </p>
+          ))}
+        </div>
+      )}
+      {a.positions.length ? (
+        <div
+          className="ac-scroll"
+          tabIndex={0}
+          role="region"
+          aria-label="持仓与账本"
+        >
+          <table>
+            <thead>
+              <tr>
+                {[
+                  '合约',
+                  '资产',
+                  '持仓侧',
+                  '数量',
+                  '账本预期',
+                  '乘数',
+                  '计价币种',
+                  '成本',
+                  '估价',
+                  '市值',
+                  '权重',
+                  '未实现',
+                ].map((v) => (
+                  <th key={v} scope="col">
+                    {v}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {a.positions.map((p) => (
+                <tr key={p.symbol + '/' + p.bucket}>
+                  <th scope="row">
+                    <button
+                      type="button"
+                      className="ac-link"
+                      onClick={() => show({ kind: 'fill', symbol: p.symbol })}
+                    >
+                      {p.symbol}
+                    </button>
+                  </th>
+                  <td>{assets[p.asset] ?? p.asset}</td>
+                  <td>{labels[p.bucket] ?? p.bucket}</td>
+                  <td>
+                    <Amount value={p.quantity} exact />
+                  </td>
+                  <td>
+                    <Amount value={p.expected} exact />
+                  </td>
+                  <td>{p.multiplier}</td>
+                  <td>{p.currency}</td>
+                  <td>
+                    <Amount value={p.cost} exact />
+                  </td>
+                  <td>
+                    <Amount value={p.mark} exact />
+                  </td>
+                  <td>
+                    <Amount value={p.value} exact />
+                  </td>
+                  <td>
+                    <Amount value={p.weight_pct} unit="%" />
+                  </td>
+                  <td>
+                    <Amount value={p.unrealized} exact tone />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="ac-note">当前快照中无持仓。</p>
+      )}
+      <p className="ac-muted">
+        选择合约可查成交。期权金额包含乘数，永续合约市值为带方向的名义敞口。
+      </p>
+    </section>
+  );
+}
+
+function Focus({
+  account: a,
+  replay,
+}: {
+  account: AccountSummary;
+  replay?: AccountReplay;
+}) {
+  const [selection, change] = useState<Selection>({ kind: 'trade' });
+  const ledger = useRef<HTMLDivElement>(null);
+  const show = (s: Selection) => {
+    change(s);
+    ledger.current?.focus({ preventScroll: true });
+    ledger.current?.scrollIntoView?.({ block: 'start' });
+  };
+  return (
+    <section className="ac-focus" aria-label="选中账户">
+      <header className="ac-row ac-focus-head">
+        <div>
+          <div className="ac-row">
+            <h2>{a.id}</h2>
+            <State value={a.state} />
+            <span className="ac-unit">{a.currency}</span>
+          </div>
+          <p className="ac-muted">
+            {venues[a.source]} · {modes[a.mode]} · {kinds[a.account_type]} ·
+            最后估值 <Stamp at={a.as_of_ms} /> UTC
+          </p>
+        </div>
+        {!replay &&
+          a.state === 'ready' &&
+          a.equity != null &&
+          a.cash != null && (
+            <nav className="ac-row" aria-label="账户详情">
+              <Link
+                to={
+                  '/portfolio?portfolio=detail&account=' +
+                  encodeURIComponent(a.id)
+                }
+              >
+                持仓与敞口
+              </Link>
+              <Link to={'/portfolio/risk?account=' + encodeURIComponent(a.id)}>
+                组合风险 ↗
+              </Link>
+            </nav>
+          )}
+      </header>
+      {a.state !== 'ready' && (
+        <div className="ac-alert" role="alert">
+          {a.failure ? explain(a.failure) : '数据超过刷新时限。'}{' '}
+          {a.as_of_ms
+            ? '以下数据来自上次成功估值，已从总额中排除。'
+            : '当前没有可用的历史快照。'}
+        </div>
+      )}
+      {a.issues.length > 0 && (
+        <details className="ac-issues">
+          <summary>
+            {a.issues.length} 项数据覆盖提示 · {explain(a.issues[0])}
+          </summary>
+          <ul>
+            {a.issues.map((reason) => (
+              <li key={reason}>{explain(reason)}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {a.as_of_ms != null && (
+        <>
+          <section className="ac-panel" aria-label="选中账户余额">
+            <dl className="ac-strip">
+              <Indicator name="净权益" caption={a.currency}>
+                <Amount value={a.equity} exact />
+              </Indicator>
+              <Indicator name="现金">
+                <Amount value={a.cash} exact />
+              </Indicator>
+              <Indicator name="已用保证金">
+                <Amount value={a.margin_used} />
+              </Indicator>
+              <Indicator name="可用额度">
+                <Amount value={a.margin_available} />
+              </Indicator>
+              <Indicator name="已知手续费" caption={a.fills + ' 笔成交'}>
+                <Amount value={a.known_fees} places={6} />
+              </Indicator>
+              <Indicator name="资金费" caption={a.flows + ' 笔资金流水'}>
+                <Amount value={a.funding} places={6} tone />
+              </Indicator>
+            </dl>
+            <dl className="ac-strip">
+              <Indicator name="累计已实现">
+                <Amount value={a.realized} exact tone />
+              </Indicator>
+              <Indicator name="当前未实现">
+                <Amount value={a.unrealized} exact tone />
+              </Indicator>
+              <Indicator
+                name="估值期内损益"
+                caption={
+                  a.period_start_ms
+                    ? '自 ' +
+                      new Date(a.period_start_ms).toISOString().slice(0, 10)
+                    : '缺期初估值'
+                }
+              >
+                <Amount value={a.period_pnl} exact tone />
+              </Indicator>
+              <Indicator name="估值期内收益率">
+                <Amount value={a.period_return_pct} unit="%" tone />
+              </Indicator>
+            </dl>
+          </section>
+          <AccountHistory
+            account={a}
+            onDay={(day) => show({ kind: 'trade', from: day, to: day })}
+          />
+          <AccountAnalytics account={a} show={show} />
+          <div ref={ledger} tabIndex={-1} className="ac-anchor">
+            <AccountJournal
+              account={a}
+              selection={selection}
+              change={change}
+              replay={replay ? (replay.events[a.id] ?? []) : undefined}
+            />
+          </div>
+          <Holdings account={a} show={show} />
+        </>
+      )}
+    </section>
+  );
+}
+
+function Overview({
+  accounts,
+  initial,
+  replay,
+}: {
+  accounts: AccountSummary[];
+  initial?: string;
+  replay?: AccountReplay;
+}) {
+  const [filters, setFilters] = useState({
+    mode: '',
+    venue: '',
+    kind: '',
+    unit: '',
+  });
+  const { mode, venue, kind, unit } = filters;
+  const matching = ({ mode, venue, kind, unit }: typeof filters) =>
+    accounts.filter(
+      (a) =>
+        (!mode || mode === a.mode) &&
+        (!venue || venues[a.source] === venue) &&
+        (!kind || a.account_type === kind) &&
+        (!unit || a.currency === unit),
+    );
+  const visible = matching(filters);
+  const first = (list: AccountSummary[]) =>
+    (list.find((a) => a.state === 'ready') ?? list[0])?.id;
+  // Refreshes can change availability. Only navigation and an explicit filter
+  // or account change may switch the focused ledger.
+  const [, setSearch] = useSearchParams();
+  const [fallback, setFallback] = useState<string | undefined>(() =>
+    first(visible),
+  );
+  const choice = initial ?? fallback;
+  const setChoice = (id: string | undefined) => {
+    setFallback(id);
+    if (!replay)
+      setSearch(
+        { portfolio: 'accounts', ...(id ? { account: id } : {}) },
+        { replace: true, preventScrollReset: true },
+      );
+  };
+  const select = (key: keyof typeof filters) => (value: string) => {
+    const next = { ...filters, [key]: value };
+    setFilters(next);
+    setChoice(first(matching(next)));
+  };
+  const chosen = visible.find((a) => a.id === choice);
+  const summary = cohorts(visible);
+  return (
+    <>
+      <div className="ac-filters ac-cohorts">
+        <Options
+          label="交易环境"
+          value={mode}
+          options={modes}
+          onChange={select('mode')}
+        />
+        <Options
+          label="平台"
+          value={venue}
+          options={Object.fromEntries(
+            accounts.map((a) => [venues[a.source], venues[a.source]]),
+          )}
+          onChange={select('venue')}
+        />
+        <Options
+          label="账户性质"
+          value={kind}
+          options={kinds}
+          onChange={select('kind')}
+        />
+        <Options
+          label="计价币种"
+          value={unit}
+          options={Object.fromEntries(
+            accounts.map((a) => [a.currency, a.currency]),
+          )}
+          onChange={select('unit')}
+        />
+        <span className="ac-muted">
+          显示 {visible.length} / {accounts.length} 个账户
+        </span>
+      </div>
+      {visible.length ? (
+        <>
+          <div className="ac-totals">
+            {summary.map((group) => (
+              <section
+                className="ac-panel ac-total"
+                data-mode={group.rows[0].mode}
+                key={group.key}
+              >
+                <div className="ac-row">
+                  <h2>
+                    {modes[group.rows[0].mode]} · {group.rows[0].currency}
+                  </h2>
+                  <span className="ac-muted">
+                    {group.ready} / {group.rows.length} 计入
+                  </span>
+                </div>
+                <strong>
+                  <Amount value={group.equity} />
+                </strong>
+                <div className="ac-row">
+                  <span>
+                    已实现 <Amount value={group.realized} tone />
+                  </span>
+                  <span>
+                    未实现 <Amount value={group.unrealized} tone />
+                  </span>
+                </div>
+              </section>
+            ))}
+          </div>
+          <section className="ac-panel ac-account-list" aria-label="全部账户">
+            <div className="ac-row">
+              <h2>账户分布</h2>
+              <span className="ac-muted">
+                按交易环境和币种合计 · 过期、失败或缺权益的账户不计入总额
+              </span>
+            </div>
+            <div
+              className="ac-scroll"
+              role="region"
+              aria-label="账户对比"
+              tabIndex={0}
+            >
+              <table>
+                <thead>
+                  <tr>
+                    {[
+                      '账户',
+                      '交易环境',
+                      '性质',
+                      '币种',
+                      '净权益',
+                      '已实现',
+                      '未实现',
+                      '估值期收益率',
+                      '近 30 个采样点',
+                      '数据状态',
+                      '估值时间 UTC',
+                    ].map((v) => (
+                      <th key={v} scope="col">
+                        {v}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {visible.map((a) => (
+                    <tr key={a.id} data-selected={a.id === chosen?.id}>
+                      <th scope="row">
+                        <button
+                          type="button"
+                          aria-pressed={a.id === chosen?.id}
+                          onClick={() => setChoice(a.id)}
+                        >
+                          <b>{a.id}</b>
+                          <span>{venues[a.source]}</span>
+                        </button>
+                      </th>
+                      <td>{modes[a.mode]}</td>
+                      <td>{kinds[a.account_type]}</td>
+                      <td>{a.currency}</td>
+                      <td>
+                        <Amount value={a.equity} />
+                      </td>
+                      <td>
+                        <Amount value={a.realized} tone />
+                      </td>
+                      <td>
+                        <Amount value={a.unrealized} tone />
+                      </td>
+                      <td>
+                        <Amount value={a.period_return_pct} tone unit="%" />
+                      </td>
+                      <td>
+                        <Spark account={a} />
+                      </td>
+                      <td>
+                        <State value={a.state} />
+                      </td>
+                      <td>
+                        <Stamp at={a.as_of_ms} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+          {chosen ? (
+            <Focus
+              key={accountScope(chosen)}
+              account={chosen}
+              replay={replay}
+            />
+          ) : (
+            <p className="ac-note" role="status">
+              所选账户已不可用，请重新选择。
+            </p>
+          )}
+        </>
+      ) : (
+        <p className="ac-note" role="status">
+          没有匹配当前筛选的账户。
+        </p>
+      )}
+    </>
+  );
+}
+
+export default function AccountWorkspace({
+  initial,
+  replay,
+}: {
+  initial?: string;
+  replay?: AccountReplay;
+}) {
+  const client = useQueryClient();
+  const result = useQuery({
+    queryKey: ['portfolio', replay ? 'replay' : 'web', 'accounts'],
+    queryFn: ({ signal }) => readAccounts(signal),
+    enabled: !replay,
+    refetchInterval: replay ? false : 30000,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  });
+  const source = replay?.overview ?? result.data;
+  const denied =
+    result.error instanceof OperationError && result.error.code === 'forbidden';
+  return (
+    <section
+      className="ac-workspace"
+      aria-labelledby="ac-heading"
+      data-fixture-seed={replay?.seed}
+    >
+      <header className="ac-row ac-top">
+        <div>
+          <div className="ac-row">
+            <h1 id="ac-heading">账户与组合</h1>
+            <span className="ac-unit">只读</span>
+            {replay && (
+              <span className="terminal-badge replay">合成回放 · 示例数据</span>
+            )}
+          </div>
+          {source && (
+            <p className="ac-muted">
+              总览生成于 <Stamp at={source.generated_ms} /> UTC · “—”
+              表示不可核实或不适用
+            </p>
+          )}
+        </div>
+        <div className="ac-row">
+          {replay ? (
+            <Link to="/portfolio">返回账户视图</Link>
+          ) : (
+            <>
+              <Link to="/portfolio?portfolio=replay&view=accounts">
+                多账户示例
+              </Link>
+              <button
+                type="button"
+                className="ac-primary"
+                disabled={result.isFetching}
+                onClick={() =>
+                  void client.invalidateQueries({
+                    queryKey: ['portfolio', 'web'],
+                  })
+                }
+              >
+                {result.isFetching ? '刷新中…' : '刷新总览'}
+              </button>
+            </>
+          )}
+        </div>
+      </header>
+      {!replay && result.isError ? (
+        <div role="alert" className="ac-alert">
+          <DataState
+            kind={denied ? 'denied' : 'empty'}
+            title={denied ? '当前会话无权读取账户' : '账户总览暂不可用'}
+          />
+        </div>
+      ) : !source ? (
+        <DataState kind="loading" title="正在读取账户" />
+      ) : !source.accounts.length ? (
+        <DataState
+          kind="empty"
+          title="账户数据源尚未接入"
+          detail="启用只读账户来源后，分账户余额和成交分析会显示在这里。"
+        />
+      ) : (
+        <Overview
+          accounts={source.accounts}
+          initial={initial}
+          replay={replay}
+        />
+      )}
+    </section>
+  );
+}

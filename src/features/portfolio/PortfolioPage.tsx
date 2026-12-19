@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import type { ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { lazy, Suspense, type ReactNode } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import type {
   PortfolioAssetClass,
   PortfolioDecimal,
@@ -11,6 +11,8 @@ import { DataState, displayDataTime } from '../../components/TerminalStates';
 import { OperationError } from '../../domain/operations';
 import { PortfolioEquity } from './PortfolioEquity';
 import './portfolio.css';
+
+const AccountWorkspace = lazy(() => import('./AccountWorkspace'));
 
 const assets: Record<PortfolioAssetClass, string> = {
   stock: '股票',
@@ -54,17 +56,34 @@ function Metric({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function PortfolioHeader({ replay }: { replay?: string }) {
+function PortfolioHeader({
+  replay,
+  account,
+}: {
+  replay?: string;
+  account?: string | null;
+}) {
   return (
     <header className="portfolio-heading">
       <h1 id="portfolio-title">账户与组合</h1>
       {replay ? (
         <>
           <p className="terminal-badge replay">合成回放 · 示例数据</p>
+          <Link to="/portfolio?portfolio=replay&view=accounts">多账户示例</Link>
           <Link to="/portfolio">返回账户视图</Link>
         </>
       ) : (
-        <Link to="/portfolio?portfolio=replay">查看合成回放</Link>
+        <>
+          <Link
+            to={
+              '/portfolio?portfolio=accounts' +
+              (account ? '&account=' + encodeURIComponent(account) : '')
+            }
+          >
+            账户总览
+          </Link>
+          <Link to="/portfolio?portfolio=replay">查看合成回放</Link>
+        </>
       )}
     </header>
   );
@@ -232,7 +251,13 @@ export function PortfolioPage({
       aria-labelledby="portfolio-title"
       data-fixture-seed={replay}
     >
-      <PortfolioHeader replay={replay} />
+      <PortfolioHeader replay={replay} account={snapshot.account_id} />
+      {snapshot.account_id && (
+        <p className="portfolio-note">
+          {snapshot.account_id} · {snapshot.source} · {snapshot.mode} ·{' '}
+          {snapshot.account_type} · 只读
+        </p>
+      )}
       <p className="portfolio-note">
         估值时间 <time dateTime={as_of}>{displayDataTime(as_of)}</time> · 交易日{' '}
         <time dateTime={session_date}>{session_date}</time>
@@ -304,13 +329,33 @@ export function PortfolioPage({
 }
 
 export function WebPortfolio() {
+  const [search] = useSearchParams();
+  const view = search.get('portfolio');
+  const account = search.get('account') || undefined;
   const result = useQuery({
-    queryKey: ['portfolio', 'web'],
-    queryFn: ({ signal }) => readPortfolio(signal),
+    queryKey: account
+      ? ['portfolio', 'web', 'snapshot', account]
+      : ['portfolio', 'web'],
+    queryFn: ({ signal }) => readPortfolio(signal, account),
+    enabled: view !== 'accounts',
     staleTime: 0,
     gcTime: 0,
     refetchInterval: 30_000,
   });
+  const multi =
+    result.isSuccess &&
+    (result.data.state === 'available'
+      ? !!result.data.snapshot.account_id
+      : result.data.reason !== 'account_source_unconfigured');
+  if (view === 'accounts' || (multi && view !== 'detail')) {
+    return (
+      <Suspense
+        fallback={<DataState kind="loading" title="正在读取账户总览" />}
+      >
+        <AccountWorkspace initial={account} />
+      </Suspense>
+    );
+  }
   if (result.isSuccess && result.data.state === 'available') {
     return <PortfolioPage snapshot={result.data.snapshot} />;
   }
@@ -318,7 +363,7 @@ export function WebPortfolio() {
     result.error instanceof OperationError && result.error.code === 'forbidden';
   return (
     <section className="portfolio-page" aria-labelledby="portfolio-title">
-      <PortfolioHeader />
+      <PortfolioHeader account={account} />
       {result.isPending ? (
         <DataState kind="loading" title="正在读取账户组合" />
       ) : result.isError ? (
@@ -336,6 +381,13 @@ export function WebPortfolio() {
             重新读取
           </button>
         </div>
+      ) : result.data.state === 'disconnected' &&
+        result.data.reason !== 'account_source_unconfigured' ? (
+        <DataState
+          kind="empty"
+          title="当前账户无可用快照"
+          detail="请从账户总览选择账户并核对采集状态。"
+        />
       ) : (
         <DataState
           kind="empty"

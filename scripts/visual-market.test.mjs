@@ -2115,3 +2115,74 @@ test('market scanner keeps ranks, coverage, board status and short moves legible
     );
   }
 });
+
+for (const width of [320, 1440]) {
+  test(
+    'read-only account dashboard keeps the selected wallet, history and journal usable at ' +
+      width +
+      'px',
+    async () => {
+      await withOfflinePage(
+        { width, height: 860 },
+        '/portfolio',
+        async (page) => {
+          const main = page.getByRole('region', {
+            name: '账户与组合',
+            exact: true,
+          });
+          await main.getByText('合成回放 · 示例数据').waitFor();
+          assert.equal(
+            await main.getAttribute('data-fixture-seed'),
+            'account-dashboard-synthetic-v1',
+          );
+          const checkWidth = async () =>
+            assert.equal(
+              await page.locator('html').evaluate((el) => el.scrollWidth),
+              width,
+            );
+          await checkWidth();
+          const graph = main.getByRole('region', { name: '权益与回撤' });
+          await graph
+            .getByRole('button', { name: '回撤', exact: true })
+            .click();
+          await graph.locator('svg').first().waitFor();
+          const slider = graph.getByRole('slider');
+          await slider.press('Home');
+          assert.match(
+            await slider.getAttribute('aria-valuetext'),
+            /2026-11-01/,
+          );
+          await main
+            .getByRole('button', { name: /2026-11-02 \+38 USD/ })
+            .click();
+          const journal = main.getByRole('region', { name: '成交与资金明细' });
+          await journal
+            .getByRole('button', { name: 'ALPHA.XNYS' })
+            .press('Enter');
+          await journal.getByText('+38 USD').waitFor();
+          await checkWidth();
+          if (width === 320) {
+            for (const name of ['账户对比', '平仓盈亏表', '持仓与账本']) {
+              assert.ok(
+                await main
+                  .getByRole('region', { name, exact: true })
+                  .evaluate((el) => el.scrollWidth > el.clientWidth),
+              );
+            }
+          }
+          await main.getByRole('button', { name: /trial-old/ }).click();
+          await main
+            .getByRole('alert')
+            .getByText(/已从总额中排除/)
+            .waitFor();
+          await main
+            .getByLabel('平台', { exact: true })
+            .selectOption({ label: 'Hyperliquid' });
+          await main.getByRole('heading', { name: 'perp-wallet' }).waitFor();
+          await checkWidth();
+        },
+        { search: '?portfolio=replay&view=accounts' },
+      );
+    },
+  );
+}

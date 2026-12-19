@@ -14,6 +14,161 @@ export type AcceptedSource = {
     version: string;
 };
 
+export type AccountActivityPage = {
+    account: string;
+    as_of_ms: number;
+    items: Array<AccountEvent>;
+    next_cursor?: string | null;
+    state: string;
+    view_id: string;
+};
+
+export type AccountDay = {
+    at_ms: number;
+    day: string;
+    equity?: MaybeMoney;
+    external?: MaybeMoney;
+    gap: boolean;
+    pnl?: MaybeMoney;
+    realized?: MaybeMoney;
+    return_pct?: MaybeMoney;
+    unrealized?: MaybeMoney;
+};
+
+export type AccountDifference = {
+    actual: MoneyText;
+    bucket: string;
+    expected: MoneyText;
+    symbol: string;
+};
+
+export type AccountEvent = {
+    action: string;
+    amount?: MaybeMoney;
+    asset?: string | null;
+    at_ms: number;
+    bucket?: string | null;
+    check?: string | null;
+    currency: string;
+    entry_price?: MaybeMoney;
+    event_id: string;
+    fee?: MaybeMoney;
+    fee_currency?: string | null;
+    filled?: MaybeMoney;
+    funding?: MaybeMoney;
+    gross?: MaybeMoney;
+    group_id?: string | null;
+    kind: string;
+    limit_price?: MaybeMoney;
+    mae?: MaybeMoney;
+    mfe?: MaybeMoney;
+    net?: MaybeMoney;
+    observations?: number | null;
+    opened_ms?: number | null;
+    order_key?: string | null;
+    price?: MaybeMoney;
+    quantity?: MaybeMoney;
+    reference?: MaybeMoney;
+    return_pct?: MaybeMoney;
+    sector?: string | null;
+    slippage?: MaybeMoney;
+    status?: string | null;
+    strategy?: string | null;
+    symbol?: string | null;
+    trace?: string | null;
+};
+
+export type AccountExposure = {
+    axis: string;
+    name: string;
+    value?: MaybeMoney;
+    weight_pct?: MaybeMoney;
+};
+
+export type AccountHolding = {
+    asset: string;
+    bucket: string;
+    cost?: MaybeMoney;
+    currency: string;
+    delta?: MaybeMoney;
+    expected: MoneyText;
+    gamma?: MaybeMoney;
+    mark?: MaybeMoney;
+    multiplier: MoneyText;
+    quantity: MoneyText;
+    realized?: MaybeMoney;
+    rho?: MaybeMoney;
+    sector: string;
+    symbol: string;
+    theta?: MaybeMoney;
+    unrealized?: MaybeMoney;
+    value?: MaybeMoney;
+    vega?: MaybeMoney;
+    weight_pct?: MaybeMoney;
+};
+
+export type AccountOverview = {
+    accounts: Array<AccountSummary>;
+    generated_ms: number;
+    state: string;
+};
+
+export type AccountStats = {
+    avg_mae?: MaybeMoney;
+    avg_mfe?: MaybeMoney;
+    currency: string;
+    dimension: string;
+    fees?: MaybeMoney;
+    funding?: MaybeMoney;
+    gain: MoneyText;
+    gross?: MaybeMoney;
+    known: number;
+    known_net?: MaybeMoney;
+    loss: MoneyText;
+    losses: number;
+    max_net?: MaybeMoney;
+    min_net?: MaybeMoney;
+    name: string;
+    payoff?: MaybeMoney;
+    samples: number;
+    trades: number;
+    win_pct?: MaybeMoney;
+    wins: number;
+};
+
+export type AccountSummary = {
+    account_type: string;
+    as_of_ms?: number | null;
+    cash?: MaybeMoney;
+    currency: string;
+    differences: Array<AccountDifference>;
+    equity?: MaybeMoney;
+    exposures: Array<AccountExposure>;
+    failure?: string | null;
+    fills: number;
+    flows: number;
+    from_ms?: number | null;
+    funding?: MaybeMoney;
+    history: Array<AccountDay>;
+    id: string;
+    issues: Array<string>;
+    known_fees?: MaybeMoney;
+    margin_available?: MaybeMoney;
+    margin_used?: MaybeMoney;
+    mode: string;
+    period_pnl?: MaybeMoney;
+    period_return_pct?: MaybeMoney;
+    period_start_ms?: number | null;
+    positions: Array<AccountHolding>;
+    realized?: MaybeMoney;
+    reconciliation?: null | PaperReconciliation;
+    source: string;
+    state: string;
+    statistics: Array<AccountStats>;
+    unrealized?: MaybeMoney;
+    view_id: string;
+};
+
 export type Activate = {
     test_id: string;
 };
@@ -737,7 +892,7 @@ export type Event = Message & {
     channel: Token;
     cursor: NonEmptyText;
     epoch: U64Text;
-    exchange_ts: null | string;
+    exchange_ts: MaybeU64;
     first_available_ts: U64Text;
     instrument_id: InstrumentId;
     license: Token;
@@ -828,7 +983,7 @@ export type ExposureCoverage = {
     open_interest_dates: Array<string>;
     open_interest_observed?: null | ObservationRange;
     partial: boolean;
-    total_open_interest?: null | DecimalText;
+    total_open_interest?: MaybeDecimal;
     unconfirmed_open_interest_dates: number;
     universe_complete: boolean;
     valid_contracts: number;
@@ -849,8 +1004,8 @@ export type ExposureReport = {
 };
 
 export type ExposureTotals = {
-    absolute?: null | DecimalText;
-    gex?: null | DecimalText;
+    absolute?: MaybeDecimal;
+    gex?: MaybeDecimal;
 };
 
 export type ExposureView = {
@@ -899,9 +1054,9 @@ export type FactorDetails = {
 
 export type FactorDistribution = {
     count: number;
-    mean?: null | FactorDecimal;
-    ratio?: null | FactorDecimal;
-    sample_std?: null | FactorDecimal;
+    mean?: MaybeFactor;
+    ratio?: MaybeFactor;
+    sample_std?: MaybeFactor;
 };
 
 export type FactorEvaluationDetail = {
@@ -945,13 +1100,13 @@ export type FactorPeer = {
 };
 
 export type FactorPortfolioSummary = {
-    cumulative_gross_return?: null | FactorDecimal;
-    cumulative_net_return?: null | FactorDecimal;
+    cumulative_gross_return?: MaybeFactor;
+    cumulative_net_return?: MaybeFactor;
     gross_observations: number;
     net_observations: number;
     periods: number;
-    total_fee_fraction?: null | FactorDecimal;
-    total_turnover?: null | FactorDecimal;
+    total_fee_fraction?: MaybeFactor;
+    total_turnover?: MaybeFactor;
     turnover_observations: number;
 };
 
@@ -999,7 +1154,7 @@ export type FactorWindowBounds = {
 
 export type FactorWindowSummary = {
     benchmark: FactorPortfolioSummary;
-    factor_coverage?: null | FactorDecimal;
+    factor_coverage?: MaybeFactor;
     gross_information: FactorDistribution;
     /**
      * Information coefficient distributions keyed by horizon in sessions (`1`, `5`, `20`).
@@ -1015,7 +1170,7 @@ export type FactorWindowSummary = {
     redundancy: {
         [key: string]: FactorDistribution;
     };
-    scored_coverage?: null | FactorDecimal;
+    scored_coverage?: MaybeFactor;
     window: FactorWindowBounds;
 };
 
@@ -1085,7 +1240,7 @@ export type FocusSelection = {
 };
 
 export type FundingRate = {
-    next_funding_ts: null | string;
+    next_funding_ts: MaybeU64;
     rate: DecimalText;
 };
 
@@ -1209,12 +1364,12 @@ export type HistoricalTickHistoryQuote = {
      */
     occurrence: number;
     row: {
-        ask?: null | DecimalText;
+        ask?: MaybeDecimal;
         ask_past_high: boolean;
-        ask_quantity?: null | DecimalText;
-        bid?: null | DecimalText;
+        ask_quantity?: MaybeDecimal;
+        bid?: MaybeDecimal;
         bid_past_low: boolean;
-        bid_quantity?: null | DecimalText;
+        bid_quantity?: MaybeDecimal;
         occurred_at: string;
     };
 };
@@ -1610,7 +1765,7 @@ export type MarketPartitionPage = {
 export type MarketPartitionRecords = {
     access: ProductPolicy;
     as_of: string;
-    next_before: null | string;
+    next_before: MaybeU64;
     projected_through: U64Text;
     /**
      * Selected F1 records, oldest WAL position first. Corrections retain their F1 envelopes.
@@ -1737,6 +1892,18 @@ export type MarketWatermarks = {
     watermarks: Watermarks;
 };
 
+export type MaybeDecimal = null | DecimalText;
+
+export type MaybeFactor = null | FactorDecimal;
+
+export type MaybeMoney = null | MoneyText;
+
+export type MaybePortfolio = null | PortfolioDecimal;
+
+export type MaybeReview = null | ReviewDecimal;
+
+export type MaybeU64 = null | string;
+
 /**
  * The event kind tag and its corresponding payload.
  */
@@ -1788,6 +1955,8 @@ export type Metrics = {
      */
     return_pct: string;
 };
+
+export type MoneyText = string;
 
 export type NonEmptyText = string;
 
@@ -1961,6 +2130,12 @@ export type PaperMarketEvidence = {
     unique_market_data_client: boolean;
 };
 
+export type PaperReconciliation = {
+    confirmed: number;
+    orders: number;
+    position_differences: number;
+};
+
 export type Parameter = {
     kind: 'text';
     value: string;
@@ -2002,19 +2177,19 @@ export type PortfolioAssetClass = 'stock' | 'etf' | 'crypto' | 'option' | 'other
 
 export type PortfolioAssetExposure = {
     asset_class: PortfolioAssetClass;
-    market_value?: null | PortfolioDecimal;
-    weight_pct?: null | PortfolioDecimal;
+    market_value?: MaybePortfolio;
+    weight_pct?: MaybePortfolio;
 };
 
 export type PortfolioBalances = {
     cash: PortfolioDecimal;
-    margin_available?: null | PortfolioDecimal;
-    margin_used?: null | PortfolioDecimal;
+    margin_available?: MaybePortfolio;
+    margin_used?: MaybePortfolio;
 };
 
 export type PortfolioDecimal = string;
 
-export type PortfolioDisconnectReason = 'account_source_unconfigured';
+export type PortfolioDisconnectReason = 'account_source_unconfigured' | 'account_selection_required' | 'account_unavailable';
 
 export type PortfolioEquityPoint = {
     at: string;
@@ -2028,46 +2203,51 @@ export type PortfolioExposure = {
 };
 
 export type PortfolioPnl = {
-    realized?: null | PortfolioDecimal;
-    unrealized?: null | PortfolioDecimal;
+    realized?: MaybePortfolio;
+    unrealized?: MaybePortfolio;
 };
 
 export type PortfolioPosition = {
     asset_class: PortfolioAssetClass;
-    average_cost?: null | PortfolioDecimal;
+    average_cost?: MaybePortfolio;
     greeks?: null | PortfolioPositionGreeks;
     instrument_id: string;
-    mark_price?: null | PortfolioDecimal;
-    market_value?: null | PortfolioDecimal;
+    mark_price?: MaybePortfolio;
+    market_value?: MaybePortfolio;
     quantity: PortfolioDecimal;
     /**
      * Unit costs and quote prices use the instrument quote currency.
      */
     quote_currency: string;
-    realized_pnl?: null | PortfolioDecimal;
+    realized_pnl?: MaybePortfolio;
     sector?: string | null;
-    unrealized_pnl?: null | PortfolioDecimal;
+    unrealized_pnl?: MaybePortfolio;
     weight_pct?: null | PortfolioDecimal;
 };
 
 export type PortfolioPositionGreeks = {
-    delta?: null | PortfolioDecimal;
-    gamma?: null | PortfolioDecimal;
-    rho?: null | PortfolioDecimal;
-    theta?: null | PortfolioDecimal;
-    vega?: null | PortfolioDecimal;
+    delta?: MaybePortfolio;
+    gamma?: MaybePortfolio;
+    rho?: MaybePortfolio;
+    theta?: MaybePortfolio;
+    vega?: MaybePortfolio;
 };
 
 export type PortfolioSectorExposure = {
-    market_value?: null | PortfolioDecimal;
+    market_value?: MaybePortfolio;
     /**
      * Null represents exposure without a reported sector.
      */
     sector?: string | null;
-    weight_pct?: null | PortfolioDecimal;
+    weight_pct?: MaybePortfolio;
 };
 
 export type PortfolioSnapshot = {
+    /**
+     * Local alias and explicit wallet classification for the selected account.
+     */
+    account_id?: string | null;
+    account_type?: string | null;
     as_of: string;
     balances: PortfolioBalances;
     cumulative_pnl: PortfolioPnl;
@@ -2082,8 +2262,10 @@ export type PortfolioSnapshot = {
      */
     equity_history: Array<PortfolioEquityPoint>;
     exposure: PortfolioExposure;
+    mode?: string | null;
     positions: Array<PortfolioPosition>;
     session_date: string;
+    source?: string | null;
 };
 
 export type PortfolioView = {
@@ -2530,31 +2712,31 @@ export type ReviewBar = {
 };
 
 export type ReviewBlockedOrder = {
-    available_volume?: null | ReviewDecimal;
-    cash_shortfall?: null | ReviewDecimal;
+    available_volume?: MaybeReview;
+    cash_shortfall?: MaybeReview;
     execution_session?: string | null;
-    filled_quantity?: null | ReviewDecimal;
+    filled_quantity?: MaybeReview;
     instrument_id: string;
     reason: string;
-    requested_quantity?: null | ReviewDecimal;
+    requested_quantity?: MaybeReview;
     sequence: number;
     signal_session?: string | null;
     status: ReviewOrderStatus;
 };
 
 export type ReviewClaim = {
-    factor_rank?: null | ReviewDecimal;
-    filled_quantity?: null | ReviewDecimal;
+    factor_rank?: MaybeReview;
+    filled_quantity?: MaybeReview;
     indicators?: {
         [key: string]: string | null;
     } | null;
     reason?: string | null;
     recipe: string;
-    requested_quantity?: null | ReviewDecimal;
+    requested_quantity?: MaybeReview;
     signal_at?: string | null;
-    signal_close_price?: null | ReviewDecimal;
+    signal_close_price?: MaybeReview;
     signal_session?: string | null;
-    target_quantity?: null | ReviewDecimal;
+    target_quantity?: MaybeReview;
 };
 
 export type ReviewDecimal = string;
@@ -2565,27 +2747,27 @@ export type ReviewDecision = {
      */
     claims?: Array<ReviewClaim>;
     close_price?: null | ReviewDecimal;
-    commission?: null | ReviewDecimal;
-    execution_price?: null | ReviewDecimal;
-    factor_rank?: null | ReviewDecimal;
-    filled_quantity?: null | ReviewDecimal;
+    commission?: MaybeReview;
+    execution_price?: MaybeReview;
+    factor_rank?: MaybeReview;
+    filled_quantity?: MaybeReview;
     indicators?: {
         [key: string]: string | null;
     } | null;
     reason?: string | null;
-    requested_quantity?: null | ReviewDecimal;
+    requested_quantity?: MaybeReview;
     signal_at?: string | null;
-    signal_close_price?: null | ReviewDecimal;
+    signal_close_price?: MaybeReview;
     signal_session?: string | null;
-    slippage_cost?: null | ReviewDecimal;
-    target_quantity?: null | ReviewDecimal;
-    target_weight?: null | ReviewDecimal;
+    slippage_cost?: MaybeReview;
+    target_quantity?: MaybeReview;
+    target_weight?: MaybeReview;
 };
 
 export type ReviewEquityPoint = {
-    benchmark_equity?: null | ReviewDecimal;
+    benchmark_equity?: MaybeReview;
     drawdown_pct?: null | ReviewDecimal;
-    net_equity?: null | ReviewDecimal;
+    net_equity?: MaybeReview;
     session: string;
 };
 
@@ -2600,7 +2782,7 @@ export type ReviewFill = {
     quantity: ReviewDecimal;
     sequence: number;
     side: ReviewSide;
-    slippage_cost?: null | ReviewDecimal;
+    slippage_cost?: MaybeReview;
 };
 
 export type ReviewOrderStatus = 'blocked' | 'reduced';
@@ -2673,11 +2855,11 @@ export type Settings = {
 export type Severity = 'informational' | 'important' | 'urgent';
 
 export type SharpeComparison = {
-    difference?: null | FactorDecimal;
+    difference?: MaybeFactor;
     flip?: boolean | null;
-    main_sharpe?: null | FactorDecimal;
+    main_sharpe?: MaybeFactor;
     outperformance?: boolean | null;
-    static_sharpe?: null | FactorDecimal;
+    static_sharpe?: MaybeFactor;
 };
 
 export type SideInference = {
@@ -2725,7 +2907,7 @@ export type SilenceStatus = {
 export type SourceObservation = {
     channel: Token;
     epoch: U64Text;
-    exchange_ts: null | string;
+    exchange_ts: MaybeU64;
     instrument_id: InstrumentId;
     receive_ts: U64Text;
     seq: U64Text;
@@ -2975,7 +3157,7 @@ export type VerifiedTrade = {
     identity: ParticipantIdentity;
     inference: SideInference;
     link?: null | TradeLink;
-    premium?: null | DecimalText;
+    premium?: MaybeDecimal;
     status: TradeStatus;
     suspected_scale: SuspectedScale;
     trade: HistoricalTickHistoryTrade;
@@ -3051,7 +3233,7 @@ export type Watchlist = {
 export type Watermarks = {
     local_durable: U64Text;
     projected: U64Text;
-    remote_verified: null | string;
+    remote_verified: MaybeU64;
     source_latest: null | SourceObservation;
 };
 
@@ -3106,25 +3288,58 @@ export type WindowMetrics = {
     volatility_pct?: string | null;
 };
 
+export type MaybeDecimalWritable = null | DecimalText;
+
+export type MaybeFactorWritable = null | FactorDecimal;
+
+export type MaybeMoneyWritable = null | MoneyText;
+
+export type MaybePortfolioWritable = null | PortfolioDecimal;
+
+export type MaybeReviewWritable = null | ReviewDecimal;
+
 /**
  * Quoted integration revision
  */
 export type HeaderIfMatch = string;
 
 /**
+ * Configured HTTPS origin, or http://127.0.0.1:<port> or http://localhost:<port> matching Host when unset
+ */
+export type HeaderOrigin = string;
+
+/**
  * Required with the session cookie: configured HTTPS origin or matching HTTP loopback origin. With a bearer, if sent, must match the configured HTTPS origin
  */
-export type HeaderOrigin = string | null;
+export type HeaderOrigin2 = string | null;
+
+/**
+ * Configured HTTPS origin with the session cookie
+ */
+export type HeaderOrigin3 = string;
 
 /**
  * Required with the session cookie
  */
 export type HeaderXCsrfToken = string | null;
 
+export type PathId = string;
+
+export type PathId2 = number;
+
+/**
+ * Email channel ID: email
+ */
+export type PathId3 = string;
+
+export type PathId4 = string;
+
 /**
  * The exclusive WAL position preceding this page. Defaults to the recent committed window.
  */
 export type QueryAfter = string;
+
+export type QueryAsOf = string;
 
 /**
  * Required for quotes and book, to avoid mixing channels.
@@ -3132,18 +3347,182 @@ export type QueryAfter = string;
 export type QueryChannel = ProductToken;
 
 /**
+ * Required for quotes and book, to avoid mixing channels.
+ */
+export type QueryChannel2 = ProductToken;
+
+export type QueryChannel3 = string;
+
+export type QueryConId = number;
+
+/**
+ * Confirmed broker option contract.
+ */
+export type QueryConId2 = number;
+
+/**
+ * Opaque cursor from the same contract's stream or recovery snapshot.
+ */
+export type QueryCursor = string;
+
+export type QueryEnd = string;
+
+export type QueryFrom = string;
+
+/**
  * Required except for depth book reads with an active focus.
  */
 export type QueryInstrumentId = InstrumentId;
 
-export type QueryProduct = string;
+export type QueryInstrumentId2 = string;
 
-export type QuerySource = string;
+export type QueryLimit = number;
+
+export type QueryLimit2 = number;
+
+export type QueryLimit3 = number;
+
+export type QueryLimit4 = number;
+
+export type QueryLimit5 = number;
+
+export type QueryLimit6 = number;
+
+export type QueryOffset = number;
+
+export type QueryProduct = ProductToken;
+
+export type QueryProduct2 = string;
+
+export type QuerySource = ProductToken;
+
+export type QuerySource2 = string;
+
+export type QueryStart = string;
 
 /**
  * Inclusive WAL cutoff. Preserve it when following next_after.
  */
 export type QueryThrough = string;
+
+export type QueryUntil = string;
+
+export type AccountOverviewData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Optional local account alias. Never supply a brokerage account number.
+         */
+        account?: string;
+    };
+    url: '/api/v1/accounts';
+};
+
+export type AccountOverviewErrors = {
+    400: ErrorBody;
+    /**
+     * Authentication required
+     */
+    401: ErrorBody;
+    /**
+     * Product access denied
+     */
+    403: ErrorBody;
+    /**
+     * Read rate limit exceeded
+     */
+    429: ErrorBody;
+    /**
+     * Finance response error
+     */
+    502: ErrorBody;
+    /**
+     * Finance unavailable
+     */
+    503: ErrorBody;
+    /**
+     * Finance read timed out
+     */
+    504: ErrorBody;
+};
+
+export type AccountOverviewError = AccountOverviewErrors[keyof AccountOverviewErrors];
+
+export type AccountOverviewResponses = {
+    200: AccountOverview;
+};
+
+export type AccountOverviewResponse = AccountOverviewResponses[keyof AccountOverviewResponses];
+
+export type AccountActivityData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Local account alias.
+         */
+        account: string;
+        /**
+         * trade (matched lots), fill, flow, group or order.
+         */
+        kind: string;
+        symbol?: string;
+        strategy?: string;
+        group_id?: string;
+        /**
+         * Inclusive lower UTC bound in milliseconds.
+         */
+        from_ms?: number;
+        /**
+         * Exclusive upper UTC bound in milliseconds.
+         */
+        until_ms?: number;
+        limit?: number;
+        /**
+         * Exclusive cursor for the same filters, ordered by time and event id.
+         */
+        cursor?: string;
+    };
+    url: '/api/v1/accounts/activity';
+};
+
+export type AccountActivityErrors = {
+    400: ErrorBody;
+    /**
+     * Authentication required
+     */
+    401: ErrorBody;
+    /**
+     * Product access denied
+     */
+    403: ErrorBody;
+    404: ErrorBody;
+    /**
+     * Read rate limit exceeded
+     */
+    429: ErrorBody;
+    /**
+     * Finance response error
+     */
+    502: ErrorBody;
+    /**
+     * Finance unavailable
+     */
+    503: ErrorBody;
+    /**
+     * Finance read timed out
+     */
+    504: ErrorBody;
+};
+
+export type AccountActivityError = AccountActivityErrors[keyof AccountActivityErrors];
+
+export type AccountActivityResponses = {
+    200: AccountActivityPage;
+};
+
+export type AccountActivityResponse = AccountActivityResponses[keyof AccountActivityResponses];
 
 export type DeleteSessionData = {
     body?: never;
@@ -6447,13 +6826,19 @@ export type OptionsOpenInterestResponse = OptionsOpenInterestResponses[keyof Opt
 export type GetPortfolioData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        account?: string;
+    };
     url: '/api/v1/portfolio';
 };
 
 export type GetPortfolioErrors = {
+    400: ErrorBody;
     401: ErrorBody;
     403: ErrorBody;
+    502: ErrorBody;
+    503: ErrorBody;
+    504: ErrorBody;
 };
 
 export type GetPortfolioError = GetPortfolioErrors[keyof GetPortfolioErrors];
