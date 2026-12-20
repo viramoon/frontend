@@ -93,6 +93,7 @@ function mount(
   initial = route,
 ) {
   let csrf = 'synthetic';
+  let nextAccess: Promise<void> | undefined;
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
   });
@@ -109,6 +110,9 @@ function mount(
   vi.stubGlobal('fetch', async (req: Request) => {
     const path = new URL(req.url).pathname;
     if (path === '/api/v1/me/capabilities') {
+      const gate = nextAccess;
+      nextAccess = undefined;
+      if (gate) await gate;
       return Response.json(
         admin
           ? {
@@ -141,6 +145,13 @@ function mount(
     ...app,
     replaceSession: () => {
       csrf = 'replacement';
+    },
+    delayNextAccess: () => {
+      let resume!: () => void;
+      nextAccess = new Promise<void>((finish) => {
+        resume = finish;
+      });
+      return resume;
     },
   };
 }
@@ -615,6 +626,42 @@ it.each(['verified', 'missing'] as const)(
         ).toBeDisabled();
       }
     } finally {
+      focusManager.setFocused(undefined);
+    }
+  },
+);
+
+it.each([true, false])(
+  'orders a detail GET after a catalog fetched during its access check (verified=%s)',
+  async (verified) => {
+    const stamp = 1800000000000;
+    const row = view('合成场景', verified ? null : stamp);
+    const { calls, delayNextAccess } = mount((_, path) => {
+      if (path === lookup)
+        return Response.json(view('合成场景', verified ? stamp : null));
+      return Response.json({ items: [row.strategy] });
+    });
+    const inspect = await screen.findByRole('button', {
+      name: '查看 test.minute@1.0.0',
+    });
+    const resume = delayNextAccess();
+    fireEvent.click(inspect);
+    await screen.findByText('正在读取版本…');
+    try {
+      act(() => {
+        focusManager.setFocused(false);
+        focusManager.setFocused(true);
+      });
+      await waitFor(() =>
+        expect(calls.filter((c) => c.path === root)).toHaveLength(2),
+      );
+      expect(calls.some((c) => c.path === lookup)).toBe(false);
+      resume();
+      const preview = within(screen.getByRole('region', { name: '版本核对' }));
+      await preview.findByText(verified ? /上次核验/ : '待核验');
+      expect(preview.queryByText(verified ? '待核验' : /上次核验/)).toBeNull();
+    } finally {
+      resume();
       focusManager.setFocused(undefined);
     }
   },

@@ -50,7 +50,12 @@ export type PaperPreview = {
 
 export interface PaperLibrary {
   list(signal: AbortSignal): Promise<PaperRevision[]>;
-  read(selection: Version, signal: AbortSignal): Promise<PaperPreview>;
+  // Record ordering at the document request, after any access checks.
+  read(
+    selection: Version,
+    signal: AbortSignal,
+    onReadStart?: () => void,
+  ): Promise<PaperPreview>;
   validate(input: PaperDocument, signal: AbortSignal): Promise<PaperPreview>;
   // null means a write was attempted and needs a read-only confirmation.
   register(

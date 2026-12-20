@@ -263,7 +263,7 @@ export const paperStrategiesWeb: PaperLibrary = {
     );
     return rows;
   },
-  async read({ id, version }: Version, signal) {
+  async read({ id, version }: Version, signal, onReadStart) {
     // Another tab can replace an HttpOnly cookie while a write is in flight.
     // Recheck the session before sending the old document's identifier.
     const options = readOptions(signal);
@@ -273,6 +273,7 @@ export const paperStrategiesWeb: PaperLibrary = {
     );
     options.signal.throwIfAborted();
     if (!authorized) throw new WebRequestError(403, 'Forbidden');
+    onReadStart?.();
     const { data } = await paperStrategyVersion({
       ...options,
       path: { id, version },

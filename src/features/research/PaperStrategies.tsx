@@ -332,8 +332,12 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
   }
 
   async function readVersion(revision: PaperRevision, signal: AbortSignal) {
+    let checkedThrough = catalogRequest.current;
     try {
-      return await library.read(revision, signal);
+      const plan = await library.read(revision, signal, () => {
+        checkedThrough = catalogRequest.current;
+      });
+      return { plan, checkedThrough };
     } catch (reason) {
       if (!signal.aborted && isLibraryConflict(reason))
         setBlockedThrough(catalogRequest.current);
@@ -342,9 +346,11 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
   }
 
   async function recover(plan: PaperPreview, signal: AbortSignal) {
-    const checkedThrough = catalogRequest.current;
     try {
-      const actual = await readVersion(plan.revision, signal);
+      const { plan: actual, checkedThrough } = await readVersion(
+        plan.revision,
+        signal,
+      );
       if (signal.aborted) return;
       if (matchesRevision(plan.revision, actual.revision)) {
         stored(
@@ -389,8 +395,7 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
   function inspect(revision: PaperRevision) {
     reset();
     void run('正在读取版本…', async (signal) => {
-      const checkedThrough = catalogRequest.current;
-      const plan = await readVersion(revision, signal);
+      const { plan, checkedThrough } = await readVersion(revision, signal);
       if (signal.aborted) return;
       if (!matchesRevision(revision, plan.revision)) {
         setBlockedThrough(catalogRequest.current);
