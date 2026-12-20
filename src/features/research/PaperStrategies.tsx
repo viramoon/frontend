@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { WebRequestError } from '../../api';
+import { adminWriteSignal } from '../../api/adminWeb';
 import { validationDiagnostic } from '../../api/researchWeb';
 import {
   matchesRevision,
@@ -16,7 +17,7 @@ import './paper-strategies.css';
 
 type View = {
   plan: PaperPreview;
-  state: 'validated' | 'stored' | 'unconfirmed' | 'conflict';
+  state: 'validated' | 'stored' | 'unconfirmed' | 'conflict' | 'missing';
 };
 
 const captions = {
@@ -24,6 +25,7 @@ const captions = {
   stored: '本机已登记',
   unconfirmed: '登记待核对',
   conflict: '版本冲突',
+  missing: '目录中缺少此版本',
 };
 
 const conflictNotice = '本机策略库中存在同版本冲突。请暂停发布并核对来源。';
@@ -224,20 +226,33 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
   const [draft, setDraft] = useState('');
   const [fileName, setFileName] = useState('');
   const [format, setFormat] = useState<PaperDocument['format']>('yaml');
-  const [view, setView] = useState<View & { checkedAt: number }>();
+  const [view, setView] = useState<View & { checkedThrough: number }>();
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
   const [search, setSearch] = useState('');
   const operation = useRef<AbortController | null>(null);
   const preview = useRef<HTMLElement>(null);
+  const catalogRequest = useRef(0);
+  const [conflictThrough, setConflictThrough] = useState<number>();
   const size = new TextEncoder().encode(draft).length;
   const catalog = useQuery({
     queryKey: ['research', 'web', 'paper-strategies'],
     gcTime: 0,
     retry: false,
-    queryFn: ({ signal }) => library.list(signal),
+    staleTime: 0,
+    queryFn: async ({ signal }) => {
+      const request = ++catalogRequest.current;
+      return { request, rows: await library.list(signal) };
+    },
   });
+  // A read that started before a detail conflict cannot clear that conflict.
+  // Re-fetching a failed list may also reset its error before any data arrives.
+  const needsRefresh =
+    conflictThrough !== undefined &&
+    (catalog.data?.request ?? 0) <= conflictThrough;
+  const canRegister =
+    catalog.isSuccess && catalog.fetchStatus === 'idle' && !needsRefresh;
   useEffect(() => () => operation.current?.abort(), []);
 
   function reset() {
@@ -252,14 +267,16 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
   ) {
     if (operation.current) return;
     const current = new AbortController();
+    // Keep the original administrator's lifetime through the optional GET.
+    const signal = AbortSignal.any([current.signal, adminWriteSignal()]);
     operation.current = current;
     setBusy(label);
     setNote('');
     setError('');
     try {
-      await action(current.signal);
+      await action(signal);
     } catch (reason) {
-      if (!current.signal.aborted) setError(diagnostic(reason));
+      if (!signal.aborted) setError(diagnostic(reason));
     } finally {
       if (!current.signal.aborted) {
         setBusy('');
@@ -269,7 +286,7 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
   }
 
   function show(next: View) {
-    setView({ ...next, checkedAt: Date.now() });
+    setView({ ...next, checkedThrough: catalogRequest.current });
     preview.current?.focus();
   }
 
@@ -310,9 +327,19 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
     void catalog.refetch();
   }
 
+  async function readVersion(revision: PaperRevision, signal: AbortSignal) {
+    try {
+      return await library.read(revision, signal);
+    } catch (reason) {
+      if (!signal.aborted && isLibraryConflict(reason))
+        setConflictThrough(catalogRequest.current);
+      throw reason;
+    }
+  }
+
   async function recover(plan: PaperPreview, signal: AbortSignal) {
     try {
-      const actual = await library.read(plan.revision, signal);
+      const actual = await readVersion(plan.revision, signal);
       if (signal.aborted) return;
       if (matchesRevision(plan.revision, actual.revision)) {
         stored(actual, '已读回相同版本和摘要，确认本机登记成功。');
@@ -334,28 +361,13 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
   }
 
   function register(plan: PaperPreview) {
+    if (!canRegister) return;
     void run('正在登记…', async (signal) => {
-      try {
-        const revision = await library.register(plan, signal);
-        if (!signal.aborted)
-          stored(
-            { ...plan, revision },
-            '已登记到本机。云盘核验后仍需单独审批。',
-          );
-      } catch (reason) {
-        if (signal.aborted) return;
-        if (
-          reason instanceof WebRequestError &&
-          reason.status &&
-          reason.status < 500 &&
-          ![408, 409].includes(reason.status)
-        )
-          throw reason;
-        if (
-          reason instanceof WebRequestError &&
-          reason.code === 'paper_library_full'
-        )
-          throw reason;
+      const revision = await library.register(plan, signal);
+      if (signal.aborted) return;
+      if (revision) {
+        stored({ ...plan, revision }, '已登记到本机。云盘核验后仍需单独审批。');
+      } else {
         setBusy('正在核对版本…');
         await recover(plan, signal);
       }
@@ -365,9 +377,10 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
   function inspect(revision: PaperRevision) {
     reset();
     void run('正在读取版本…', async (signal) => {
-      const plan = await library.read(revision, signal);
+      const plan = await readVersion(revision, signal);
       if (signal.aborted) return;
       if (!matchesRevision(revision, plan.revision)) {
+        setConflictThrough(catalogRequest.current);
         setError('目录与版本摘要不一致，请刷新目录后核对。');
         return;
       }
@@ -375,28 +388,32 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
     });
   }
 
-  // Only a newer catalog response for the same digest may update the receipt.
-  const refreshed =
+  // Keep the last successfully read catalog even when a later refresh fails.
+  // The beginning of each request determines precedence, not completion time.
+  const newerCatalog =
     view?.state === 'stored' &&
-    !catalog.isError &&
-    catalog.dataUpdatedAt >= view.checkedAt
-      ? catalog.data?.find((row) => matchesRevision(row, view.plan.revision))
+    catalog.data &&
+    catalog.data.request > view.checkedThrough
+      ? catalog.data.rows
       : undefined;
-  const summary =
-    view && refreshed
-      ? {
-          ...view,
-          plan: {
-            ...view.plan,
-            revision: {
-              ...view.plan.revision,
-              verifiedAt: refreshed.verifiedAt,
-            },
-          },
-        }
-      : view;
+  let summary: View | undefined = view;
+  let warning = '';
+  if (view && newerCatalog) {
+    const expected = view.plan.revision;
+    const current = newerCatalog.find(
+      (row) => row.id === expected.id && row.version === expected.version,
+    );
+    if (current && matchesRevision(expected, current)) {
+      summary = { ...view, plan: { ...view.plan, revision: current } };
+    } else {
+      summary = { plan: view.plan, state: current ? 'conflict' : 'missing' };
+      warning = current
+        ? '目录中的同一版本已与预览不符，请停止发布并重新核对来源。'
+        : '最新目录中未找到预览版本，请检查本机目录并重新读取。';
+    }
+  }
 
-  const rows = catalog.data?.filter((r) =>
+  const rows = catalog.data?.rows.filter((r) =>
     [r.title, r.id, r.instrument, r.version]
       .join(' ')
       .toLowerCase()
@@ -524,7 +541,13 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
               {error}
             </p>
           )}
-          {note && (
+          {warning && (
+            <p role="alert" className="job-message">
+              {note && '此前曾确认本机登记成功。'}
+              {warning}
+            </p>
+          )}
+          {note && !warning && (
             <p role="status" className="job-note">
               {note}
             </p>
@@ -541,12 +564,24 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
           {view && summary && (
             <>
               <Summary view={summary} />
+              {summary.state === 'stored' && catalog.isError && (
+                <p className="job-note">
+                  目录刷新失败，显示上次成功读取的状态。
+                </p>
+              )}
+              {view.state === 'validated' && !canRegister && (
+                <p className="job-note">
+                  {needsRefresh
+                    ? '版本读取出现冲突，请核对来源并刷新目录后再登记。'
+                    : '本机目录成功读取后才能登记。'}
+                </p>
+              )}
               <div className="backtest-actions">
                 {view.state === 'validated' && (
                   <button
                     type="button"
                     className="submit-backtest"
-                    disabled={!!busy || isLibraryConflict(catalog.error)}
+                    disabled={!!busy || !canRegister}
                     onClick={() => register(view.plan)}
                   >
                     登记此版本
@@ -567,7 +602,7 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
                 )}
                 <button
                   type="button"
-                  disabled={!!busy}
+                  disabled={!!busy || !!warning}
                   onClick={() => download(view.plan)}
                 >
                   下载规范 JSON
@@ -644,7 +679,7 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
           </ul>
         ) : (
           <p className="job-note">
-            {catalog.data?.length
+            {catalog.data?.rows.length
               ? '未找到匹配的版本。'
               : '还没有登记的分钟策略。'}
           </p>

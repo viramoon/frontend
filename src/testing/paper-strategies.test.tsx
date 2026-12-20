@@ -85,7 +85,9 @@ function mount(
   handler: (request: Request, path: string) => Response | Promise<Response>,
   admin = true,
   hasWebCrypto = true,
+  initial = route,
 ) {
+  let csrf = 'synthetic';
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
   });
@@ -107,7 +109,7 @@ function mount(
           ? {
               subject: 'admin',
               products: ['strategy_research'],
-              csrf_token: 'synthetic',
+              csrf_token: csrf,
             }
           : { subject: 'anonymous', products: [] },
       );
@@ -124,12 +126,18 @@ function mount(
   });
   const app = render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[route]}>
+      <MemoryRouter initialEntries={[initial]}>
         <AppRoutes />
       </MemoryRouter>
     </QueryClientProvider>,
   );
-  return { calls, ...app };
+  return {
+    calls,
+    ...app,
+    replaceSession: () => {
+      csrf = 'replacement';
+    },
+  };
 }
 beforeAll(async () => {
   await import('../app/routes/ResearchRoutes');
@@ -148,6 +156,14 @@ async function validate() {
   });
   fireEvent.click(screen.getByRole('button', { name: '校验策略' }));
   await screen.findByRole('button', { name: '登记此版本' });
+}
+
+function delayedResponse() {
+  let resolve!: (value: Response) => void;
+  const pending = new Promise<Response>((finish) => {
+    resolve = finish;
+  });
+  return { resolve, pending };
 }
 
 it('submits exact canonical bytes once and keeps the signed-in version list private', async () => {
@@ -372,4 +388,229 @@ it('pauses registration on a conflicting catalog and permits a fresh read', asyn
   expect(
     calls.filter((c) => c.method === 'POST' && c.path === root),
   ).toHaveLength(0);
+});
+
+it.each(['truncated', 'contradictory'] as const)(
+  'checks an ambiguous HTTP success once without losing the approved preview (%s)',
+  async (kind) => {
+    const doc = view();
+    const { calls } = mount((request, path) => {
+      if (path === root + '/validate' || path === lookup)
+        return Response.json(doc);
+      if (request.method === 'GET')
+        return Response.json({ items: [doc.strategy] });
+      return kind === 'truncated'
+        ? new Response('{"id":', {
+            headers: { 'Content-Type': 'application/json' },
+          })
+        : Response.json({
+            ...doc.strategy,
+            instrument_id: 'OTHER.NYSE',
+            max_shares: 123,
+            max_position_usd: '11.22',
+          });
+    });
+    await validate();
+    fireEvent.click(screen.getByRole('button', { name: '登记此版本' }));
+    await screen.findByText(/确认本机登记成功/);
+    expect(screen.getByText('1234567890.01 USD')).toBeVisible();
+    expect(screen.queryByText(/OTHER.NYSE/)).toBeNull();
+    expect(calls.filter((c) => c.path === lookup)).toHaveLength(1);
+    expect(
+      calls.filter((c) => c.path === root && c.method === 'POST'),
+    ).toHaveLength(1);
+  },
+);
+
+it('does not confirm an old document with the replacement session when preflight is revoked', async () => {
+  const { calls, replaceSession } = mount((_, path) =>
+    Response.json(path === root ? { items: [] } : view()),
+  );
+  await validate();
+  replaceSession();
+  fireEvent.click(screen.getByRole('button', { name: '登记此版本' }));
+  await waitFor(() =>
+    expect(screen.getByLabelText('策略正文')).toHaveValue(''),
+  );
+  expect(
+    calls.filter((c) => c.path === root && c.method === 'POST'),
+  ).toHaveLength(0);
+  expect(calls.filter((c) => c.path === lookup)).toHaveLength(0);
+});
+
+it('requires a successful catalog after conflict, pending retry and service error', async () => {
+  const retry = delayedResponse();
+  let reads = 0;
+  const { calls } = mount((req) => {
+    if (req.method === 'POST') return Response.json(view());
+    reads++;
+    if (reads === 1) return failure(409, 'paper_version_conflict');
+    if (reads === 2) return retry.pending;
+    return Response.json({ items: [] });
+  });
+  await screen.findByText(/请暂停发布/);
+  await validate();
+  const save = screen.getByRole('button', { name: '登记此版本' });
+  fireEvent.click(screen.getByRole('button', { name: '重新读取' }));
+  await screen.findByText('正在读取本机版本…');
+  expect(save).toBeDisabled();
+  fireEvent.click(save);
+  retry.resolve(failure(503, 'unavailable'));
+  await screen.findByText('分钟策略目录读取失败。');
+  expect(save).toBeDisabled();
+  fireEvent.click(save);
+  expect(
+    calls.filter((c) => c.path === root && c.method === 'POST'),
+  ).toHaveLength(0);
+  fireEvent.click(screen.getByRole('button', { name: '重新读取' }));
+  await waitFor(() => expect(save).toBeEnabled());
+});
+
+it.each(['inspect', 'confirm'] as const)(
+  'requires a new catalog after a version read conflict (%s)',
+  async (action) => {
+    const stale = delayedResponse();
+    let reads = 0;
+    const { calls } = mount((request, path) => {
+      if (path === lookup) return failure(409, 'paper_version_conflict');
+      if (path === root + '/validate') return Response.json(view());
+      if (request.method === 'POST') return failure(504, 'timeout');
+      if (++reads === 2 && action === 'inspect') return stale.pending;
+      return Response.json({ items: [view().strategy] });
+    });
+    const inspect = await screen.findByRole('button', {
+      name: '查看 test.minute@1.0.0',
+    });
+    const refresh = screen.getByRole('button', { name: '刷新目录' });
+    if (action === 'inspect') {
+      fireEvent.click(refresh);
+      await waitFor(() => expect(reads).toBe(2));
+      fireEvent.click(inspect);
+    } else {
+      await validate();
+      fireEvent.click(screen.getByRole('button', { name: '登记此版本' }));
+    }
+    await screen.findByText(/请暂停发布/);
+    if (action === 'inspect') {
+      stale.resolve(Response.json({ items: [] }));
+      await screen.findByText('还没有登记的分钟策略。');
+    }
+    await validate();
+    const save = screen.getByRole('button', { name: '登记此版本' });
+    expect(save).toBeDisabled();
+    fireEvent.click(refresh);
+    await waitFor(() => expect(save).toBeEnabled());
+    expect(
+      calls.filter((c) => c.path === root && c.method === 'POST'),
+    ).toHaveLength(action === 'inspect' ? 0 : 1);
+  },
+);
+
+it('keeps registration disabled through the first catalog load', async () => {
+  const first = delayedResponse();
+  let reads = 0;
+  mount((request, path) => {
+    if (path === root + '/validate') return Response.json(view());
+    if (request.method === 'POST') return Response.json(view().strategy);
+    if (++reads === 1) return first.pending;
+    return Response.json({ items: [view().strategy] });
+  });
+  await validate();
+  const save = screen.getByRole('button', { name: '登记此版本' });
+  expect(save).toBeDisabled();
+  first.resolve(Response.json({ items: [] }));
+  await waitFor(() => expect(save).toBeEnabled());
+  fireEvent.click(save);
+  await screen.findByRole('button', { name: '查看 test.minute@1.0.0' });
+  expect(reads).toBe(2);
+});
+
+it('rejects warmup metadata inconsistent with the canonical crossing rules', async () => {
+  const doc = view();
+  doc.strategy.warmup_bars = 12;
+  mount((_, path) => Response.json(path === root ? { items: [] } : doc));
+  fireEvent.change(await screen.findByLabelText('策略正文'), {
+    target: { value: input },
+  });
+  fireEvent.click(screen.getByRole('button', { name: '校验策略' }));
+  await screen.findByText(/无法核对服务返回的策略/);
+  expect(screen.queryByRole('button', { name: '登记此版本' })).toBeNull();
+});
+
+it('keeps a newer detail receipt when an earlier catalog arrives late', async () => {
+  const old = delayedResponse();
+  let reads = 0;
+  mount((_, path) => {
+    if (path === lookup) return Response.json(view('合成场景', 1800000000000));
+    if (++reads === 1) return Response.json({ items: [view().strategy] });
+    return old.pending;
+  });
+  const inspect = await screen.findByRole('button', {
+    name: '查看 test.minute@1.0.0',
+  });
+  const refresh = screen.getByRole('button', { name: '刷新目录' });
+  fireEvent.click(refresh);
+  await waitFor(() => expect(reads).toBe(2));
+  fireEvent.click(inspect);
+  const preview = within(screen.getByRole('region', { name: '版本核对' }));
+  await preview.findByText(/上次核验/);
+  old.resolve(Response.json({ items: [view().strategy] }));
+  await waitFor(() => expect(refresh).toBeEnabled());
+  expect(preview.getByText(/上次核验/)).toBeVisible();
+  expect(preview.queryByText('待核验')).toBeNull();
+});
+
+it('keeps the latest receipt across failure and withdraws it when the document changes or disappears', async () => {
+  const doc = view('合成场景', 1800000000000);
+  let reads = 0;
+  mount((_, path) => {
+    if (path === lookup) return Response.json(doc);
+    reads++;
+    if (reads === 1) return Response.json({ items: [doc.strategy] });
+    if (reads === 2) return Response.json({ items: [view().strategy] });
+    if (reads === 3) return failure(503, 'unavailable');
+    if (reads === 4) return Response.json({ items: [view('其他').strategy] });
+    return Response.json({ items: [] });
+  });
+  fireEvent.click(
+    await screen.findByRole('button', { name: '查看 test.minute@1.0.0' }),
+  );
+  const preview = within(screen.getByRole('region', { name: '版本核对' }));
+  const refresh = screen.getByRole('button', { name: '刷新目录' });
+  await preview.findByText(/上次核验/);
+  fireEvent.click(refresh);
+  await preview.findByText('待核验');
+  fireEvent.click(refresh);
+  await preview.findByText(/目录刷新失败/);
+  expect(preview.getByText('待核验')).toBeVisible();
+  expect(preview.queryByText(/上次核验/)).toBeNull();
+  fireEvent.click(refresh);
+  await preview.findByText(/与预览不符/);
+  expect(preview.queryByText('本机已登记')).toBeNull();
+  expect(preview.queryByText('待核验')).toBeNull();
+  expect(preview.getByRole('button', { name: '下载规范 JSON' })).toBeDisabled();
+  fireEvent.click(refresh);
+  await preview.findByText(/未找到预览版本/);
+  expect(preview.queryByText('本机已登记')).toBeNull();
+  expect(preview.queryByText(/上次核验/)).toBeNull();
+});
+
+it('preserves explicit replay modes without carrying unrelated search parameters between libraries', async () => {
+  mount(
+    () => Response.json({ items: [] }),
+    true,
+    true,
+    route + '&market=replay&calendar=replay&version=ignored',
+  );
+  const nav = within(
+    await screen.findByRole('navigation', { name: '策略用途' }),
+  );
+  expect(nav.getByRole('link', { name: '日线回测' })).toHaveAttribute(
+    'href',
+    '/strategies?market=replay&calendar=replay',
+  );
+  expect(nav.getByRole('link', { name: 'Paper 分钟' })).toHaveAttribute(
+    'href',
+    route + '&market=replay&calendar=replay',
+  );
 });

@@ -52,13 +52,29 @@ export interface PaperLibrary {
   list(signal: AbortSignal): Promise<PaperRevision[]>;
   read(selection: Version, signal: AbortSignal): Promise<PaperPreview>;
   validate(input: PaperDocument, signal: AbortSignal): Promise<PaperPreview>;
-  register(preview: PaperPreview, signal: AbortSignal): Promise<PaperRevision>;
+  // null means a write was attempted and needs a read-only confirmation.
+  register(
+    preview: PaperPreview,
+    signal: AbortSignal,
+  ): Promise<PaperRevision | null>;
 }
 
-export function matchesRevision(expected: Revision, actual: Revision) {
+// The cloud receipt can change independently of the immutable document.
+export function matchesRevision(
+  expected: PaperRevision,
+  actual: PaperRevision,
+) {
   return (
     expected.id === actual.id &&
     expected.version === actual.version &&
-    expected.contentSha256 === actual.contentSha256
+    expected.contentSha256 === actual.contentSha256 &&
+    expected.title === actual.title &&
+    expected.instrument === actual.instrument &&
+    expected.asset === actual.asset &&
+    expected.factors === actual.factors &&
+    expected.sleeves === actual.sleeves &&
+    expected.warmup === actual.warmup &&
+    expected.maxShares === actual.maxShares &&
+    expected.maxPositionUsd === actual.maxPositionUsd
   );
 }

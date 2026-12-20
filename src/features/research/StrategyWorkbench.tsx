@@ -32,6 +32,15 @@ const versionKey = ({ id, version }: Strategy) => `${id}@${version}`;
 const versionHref = (strategy: Strategy) =>
   `/strategies/${encodeURIComponent(strategy.id)}?version=${encodeURIComponent(strategy.version)}`;
 
+function libraryHref(search: URLSearchParams, paper: boolean) {
+  const params = new URLSearchParams();
+  if (paper) params.set('library', 'paper');
+  for (const key of ['market', 'calendar']) {
+    if (search.get(key) === 'replay') params.set(key, 'replay');
+  }
+  return params.size ? '/strategies?' + params.toString() : '/strategies';
+}
+
 function downloadHref(yaml: string) {
   return `data:application/yaml;charset=utf-8,${encodeURIComponent(yaml)}`;
 }
@@ -128,11 +137,14 @@ export function StrategyWorkbench({
       </header>
       {!routeId && adapter.source === 'web' && adapter.paper && (
         <nav className="research-nav paper-nav" aria-label="策略用途">
-          <Link to="/strategies" aria-current={paper ? undefined : 'page'}>
+          <Link
+            to={libraryHref(search, false)}
+            aria-current={paper ? undefined : 'page'}
+          >
             日线回测
           </Link>
           <Link
-            to="/strategies?library=paper"
+            to={libraryHref(search, true)}
             aria-current={paper ? 'page' : undefined}
           >
             Paper 分钟

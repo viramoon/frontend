@@ -1,4 +1,5 @@
 import type { Version } from '../domain/research/adapter';
+import { WebRequestError } from './index';
 import {
   matchesRevision,
   paperDocumentBytes,
@@ -202,6 +203,19 @@ async function preview(data: PaperStrategyPreview): Promise<PaperPreview> {
       cooldown,
     };
   });
+  // Each window needs the prior close. A crossing also needs the prior value.
+  const rules = legs.flatMap(({ entry, exit }) => [
+    ...entry.rules,
+    ...exit.rules,
+  ]);
+  const crosses = rules.some(
+    ({ op }) => op === 'cross_up' || op === 'cross_down',
+  );
+  ensure(new Set(rules.map(({ factor }) => factor)).size === rev.factors);
+  ensure(
+    rev.warmup ===
+      Math.max(...rules.map(({ bars }) => bars)) + (crosses ? 2 : 1),
+  );
   return {
     revision: rev,
     canonical,
@@ -219,12 +233,16 @@ async function preview(data: PaperStrategyPreview): Promise<PaperPreview> {
 function readOptions(signal: AbortSignal) {
   return {
     ...privateOptions,
-    signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+    signal: AbortSignal.any([
+      signal,
+      adminWriteSignal(),
+      AbortSignal.timeout(10000),
+    ]),
   };
 }
 
 async function writeOptions(signal: AbortSignal) {
-  const options = readOptions(AbortSignal.any([signal, adminWriteSignal()]));
+  const options = readOptions(signal);
   const headers = await adminMutationHeaders(
     'strategy_research',
     options.signal,
@@ -261,12 +279,30 @@ export const paperStrategiesWeb: PaperLibrary = {
     return preview(data);
   },
   async register(view, signal) {
-    const { data } = await registerPaperStrategy({
-      ...(await writeOptions(signal)),
-      body: { format: 'json', content: view.canonical },
-    });
-    const saved = revision(data);
-    ensure(matchesRevision(view.revision, saved));
-    return saved;
+    // A failed session or CSRF check never sent the document.
+    const options = await writeOptions(signal);
+    try {
+      const { data } = await registerPaperStrategy({
+        ...options,
+        body: { format: 'json', content: view.canonical },
+      });
+      const saved = revision(data);
+      ensure(matchesRevision(view.revision, saved));
+      return saved;
+    } catch (reason) {
+      signal.throwIfAborted();
+      // A truncated success response can be wrapped as an HTTP 2xx error.
+      // Only a definite refusal rules out a committed write.
+      if (
+        reason instanceof WebRequestError &&
+        reason.status !== undefined &&
+        reason.status >= 400 &&
+        reason.status < 500 &&
+        (reason.code === 'paper_library_full' ||
+          ![408, 409].includes(reason.status))
+      )
+        throw reason;
+      return null;
+    }
   },
 };
