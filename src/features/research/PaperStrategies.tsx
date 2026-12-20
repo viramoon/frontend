@@ -235,6 +235,12 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
   const preview = useRef<HTMLElement>(null);
   const catalogRequest = useRef(0);
   const [blockedThrough, setBlockedThrough] = useState<number>();
+  // Keep only the verified version metadata, never the document, after closing
+  // a preview. A later successful list supersedes these per-version receipts.
+  const [receipts, setReceipts] = useState(
+    () =>
+      new Map<string, { revision: PaperRevision; checkedThrough: number }>(),
+  );
   const size = new TextEncoder().encode(draft).length;
   const catalog = useQuery({
     queryKey: ['research', 'web', 'paper-strategies'],
@@ -287,6 +293,17 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
 
   function show(next: View, checkedThrough = catalogRequest.current) {
     setView({ ...next, checkedThrough });
+    if (next.state === 'stored') {
+      const revision = next.plan.revision;
+      const lastList = catalog.data?.request ?? 0;
+      setReceipts((previous) => {
+        const active = new Map(
+          [...previous].filter(([, item]) => item.checkedThrough >= lastList),
+        );
+        active.set(revision.contentSha256, { revision, checkedThrough });
+        return active;
+      });
+    }
     preview.current?.focus();
   }
 
@@ -431,12 +448,22 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
     }
   }
 
-  const rows = catalog.data?.rows.filter((r) =>
-    [r.title, r.id, r.instrument, r.version]
-      .join(' ')
-      .toLowerCase()
-      .includes(search.trim().toLowerCase()),
-  );
+  const listRequest = catalog.data?.request ?? 0;
+  const rows = catalog.data?.rows
+    .map((row) => {
+      const receipt = receipts.get(row.contentSha256);
+      return receipt &&
+        receipt.checkedThrough >= listRequest &&
+        matchesRevision(row, receipt.revision)
+        ? receipt.revision
+        : row;
+    })
+    .filter((r) =>
+      [r.title, r.id, r.instrument, r.version]
+        .join(' ')
+        .toLowerCase()
+        .includes(search.trim().toLowerCase()),
+    );
   return (
     <section
       className="paper-library research-stack"

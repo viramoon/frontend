@@ -660,6 +660,14 @@ it.each([true, false])(
       const preview = within(screen.getByRole('region', { name: '版本核对' }));
       await preview.findByText(verified ? /上次核验/ : '待核验');
       expect(preview.queryByText(verified ? '待核验' : /上次核验/)).toBeNull();
+      const catalog = within(
+        screen.getByRole('region', { name: '分钟策略目录' }),
+      );
+      expect(catalog.getByText(verified ? /上次核验/ : '待核验')).toBeVisible();
+      fireEvent.click(screen.getByRole('button', { name: '清空' }));
+      expect(catalog.getByText(verified ? /上次核验/ : '待核验')).toBeVisible();
+      fireEvent.click(screen.getByRole('button', { name: '刷新目录' }));
+      await catalog.findByText(verified ? '待核验' : /上次核验/);
     } finally {
       resume();
       focusManager.setFocused(undefined);
