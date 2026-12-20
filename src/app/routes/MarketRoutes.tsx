@@ -1,5 +1,6 @@
 import { lazy, Suspense, type ComponentProps } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { coverageLink } from './coverageLinks';
 import type { MarketTerminal } from '../../features/market/MarketTerminal';
 import { AdminProductAccess } from './AdminProductAccess';
 import { useAuthorizedMarket } from './MarketSession';
@@ -17,6 +18,7 @@ export type MarketView = Pick<
   | 'clearInstrument'
   | 'calendarEvents'
   | 'renderPanels'
+  | 'coverage'
 >;
 
 // Subscribe as soon as access is granted, in parallel with loading the chart.
@@ -52,7 +54,25 @@ export function MarketRoute({
     next.delete('instrument');
     setSearch(next, { replace: true, preventScrollReset: true });
   }
-  const props = { trading, instrument, clearInstrument, renderPanels };
+  function coverage(id: string) {
+    const dot = id.lastIndexOf('.');
+    const symbol = dot < 1 ? id : id.slice(0, dot);
+    return (
+      <Link
+        className="market-minute-link"
+        to={coverageLink(search.toString(), replay, symbol)}
+      >
+        {symbol} 分钟空洞图 ↗
+      </Link>
+    );
+  }
+  const props = {
+    trading,
+    instrument,
+    clearInstrument,
+    renderPanels,
+    coverage,
+  };
   if (replay)
     return (
       <Suspense fallback={<RouteSkeleton />}>

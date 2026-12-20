@@ -20,12 +20,18 @@ import { Blocks } from './Tape';
 import './heatmap.css';
 
 export type LinkToOi = (root: string, day: string, expiry?: string) => string;
+export type LinkToCoverage = (
+  root: string,
+  day: string,
+  contract?: { expiry: string; strike: string; right: string },
+) => string;
 type Props = {
   selected: Selection;
   select: Select;
   replay: boolean;
   radarHref: string;
   interest: LinkToOi;
+  coverage?: LinkToCoverage;
 };
 
 function Filters({
@@ -122,6 +128,7 @@ export function Heatmap({
   replay,
   radarHref,
   interest,
+  coverage,
 }: Props) {
   const [auto, setAuto] = useState(true);
   const client = useQueryClient();
@@ -184,6 +191,7 @@ export function Heatmap({
         </div>
         <div className="hm-flex hm-links">
           <Link to={radarHref}>市场雷达 ↗</Link>
+          {coverage && <Link to={coverage(root, day)}>底层分钟覆盖 ↗</Link>}
           <Link to={interest(root, day)}>IBKR 持仓量时间轴 ↗</Link>
         </div>
       </header>
@@ -228,7 +236,7 @@ export function Heatmap({
       ) : view === 'blocks' ? (
         <Blocks key={scope} {...{ selected, mode, interest }} />
       ) : (
-        <Book key={scope} {...{ selected, select, mode, interest }} />
+        <Book key={scope} {...{ selected, select, mode, interest, coverage }} />
       )}
       <footer className="hm-foot">
         美国上市期权 · 按实际期权根查询。SPX 与 SPXW、VIX 与 VIXW

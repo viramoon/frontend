@@ -78,6 +78,7 @@ const SystemRoute = lazy(() =>
 
 const HeatmapRoute = lazy(() => import('./HeatmapRoute'));
 const RadarRoute = lazy(() => import('./RadarRoute'));
+const CoverageRoute = lazy(() => import('./CoverageRoute'));
 const InterestRoute = lazy(() => import('./InterestRoute'));
 const OptionsMarketRoute = lazy(() =>
   import('./OptionsMarketRoute').then(({ OptionsMarketRoute }) => ({
@@ -302,6 +303,7 @@ function TerminalRoutes({
     portfolioRisk: <PortfolioRiskRoute />,
     workspace: <MarketWorkspaceRoute replay={replay} />,
     radar: <RadarRoute replay={replay} />,
+    coverage: <CoverageRoute replay={replay} />,
     optionHeatmap: <HeatmapRoute replay={replay} />,
     optionInterest: <InterestRoute replay={replay} />,
     optionFlow: <OptionsMarketRoute replay={replay} page="flow" />,
@@ -338,6 +340,11 @@ function TerminalRoutes({
     system: (
       <>
         <SystemOverview standalone />
+        <div className="market-dashboard-actions">
+          <Link to={terminalHref(routeRegistry.coverage.path, search)}>
+            查看分钟空洞图 ↗
+          </Link>
+        </div>
         <Suspense fallback={<RouteSkeleton />}>
           <SystemRoute {...operationsProps} />
         </Suspense>

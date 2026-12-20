@@ -62,6 +62,7 @@ export function MarketTerminal({
   instrument,
   clearInstrument,
   calendarEvents,
+  coverage,
   renderPanels,
 }: {
   adapter: MarketDataAdapter;
@@ -70,6 +71,7 @@ export function MarketTerminal({
   instrument?: string;
   clearInstrument?: () => void;
   calendarEvents?: (instrument: string) => readonly ChartTimeEvent[];
+  coverage?: (id: string) => ReactNode;
   renderPanels?: (panels: MarketPanels) => ReactNode;
 }) {
   const [binanceDemo, setBinanceDemo] = useState(false);
@@ -492,6 +494,10 @@ export function MarketTerminal({
                   {quoted.currency}
                 </p>
               )}
+              {!trading &&
+                selected.currency === 'USD' &&
+                (selected.kind === 'nasdaq' || selected.kind === 'l1-only') &&
+                coverage?.(selected.id)}
             </div>
             <div className="market-mobile-actions">
               {(['watchlist', 'quote'] as const).map((panel) => (

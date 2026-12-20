@@ -76,6 +76,10 @@ const fixtureSources = new Map([
     '// Hand-designed synthetic observations. Fixed in-memory examples only.',
   ],
   [
+    'src/features/minute-coverage/fixture.ts',
+    '// Hand-authored demo windows. No provider response or real contract is embedded.',
+  ],
+  [
     'src/features/portfolio/portfolioFixture.ts',
     '// Hand-authored synthetic account values, independent of any broker or production snapshot.',
   ],

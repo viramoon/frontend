@@ -29,3 +29,5 @@
 终端的 Cmd/Ctrl+K 沿用标的搜索入口。输入代码进入主图，`flow SPY` 可选中期权流水的标的，`oi SPY` 或 `0dte SPY` 打开该标的的[当日到期看板](InterestRoute.tsx)，`radar` 或 `radar SPY` 按底层代码打开[市场雷达](RadarRoute.tsx)，`screen` 打开排行。雷达标的可来自池外期权流，因此快捷入口无需等待行情目录。雷达与两日 OI 互跳时只沿用相应的标的或合约参数及已有回放模式。在行情回放中执行 `screen` 会同时打开研究回放。公开博客沿用既有公开浏览入口。
 
 命令面板输入 `heatmap` 或 `heatmap SPXW` 可直接打开 `/options/heatmap`。按期权根查询，保留回放上下文。正式页面单独校验受限行情权限。
+
+命令面板输入 `gaps SPY` 打开 [分钟覆盖](../../features/minute-coverage/README.md)。`/market/coverage` 要求受限行情权限，支持指定交易日和完整期权合约。显式回放只用合成数据。
