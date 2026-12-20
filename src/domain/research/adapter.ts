@@ -201,6 +201,7 @@ export type RunLookup = { kind: 'found'; id: string } | { kind: 'missing' };
 type StrategyExampleFile = { filename: string; yaml: string };
 
 export interface ResearchAdapter {
+  readonly paper?: import('./paper').PaperLibrary;
   readonly source: 'fixture' | 'web';
   readonly examples?: {
     forVersion(selection: Version): StrategyExampleFile | undefined;

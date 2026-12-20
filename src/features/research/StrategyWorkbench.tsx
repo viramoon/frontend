@@ -25,6 +25,7 @@ import {
 } from './ResearchStates';
 import type { RunSubmission } from './useRunSubmission';
 import { RunSetup } from './RunSetup';
+import { PaperStrategies } from './PaperStrategies';
 import './yaml-editor.css';
 
 const versionKey = ({ id, version }: Strategy) => `${id}@${version}`;
@@ -79,7 +80,15 @@ export function StrategyWorkbench({
 }) {
   const [search] = useSearchParams();
   const version = search.get('version');
+  const paper =
+    !routeId &&
+    adapter.source === 'web' &&
+    adapter.paper &&
+    search.get('library') === 'paper'
+      ? adapter.paper
+      : undefined;
   const catalog = useQuery({
+    enabled: !paper,
     networkMode: researchNetworkMode(adapter.source),
     gcTime: adapter.source === 'web' ? 0 : undefined,
     queryKey: ['research', adapter.source, 'strategies'],
@@ -117,104 +126,128 @@ export function StrategyWorkbench({
           <Link to={researchHref('/strategies', search)}>返回策略</Link>
         )}
       </header>
-      {catalog.isPending && <p role="status">正在读取策略目录…</p>}
-      {catalog.isError && (
-        <LoadFailure error={catalog.error} retry={() => void catalog.refetch()}>
-          策略目录读取失败。
-        </LoadFailure>
+      {!routeId && adapter.source === 'web' && adapter.paper && (
+        <nav className="research-nav paper-nav" aria-label="策略用途">
+          <Link to="/strategies" aria-current={paper ? undefined : 'page'}>
+            日线回测
+          </Link>
+          <Link
+            to="/strategies?library=paper"
+            aria-current={paper ? 'page' : undefined}
+          >
+            Paper 分钟
+          </Link>
+        </nav>
       )}
-      {!catalog.isError &&
-        catalog.data &&
-        (routeId ? (
-          selected ? (
-            <>
-              {versions.length > 1 && (
-                <nav className="research-nav" aria-label="登记版本">
-                  {versions.map((strategy) => (
-                    <Link
-                      key={versionKey(strategy)}
-                      to={researchHref(versionHref(strategy), search)}
-                      aria-current={
-                        selected.version === strategy.version
-                          ? 'page'
-                          : undefined
-                      }
+      {paper ? (
+        <PaperStrategies library={paper} />
+      ) : (
+        <>
+          {catalog.isPending && <p role="status">正在读取策略目录…</p>}
+          {catalog.isError && (
+            <LoadFailure
+              error={catalog.error}
+              retry={() => void catalog.refetch()}
+            >
+              策略目录读取失败。
+            </LoadFailure>
+          )}
+          {!catalog.isError &&
+            catalog.data &&
+            (routeId ? (
+              selected ? (
+                <>
+                  {versions.length > 1 && (
+                    <nav className="research-nav" aria-label="登记版本">
+                      {versions.map((strategy) => (
+                        <Link
+                          key={versionKey(strategy)}
+                          to={researchHref(versionHref(strategy), search)}
+                          aria-current={
+                            selected.version === strategy.version
+                              ? 'page'
+                              : undefined
+                          }
+                        >
+                          {strategy.version}
+                        </Link>
+                      ))}
+                    </nav>
+                  )}
+                  <StrategyCandidates
+                    key={`candidates:${versionKey(selected)}`}
+                    adapter={adapter}
+                    strategy={selected}
+                  />
+                  {selected.kind === 'research_only' ? (
+                    <section
+                      className="backtest-panel research-stack"
+                      aria-labelledby="research-only-heading"
                     >
-                      {strategy.version}
-                    </Link>
-                  ))}
-                </nav>
-              )}
-              <StrategyCandidates
-                key={`candidates:${versionKey(selected)}`}
-                adapter={adapter}
-                strategy={selected}
-              />
-              {selected.kind === 'research_only' ? (
-                <section
-                  className="backtest-panel research-stack"
-                  aria-labelledby="research-only-heading"
-                >
-                  <h2 id="research-only-heading">{selected.title}</h2>
-                  <p>
-                    <strong>研究专用 · 只读</strong>
-                  </p>
-                  <p>
-                    <code>{versionKey(selected)}</code>
-                  </p>
-                  <p>{selected.definition}</p>
-                  <p>{selected.conclusion}</p>
-                </section>
+                      <h2 id="research-only-heading">{selected.title}</h2>
+                      <p>
+                        <strong>研究专用 · 只读</strong>
+                      </p>
+                      <p>
+                        <code>{versionKey(selected)}</code>
+                      </p>
+                      <p>{selected.definition}</p>
+                      <p>{selected.conclusion}</p>
+                    </section>
+                  ) : (
+                    <CompileForm
+                      key={versionKey(selected)}
+                      adapter={adapter}
+                      registered={[selected]}
+                      initial={selected}
+                      submission={submission}
+                    />
+                  )}
+                </>
               ) : (
+                <p className="feedback">未找到该策略版本。</p>
+              )
+            ) : (
+              <>
                 <CompileForm
-                  key={versionKey(selected)}
                   adapter={adapter}
-                  registered={[selected]}
-                  initial={selected}
+                  registered={catalog.data.filter(
+                    (strategy) => strategy.kind === 'backtest',
+                  )}
                   submission={submission}
                 />
-              )}
-            </>
-          ) : (
-            <p className="feedback">未找到该策略版本。</p>
-          )
-        ) : (
-          <>
-            <CompileForm
-              adapter={adapter}
-              registered={catalog.data.filter(
-                (strategy) => strategy.kind === 'backtest',
-              )}
-              submission={submission}
-            />
-            <section
-              className="backtest-panel"
-              aria-labelledby="strategy-catalog-heading"
-            >
-              <h2 id="strategy-catalog-heading">策略目录</h2>
-              {!catalog.data.length && (
-                <p className="job-note">暂无登记的策略版本。</p>
-              )}
-              <ul className="research-catalog">
-                {catalog.data.map((strategy) => (
-                  <li key={versionKey(strategy)}>
-                    <div>
-                      <Link to={researchHref(versionHref(strategy), search)}>
-                        {strategy.title}
-                      </Link>
-                      <code>{versionKey(strategy)}</code>
-                    </div>
-                    <span className="job-status">
-                      {strategy.kind === 'research_only'
-                        ? '研究专用 · 只读'
-                        : '配置回测'}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          </>
-        ))}
+                <section
+                  className="backtest-panel"
+                  aria-labelledby="strategy-catalog-heading"
+                >
+                  <h2 id="strategy-catalog-heading">策略目录</h2>
+                  {!catalog.data.length && (
+                    <p className="job-note">暂无登记的策略版本。</p>
+                  )}
+                  <ul className="research-catalog">
+                    {catalog.data.map((strategy) => (
+                      <li key={versionKey(strategy)}>
+                        <div>
+                          <Link
+                            to={researchHref(versionHref(strategy), search)}
+                          >
+                            {strategy.title}
+                          </Link>
+                          <code>{versionKey(strategy)}</code>
+                        </div>
+                        <span className="job-status">
+                          {strategy.kind === 'research_only'
+                            ? '研究专用 · 只读'
+                            : '配置回测'}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              </>
+            ))}
+        </>
+      )}
       {!routeId && adapter.source === 'fixture' && (
         <p className="research-example-link">
           <Link to={researchHref('/strategies/example', search)}>

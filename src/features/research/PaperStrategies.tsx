@@ -1,0 +1,655 @@
+import { useQuery } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
+import { WebRequestError } from '../../api';
+import { validationDiagnostic } from '../../api/researchWeb';
+import {
+  matchesRevision,
+  paperDocumentBytes,
+  type PaperDocument,
+  type PaperLibrary,
+  type PaperPreview,
+  type PaperRevision,
+  type PaperVote,
+} from '../../domain/research/paper';
+import { LoadFailure } from './ResearchStates';
+import './paper-strategies.css';
+
+type View = {
+  plan: PaperPreview;
+  state: 'validated' | 'stored' | 'unconfirmed' | 'conflict';
+};
+
+const captions = {
+  validated: '校验通过',
+  stored: '本机已登记',
+  unconfirmed: '登记待核对',
+  conflict: '版本冲突',
+};
+
+const conflictNotice = '本机策略库中存在同版本冲突。请暂停发布并核对来源。';
+
+function isLibraryConflict(error: unknown) {
+  return (
+    error instanceof WebRequestError &&
+    error.status === 409 &&
+    error.code === 'paper_version_conflict'
+  );
+}
+
+function displayTitle(row: PaperRevision) {
+  return /[^\p{White_Space}\p{Cf}]/u.test(row.title) ? row.title : row.id;
+}
+
+function diagnostic(error: unknown) {
+  if (isLibraryConflict(error)) return conflictNotice;
+  const info = validationDiagnostic(error);
+  if (info) {
+    const at = info.location
+      ? '第 ' + info.location.line + ' 行，第 ' + info.location.column + ' 列'
+      : '';
+    return [info.code, info.path, at, info.message].filter(Boolean).join(' · ');
+  }
+  if (error instanceof WebRequestError) {
+    if (error.status === 413) return '正文不能超过 32 KiB。';
+    if (error.status === 401 || error.status === 403)
+      return '管理员授权已失效，请重新登录。';
+    if (error.status === 429) return '请求过于频繁，请稍后再试。';
+    if (error.code === 'paper_library_full')
+      return '本机策略库已满，请联系管理员核对。';
+  }
+  return '无法核对服务返回的策略，请检查连接与版本后再试。';
+}
+
+function loadFile(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = reader.onabort = () =>
+      reject(new Error('File unavailable'));
+    reader.onload = () => {
+      try {
+        resolve(
+          new TextDecoder('utf-8', { fatal: true }).decode(
+            reader.result as ArrayBuffer,
+          ),
+        );
+      } catch {
+        reject(new Error('Invalid UTF-8'));
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+function download(plan: PaperPreview) {
+  const link = document.createElement('a');
+  const url = URL.createObjectURL(
+    new Blob([plan.canonical], { type: 'application/json' }),
+  );
+  link.href = url;
+  link.download = plan.revision.contentSha256 + '.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function SyncStatus({ stamp }: { stamp: number | null }) {
+  return stamp === null ? (
+    <span className="paper-sync">待核验</span>
+  ) : (
+    <span className="paper-sync verified">
+      上次核验{' '}
+      <time dateTime={new Date(stamp).toISOString()}>
+        {new Date(stamp).toLocaleString('zh-CN', { hour12: false })}
+      </time>
+    </span>
+  );
+}
+
+const comparisons = {
+  gt: '>',
+  gte: '≥',
+  lt: '<',
+  lte: '≤',
+  cross_up: '上穿',
+  cross_down: '下穿',
+};
+
+function VoteRules({ label, vote }: { label: string; vote: PaperVote }) {
+  return (
+    <details>
+      <summary>
+        {label} {vote.atLeast} / {vote.rules.length} 票
+      </summary>
+      <ol className="paper-rules">
+        {vote.rules.map(({ factor, op, threshold, method, bars }, index) => (
+          <li key={index}>
+            <code>
+              {factor} {comparisons[op]} {threshold} bp
+            </code>
+            <span>
+              {method} · {bars} 分钟
+            </span>
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+
+function Summary({ view }: { view: View }) {
+  const { plan, state } = view;
+  const r = plan.revision;
+  const facts = [
+    ['标的', r.instrument + ' · ' + (r.asset === 'etf' ? 'ETF' : '股票')],
+    ['预热', r.warmup + ' 分钟'],
+    ['因子 / 子策略', r.factors + ' / ' + r.sleeves],
+    ['仓位上限', r.maxShares + ' 股'],
+    ['金额上限', r.maxPositionUsd + ' USD'],
+    ['标的回撤锁定', plan.drawdownBps + ' bp'],
+    ['日内入场', plan.sessionEntries + ' 次'],
+    ['收盘前零目标', plan.flattenMinutes + ' 分钟'],
+  ];
+  return (
+    <>
+      <div className="panel-heading research-panel-heading">
+        <h3>{displayTitle(r)}</h3>
+        <span className="job-status">{captions[state]}</span>
+      </div>
+      <code>
+        {r.id}@{r.version}
+      </code>
+      {state === 'stored' && <SyncStatus stamp={r.verifiedAt} />}
+      <dl className="paper-facts">
+        {facts.map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <details>
+        <summary>开盘与行情限制</summary>
+        <p className="job-note">
+          开盘后等待 {plan.openDelay} 分钟。预热后，分钟成交量低于{' '}
+          {plan.minVolume}、振幅超过 {plan.rangeBps} bp 或跳空超过 {plan.gapBps}{' '}
+          bp 时，模型目标归零。实际持仓需另行核对。
+        </p>
+      </details>
+      <details>
+        <summary>子策略优先级与票数</summary>
+        <p className="job-note">
+          先处理退出，再按下列顺序分配仓位。规则顺序与诊断摘要中的投票顺序一致。
+        </p>
+        <ol className="paper-legs">
+          {plan.legs.map((leg) => (
+            <li key={leg.id}>
+              <code>{leg.id}</code> · {leg.shares} 股
+              <p className="job-note">
+                止损 {leg.stopBps} bp · 移动止损 {leg.trailBps} bp · 止盈{' '}
+                {leg.takeBps} bp
+              </p>
+              <p className="job-note">
+                最长持有 {leg.hold} 分钟 · 冷却 {leg.cooldown} 分钟
+              </p>
+              <VoteRules label="入场" vote={leg.entry} />
+              <VoteRules label="退出" vote={leg.exit} />
+            </li>
+          ))}
+        </ol>
+      </details>
+      <div className="paper-digest">
+        <span>SHA-256</span>
+        <code>{r.contentSha256}</code>
+      </div>
+      <details>
+        <summary>查看规范 JSON</summary>
+        <pre>{plan.canonical}</pre>
+      </details>
+    </>
+  );
+}
+
+export function PaperStrategies({ library }: { library: PaperLibrary }) {
+  if (typeof globalThis.crypto?.subtle?.digest !== 'function') {
+    return (
+      <section className="backtest-panel" role="alert">
+        无法核对策略摘要，私有策略库尚未加载。请使用支持 Web Crypto
+        的浏览器，通过 HTTPS 或本机回环地址访问。
+      </section>
+    );
+  }
+  return <PaperLibraryView library={library} />;
+}
+
+function PaperLibraryView({ library }: { library: PaperLibrary }) {
+  const [draft, setDraft] = useState('');
+  const [fileName, setFileName] = useState('');
+  const [format, setFormat] = useState<PaperDocument['format']>('yaml');
+  const [view, setView] = useState<View & { checkedAt: number }>();
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const [note, setNote] = useState('');
+  const [search, setSearch] = useState('');
+  const operation = useRef<AbortController | null>(null);
+  const preview = useRef<HTMLElement>(null);
+  const size = new TextEncoder().encode(draft).length;
+  const catalog = useQuery({
+    queryKey: ['research', 'web', 'paper-strategies'],
+    gcTime: 0,
+    retry: false,
+    queryFn: ({ signal }) => library.list(signal),
+  });
+  useEffect(() => () => operation.current?.abort(), []);
+
+  function reset() {
+    setView(undefined);
+    setError('');
+    setNote('');
+  }
+
+  async function run(
+    label: string,
+    action: (signal: AbortSignal) => Promise<void>,
+  ) {
+    if (operation.current) return;
+    const current = new AbortController();
+    operation.current = current;
+    setBusy(label);
+    setNote('');
+    setError('');
+    try {
+      await action(current.signal);
+    } catch (reason) {
+      if (!current.signal.aborted) setError(diagnostic(reason));
+    } finally {
+      if (!current.signal.aborted) {
+        setBusy('');
+        operation.current = null;
+      }
+    }
+  }
+
+  function show(next: View) {
+    setView({ ...next, checkedAt: Date.now() });
+    preview.current?.focus();
+  }
+
+  function choose(file: File) {
+    reset();
+    if (
+      !file.size ||
+      file.size > paperDocumentBytes ||
+      !/\.(ya?ml|json)$/i.test(file.name)
+    ) {
+      setError('请选择非空的 YAML 或 JSON 文件，最大 32 KiB。');
+      return;
+    }
+    void run('正在读取文件…', async (signal) => {
+      try {
+        const text = await loadFile(file);
+        if (signal.aborted) return;
+        setDraft(text);
+        setFileName(file.name);
+        setFormat(/\.json$/i.test(file.name) ? 'json' : 'yaml');
+      } catch {
+        if (!signal.aborted) setError('文件无法读取，请选用 UTF-8 编码。');
+      }
+    });
+  }
+
+  function validate() {
+    reset();
+    void run('正在校验…', async (signal) => {
+      const plan = await library.validate({ format, content: draft }, signal);
+      if (!signal.aborted) show({ plan, state: 'validated' });
+    });
+  }
+
+  function stored(plan: PaperPreview, message: string) {
+    show({ plan, state: 'stored' });
+    setNote(message);
+    void catalog.refetch();
+  }
+
+  async function recover(plan: PaperPreview, signal: AbortSignal) {
+    try {
+      const actual = await library.read(plan.revision, signal);
+      if (signal.aborted) return;
+      if (matchesRevision(plan.revision, actual.revision)) {
+        stored(actual, '已读回相同版本和摘要，确认本机登记成功。');
+      } else {
+        show({ plan, state: 'conflict' });
+        setError('同一版本已有其他内容。请递增版本后重新校验。');
+      }
+    } catch (reason) {
+      if (signal.aborted) return;
+      show({ plan, state: 'unconfirmed' });
+      setError(
+        isLibraryConflict(reason)
+          ? conflictNotice
+          : reason instanceof WebRequestError && reason.status === 404
+            ? '暂未查到该版本。请稍后再次核对，系统不会自动重发。'
+            : '登记结果未知。请恢复连接后再次核对版本。',
+      );
+    }
+  }
+
+  function register(plan: PaperPreview) {
+    void run('正在登记…', async (signal) => {
+      try {
+        const revision = await library.register(plan, signal);
+        if (!signal.aborted)
+          stored(
+            { ...plan, revision },
+            '已登记到本机。云盘核验后仍需单独审批。',
+          );
+      } catch (reason) {
+        if (signal.aborted) return;
+        if (
+          reason instanceof WebRequestError &&
+          reason.status &&
+          reason.status < 500 &&
+          ![408, 409].includes(reason.status)
+        )
+          throw reason;
+        if (
+          reason instanceof WebRequestError &&
+          reason.code === 'paper_library_full'
+        )
+          throw reason;
+        setBusy('正在核对版本…');
+        await recover(plan, signal);
+      }
+    });
+  }
+
+  function inspect(revision: PaperRevision) {
+    reset();
+    void run('正在读取版本…', async (signal) => {
+      const plan = await library.read(revision, signal);
+      if (signal.aborted) return;
+      if (!matchesRevision(revision, plan.revision)) {
+        setError('目录与版本摘要不一致，请刷新目录后核对。');
+        return;
+      }
+      show({ plan, state: 'stored' });
+    });
+  }
+
+  // Only a newer catalog response for the same digest may update the receipt.
+  const refreshed =
+    view?.state === 'stored' &&
+    !catalog.isError &&
+    catalog.dataUpdatedAt >= view.checkedAt
+      ? catalog.data?.find((row) => matchesRevision(row, view.plan.revision))
+      : undefined;
+  const summary =
+    view && refreshed
+      ? {
+          ...view,
+          plan: {
+            ...view.plan,
+            revision: {
+              ...view.plan.revision,
+              verifiedAt: refreshed.verifiedAt,
+            },
+          },
+        }
+      : view;
+
+  const rows = catalog.data?.filter((r) =>
+    [r.title, r.id, r.instrument, r.version]
+      .join(' ')
+      .toLowerCase()
+      .includes(search.trim().toLowerCase()),
+  );
+  return (
+    <section
+      className="paper-library research-stack"
+      aria-label="Paper 分钟策略"
+    >
+      <p className="job-note">
+        登记仅保存到本机。启用发布后，独立进程会同步到私有云盘。运行前需要固定版本和单独授权，此页面无法启动交易。
+      </p>
+      <div className="paper-workspace">
+        <section className="backtest-panel research-stack">
+          <div className="panel-heading research-panel-heading">
+            <h2>导入策略</h2>
+            <span className="job-note">PaperStrategy v1</span>
+          </div>
+          <form
+            className="research-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!busy && draft.trim() && size <= paperDocumentBytes)
+                validate();
+            }}
+          >
+            <fieldset disabled={!!busy}>
+              <div className="paper-upload">
+                <label>
+                  配置格式
+                  <select
+                    value={format}
+                    onChange={(e) => {
+                      reset();
+                      setFormat(e.target.value === 'json' ? 'json' : 'yaml');
+                    }}
+                  >
+                    <option value="yaml">YAML</option>
+                    <option value="json">JSON</option>
+                  </select>
+                </label>
+                <label>
+                  本地文件
+                  <span className="paper-picker">
+                    <span className="paper-file-action" aria-hidden="true">
+                      选择文件
+                    </span>
+                    <bdi className="paper-file-label" aria-live="polite">
+                      {fileName || 'YAML 或 JSON'}
+                    </bdi>
+                    <input
+                      aria-label="本地文件"
+                      type="file"
+                      accept=".yaml,.yml,.json"
+                      onChange={(e) => {
+                        const file = e.currentTarget.files?.[0];
+                        e.currentTarget.value = '';
+                        if (file) choose(file);
+                      }}
+                    />
+                  </span>
+                </label>
+              </div>
+              <label>
+                策略正文
+                <textarea
+                  aria-describedby="paper-draft-help"
+                  spellCheck={false}
+                  autoComplete="off"
+                  rows={12}
+                  value={draft}
+                  placeholder="粘贴配置，或选择 UTF-8 文件"
+                  onChange={(e) => {
+                    reset();
+                    setFileName('');
+                    setDraft(e.target.value);
+                  }}
+                />
+              </label>
+              <div className="paper-size" id="paper-draft-help">
+                <span>请勿填写账户、凭据或交易授权。</span>
+                <span>
+                  {size} / {paperDocumentBytes} 字节
+                </span>
+              </div>
+              {size > paperDocumentBytes && (
+                <p role="alert" className="job-message">
+                  正文不能超过 32 KiB。
+                </p>
+              )}
+              <div className="backtest-actions">
+                <button
+                  className="submit-backtest"
+                  type="submit"
+                  disabled={!draft.trim() || size > paperDocumentBytes}
+                >
+                  校验策略
+                </button>
+                <button
+                  type="button"
+                  disabled={!draft && !view && !error}
+                  onClick={() => {
+                    reset();
+                    setFileName('');
+                    setDraft('');
+                  }}
+                >
+                  清空
+                </button>
+              </div>
+            </fieldset>
+          </form>
+        </section>
+        <section
+          ref={preview}
+          tabIndex={-1}
+          className="backtest-panel research-stack paper-preview"
+          aria-label="版本核对"
+        >
+          <h2>版本核对</h2>
+          {busy && <p role="status">{busy}</p>}
+          {error && (
+            <p role="alert" className="job-message">
+              {error}
+            </p>
+          )}
+          {note && (
+            <p role="status" className="job-note">
+              {note}
+            </p>
+          )}
+          {!view && !busy && !error && (
+            <div className="paper-empty">
+              <h3>校验后可核对配置</h3>
+              <p>
+                查看标的、预热周期、子策略优先级和仓位上限。也可以从下方目录读取已登记版本。
+              </p>
+              <p>相同 ID 和版本只对应一份内容。修改配置时请递增版本。</p>
+            </div>
+          )}
+          {view && summary && (
+            <>
+              <Summary view={summary} />
+              <div className="backtest-actions">
+                {view.state === 'validated' && (
+                  <button
+                    type="button"
+                    className="submit-backtest"
+                    disabled={!!busy || isLibraryConflict(catalog.error)}
+                    onClick={() => register(view.plan)}
+                  >
+                    登记此版本
+                  </button>
+                )}
+                {view.state === 'unconfirmed' && (
+                  <button
+                    type="button"
+                    disabled={!!busy}
+                    onClick={() =>
+                      void run('正在核对版本…', (signal) =>
+                        recover(view.plan, signal),
+                      )
+                    }
+                  >
+                    再次核对版本
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={!!busy}
+                  onClick={() => download(view.plan)}
+                >
+                  下载规范 JSON
+                </button>
+              </div>
+            </>
+          )}
+        </section>
+      </div>
+      <section
+        className="backtest-panel research-stack"
+        aria-label="分钟策略目录"
+      >
+        <div className="panel-heading research-panel-heading">
+          <h2>本机版本</h2>
+          <div className="backtest-actions">
+            <input
+              type="search"
+              aria-label="筛选本机版本"
+              placeholder="名称、标的或版本"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            <button
+              type="button"
+              disabled={catalog.isFetching || !!busy}
+              onClick={() => void catalog.refetch()}
+            >
+              刷新目录
+            </button>
+          </div>
+        </div>
+        <p className="job-note">
+          核验时间按本机时区显示，表示曾从云盘读回相同内容。当前连接和审批状态需单独确认。
+        </p>
+        {catalog.isPending ? (
+          <p role="status">正在读取本机版本…</p>
+        ) : catalog.isError ? (
+          <LoadFailure
+            error={catalog.error}
+            retry={() => void catalog.refetch()}
+          >
+            {isLibraryConflict(catalog.error)
+              ? conflictNotice
+              : '分钟策略目录读取失败。'}
+          </LoadFailure>
+        ) : rows?.length ? (
+          <ul className="paper-rows">
+            {rows.map((row) => (
+              <li key={row.id + '@' + row.version}>
+                <div>
+                  <strong>{displayTitle(row)}</strong>
+                  <code>
+                    {row.id}@{row.version}
+                  </code>
+                </div>
+                <div>
+                  {row.instrument}
+                  <span>
+                    {row.factors} 个因子 · {row.sleeves} 个子策略
+                  </span>
+                </div>
+                <SyncStatus stamp={row.verifiedAt} />
+                <button
+                  type="button"
+                  disabled={!!busy}
+                  aria-label={'查看 ' + row.id + '@' + row.version}
+                  onClick={() => inspect(row)}
+                >
+                  查看
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="job-note">
+            {catalog.data?.length
+              ? '未找到匹配的版本。'
+              : '还没有登记的分钟策略。'}
+          </p>
+        )}
+      </section>
+    </section>
+  );
+}

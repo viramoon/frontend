@@ -1,0 +1,272 @@
+import type { Version } from '../domain/research/adapter';
+import {
+  matchesRevision,
+  paperDocumentBytes,
+  type PaperLibrary,
+  type PaperPreview,
+  type PaperRevision,
+  type PaperVote,
+} from '../domain/research/paper';
+import {
+  adminMutationHeaders,
+  adminWriteSignal,
+  privateOptions,
+} from './adminWeb';
+import {
+  paperStrategyVersion,
+  paperStrategyVersions,
+  registerPaperStrategy,
+  validatePaperStrategy,
+} from './generated/sdk.gen';
+import type {
+  PaperStrategyPreview,
+  PaperStrategyVersion,
+} from './generated/types.gen';
+
+function ensure(condition: unknown): asserts condition {
+  if (!condition) throw new Error('Invalid PaperStrategy response');
+}
+
+function positive(value: unknown, max: number): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isSafeInteger(value) &&
+    value > 0 &&
+    value <= max
+  );
+}
+
+function revision(v: PaperStrategyVersion): PaperRevision {
+  ensure(
+    typeof v.id === 'string' &&
+      v.id.length <= 96 &&
+      /^[a-z][a-z0-9_-]{0,62}(\.[a-z][a-z0-9_-]{0,62}){0,7}$/.test(v.id),
+  );
+  ensure(
+    typeof v.version === 'string' &&
+      /^(?:0|[1-9]\d{0,9})(?:\.(?:0|[1-9]\d{0,9})){2}$/.test(v.version),
+  );
+  ensure(
+    typeof v.content_sha256 === 'string' &&
+      /^[a-f0-9]{64}$/.test(v.content_sha256),
+  );
+  ensure(
+    typeof v.title === 'string' &&
+      // Match Rust's char::is_whitespace and is_control. JS trim() also
+      // strips U+FEFF, which would invalidate an entire otherwise valid list.
+      /\P{White_Space}/u.test(v.title) &&
+      !/\p{Cc}/u.test(v.title) &&
+      Array.from(v.title).length <= 128 &&
+      typeof v.instrument_id === 'string',
+  );
+  ensure(v.asset === 'stock' || v.asset === 'etf');
+  ensure(
+    positive(v.factor_count, 24) &&
+      positive(v.sleeve_count, 8) &&
+      positive(v.warmup_bars, 242) &&
+      positive(v.max_shares, 1000),
+  );
+  ensure(
+    typeof v.max_position_usd === 'string' &&
+      /^\d{1,10}(\.\d{1,2})?$/.test(v.max_position_usd),
+  );
+  ensure(
+    v.verified_at_ms == null || positive(v.verified_at_ms, 8640000000000000),
+  );
+  return {
+    id: v.id,
+    version: v.version,
+    contentSha256: v.content_sha256,
+    title: v.title,
+    instrument: v.instrument_id,
+    asset: v.asset,
+    factors: v.factor_count,
+    sleeves: v.sleeve_count,
+    warmup: v.warmup_bars,
+    maxShares: v.max_shares,
+    maxPositionUsd: v.max_position_usd,
+    verifiedAt: v.verified_at_ms ?? null,
+  };
+}
+
+function record(x: unknown): Record<string, unknown> {
+  ensure(typeof x === 'object' && x !== null && !Array.isArray(x));
+  return x as Record<string, unknown>;
+}
+
+function vote(raw: unknown, factors: Record<string, unknown>): PaperVote {
+  const { at_least: atLeast, rules } = record(raw);
+  ensure(
+    Array.isArray(rules) &&
+      rules.length <= 12 &&
+      positive(atLeast, rules.length),
+  );
+  return {
+    atLeast,
+    rules: rules.map((rule: unknown): PaperVote['rules'][number] => {
+      const { factor, op, threshold } = record(rule);
+      ensure(typeof factor === 'string' && Object.hasOwn(factors, factor));
+      const { use: method, bars } = record(factors[factor]);
+      ensure(typeof method === 'string' && positive(bars, 240));
+      ensure(
+        op === 'gt' ||
+          op === 'gte' ||
+          op === 'lt' ||
+          op === 'lte' ||
+          op === 'cross_up' ||
+          op === 'cross_down',
+      );
+      ensure(
+        typeof threshold === 'string' &&
+          /^-?\d{1,10}(\.\d{1,8})?$/.test(threshold),
+      );
+      return { factor, op, threshold, method, bars };
+    }),
+  };
+}
+
+// Validate the digest over the exact UTF-8 response, never a browser reserialization.
+async function preview(data: PaperStrategyPreview): Promise<PaperPreview> {
+  const rev = revision(data.strategy);
+  const { canonical } = data;
+  ensure(typeof canonical === 'string');
+  const bytes = new TextEncoder().encode(canonical);
+  ensure(bytes.length > 0 && bytes.length <= paperDocumentBytes);
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  ensure(
+    Array.from(new Uint8Array(digest), (n) =>
+      n.toString(16).padStart(2, '0'),
+    ).join('') === rev.contentSha256,
+  );
+  const doc = record(JSON.parse(canonical));
+  const meta = record(doc.metadata);
+  const spec = record(doc.spec);
+  const risk = record(spec.risk);
+  ensure(
+    doc.kind === 'PaperStrategy' &&
+      doc.apiVersion === 'fertile.finance/paper-strategy/v1',
+  );
+  ensure(
+    meta.id === rev.id &&
+      meta.version === rev.version &&
+      meta.title === rev.title,
+  );
+  ensure(spec.instrument_id === rev.instrument && spec.asset === rev.asset);
+  ensure(
+    risk.max_shares === rev.maxShares &&
+      risk.max_position_usd === rev.maxPositionUsd,
+  );
+  ensure(
+    positive(risk.max_entries_per_session, 390) &&
+      positive(risk.max_drawdown_bps, 10000) &&
+      positive(risk.flatten_before_close, 60) &&
+      (risk.open_delay_bars === 0 || positive(risk.open_delay_bars, 389)) &&
+      typeof risk.min_volume === 'string' &&
+      /^\d{1,10}(\.\d{1,8})?$/.test(risk.min_volume) &&
+      positive(risk.max_range_bps, 10000) &&
+      positive(risk.max_gap_bps, 10000),
+  );
+  const factors = record(spec.factors);
+  ensure(Object.keys(factors).length === rev.factors);
+  ensure(Array.isArray(spec.sleeves) && spec.sleeves.length === rev.sleeves);
+  const legs = spec.sleeves.map((raw: unknown) => {
+    const {
+      id,
+      shares,
+      entry,
+      exit,
+      stop_bps: stopBps,
+      trail_bps: trailBps,
+      take_bps: takeBps,
+      max_hold_bars: hold,
+      cooldown_bars: cooldown,
+    } = record(raw);
+    ensure(
+      typeof id === 'string' &&
+        positive(shares, 1000) &&
+        positive(stopBps, 10000) &&
+        positive(trailBps, 10000) &&
+        positive(takeBps, 10000) &&
+        positive(hold, 390) &&
+        (cooldown === 0 || positive(cooldown, 390)),
+    );
+    return {
+      id,
+      shares,
+      entry: vote(entry, factors),
+      exit: vote(exit, factors),
+      stopBps,
+      trailBps,
+      takeBps,
+      hold,
+      cooldown,
+    };
+  });
+  return {
+    revision: rev,
+    canonical,
+    sessionEntries: risk.max_entries_per_session,
+    drawdownBps: risk.max_drawdown_bps,
+    flattenMinutes: risk.flatten_before_close,
+    openDelay: risk.open_delay_bars,
+    minVolume: risk.min_volume,
+    rangeBps: risk.max_range_bps,
+    gapBps: risk.max_gap_bps,
+    legs,
+  };
+}
+
+function readOptions(signal: AbortSignal) {
+  return {
+    ...privateOptions,
+    signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+  };
+}
+
+async function writeOptions(signal: AbortSignal) {
+  const options = readOptions(AbortSignal.any([signal, adminWriteSignal()]));
+  const headers = await adminMutationHeaders(
+    'strategy_research',
+    options.signal,
+  );
+  options.signal.throwIfAborted();
+  return { ...options, headers };
+}
+
+export const paperStrategiesWeb: PaperLibrary = {
+  async list(signal) {
+    const { data } = await paperStrategyVersions(readOptions(signal));
+    ensure(Array.isArray(data.items) && data.items.length <= 512);
+    const rows = data.items.map(revision);
+    ensure(
+      new Set(rows.map((row) => row.id + '@' + row.version)).size ===
+        rows.length,
+    );
+    return rows;
+  },
+  async read({ id, version }: Version, signal) {
+    const { data } = await paperStrategyVersion({
+      ...readOptions(signal),
+      path: { id, version },
+    });
+    const view = await preview(data);
+    ensure(view.revision.id === id && view.revision.version === version);
+    return view;
+  },
+  async validate(input, signal) {
+    const { data } = await validatePaperStrategy({
+      ...(await writeOptions(signal)),
+      body: input,
+    });
+    return preview(data);
+  },
+  async register(view, signal) {
+    const { data } = await registerPaperStrategy({
+      ...(await writeOptions(signal)),
+      body: { format: 'json', content: view.canonical },
+    });
+    const saved = revision(data);
+    ensure(matchesRevision(view.revision, saved));
+    return saved;
+  },
+};

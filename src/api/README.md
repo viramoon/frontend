@@ -162,3 +162,9 @@ W3 的收件地址和全局邮件静默时段由 web 配置。[合成实现](ope
 在同一路径发 `PUT` 设置静默，JSON 带未来的 RFC 3339 `until` 和去除首尾空白的 `reason`。以无请求体的 `DELETE` 解除。两种写入都要求管理员通知权限、同源会话、`Origin` 和 `X-CSRF-Token`。写入或解除后重新读取状态。连接中断或 HTTP 504 时先向 W5 核对结果，无法确认时提示用户检查最新状态。
 
 现有 `openapi/web.commit` 已锁定含 W5 的 web 提交，升级契约使用[生成流程](../../docs/build.md#更新生成客户端)。[离线验收](../../RUNBOOK.md#离线验证设置通知与系统页)
+
+## Paper 策略文档
+
+[Paper 接口适配](paperStrategiesWeb.ts) 使用生成的 `paperStrategyVersions`、`paperStrategyVersion`、`validatePaperStrategy` 与 `registerPaperStrategy`。复用 `strategy_research` 管理员权限、同源会话、CSRF、登出中断和禁止缓存设置。读取和提交使用十秒截止时间。手动登记仅提交已验证的规范 JSON。完整预览按收到的 UTF-8 字节计算摘要，并与 ID、版本、标的和风控摘要交叉核对。金额始终保留十进制字符串。
+
+写入结果不明时按原版本读取一次。只有 ID、版本和 SHA-256 全部相同才确认成功。目录刷新仅更新同一摘要的核验时间。上传文档、已登记版本和云端核对均不授权执行。详见[使用流程](../features/research/README.md#paper-分钟策略库)。
