@@ -1299,6 +1299,104 @@ it.each([
   },
 );
 
+it.each(['before', 'after'] as const)(
+  'orders a catalog started %s the binding detail GET and always blocks the original download',
+  async (order) => {
+    const { response } = paperTemplate();
+    const detail = delayedResponse();
+    const { files, click } = interceptJson();
+    let reads = 0;
+    let lists = 0;
+    const { delayNextAccess } = mount((_, path) => {
+      if (path === root) {
+        lists++;
+        return Response.json({ items: [response.strategy] });
+      }
+      return ++reads === 1 ? Response.json(response) : detail.pending;
+    });
+    const { select, download, change } = await inspectTemplate();
+    change(select, 'report');
+    const resume = order === 'before' ? delayNextAccess() : undefined;
+    try {
+      fireEvent.click(download);
+      await screen.findByText('正在复核绑定版本…');
+      if (!resume) await waitFor(() => expect(reads).toBe(2));
+      act(() => {
+        focusManager.setFocused(false);
+        focusManager.setFocused(true);
+      });
+      await waitFor(() => expect(lists).toBe(2));
+      await waitFor(() =>
+        expect(screen.getByLabelText('复用回测组合')).toHaveValue(''),
+      );
+      if (resume) {
+        expect(reads).toBe(1);
+        resume();
+      }
+      await waitFor(() => expect(reads).toBe(2));
+      detail.resolve(Response.json(paperTemplate(null).response));
+      await screen.findByText(/目录正在更新/);
+      expect(files).toHaveLength(0);
+      const preview = within(screen.getByRole('region', { name: '版本核对' }));
+      const catalog = within(
+        screen.getByRole('region', { name: '分钟策略目录' }),
+      );
+      const stamp = order === 'before' ? '待核验' : /上次核验/;
+      expect(preview.getByText(stamp)).toBeVisible();
+      expect(catalog.getByText(stamp)).toBeVisible();
+      if (order === 'before')
+        expect(screen.queryByLabelText('复用回测组合')).toBeNull();
+      else
+        expect(
+          screen.getByRole('button', { name: '下载绑定请求' }),
+        ).toBeDisabled();
+      fireEvent.click(screen.getByRole('button', { name: '清空' }));
+      expect(catalog.getByText(stamp)).toBeVisible();
+    } finally {
+      resume?.();
+      click.mockRestore();
+      focusManager.setFocused(undefined);
+    }
+  },
+);
+
+it.each([404, 409])(
+  'keeps an invalidated receipt out of the catalog after clearing the preview (%s)',
+  async (status) => {
+    const { response } = paperTemplate();
+    let reads = 0;
+    let lists = 0;
+    mount((_, path) => {
+      if (path === root) {
+        lists++;
+        return Response.json({ items: [response.strategy] });
+      }
+      return ++reads === 1
+        ? Response.json(response)
+        : failure(
+            status,
+            status === 404 ? 'not_found' : 'paper_version_conflict',
+          );
+    });
+    const { select, download, change } = await inspectTemplate();
+    change(select, 'report');
+    fireEvent.click(download);
+    const catalog = within(
+      screen.getByRole('region', { name: '分钟策略目录' }),
+    );
+    await catalog.findByText('待重新核对');
+    fireEvent.click(screen.getByRole('button', { name: '清空' }));
+    expect(catalog.getByText('待重新核对')).toBeVisible();
+    expect(catalog.queryByText(/上次核验/)).toBeNull();
+    expect(lists).toBe(1);
+    expect(reads).toBe(2);
+    fireEvent.click(screen.getByRole('button', { name: '刷新目录' }));
+    await catalog.findByText(/上次核验/);
+    expect(catalog.queryByText('待重新核对')).toBeNull();
+    expect(lists).toBe(2);
+  },
+);
+
 it('keeps an earlier v2 preview readable without inferring compiler support', async () => {
   const { response } = paperTemplate();
   mount((_, path) =>

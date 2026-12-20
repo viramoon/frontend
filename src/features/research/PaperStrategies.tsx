@@ -63,6 +63,10 @@ function isLibraryConflict(error: unknown) {
   );
 }
 
+function versionKey(revision: PaperRevision) {
+  return revision.id + '@' + revision.version;
+}
+
 function displayTitle(row: PaperRevision) {
   return /[^\p{White_Space}\p{Cf}]/u.test(row.title) ? row.title : row.id;
 }
@@ -290,7 +294,9 @@ function PaperLibraryView({
   const operation = useRef<AbortController | null>(null);
   const preview = useRef<HTMLElement>(null);
   const catalogRequest = useRef(0);
-  const [blockedThrough, setBlockedThrough] = useState<number>();
+  const [blockedThrough, setBlockedThrough] = useState(
+    () => new Map<string, number>(),
+  );
   // Keep only the verified version metadata, never the document, after closing
   // a preview. A later successful list supersedes these per-version receipts.
   const [receipts, setReceipts] = useState(
@@ -318,9 +324,23 @@ function PaperLibraryView({
   });
   // A read that started before a detail conflict cannot clear that conflict.
   // Re-fetching a failed list may also reset its error before any data arrives.
-  const needsRefresh =
-    blockedThrough !== undefined &&
-    (catalog.data?.request ?? 0) <= blockedThrough;
+  const listRequest = catalog.data?.request ?? 0;
+  const needsRefresh = [...blockedThrough.values()].some(
+    (n) => n >= listRequest,
+  );
+
+  function requireRefresh(revision: PaperRevision) {
+    // Clearing a preview must keep invalidations for all affected versions
+    // until a newer catalog succeeds.
+    const through = catalogRequest.current;
+    setBlockedThrough((previous) => {
+      const key = versionKey(revision);
+      if (previous.get(key) === through) return previous;
+      const active = new Map([...previous].filter(([, n]) => n >= listRequest));
+      active.set(key, through);
+      return active;
+    });
+  }
   const canRegister =
     catalog.isSuccess && catalog.fetchStatus === 'idle' && !needsRefresh;
   useEffect(() => () => operation.current?.abort(), []);
@@ -362,10 +382,11 @@ function PaperLibraryView({
     setView({ ...next, checkedThrough });
     if (next.state === 'stored') {
       const revision = next.plan.revision;
-      const lastList = catalog.data?.request ?? 0;
       setReceipts((previous) => {
         const active = new Map(
-          [...previous].filter(([, item]) => item.checkedThrough >= lastList),
+          [...previous].filter(
+            ([, item]) => item.checkedThrough >= listRequest,
+          ),
         );
         active.set(revision.contentSha256, { revision, checkedThrough });
         return active;
@@ -423,8 +444,12 @@ function PaperLibraryView({
       });
       return { plan, checkedThrough };
     } catch (reason) {
-      if (!signal.aborted && isLibraryConflict(reason))
-        setBlockedThrough(catalogRequest.current);
+      if (
+        !signal.aborted &&
+        reason instanceof WebRequestError &&
+        (reason.status === 404 || reason.status === 409)
+      )
+        requireRefresh(revision);
       throw reason;
     }
   }
@@ -443,7 +468,7 @@ function PaperLibraryView({
           checkedThrough,
         );
       } else {
-        setBlockedThrough(catalogRequest.current);
+        requireRefresh(plan.revision);
         show({ plan, state: 'conflict' });
         setError('同一版本已有其他内容。请递增版本后重新校验。');
       }
@@ -451,7 +476,7 @@ function PaperLibraryView({
       if (signal.aborted) return;
       if (accessDenied(reason)) throw reason;
       // Revalidating the draft alone must not clear an unresolved write.
-      setBlockedThrough(catalogRequest.current);
+      requireRefresh(plan.revision);
       show({ plan, state: 'unconfirmed' });
       setError(
         isLibraryConflict(reason)
@@ -483,7 +508,7 @@ function PaperLibraryView({
       const { plan, checkedThrough } = await readVersion(revision, signal);
       if (signal.aborted) return;
       if (!matchesRevision(revision, plan.revision)) {
-        setBlockedThrough(catalogRequest.current);
+        requireRefresh(revision);
         setError('目录与版本摘要不一致，请刷新目录后核对。');
         return;
       }
@@ -545,7 +570,7 @@ function PaperLibraryView({
     const prior = catalogRequest.current;
     void run('正在复核绑定版本…', async (signal) => {
       function invalidate(state: 'missing' | 'conflict') {
-        setBlockedThrough(catalogRequest.current);
+        requireRefresh(expected);
         show({ plan: selected, state });
         setError(
           state === 'missing'
@@ -567,7 +592,7 @@ function PaperLibraryView({
           // longer represent a previously valid reference. Retire both
           // downloads until a new read succeeds.
           if (!accessDenied(reason)) {
-            setBlockedThrough(catalogRequest.current);
+            requireRefresh(expected);
             show({ plan: selected, state: 'unavailable' });
           }
           throw reason;
@@ -585,6 +610,9 @@ function PaperLibraryView({
         invalidate('conflict');
         return;
       }
+      // Preserve the receipt even if a later access check fails or a list
+      // invalidates the draft. checkedThrough orders both reads by start time.
+      show({ state: 'stored', plan }, checkedThrough);
       if (!(await hasAdminProduct('strategy_research', signal)))
         throw new WebRequestError(403, 'Forbidden');
       if (signal.aborted) return;
@@ -592,7 +620,6 @@ function PaperLibraryView({
         setError('目录正在更新，请重新核对组合。');
         return;
       }
-      show({ state: 'stored', plan }, checkedThrough);
       if (plan.revision.verifiedAt === null) {
         setError('此版本缺少云盘核验，请等待重新核验。');
         return;
@@ -604,7 +631,6 @@ function PaperLibraryView({
     });
   }
 
-  const listRequest = catalog.data?.request ?? 0;
   const rows = catalog.data?.rows
     .map((row) => {
       const receipt = receipts.get(row.contentSha256);
@@ -876,7 +902,7 @@ function PaperLibraryView({
         ) : rows?.length ? (
           <ul className="paper-rows">
             {rows.map((row) => (
-              <li key={row.id + '@' + row.version}>
+              <li key={versionKey(row)}>
                 <div>
                   <strong>{displayTitle(row)}</strong>
                   <code>
@@ -895,8 +921,7 @@ function PaperLibraryView({
                     {row.factors} 个因子 · {row.sleeves} 个子策略
                   </span>
                 </div>
-                {needsRefresh &&
-                row.contentSha256 === summary?.plan.revision.contentSha256 ? (
+                {(blockedThrough.get(versionKey(row)) ?? -1) >= listRequest ? (
                   <span>待重新核对</span>
                 ) : (
                   <SyncStatus stamp={row.verifiedAt} />
