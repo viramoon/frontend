@@ -149,7 +149,9 @@ export function PaperBindingDraft({ research, busy, onDownload }: DraftProps) {
   const [selected, setSelected] = useState('');
   const [acknowledge, setAcknowledge] = useState(false);
   const run = research.backtests.find((item) => item.id === selected);
-  const valid = validAssignment(research.inputs, values);
+  const valid =
+    !!research.indexRoots &&
+    validAssignment(research.inputs, values, research.indexRoots);
   const exact =
     run && order.every((role) => values[role] === run.instruments[role]);
   const matched = exact && run.kind === 'historical';
@@ -160,6 +162,11 @@ export function PaperBindingDraft({ research, busy, onDownload }: DraftProps) {
       <p className="job-note">
         建议复用已回测的完整组合。指数和比较证券只作参考，只有交易目标可以下单。
       </p>
+      {Object.values(research.inputs).includes('index') && (
+        <p className="job-note">
+          支持的指数根为 {research.indexRoots?.join('、')}。请另行核对行情权限。
+        </p>
+      )}
       <fieldset disabled={busy}>
         <label>
           复用回测组合
@@ -211,7 +218,7 @@ export function PaperBindingDraft({ research, busy, onDownload }: DraftProps) {
         ))}
         <p className="job-note" aria-live="polite">
           {!valid
-            ? '填写全部角色，代码不可重复。股票和 ETF 须带主市场后缀，指数使用 .INDEX。'
+            ? '填写全部角色，代码不可重复。股票和 ETF 须带主市场后缀，指数根仅可用于 .INDEX 参考。'
             : matched
               ? '已匹配历史回测的全部角色。'
               : exact

@@ -1,7 +1,12 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { WebRequestError } from '../../api';
-import { adminWriteSignal, hasAdminProduct } from '../../api/adminWeb';
+import {
+  adminWriteSignal,
+  hasAdminProduct,
+  recheckAdminSession,
+} from '../../api/adminWeb';
+import { OperationError } from '../../domain/operations';
 import { bindingJson } from '../../domain/research/paperBinding';
 import { ResearchEvidence, PaperBindingDraft } from './PaperResearch';
 import { validationDiagnostic } from '../../api/researchWeb';
@@ -20,7 +25,13 @@ import './paper-strategies.css';
 
 type View = {
   plan: PaperPreview;
-  state: 'validated' | 'stored' | 'unconfirmed' | 'conflict' | 'missing';
+  state:
+    | 'validated'
+    | 'stored'
+    | 'unconfirmed'
+    | 'conflict'
+    | 'missing'
+    | 'unavailable';
 };
 
 const captions = {
@@ -29,9 +40,20 @@ const captions = {
   unconfirmed: '登记待核对',
   conflict: '版本冲突',
   missing: '目录中缺少此版本',
+  unavailable: '版本待重新核对',
 };
 
 const conflictNotice = '本机策略库中存在同版本冲突。请暂停发布并核对来源。';
+
+const catalogKey = ['research', 'web', 'paper-strategies'] as const;
+
+function accessDenied(error: unknown) {
+  return (
+    (error instanceof WebRequestError &&
+      (error.status === 401 || error.status === 403)) ||
+    (error instanceof OperationError && error.code === 'forbidden')
+  );
+}
 
 function isLibraryConflict(error: unknown) {
   return (
@@ -56,8 +78,6 @@ function diagnostic(error: unknown) {
   }
   if (error instanceof WebRequestError) {
     if (error.status === 413) return '正文不能超过 32 KiB。';
-    if (error.status === 401 || error.status === 403)
-      return '管理员授权已失效，请重新登录。';
     if (error.status === 429) return '请求过于频繁，请稍后再试。';
     if (error.code === 'paper_library_full')
       return '本机策略库已满，请联系管理员核对。';
@@ -225,6 +245,15 @@ function Summary({ view }: { view: View }) {
 }
 
 export function PaperStrategies({ library }: { library: PaperLibrary }) {
+  const client = useQueryClient();
+  const [denied, setDenied] = useState(false);
+  if (denied) {
+    return (
+      <section className="backtest-panel" role="alert">
+        管理员授权已失效，已清除私有内容。请重新登录后再打开策略库。
+      </section>
+    );
+  }
   if (typeof globalThis.crypto?.subtle?.digest !== 'function') {
     return (
       <section className="backtest-panel" role="alert">
@@ -233,10 +262,23 @@ export function PaperStrategies({ library }: { library: PaperLibrary }) {
       </section>
     );
   }
-  return <PaperLibraryView library={library} />;
+  function revoke() {
+    // Unmount drafts and receipts even if a session recheck is slow or
+    // returns the same cookie with a stale capability claim.
+    setDenied(true);
+    client.removeQueries({ queryKey: catalogKey, exact: true });
+    recheckAdminSession();
+  }
+  return <PaperLibraryView library={library} revoke={revoke} />;
 }
 
-function PaperLibraryView({ library }: { library: PaperLibrary }) {
+function PaperLibraryView({
+  library,
+  revoke,
+}: {
+  library: PaperLibrary;
+  revoke: () => void;
+}) {
   const [draft, setDraft] = useState('');
   const [fileName, setFileName] = useState('');
   const [format, setFormat] = useState<PaperDocument['format']>('yaml');
@@ -257,13 +299,21 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
   );
   const size = new TextEncoder().encode(draft).length;
   const catalog = useQuery({
-    queryKey: ['research', 'web', 'paper-strategies'],
+    queryKey: catalogKey,
     gcTime: 0,
     retry: false,
     staleTime: 0,
     queryFn: async ({ signal }) => {
       const request = ++catalogRequest.current;
-      return { request, rows: await library.list(signal) };
+      try {
+        return { request, rows: await library.list(signal) };
+      } catch (reason) {
+        if (!signal.aborted && accessDenied(reason)) {
+          operation.current?.abort();
+          revoke();
+        }
+        throw reason;
+      }
     },
   });
   // A read that started before a detail conflict cannot clear that conflict.
@@ -296,7 +346,10 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
     try {
       await action(signal);
     } catch (reason) {
-      if (!signal.aborted) setError(diagnostic(reason));
+      if (!signal.aborted) {
+        if (accessDenied(reason)) revoke();
+        else setError(diagnostic(reason));
+      }
     } finally {
       if (!current.signal.aborted) {
         setBusy('');
@@ -396,6 +449,7 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
       }
     } catch (reason) {
       if (signal.aborted) return;
+      if (accessDenied(reason)) throw reason;
       // Revalidating the draft alone must not clear an unresolved write.
       setBlockedThrough(catalogRequest.current);
       show({ plan, state: 'unconfirmed' });
@@ -464,25 +518,71 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
 
   const binding =
     summary?.state === 'stored' &&
-    summary.plan.research &&
+    summary.plan.research?.indexRoots &&
     summary.plan.revision.verifiedAt !== null &&
     canRegister
       ? summary.plan
       : undefined;
 
+  function downloadCanonical(plan: PaperPreview) {
+    const prior = catalogRequest.current;
+    void run('正在核对下载权限…', async (signal) => {
+      if (!(await hasAdminProduct('strategy_research', signal)))
+        throw new WebRequestError(403, 'Forbidden');
+      if (signal.aborted) return;
+      if (catalogRequest.current !== prior) {
+        setError('目录正在更新，请重新核对版本。');
+        return;
+      }
+      download(plan.canonical, plan.revision.contentSha256 + '.json');
+    });
+  }
+
   function downloadRequest(values: PaperAssignment, backtestId: string | null) {
     if (!binding) return;
-    const expected = binding.revision;
+    const selected = binding;
+    const expected = selected.revision;
     const prior = catalogRequest.current;
     void run('正在复核绑定版本…', async (signal) => {
-      const { plan, checkedThrough } = await readVersion(expected, signal);
-      if (signal.aborted) return;
+      function invalidate(state: 'missing' | 'conflict') {
+        setBlockedThrough(catalogRequest.current);
+        show({ plan: selected, state });
+        setError(
+          state === 'missing'
+            ? '此版本已缺失，请刷新目录后重新核对。'
+            : '策略已变更，请刷新目录后重新核对。',
+        );
+      }
+      const result = await readVersion(expected, signal).catch(
+        (reason: unknown) => {
+          if (signal.aborted) return;
+          if (
+            reason instanceof WebRequestError &&
+            (reason.status === 404 || reason.status === 409)
+          ) {
+            invalidate(reason.status === 404 ? 'missing' : 'conflict');
+            return;
+          }
+          // A malformed response can also mean the current compiler can no
+          // longer represent a previously valid reference. Retire both
+          // downloads until a new read succeeds.
+          if (!accessDenied(reason)) {
+            setBlockedThrough(catalogRequest.current);
+            show({ plan: selected, state: 'unavailable' });
+          }
+          throw reason;
+        },
+      );
+      if (signal.aborted || !result) return;
+      const { plan, checkedThrough } = result;
       if (
         !matchesRevision(expected, plan.revision) ||
-        plan.canonical !== binding.canonical
+        plan.canonical !== selected.canonical ||
+        !plan.research?.indexRoots ||
+        plan.research.indexRoots.join(',') !==
+          selected.research?.indexRoots?.join(',')
       ) {
-        setBlockedThrough(catalogRequest.current);
-        setError('策略已变更，请刷新目录后重新核对。');
+        invalidate('conflict');
         return;
       }
       if (!(await hasAdminProduct('strategy_research', signal)))
@@ -675,7 +775,9 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
               ) : (
                 summary.plan.research && (
                   <p className="job-note">
-                    登记后，请等待云盘核验并刷新目录，核对无冲突后即可准备绑定。
+                    {!summary.plan.research.indexRoots
+                      ? '服务未提供指数类型范围，请升级后重新读取此版本再准备绑定。'
+                      : '登记后，请等待云盘核验并刷新目录，核对无冲突后即可准备绑定。'}
                   </p>
                 )
               )}
@@ -717,13 +819,15 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
                 )}
                 <button
                   type="button"
-                  disabled={!!busy || !!warning}
-                  onClick={() =>
-                    download(
-                      view.plan.canonical,
-                      view.plan.revision.contentSha256 + '.json',
-                    )
+                  disabled={
+                    !!busy ||
+                    !!warning ||
+                    summary.state === 'conflict' ||
+                    summary.state === 'missing' ||
+                    summary.state === 'unavailable' ||
+                    (view.state === 'stored' && catalog.isFetching)
                   }
+                  onClick={() => downloadCanonical(view.plan)}
                 >
                   下载规范 JSON
                 </button>
@@ -791,7 +895,12 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
                     {row.factors} 个因子 · {row.sleeves} 个子策略
                   </span>
                 </div>
-                <SyncStatus stamp={row.verifiedAt} />
+                {needsRefresh &&
+                row.contentSha256 === summary?.plan.revision.contentSha256 ? (
+                  <span>待重新核对</span>
+                ) : (
+                  <SyncStatus stamp={row.verifiedAt} />
+                )}
                 <button
                   type="button"
                   disabled={!!busy}

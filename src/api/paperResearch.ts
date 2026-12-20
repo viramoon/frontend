@@ -80,6 +80,7 @@ function backtest(
   raw: unknown,
   inputs: PaperInputs,
   logic: string,
+  indexRoots?: readonly string[],
 ): PaperBacktest {
   const r = record(raw);
   const instruments = record(r.instruments);
@@ -97,7 +98,7 @@ function backtest(
       r.spec_sha256 === logic &&
       digest(dataSha256),
   );
-  ensure(validAssignment(inputs, instruments));
+  ensure(validAssignment(inputs, instruments, indexRoots));
   const m = record(r.metrics);
   ensure(count(m.bars, 4294967295) && m.bars > 0 && count(m.fills, 4294967295));
   const initialCashUsd = decimal(m.initial_cash_usd);
@@ -145,6 +146,7 @@ export async function readResearch(
   doc: Record<string, unknown>,
   canonical: string,
   rev: PaperRevision,
+  supportedIndexRoots: unknown,
 ): Promise<PaperResearch | undefined> {
   const spec = record(doc.spec);
   const factors = Object.values(record(spec.factors)).map(record);
@@ -165,6 +167,21 @@ export async function readResearch(
       !Object.hasOwn(spec, 'asset') &&
       canonical === JSON.stringify(doc, ordered),
   );
+  let indexRoots: string[] | undefined;
+  if (supportedIndexRoots != null) {
+    ensure(
+      Array.isArray(supportedIndexRoots) &&
+        supportedIndexRoots.length > 0 &&
+        new Set(supportedIndexRoots).size === supportedIndexRoots.length &&
+        supportedIndexRoots.every(
+          (root: unknown) =>
+            typeof root === 'string' &&
+            !root.startsWith('VX-') &&
+            /^[A-Z][A-Z0-9-]{0,15}$/.test(root),
+        ),
+    );
+    indexRoots = [...supportedIndexRoots].sort();
+  }
   const { specSha256, referenceCount, backtestCount } = rev.template;
   ensure(
     (await sha256(new TextEncoder().encode(JSON.stringify(spec)))) ===
@@ -205,11 +222,14 @@ export async function readResearch(
       new Set(development).size === development.length &&
       development.every(
         (i: unknown) =>
-          isPaperInstrument(i, 'stock') || isPaperInstrument(i, 'index'),
+          isPaperInstrument(i, 'stock', indexRoots) ||
+          isPaperInstrument(i, 'index', indexRoots),
       ),
   );
   ensure(Array.isArray(backtests) && backtests.length === backtestCount);
-  const runs = backtests.map((r: unknown) => backtest(r, inputs, specSha256));
+  const runs = backtests.map((r: unknown) =>
+    backtest(r, inputs, specSha256, indexRoots),
+  );
   ensure(new Set(runs.map((r) => r.id)).size === runs.length);
-  return { inputs, development, backtests: runs };
+  return { inputs, development, backtests: runs, indexRoots };
 }

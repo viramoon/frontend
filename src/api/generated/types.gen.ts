@@ -2381,6 +2381,11 @@ export type PaperStrategyPreview = {
      */
     canonical: string;
     strategy: PaperStrategyVersion;
+    /**
+     * Cash-index roots recognized by this compiler. Only for v2 preflight,
+     * never a watchlist, permission, or part of the canonical document.
+     */
+    supported_index_roots?: Array<string> | null;
 };
 
 export type PaperStrategyVersion = {

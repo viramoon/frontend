@@ -57,6 +57,7 @@ export type PaperBacktest = {
 };
 
 export type PaperResearch = {
+  indexRoots?: readonly string[];
   inputs: PaperInputs;
   development: string[];
   backtests: PaperBacktest[];

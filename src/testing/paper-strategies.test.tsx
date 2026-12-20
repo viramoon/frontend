@@ -829,7 +829,7 @@ function paperTemplate(verified: number | null = 1800000000000) {
   const instruments = {
     target: 'TEST.ARCA',
     market: 'MOCK.XNAS',
-    level: 'DEMO.INDEX',
+    level: 'VIX.INDEX',
   };
   const run = {
     id: 'report',
@@ -882,7 +882,10 @@ function paperTemplate(verified: number | null = 1800000000000) {
     factor_count: 2,
     content_sha256: createHash('sha256').update(canonical).digest('hex'),
   };
-  return { doc, response: { strategy, canonical } };
+  return {
+    doc,
+    response: { strategy, canonical, supported_index_roots: ['VIX', 'SPX'] },
+  };
 }
 
 function interceptJson() {
@@ -937,13 +940,13 @@ it('renders all v2 evidence with exact metrics, then binds an explicitly selecte
     expect(download).toBeDisabled();
     const evidence = within(screen.getByRole('region', { name: '研究记录' }));
     expect(
-      evidence.getByText('TEST.ARCA · MOCK.XNAS · DEMO.INDEX'),
+      evidence.getByText('TEST.ARCA · MOCK.XNAS · VIX.INDEX'),
     ).toBeVisible();
     fireEvent.click(evidence.getByText(/历史 · 样本外 · report/));
     expect(evidence.getAllByText('0.00000009 USD')[0]).toBeVisible();
     expect(evidence.getAllByText('-0.00000015 bp')[0]).toBeVisible();
     expect(evidence.getAllByText('-0.00000003')[0]).toBeVisible();
-    expect(evidence.getAllByText('DEMO.INDEX')[0]).toBeVisible();
+    expect(evidence.getAllByText('VIX.INDEX')[0]).toBeVisible();
     expect(evidence.getByText(/合成 · 压力测试 · sample/)).toBeVisible();
     change(select, 'report');
     expect(download).toBeEnabled();
@@ -1087,7 +1090,14 @@ it.each([
     if (fault === 'cost') run.metrics.fees_usd = '-2.0';
     if (fault === 'date') run.end = '2025-02-29';
     if (fault === 'development') doc.evidence.development.push('MOCK.XNAS');
-    if (fault === 'input') doc.spec.factors.y.input = 'missing';
+    if (fault === 'input') {
+      doc.spec.factors.y.input = 'missing';
+      const logic = createHash('sha256')
+        .update(renderCanonical(doc.spec))
+        .digest('hex');
+      response.strategy.spec_sha256 = logic;
+      for (const report of doc.evidence.backtests) report.spec_sha256 = logic;
+    }
     response.canonical = renderCanonical(doc);
     response.strategy.content_sha256 = createHash('sha256')
       .update(response.canonical)
@@ -1133,4 +1143,200 @@ it('registers the canonical template and only offers a binding after a successfu
   expect(
     await screen.findByRole('button', { name: '下载绑定请求' }),
   ).toBeDisabled();
+});
+
+it.each([401, 403])(
+  'drops a draft and both downloads after detail denial even when preflight passed (%s)',
+  async (status) => {
+    const { response } = paperTemplate();
+    const { files, click } = interceptJson();
+    let reads = 0;
+    try {
+      mount((_, path) =>
+        path === root
+          ? Response.json({ items: [response.strategy] })
+          : ++reads === 1
+            ? Response.json(response)
+            : failure(status, 'forbidden'),
+      );
+      const { select, change, download } = await inspectTemplate();
+      change(select, 'report');
+      fireEvent.click(download);
+      await screen.findByText(/已清除私有内容/);
+      expect(reads).toBe(2);
+      expect(screen.queryByLabelText('策略正文')).toBeNull();
+      expect(screen.queryByText(/研究模板/)).toBeNull();
+      expect(
+        screen.queryByRole('button', { name: '下载规范 JSON' }),
+      ).toBeNull();
+      expect(screen.queryByLabelText('复用回测组合')).toBeNull();
+      expect(
+        clients[0].getQueryData(['research', 'web', 'paper-strategies']),
+      ).toBeUndefined();
+      expect(files).toHaveLength(0);
+    } finally {
+      click.mockRestore();
+    }
+  },
+);
+
+it('does not keep the approved document if confirmation of a timed-out write is forbidden', async () => {
+  const { calls } = mount((request, path) => {
+    if (path === root + '/validate') return Response.json(view());
+    if (path === lookup) return failure(403, 'forbidden');
+    if (request.method === 'GET') return Response.json({ items: [] });
+    return failure(504, 'timeout');
+  });
+  await validate();
+  fireEvent.click(screen.getByRole('button', { name: '登记此版本' }));
+  await screen.findByText(/已清除私有内容/);
+  expect(
+    calls.filter((c) => c.path === root && c.method === 'POST'),
+  ).toHaveLength(1);
+  expect(calls.filter((c) => c.path === lookup)).toHaveLength(1);
+  expect(screen.queryByLabelText('策略正文')).toBeNull();
+  expect(screen.queryByRole('button', { name: '下载规范 JSON' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '再次核对版本' })).toBeNull();
+});
+
+it('revokes the whole private view on a forbidden catalog refresh', async () => {
+  const { response } = paperTemplate();
+  let catalogs = 0;
+  mount((_, path) =>
+    path !== root
+      ? Response.json(response)
+      : ++catalogs === 1
+        ? Response.json({ items: [response.strategy] })
+        : failure(403, 'forbidden'),
+  );
+  await inspectTemplate();
+  fireEvent.click(screen.getByRole('button', { name: '刷新目录' }));
+  await screen.findByText(/已清除私有内容/);
+  expect(screen.queryByRole('button', { name: '下载规范 JSON' })).toBeNull();
+  expect(screen.queryByLabelText('复用回测组合')).toBeNull();
+  expect(catalogs).toBe(2);
+});
+
+it('rechecks the current administrator before downloading canonical bytes', async () => {
+  const { response } = paperTemplate();
+  const { files, click } = interceptJson();
+  try {
+    const { replaceSession } = mount((_, path) =>
+      Response.json(path === root ? { items: [response.strategy] } : response),
+    );
+    await inspectTemplate();
+    replaceSession();
+    fireEvent.click(screen.getByRole('button', { name: '下载规范 JSON' }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('button', { name: '下载规范 JSON' }),
+      ).toBeNull(),
+    );
+    expect(files).toHaveLength(0);
+  } finally {
+    click.mockRestore();
+  }
+});
+
+it.each([
+  'missing',
+  'conflict',
+  'replaced',
+  'roots',
+  'unsupported',
+  'malformed',
+  'unreachable',
+] as const)(
+  'withdraws the verified preview when binding recheck finds %s',
+  async (fault) => {
+    const { response } = paperTemplate();
+    let reads = 0;
+    const { files, click } = interceptJson();
+    try {
+      mount((_, path) => {
+        if (path === root) return Response.json({ items: [response.strategy] });
+        if (++reads === 1) return Response.json(response);
+        if (fault === 'missing') return failure(404, 'not_found');
+        if (fault === 'conflict') return failure(409, 'paper_version_conflict');
+        if (fault === 'roots')
+          return Response.json({ ...response, supported_index_roots: ['VIX'] });
+        if (fault === 'unsupported')
+          return Response.json({ ...response, supported_index_roots: ['SPX'] });
+        if (fault === 'malformed')
+          return Response.json({
+            ...response,
+            supported_index_roots: ['VIX', 'VIX'],
+          });
+        if (fault === 'unreachable') return failure(503, 'unavailable');
+        const next = paperTemplate();
+        next.doc.evidence.backtests[0].metrics.fees_usd = '0.4';
+        next.response.canonical = renderCanonical(next.doc);
+        next.response.strategy.content_sha256 = createHash('sha256')
+          .update(next.response.canonical)
+          .digest('hex');
+        return Response.json(next.response);
+      });
+      const { select, change, download } = await inspectTemplate();
+      change(select, 'report');
+      fireEvent.click(download);
+      const preview = within(screen.getByRole('region', { name: '版本核对' }));
+      await preview.findByText(
+        fault === 'missing'
+          ? '目录中缺少此版本'
+          : ['unsupported', 'malformed', 'unreachable'].includes(fault)
+            ? '版本待重新核对'
+            : '版本冲突',
+      );
+      expect(preview.queryByText(/上次核验/)).toBeNull();
+      expect(preview.queryByLabelText('复用回测组合')).toBeNull();
+      expect(
+        preview.getByRole('button', { name: '下载规范 JSON' }),
+      ).toBeDisabled();
+      expect(files).toHaveLength(0);
+    } finally {
+      click.mockRestore();
+    }
+  },
+);
+
+it('keeps an earlier v2 preview readable without inferring compiler support', async () => {
+  const { response } = paperTemplate();
+  mount((_, path) =>
+    Response.json(
+      path === root
+        ? { items: [response.strategy] }
+        : { ...response, supported_index_roots: undefined },
+    ),
+  );
+  fireEvent.click(
+    await screen.findByRole('button', { name: '查看 test.minute@1.0.0' }),
+  );
+  await screen.findByText(/服务未提供指数类型范围/);
+  expect(screen.getByRole('region', { name: '研究记录' })).toBeVisible();
+  expect(screen.queryByLabelText('复用回测组合')).toBeNull();
+});
+
+it('uses compiler capabilities for index roles, equity reservations and unsupported contracts', async () => {
+  const { response } = paperTemplate();
+  mount((_, path) =>
+    Response.json(path === root ? { items: [response.strategy] } : response),
+  );
+  const { region, select, change, download } = await inspectTemplate();
+  change(select, 'report');
+  const ack = () => region.getByRole('checkbox');
+  const level = region.getByLabelText(/只读参考 · level/);
+  const target = region.getByLabelText(/交易目标 · target/);
+  for (const value of ['DEMO.INDEX', 'VX-20251217.INDEX', 'VIX.NYSE']) {
+    change(level, value);
+    expect(ack()).toBeDisabled();
+    expect(download).toBeDisabled();
+  }
+  change(level, 'VIX.INDEX');
+  change(target, 'SPX.XNYS');
+  expect(ack()).toBeDisabled();
+  change(target, 'TEST.ARCA');
+  change(level, 'SPX.INDEX');
+  expect(ack()).toBeEnabled();
+  fireEvent.click(ack());
+  expect(download).toBeEnabled();
 });

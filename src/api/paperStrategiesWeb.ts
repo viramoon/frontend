@@ -162,7 +162,12 @@ async function preview(data: PaperStrategyPreview): Promise<PaperPreview> {
       meta.version === rev.version &&
       meta.title === rev.title,
   );
-  const research = await readResearch(doc, canonical, rev);
+  const research = await readResearch(
+    doc,
+    canonical,
+    rev,
+    data.supported_index_roots,
+  );
   ensure(
     risk.max_shares === rev.maxShares &&
       risk.max_position_usd === rev.maxPositionUsd,
