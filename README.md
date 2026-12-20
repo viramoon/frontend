@@ -14,7 +14,7 @@ fertile 的前端界面与 submodule。采用 React + TypeScript + Vite SPA，�
 
 `/options/flow` 通过 W16 订阅所选合约的实时观察，断线后按游标续传，流重置后从快照恢复。通过 W9 按 UTC 区间读取观察和逐笔核验。`/options/exposure` 通过 W8 读取 GEX、OI、期权链与标的的 Nasdaq 场所深度。管理员使用同源会话。服务明确返回 `finance_contract_pending` 时，页面提示「待接入」。`?market=replay` 可浏览带 Fixture 标记的合成数据。[期权页验收](RUNBOOK.md#验证期权页)
 
-管理员打开 [Paper 分钟策略库](src/features/research/README.md#paper-分钟策略库)（`/strategies?library=paper`），可以导入 YAML 或 JSON，核对限额、摘要和本机版本的云盘回执。登记后仍需独立的发布、审批和执行流程。
+管理员打开 [Paper 分钟策略库](src/features/research/README.md#paper-分钟策略库)（`/strategies?library=paper`），可以导入 YAML 或 JSON，核对限额、摘要和本机版本的云盘回执。v2 模板还能核对开发与回测标的，明确选择目标和只读参考后下载绑定请求。登记后仍需独立的发布、审批和执行流程。
 
 `/strategies`、`/factors` 和 `/backtests?view=strategy` 通过 W2b 读取管理员研究数据。上传 YAML 可校验并登记不可变版本，也可直接选择登记版本，再提交配置回测。作业可按原键找回，`?run=<id>` 显示运行清单与模拟成交。`/backtests?job=<id>` 保留历史均线深链，匿名列表按 web 返回的整数游标翻页。`?research=replay` 可使用完整的合成工作流。旧 `/strategies/example` 与 `/backtests?run=fixture-<序号>` 链接继续访问本地合成记录。旧目录的版本深链优先使用可访问的 W2b 登记版本，也可在缺少登记时打开对应合成示例。[研究工作台操作](RUNBOOK.md#验证策略因子与配置回测)
 

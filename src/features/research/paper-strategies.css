@@ -250,3 +250,70 @@
     flex-wrap: wrap;
   }
 }
+
+.paper-evidence,
+.paper-binding,
+.paper-binding fieldset,
+.paper-binding label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.65rem;
+}
+.paper-evidence,
+.paper-binding {
+  border-block-start: 1px solid var(--line);
+  padding-block-start: 1rem;
+  font-size: 0.925rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.paper-evidence h4,
+.paper-binding h4,
+.paper-roles {
+  margin: 0;
+}
+.paper-roles {
+  padding-inline-start: 1.15rem;
+  line-height: 1.8;
+}
+.paper-roles li:first-child {
+  font-weight: 600;
+}
+.paper-run {
+  background: var(--surface-raised);
+  padding: 0.8rem;
+  border-radius: 0.45rem;
+  min-width: 0;
+}
+.paper-run summary span {
+  color: var(--muted);
+  display: block;
+  font-size: 0.825rem;
+  font-variant-numeric: tabular-nums;
+  margin-top: 0.25rem;
+}
+.paper-run .paper-facts,
+.paper-run .paper-digest {
+  padding-block-start: 0.75rem;
+}
+.paper-binding .paper-ack {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+}
+.paper-library .paper-binding input[type='checkbox'] {
+  accent-color: var(--accent);
+  width: 1.05rem;
+  height: 1.05rem;
+  padding: 0;
+  margin: 0.15rem 0 0;
+}
+.paper-binding label {
+  gap: 0.35rem;
+}
+.paper-binding :is(input, select) {
+  box-sizing: border-box;
+  width: 100%;
+}
+.paper-binding button {
+  white-space: normal;
+}

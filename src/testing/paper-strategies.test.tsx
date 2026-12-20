@@ -796,3 +796,341 @@ it.each(['different', 'unavailable', 'missing'] as const)(
     expect(calls.filter((c) => c.path === lookup)).toHaveLength(1);
   },
 );
+
+function renderCanonical(value: unknown) {
+  return JSON.stringify(value, (_key, v: unknown) => {
+    if (v && typeof v === 'object' && !Array.isArray(v)) {
+      const obj = v as Record<string, unknown>;
+      return Object.fromEntries(
+        Object.keys(obj)
+          .sort()
+          .map((k) => [k, obj[k]]),
+      );
+    }
+    return v;
+  });
+}
+function paperTemplate(verified: number | null = 1800000000000) {
+  const base = view('研究模板', verified);
+  const data = JSON.parse(base.canonical);
+  const spec = {
+    inputs: { target: 'etf', market: 'stock', level: 'index' },
+    risk: data.spec.risk,
+    factors: {
+      x: { use: 'return_bps', bars: 11, input: 'market' },
+      y: { use: 'return_bps', bars: 7, input: 'level' },
+    },
+    sleeves: data.spec.sleeves,
+  };
+  spec.sleeves[0].entry.rules[1].factor = 'y';
+  const spec_sha256 = createHash('sha256')
+    .update(renderCanonical(spec))
+    .digest('hex');
+  const instruments = {
+    target: 'TEST.ARCA',
+    market: 'MOCK.XNAS',
+    level: 'DEMO.INDEX',
+  };
+  const run = {
+    id: 'report',
+    kind: 'historical',
+    partition: 'out_of_sample',
+    start: '2025-01-03',
+    end: '2025-01-06',
+    spec_sha256,
+    data_sha256: 'a'.repeat(64),
+    instruments,
+    metrics: {
+      bars: 119,
+      fills: 3,
+      initial_cash_usd: '9000.00',
+      fees_usd: '0.00000009',
+      turnover_usd: '11.11111111',
+      net_return_bps: '-0.00000015',
+      max_drawdown_bps: '0.12340000',
+      slippage_bps: '0.44444444',
+      sharpe: '-0.00000003',
+    },
+  };
+  const evidence = {
+    development: Object.values(instruments),
+    backtests: [
+      run,
+      {
+        ...run,
+        id: 'sample',
+        kind: 'synthetic',
+        partition: 'stress',
+        instruments: { ...instruments, market: 'SAMPLE.XNAS' },
+      },
+    ],
+  };
+  const doc = {
+    apiVersion: 'fertile.finance/paper-strategy/v2',
+    kind: 'PaperStrategy',
+    metadata: data.metadata,
+    spec,
+    evidence,
+  };
+  const canonical = renderCanonical(doc);
+  const strategy = {
+    ...base.strategy,
+    instrument_id: undefined,
+    spec_sha256,
+    reference_count: 2,
+    backtest_count: 2,
+    factor_count: 2,
+    content_sha256: createHash('sha256').update(canonical).digest('hex'),
+  };
+  return { doc, response: { strategy, canonical } };
+}
+
+function interceptJson() {
+  const files: Blob[] = [];
+  vi.stubGlobal(
+    'URL',
+    class extends URL {
+      static createObjectURL(file: Blob) {
+        files.push(file);
+        return 'blob:test';
+      }
+      static revokeObjectURL() {}
+    },
+  );
+  const click = vi
+    .spyOn(HTMLAnchorElement.prototype, 'click')
+    .mockImplementation(() => {});
+  async function read(file: Blob) {
+    const reader = new FileReader();
+    const contents = new Promise<string>((done, fail) => {
+      reader.onload = () => done(String(reader.result));
+      reader.onerror = () => fail(new Error('blob'));
+    });
+    reader.readAsText(file);
+    return JSON.parse(await contents);
+  }
+  return { files, click, read };
+}
+
+async function inspectTemplate() {
+  fireEvent.click(
+    await screen.findByRole('button', { name: '查看 test.minute@1.0.0' }),
+  );
+  const region = within(
+    await screen.findByRole('region', { name: '准备运行绑定' }),
+  );
+  const select = region.getByLabelText('复用回测组合');
+  const download = region.getByRole('button', { name: '下载绑定请求' });
+  const change = (box: HTMLElement, value: string) =>
+    fireEvent.change(box, { target: { value } });
+  return { region, select, download, change };
+}
+
+it('renders all v2 evidence with exact metrics, then binds an explicitly selected complete assignment', async () => {
+  const { doc, response } = paperTemplate();
+  const { files, read, click } = interceptJson();
+  try {
+    const { calls } = mount((_, path) =>
+      Response.json(path === root ? { items: [response.strategy] } : response),
+    );
+    const { select, download, change } = await inspectTemplate();
+    expect(download).toBeDisabled();
+    const evidence = within(screen.getByRole('region', { name: '研究记录' }));
+    expect(
+      evidence.getByText('TEST.ARCA · MOCK.XNAS · DEMO.INDEX'),
+    ).toBeVisible();
+    fireEvent.click(evidence.getByText(/历史 · 样本外 · report/));
+    expect(evidence.getAllByText('0.00000009 USD')[0]).toBeVisible();
+    expect(evidence.getAllByText('-0.00000015 bp')[0]).toBeVisible();
+    expect(evidence.getAllByText('-0.00000003')[0]).toBeVisible();
+    expect(evidence.getAllByText('DEMO.INDEX')[0]).toBeVisible();
+    expect(evidence.getByText(/合成 · 压力测试 · sample/)).toBeVisible();
+    change(select, 'report');
+    expect(download).toBeEnabled();
+    fireEvent.click(download);
+    await waitFor(() => expect(files).toHaveLength(1));
+    expect(await read(files[0])).toEqual({
+      apiVersion: 'fertile.finance/paper-binding/v1',
+      kind: 'PaperBinding',
+      id: response.strategy.id,
+      version: response.strategy.version,
+      strategy_sha256: response.strategy.content_sha256,
+      instruments: doc.evidence.backtests[0].instruments,
+      backtest_id: 'report',
+    });
+    expect(calls.filter((r) => r.path === lookup)).toHaveLength(2);
+    expect(calls.every((r) => r.method === 'GET')).toBe(true);
+    expect(localStorage.length + sessionStorage.length).toBe(0);
+  } finally {
+    click.mockRestore();
+  }
+});
+
+it('invalidates synthetic confirmation and the evidence ID on any role edit, including a duplicate ticker', async () => {
+  const { response } = paperTemplate();
+  const { files, read, click } = interceptJson();
+  try {
+    mount((_, path) =>
+      Response.json(path === root ? { items: [response.strategy] } : response),
+    );
+    const { region, select, change, download } = await inspectTemplate();
+    change(select, 'sample');
+    expect(download).toBeDisabled();
+    const ok = region.getByRole('checkbox');
+    fireEvent.click(ok);
+    fireEvent.click(download);
+    await waitFor(() => expect(files).toHaveLength(1));
+    expect((await read(files[0])).backtest_id).toBe('sample');
+    const market = region.getByLabelText(/只读参考 · market/);
+    change(market, 'TEST.NYSE');
+    expect(ok).not.toBeChecked();
+    expect(ok).toBeDisabled();
+    expect(download).toBeDisabled();
+    change(market, 'other.xnas');
+    expect(select).toHaveValue('');
+    expect(download).toBeDisabled();
+    fireEvent.click(ok);
+    fireEvent.click(download);
+    await waitFor(() => expect(files).toHaveLength(2));
+    expect(await read(files[1])).toMatchObject({
+      instruments: { market: 'OTHER.XNAS' },
+      backtest_id: null,
+    });
+  } finally {
+    click.mockRestore();
+  }
+});
+
+it.each(['stale', 'conflict', 'session', 'refresh'] as const)(
+  'blocks draft export when the version or session changes during verification (%s)',
+  async (fault) => {
+    const { response } = paperTemplate();
+    let reads = 0;
+    let catalogs = 0;
+    const refresh = delayedResponse();
+    const pending = delayedResponse();
+    const { files, click } = interceptJson();
+    try {
+      const { replaceSession } = mount((_, path) => {
+        if (path === root)
+          return ++catalogs === 1
+            ? Response.json({ items: [response.strategy] })
+            : refresh.pending;
+        return ++reads === 1 ? Response.json(response) : pending.pending;
+      });
+      const { select, change, download } = await inspectTemplate();
+      change(select, 'report');
+      fireEvent.click(download);
+      await waitFor(() => expect(reads).toBe(2));
+      if (fault === 'session') replaceSession();
+      if (fault === 'refresh') {
+        act(() => {
+          focusManager.setFocused(false);
+          focusManager.setFocused(true);
+        });
+        await waitFor(() =>
+          expect(
+            screen.queryByRole('region', { name: '准备运行绑定' }),
+          ).toBeNull(),
+        );
+        refresh.resolve(Response.json({ items: [response.strategy] }));
+        const after = await screen.findByLabelText('复用回测组合');
+        expect(after).toHaveValue('');
+        expect(after).toBeDisabled();
+      }
+      pending.resolve(
+        fault === 'conflict'
+          ? failure(409, 'paper_version_conflict')
+          : Response.json(
+              fault === 'stale' ? paperTemplate(null).response : response,
+            ),
+      );
+      await waitFor(() =>
+        expect(screen.queryByText('正在复核绑定版本…')).toBeNull(),
+      );
+      expect(files).toHaveLength(0);
+      if (fault !== 'refresh')
+        expect(
+          screen.queryByRole('region', { name: '准备运行绑定' }),
+        ).toBeNull();
+      else {
+        expect(await screen.findByText(/目录正在更新/)).toBeVisible();
+        expect(
+          screen.getByRole('button', { name: '下载绑定请求' }),
+        ).toBeDisabled();
+      }
+    } finally {
+      click.mockRestore();
+      focusManager.setFocused(undefined);
+    }
+  },
+);
+
+it.each([
+  'logic',
+  'count',
+  'record',
+  'assignment',
+  'cost',
+  'date',
+  'development',
+  'input',
+] as const)(
+  'refuses mismatched research evidence even with a fresh document hash (%s)',
+  async (fault) => {
+    const { response, doc } = paperTemplate();
+    const run = doc.evidence.backtests[0];
+    if (fault === 'logic') response.strategy.spec_sha256 = '0'.repeat(64);
+    if (fault === 'count') response.strategy.reference_count = 0;
+    if (fault === 'record') run.spec_sha256 = '0'.repeat(64);
+    if (fault === 'assignment') run.instruments.market = 'TEST.XNAS';
+    if (fault === 'cost') run.metrics.fees_usd = '-2.0';
+    if (fault === 'date') run.end = '2025-02-29';
+    if (fault === 'development') doc.evidence.development.push('MOCK.XNAS');
+    if (fault === 'input') doc.spec.factors.y.input = 'missing';
+    response.canonical = renderCanonical(doc);
+    response.strategy.content_sha256 = createHash('sha256')
+      .update(response.canonical)
+      .digest('hex');
+    mount((_, path) =>
+      Response.json(path === root ? { items: [response.strategy] } : response),
+    );
+    fireEvent.click(
+      await screen.findByRole('button', { name: '查看 test.minute@1.0.0' }),
+    );
+    expect(await screen.findByText(/无法核对服务返回的策略/)).toBeVisible();
+    expect(screen.queryByText(/MOCK.XNAS/)).toBeNull();
+    expect(screen.queryByRole('button', { name: '下载绑定请求' })).toBeNull();
+  },
+);
+
+it('registers the canonical template and only offers a binding after a successful receipt', async () => {
+  let saved = false;
+  let receipt = false;
+  const { response } = paperTemplate(null);
+  const { calls } = mount((req, path) => {
+    if (path === root + '/validate') return Response.json(response);
+    if (req.method === 'POST') {
+      saved = true;
+      return Response.json(response.strategy);
+    }
+    return Response.json({
+      items: saved
+        ? [receipt ? paperTemplate().response.strategy : response.strategy]
+        : [],
+    });
+  });
+  await validate();
+  expect(screen.queryByRole('button', { name: '下载绑定请求' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '登记此版本' }));
+  await screen.findByRole('button', { name: '查看 test.minute@1.0.0' });
+  expect(screen.queryByRole('button', { name: '下载绑定请求' })).toBeNull();
+  expect(
+    calls.find((r) => r.method === 'POST' && r.path === root)?.body,
+  ).toEqual({ format: 'json', content: response.canonical });
+  receipt = true;
+  fireEvent.click(screen.getByRole('button', { name: '刷新目录' }));
+  expect(
+    await screen.findByRole('button', { name: '下载绑定请求' }),
+  ).toBeDisabled();
+});

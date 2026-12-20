@@ -25,9 +25,13 @@ import type {
   PaperStrategyVersion,
 } from './generated/types.gen';
 
-function ensure(condition: unknown): asserts condition {
-  if (!condition) throw new Error('Invalid PaperStrategy response');
-}
+import {
+  ensure,
+  record,
+  sha256,
+  readResearch,
+  templateInfo,
+} from './paperResearch';
 
 function positive(value: unknown, max: number): value is number {
   return (
@@ -58,10 +62,20 @@ function revision(v: PaperStrategyVersion): PaperRevision {
       // strips U+FEFF, which would invalidate an entire otherwise valid list.
       /\P{White_Space}/u.test(v.title) &&
       !/\p{Cc}/u.test(v.title) &&
-      Array.from(v.title).length <= 128 &&
-      typeof v.instrument_id === 'string',
+      Array.from(v.title).length <= 128,
   );
   ensure(v.asset === 'stock' || v.asset === 'etf');
+  const template =
+    v.instrument_id == null
+      ? templateInfo(v.spec_sha256, v.reference_count, v.backtest_count)
+      : undefined;
+  if (!template)
+    ensure(
+      typeof v.instrument_id === 'string' &&
+        v.spec_sha256 == null &&
+        v.reference_count == null &&
+        v.backtest_count == null,
+    );
   ensure(
     positive(v.factor_count, 24) &&
       positive(v.sleeve_count, 8) &&
@@ -80,7 +94,8 @@ function revision(v: PaperStrategyVersion): PaperRevision {
     version: v.version,
     contentSha256: v.content_sha256,
     title: v.title,
-    instrument: v.instrument_id,
+    instrument: v.instrument_id ?? null,
+    ...(template ? { template } : {}),
     asset: v.asset,
     factors: v.factor_count,
     sleeves: v.sleeve_count,
@@ -89,11 +104,6 @@ function revision(v: PaperStrategyVersion): PaperRevision {
     maxPositionUsd: v.max_position_usd,
     verifiedAt: v.verified_at_ms ?? null,
   };
-}
-
-function record(x: unknown): Record<string, unknown> {
-  ensure(typeof x === 'object' && x !== null && !Array.isArray(x));
-  return x as Record<string, unknown>;
 }
 
 function vote(raw: unknown, factors: Record<string, unknown>): PaperVote {
@@ -108,7 +118,7 @@ function vote(raw: unknown, factors: Record<string, unknown>): PaperVote {
     rules: rules.map((rule: unknown): PaperVote['rules'][number] => {
       const { factor, op, threshold } = record(rule);
       ensure(typeof factor === 'string' && Object.hasOwn(factors, factor));
-      const { use: method, bars } = record(factors[factor]);
+      const { use: method, bars, input } = record(factors[factor]);
       ensure(typeof method === 'string' && positive(bars, 240));
       ensure(
         op === 'gt' ||
@@ -122,7 +132,14 @@ function vote(raw: unknown, factors: Record<string, unknown>): PaperVote {
         typeof threshold === 'string' &&
           /^-?\d{1,10}(\.\d{1,8})?$/.test(threshold),
       );
-      return { factor, op, threshold, method, bars };
+      return {
+        factor,
+        op,
+        threshold,
+        method,
+        bars,
+        ...(typeof input === 'string' ? { input } : {}),
+      };
     }),
   };
 }
@@ -134,26 +151,18 @@ async function preview(data: PaperStrategyPreview): Promise<PaperPreview> {
   ensure(typeof canonical === 'string');
   const bytes = new TextEncoder().encode(canonical);
   ensure(bytes.length > 0 && bytes.length <= paperDocumentBytes);
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
-  ensure(
-    Array.from(new Uint8Array(digest), (n) =>
-      n.toString(16).padStart(2, '0'),
-    ).join('') === rev.contentSha256,
-  );
+  ensure((await sha256(bytes)) === rev.contentSha256);
   const doc = record(JSON.parse(canonical));
   const meta = record(doc.metadata);
   const spec = record(doc.spec);
   const risk = record(spec.risk);
-  ensure(
-    doc.kind === 'PaperStrategy' &&
-      doc.apiVersion === 'fertile.finance/paper-strategy/v1',
-  );
+  ensure(doc.kind === 'PaperStrategy');
   ensure(
     meta.id === rev.id &&
       meta.version === rev.version &&
       meta.title === rev.title,
   );
-  ensure(spec.instrument_id === rev.instrument && spec.asset === rev.asset);
+  const research = await readResearch(doc, canonical, rev);
   ensure(
     risk.max_shares === rev.maxShares &&
       risk.max_position_usd === rev.maxPositionUsd,
@@ -219,6 +228,7 @@ async function preview(data: PaperStrategyPreview): Promise<PaperPreview> {
   );
   return {
     revision: rev,
+    ...(research ? { research } : {}),
     canonical,
     sessionEntries: risk.max_entries_per_session,
     drawdownBps: risk.max_drawdown_bps,

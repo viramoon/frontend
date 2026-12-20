@@ -1,11 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { WebRequestError } from '../../api';
-import { adminWriteSignal } from '../../api/adminWeb';
+import { adminWriteSignal, hasAdminProduct } from '../../api/adminWeb';
+import { bindingJson } from '../../domain/research/paperBinding';
+import { ResearchEvidence, PaperBindingDraft } from './PaperResearch';
 import { validationDiagnostic } from '../../api/researchWeb';
 import {
   matchesRevision,
   paperDocumentBytes,
+  type PaperAssignment,
   type PaperDocument,
   type PaperLibrary,
   type PaperPreview,
@@ -82,13 +85,13 @@ function loadFile(file: File): Promise<string> {
   });
 }
 
-function download(plan: PaperPreview) {
+function download(content: string, name: string) {
   const link = document.createElement('a');
   const url = URL.createObjectURL(
-    new Blob([plan.canonical], { type: 'application/json' }),
+    new Blob([content], { type: 'application/json' }),
   );
   link.href = url;
-  link.download = plan.revision.contentSha256 + '.json';
+  link.download = name;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
@@ -122,16 +125,19 @@ function VoteRules({ label, vote }: { label: string; vote: PaperVote }) {
         {label} {vote.atLeast} / {vote.rules.length} 票
       </summary>
       <ol className="paper-rules">
-        {vote.rules.map(({ factor, op, threshold, method, bars }, index) => (
-          <li key={index}>
-            <code>
-              {factor} {comparisons[op]} {threshold} bp
-            </code>
-            <span>
-              {method} · {bars} 分钟
-            </span>
-          </li>
-        ))}
+        {vote.rules.map(
+          ({ factor, op, threshold, method, bars, input }, index) => (
+            <li key={index}>
+              <code>
+                {factor} {comparisons[op]} {threshold} bp
+              </code>
+              <span>
+                {input && input + ' · '}
+                {method} · {bars} 分钟
+              </span>
+            </li>
+          ),
+        )}
       </ol>
     </details>
   );
@@ -141,7 +147,12 @@ function Summary({ view }: { view: View }) {
   const { plan, state } = view;
   const r = plan.revision;
   const facts = [
-    ['标的', r.instrument + ' · ' + (r.asset === 'etf' ? 'ETF' : '股票')],
+    [
+      r.template ? '目标类型' : '标的',
+      (r.instrument ?? '运行时绑定') +
+        ' · ' +
+        (r.asset === 'etf' ? 'ETF' : '股票'),
+    ],
     ['预热', r.warmup + ' 分钟'],
     ['因子 / 子策略', r.factors + ' / ' + r.sleeves],
     ['仓位上限', r.maxShares + ' 股'],
@@ -168,6 +179,9 @@ function Summary({ view }: { view: View }) {
           </div>
         ))}
       </dl>
+      {plan.research && (
+        <ResearchEvidence research={plan.research} revision={r} />
+      )}
       <details>
         <summary>开盘与行情限制</summary>
         <p className="job-note">
@@ -448,6 +462,48 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
     }
   }
 
+  const binding =
+    summary?.state === 'stored' &&
+    summary.plan.research &&
+    summary.plan.revision.verifiedAt !== null &&
+    canRegister
+      ? summary.plan
+      : undefined;
+
+  function downloadRequest(values: PaperAssignment, backtestId: string | null) {
+    if (!binding) return;
+    const expected = binding.revision;
+    const prior = catalogRequest.current;
+    void run('正在复核绑定版本…', async (signal) => {
+      const { plan, checkedThrough } = await readVersion(expected, signal);
+      if (signal.aborted) return;
+      if (
+        !matchesRevision(expected, plan.revision) ||
+        plan.canonical !== binding.canonical
+      ) {
+        setBlockedThrough(catalogRequest.current);
+        setError('策略已变更，请刷新目录后重新核对。');
+        return;
+      }
+      if (!(await hasAdminProduct('strategy_research', signal)))
+        throw new WebRequestError(403, 'Forbidden');
+      if (signal.aborted) return;
+      if (catalogRequest.current !== prior) {
+        setError('目录正在更新，请重新核对组合。');
+        return;
+      }
+      show({ state: 'stored', plan }, checkedThrough);
+      if (plan.revision.verifiedAt === null) {
+        setError('此版本缺少云盘核验，请等待重新核验。');
+        return;
+      }
+      download(
+        bindingJson(expected, values, backtestId),
+        expected.contentSha256 + '.binding.json',
+      );
+    });
+  }
+
   const listRequest = catalog.data?.request ?? 0;
   const rows = catalog.data?.rows
     .map((row) => {
@@ -459,7 +515,7 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
         : row;
     })
     .filter((r) =>
-      [r.title, r.id, r.instrument, r.version]
+      [r.title, r.id, r.instrument ?? '模板', r.version]
         .join(' ')
         .toLowerCase()
         .includes(search.trim().toLowerCase()),
@@ -476,7 +532,7 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
         <section className="backtest-panel research-stack">
           <div className="panel-heading research-panel-heading">
             <h2>导入策略</h2>
-            <span className="job-note">PaperStrategy v1</span>
+            <span className="job-note">PaperStrategy v1 / v2</span>
           </div>
           <form
             className="research-form"
@@ -609,6 +665,20 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
           {view && summary && (
             <>
               <Summary view={summary} />
+              {binding?.research ? (
+                <PaperBindingDraft
+                  key={binding.revision.contentSha256 + ':' + listRequest}
+                  research={binding.research}
+                  busy={!!busy}
+                  onDownload={downloadRequest}
+                />
+              ) : (
+                summary.plan.research && (
+                  <p className="job-note">
+                    登记后，请等待云盘核验并刷新目录，核对无冲突后即可准备绑定。
+                  </p>
+                )
+              )}
               {summary.state === 'stored' && catalog.isError && (
                 <p className="job-note">
                   目录刷新失败，显示上次成功读取的状态。
@@ -648,7 +718,12 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
                 <button
                   type="button"
                   disabled={!!busy || !!warning}
-                  onClick={() => download(view.plan)}
+                  onClick={() =>
+                    download(
+                      view.plan.canonical,
+                      view.plan.revision.contentSha256 + '.json',
+                    )
+                  }
                 >
                   下载规范 JSON
                 </button>
@@ -705,7 +780,13 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
                   </code>
                 </div>
                 <div>
-                  {row.instrument}
+                  {row.template
+                    ? '模板 · ' +
+                      row.template.referenceCount +
+                      ' 个参考 · ' +
+                      row.template.backtestCount +
+                      ' 次回测'
+                    : row.instrument}
                   <span>
                     {row.factors} 个因子 · {row.sleeves} 个子策略
                   </span>

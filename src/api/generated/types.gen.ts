@@ -2385,13 +2385,22 @@ export type PaperStrategyPreview = {
 
 export type PaperStrategyVersion = {
     asset: string;
+    backtest_count?: number | null;
     content_sha256: string;
     factor_count: number;
     id: string;
-    instrument_id: string;
+    /**
+     * Only legacy plans carry a fixed instrument.
+     */
+    instrument_id?: string | null;
     max_position_usd: string;
     max_shares: number;
+    reference_count?: number | null;
     sleeve_count: number;
+    /**
+     * Digest of the reusable logic, independent of research metadata.
+     */
+    spec_sha256?: string | null;
     title: string;
     /**
      * Last verified read of this exact object, not an activation or a lease.

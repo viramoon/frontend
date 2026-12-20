@@ -4,7 +4,12 @@ export const paperDocumentBytes = 32 * 1024;
 export type PaperDocument = { format: 'json' | 'yaml'; content: string };
 export type PaperRevision = Revision & {
   title: string;
-  instrument: string;
+  instrument: string | null;
+  template?: {
+    specSha256: string;
+    referenceCount: number;
+    backtestCount: number;
+  };
   asset: 'stock' | 'etf';
   factors: number;
   sleeves: number;
@@ -18,6 +23,7 @@ export type PaperVote = {
   atLeast: number;
   rules: {
     factor: string;
+    input?: string;
     method: string;
     bars: number;
     op: 'gt' | 'gte' | 'lt' | 'lte' | 'cross_up' | 'cross_down';
@@ -25,7 +31,39 @@ export type PaperVote = {
   }[];
 };
 
+export type PaperAsset = 'stock' | 'etf' | 'index';
+export type PaperInputs = Record<string, PaperAsset>;
+export type PaperAssignment = Record<string, string>;
+
+export type PaperBacktest = {
+  id: string;
+  kind: 'synthetic' | 'historical';
+  partition: 'train' | 'validation' | 'out_of_sample' | 'stress';
+  start: string;
+  end: string;
+  instruments: PaperAssignment;
+  dataSha256: string;
+  metrics: {
+    bars: number;
+    fills: number;
+    initialCashUsd: string;
+    turnoverUsd: string;
+    feesUsd: string;
+    netReturnBps: string;
+    maxDrawdownBps: string;
+    sharpe?: string;
+    slippageBps?: string;
+  };
+};
+
+export type PaperResearch = {
+  inputs: PaperInputs;
+  development: string[];
+  backtests: PaperBacktest[];
+};
+
 export type PaperPreview = {
+  research?: PaperResearch;
   revision: PaperRevision;
   canonical: string;
   sessionEntries: number;
@@ -75,6 +113,9 @@ export function matchesRevision(
     expected.contentSha256 === actual.contentSha256 &&
     expected.title === actual.title &&
     expected.instrument === actual.instrument &&
+    expected.template?.specSha256 === actual.template?.specSha256 &&
+    expected.template?.referenceCount === actual.template?.referenceCount &&
+    expected.template?.backtestCount === actual.template?.backtestCount &&
     expected.asset === actual.asset &&
     expected.factors === actual.factors &&
     expected.sleeves === actual.sleeves &&
