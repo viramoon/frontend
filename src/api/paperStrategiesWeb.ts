@@ -11,6 +11,7 @@ import {
 import {
   adminMutationHeaders,
   adminWriteSignal,
+  hasAdminProduct,
   privateOptions,
 } from './adminWeb';
 import {
@@ -263,8 +264,17 @@ export const paperStrategiesWeb: PaperLibrary = {
     return rows;
   },
   async read({ id, version }: Version, signal) {
+    // Another tab can replace an HttpOnly cookie while a write is in flight.
+    // Recheck the session before sending the old document's identifier.
+    const options = readOptions(signal);
+    const authorized = await hasAdminProduct(
+      'strategy_research',
+      options.signal,
+    );
+    options.signal.throwIfAborted();
+    if (!authorized) throw new WebRequestError(403, 'Forbidden');
     const { data } = await paperStrategyVersion({
-      ...readOptions(signal),
+      ...options,
       path: { id, version },
     });
     const view = await preview(data);

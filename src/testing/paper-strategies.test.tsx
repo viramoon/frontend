@@ -1,7 +1,12 @@
 import '@testing-library/jest-dom/vitest';
 import { createHash, webcrypto } from 'node:crypto';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
+  focusManager,
+  QueryClient,
+  QueryClientProvider,
+} from '@tanstack/react-query';
+import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -560,6 +565,61 @@ it('keeps a newer detail receipt when an earlier catalog arrives late', async ()
   expect(preview.queryByText('待核验')).toBeNull();
 });
 
+it.each(['verified', 'missing'] as const)(
+  'honors a newer catalog on focus while a detail read is pending (%s)',
+  async (status) => {
+    const detail = delayedResponse();
+    const prior = view(
+      '合成场景',
+      status === 'verified' ? null : 1800000000000,
+    );
+    let reads = 0;
+    const { calls } = mount((_, path) => {
+      if (path === lookup) return detail.pending;
+      if (++reads === 1) return Response.json({ items: [prior.strategy] });
+      return Response.json({
+        items:
+          status === 'missing'
+            ? []
+            : [view('合成场景', 1800000000000).strategy],
+      });
+    });
+    fireEvent.click(
+      await screen.findByRole('button', { name: '查看 test.minute@1.0.0' }),
+    );
+    await waitFor(() =>
+      expect(calls.some((c) => c.path === lookup)).toBe(true),
+    );
+    try {
+      act(() => {
+        focusManager.setFocused(false);
+        focusManager.setFocused(true);
+      });
+      const catalog = within(
+        screen.getByRole('region', { name: '分钟策略目录' }),
+      );
+      await catalog.findByText(
+        status === 'missing' ? /还没有登记/ : /上次核验/,
+      );
+      detail.resolve(Response.json(prior));
+      const preview = within(screen.getByRole('region', { name: '版本核对' }));
+      await preview.findByText(
+        status === 'missing' ? /未找到预览版本/ : /上次核验/,
+      );
+      expect(preview.queryByText('待核验')).toBeNull();
+      if (status === 'missing') {
+        expect(preview.queryByText('本机已登记')).toBeNull();
+        expect(preview.queryByText(/上次核验/)).toBeNull();
+        expect(
+          preview.getByRole('button', { name: '下载规范 JSON' }),
+        ).toBeDisabled();
+      }
+    } finally {
+      focusManager.setFocused(undefined);
+    }
+  },
+);
+
 it('keeps the latest receipt across failure and withdraws it when the document changes or disappears', async () => {
   const doc = view('合成场景', 1800000000000);
   let reads = 0;
@@ -614,3 +674,70 @@ it('preserves explicit replay modes without carrying unrelated search parameters
     route + '&market=replay&calendar=replay',
   );
 });
+
+it.each(['inspect', 'after-write'] as const)(
+  'rechecks the cookie before sending a document identifier (%s)',
+  async (action) => {
+    const { calls, replaceSession } = mount((request, path) => {
+      if (path === root + '/validate' || path === lookup)
+        return Response.json(view());
+      if (request.method === 'GET')
+        return Response.json({ items: [view().strategy] });
+      // Simulate a second tab signing in after the first tab sent its POST.
+      replaceSession();
+      return failure(504, 'timeout');
+    });
+    if (action === 'inspect') {
+      const inspect = await screen.findByRole('button', {
+        name: '查看 test.minute@1.0.0',
+      });
+      fireEvent.change(screen.getByLabelText('策略正文'), {
+        target: { value: input },
+      });
+      replaceSession();
+      fireEvent.click(inspect);
+    } else {
+      await validate();
+      fireEvent.click(screen.getByRole('button', { name: '登记此版本' }));
+    }
+    await waitFor(() =>
+      expect(screen.getByLabelText('策略正文')).toHaveValue(''),
+    );
+    expect(
+      calls.filter((c) => c.path === root && c.method === 'POST'),
+    ).toHaveLength(action === 'inspect' ? 0 : 1);
+    expect(calls.filter((c) => c.path === lookup)).toHaveLength(0);
+    expect(screen.queryByText(/确认本机登记成功/)).toBeNull();
+  },
+);
+
+it.each(['different', 'unavailable', 'missing'] as const)(
+  'requires a fresh catalog before a revalidated draft can be registered after an unresolved write (%s)',
+  async (result) => {
+    const { calls } = mount((request, path) => {
+      if (path === root + '/validate') return Response.json(view());
+      if (path === lookup) {
+        if (result === 'different') return Response.json(view('其他'));
+        if (result === 'missing') return failure(404, 'paper_version_missing');
+        return failure(503, 'unavailable');
+      }
+      if (request.method === 'GET') return Response.json({ items: [] });
+      return result === 'missing'
+        ? failure(504, 'timeout')
+        : failure(409, 'paper_version_conflict');
+    });
+    await validate();
+    fireEvent.click(screen.getByRole('button', { name: '登记此版本' }));
+    await screen.findByText(result === 'different' ? '版本冲突' : '登记待核对');
+    await validate();
+    const save = screen.getByRole('button', { name: '登记此版本' });
+    expect(save).toBeDisabled();
+    fireEvent.click(save);
+    fireEvent.click(screen.getByRole('button', { name: '刷新目录' }));
+    await waitFor(() => expect(save).toBeEnabled());
+    expect(
+      calls.filter((c) => c.path === root && c.method === 'POST'),
+    ).toHaveLength(1);
+    expect(calls.filter((c) => c.path === lookup)).toHaveLength(1);
+  },
+);

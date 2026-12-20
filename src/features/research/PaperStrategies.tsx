@@ -234,7 +234,7 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
   const operation = useRef<AbortController | null>(null);
   const preview = useRef<HTMLElement>(null);
   const catalogRequest = useRef(0);
-  const [conflictThrough, setConflictThrough] = useState<number>();
+  const [blockedThrough, setBlockedThrough] = useState<number>();
   const size = new TextEncoder().encode(draft).length;
   const catalog = useQuery({
     queryKey: ['research', 'web', 'paper-strategies'],
@@ -249,8 +249,8 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
   // A read that started before a detail conflict cannot clear that conflict.
   // Re-fetching a failed list may also reset its error before any data arrives.
   const needsRefresh =
-    conflictThrough !== undefined &&
-    (catalog.data?.request ?? 0) <= conflictThrough;
+    blockedThrough !== undefined &&
+    (catalog.data?.request ?? 0) <= blockedThrough;
   const canRegister =
     catalog.isSuccess && catalog.fetchStatus === 'idle' && !needsRefresh;
   useEffect(() => () => operation.current?.abort(), []);
@@ -285,8 +285,8 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
     }
   }
 
-  function show(next: View) {
-    setView({ ...next, checkedThrough: catalogRequest.current });
+  function show(next: View, checkedThrough = catalogRequest.current) {
+    setView({ ...next, checkedThrough });
     preview.current?.focus();
   }
 
@@ -321,8 +321,12 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
     });
   }
 
-  function stored(plan: PaperPreview, message: string) {
-    show({ plan, state: 'stored' });
+  function stored(
+    plan: PaperPreview,
+    message: string,
+    checkedThrough?: number,
+  ) {
+    show({ plan, state: 'stored' }, checkedThrough);
     setNote(message);
     void catalog.refetch();
   }
@@ -332,23 +336,31 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
       return await library.read(revision, signal);
     } catch (reason) {
       if (!signal.aborted && isLibraryConflict(reason))
-        setConflictThrough(catalogRequest.current);
+        setBlockedThrough(catalogRequest.current);
       throw reason;
     }
   }
 
   async function recover(plan: PaperPreview, signal: AbortSignal) {
+    const checkedThrough = catalogRequest.current;
     try {
       const actual = await readVersion(plan.revision, signal);
       if (signal.aborted) return;
       if (matchesRevision(plan.revision, actual.revision)) {
-        stored(actual, '已读回相同版本和摘要，确认本机登记成功。');
+        stored(
+          actual,
+          '已读回相同版本和摘要，确认本机登记成功。',
+          checkedThrough,
+        );
       } else {
+        setBlockedThrough(catalogRequest.current);
         show({ plan, state: 'conflict' });
         setError('同一版本已有其他内容。请递增版本后重新校验。');
       }
     } catch (reason) {
       if (signal.aborted) return;
+      // Revalidating the draft alone must not clear an unresolved write.
+      setBlockedThrough(catalogRequest.current);
       show({ plan, state: 'unconfirmed' });
       setError(
         isLibraryConflict(reason)
@@ -377,14 +389,15 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
   function inspect(revision: PaperRevision) {
     reset();
     void run('正在读取版本…', async (signal) => {
+      const checkedThrough = catalogRequest.current;
       const plan = await readVersion(revision, signal);
       if (signal.aborted) return;
       if (!matchesRevision(revision, plan.revision)) {
-        setConflictThrough(catalogRequest.current);
+        setBlockedThrough(catalogRequest.current);
         setError('目录与版本摘要不一致，请刷新目录后核对。');
         return;
       }
-      show({ plan, state: 'stored' });
+      show({ plan, state: 'stored' }, checkedThrough);
     });
   }
 
@@ -572,7 +585,7 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
               {view.state === 'validated' && !canRegister && (
                 <p className="job-note">
                   {needsRefresh
-                    ? '版本读取出现冲突，请核对来源并刷新目录后再登记。'
+                    ? '请先核对版本和上次登记结果，刷新目录后再登记。'
                     : '本机目录成功读取后才能登记。'}
                 </p>
               )}
