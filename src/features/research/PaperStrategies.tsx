@@ -1,11 +1,19 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { WebRequestError } from '../../api';
-import { adminWriteSignal } from '../../api/adminWeb';
+import {
+  adminWriteSignal,
+  hasAdminProduct,
+  recheckAdminSession,
+} from '../../api/adminWeb';
+import { OperationError } from '../../domain/operations';
+import { bindingJson } from '../../domain/research/paperBinding';
+import { ResearchEvidence, PaperBindingDraft } from './PaperResearch';
 import { validationDiagnostic } from '../../api/researchWeb';
 import {
   matchesRevision,
   paperDocumentBytes,
+  type PaperAssignment,
   type PaperDocument,
   type PaperLibrary,
   type PaperPreview,
@@ -17,7 +25,13 @@ import './paper-strategies.css';
 
 type View = {
   plan: PaperPreview;
-  state: 'validated' | 'stored' | 'unconfirmed' | 'conflict' | 'missing';
+  state:
+    | 'validated'
+    | 'stored'
+    | 'unconfirmed'
+    | 'conflict'
+    | 'missing'
+    | 'unavailable';
 };
 
 const captions = {
@@ -26,9 +40,20 @@ const captions = {
   unconfirmed: '登记待核对',
   conflict: '版本冲突',
   missing: '目录中缺少此版本',
+  unavailable: '版本待重新核对',
 };
 
 const conflictNotice = '本机策略库中存在同版本冲突。请暂停发布并核对来源。';
+
+const catalogKey = ['research', 'web', 'paper-strategies'] as const;
+
+function accessDenied(error: unknown) {
+  return (
+    (error instanceof WebRequestError &&
+      (error.status === 401 || error.status === 403)) ||
+    (error instanceof OperationError && error.code === 'forbidden')
+  );
+}
 
 function isLibraryConflict(error: unknown) {
   return (
@@ -36,6 +61,10 @@ function isLibraryConflict(error: unknown) {
     error.status === 409 &&
     error.code === 'paper_version_conflict'
   );
+}
+
+function versionKey(revision: PaperRevision) {
+  return revision.id + '@' + revision.version;
 }
 
 function displayTitle(row: PaperRevision) {
@@ -53,8 +82,6 @@ function diagnostic(error: unknown) {
   }
   if (error instanceof WebRequestError) {
     if (error.status === 413) return '正文不能超过 32 KiB。';
-    if (error.status === 401 || error.status === 403)
-      return '管理员授权已失效，请重新登录。';
     if (error.status === 429) return '请求过于频繁，请稍后再试。';
     if (error.code === 'paper_library_full')
       return '本机策略库已满，请联系管理员核对。';
@@ -82,13 +109,13 @@ function loadFile(file: File): Promise<string> {
   });
 }
 
-function download(plan: PaperPreview) {
+function download(content: string, name: string) {
   const link = document.createElement('a');
   const url = URL.createObjectURL(
-    new Blob([plan.canonical], { type: 'application/json' }),
+    new Blob([content], { type: 'application/json' }),
   );
   link.href = url;
-  link.download = plan.revision.contentSha256 + '.json';
+  link.download = name;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
@@ -122,16 +149,19 @@ function VoteRules({ label, vote }: { label: string; vote: PaperVote }) {
         {label} {vote.atLeast} / {vote.rules.length} 票
       </summary>
       <ol className="paper-rules">
-        {vote.rules.map(({ factor, op, threshold, method, bars }, index) => (
-          <li key={index}>
-            <code>
-              {factor} {comparisons[op]} {threshold} bp
-            </code>
-            <span>
-              {method} · {bars} 分钟
-            </span>
-          </li>
-        ))}
+        {vote.rules.map(
+          ({ factor, op, threshold, method, bars, input }, index) => (
+            <li key={index}>
+              <code>
+                {factor} {comparisons[op]} {threshold} bp
+              </code>
+              <span>
+                {input && input + ' · '}
+                {method} · {bars} 分钟
+              </span>
+            </li>
+          ),
+        )}
       </ol>
     </details>
   );
@@ -141,7 +171,12 @@ function Summary({ view }: { view: View }) {
   const { plan, state } = view;
   const r = plan.revision;
   const facts = [
-    ['标的', r.instrument + ' · ' + (r.asset === 'etf' ? 'ETF' : '股票')],
+    [
+      r.template ? '目标类型' : '标的',
+      (r.instrument ?? '运行时绑定') +
+        ' · ' +
+        (r.asset === 'etf' ? 'ETF' : '股票'),
+    ],
     ['预热', r.warmup + ' 分钟'],
     ['因子 / 子策略', r.factors + ' / ' + r.sleeves],
     ['仓位上限', r.maxShares + ' 股'],
@@ -168,6 +203,9 @@ function Summary({ view }: { view: View }) {
           </div>
         ))}
       </dl>
+      {plan.research && (
+        <ResearchEvidence research={plan.research} revision={r} />
+      )}
       <details>
         <summary>开盘与行情限制</summary>
         <p className="job-note">
@@ -211,6 +249,15 @@ function Summary({ view }: { view: View }) {
 }
 
 export function PaperStrategies({ library }: { library: PaperLibrary }) {
+  const client = useQueryClient();
+  const [denied, setDenied] = useState(false);
+  if (denied) {
+    return (
+      <section className="backtest-panel" role="alert">
+        管理员授权已失效，已清除私有内容。请重新登录后再打开策略库。
+      </section>
+    );
+  }
   if (typeof globalThis.crypto?.subtle?.digest !== 'function') {
     return (
       <section className="backtest-panel" role="alert">
@@ -219,10 +266,23 @@ export function PaperStrategies({ library }: { library: PaperLibrary }) {
       </section>
     );
   }
-  return <PaperLibraryView library={library} />;
+  function revoke() {
+    // Unmount drafts and receipts even if a session recheck is slow or
+    // returns the same cookie with a stale capability claim.
+    setDenied(true);
+    client.removeQueries({ queryKey: catalogKey, exact: true });
+    recheckAdminSession();
+  }
+  return <PaperLibraryView library={library} revoke={revoke} />;
 }
 
-function PaperLibraryView({ library }: { library: PaperLibrary }) {
+function PaperLibraryView({
+  library,
+  revoke,
+}: {
+  library: PaperLibrary;
+  revoke: () => void;
+}) {
   const [draft, setDraft] = useState('');
   const [fileName, setFileName] = useState('');
   const [format, setFormat] = useState<PaperDocument['format']>('yaml');
@@ -234,7 +294,9 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
   const operation = useRef<AbortController | null>(null);
   const preview = useRef<HTMLElement>(null);
   const catalogRequest = useRef(0);
-  const [blockedThrough, setBlockedThrough] = useState<number>();
+  const [blockedThrough, setBlockedThrough] = useState(
+    () => new Map<string, number>(),
+  );
   // Keep only the verified version metadata, never the document, after closing
   // a preview. A later successful list supersedes these per-version receipts.
   const [receipts, setReceipts] = useState(
@@ -243,20 +305,42 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
   );
   const size = new TextEncoder().encode(draft).length;
   const catalog = useQuery({
-    queryKey: ['research', 'web', 'paper-strategies'],
+    queryKey: catalogKey,
     gcTime: 0,
     retry: false,
     staleTime: 0,
     queryFn: async ({ signal }) => {
       const request = ++catalogRequest.current;
-      return { request, rows: await library.list(signal) };
+      try {
+        return { request, rows: await library.list(signal) };
+      } catch (reason) {
+        if (!signal.aborted && accessDenied(reason)) {
+          operation.current?.abort();
+          revoke();
+        }
+        throw reason;
+      }
     },
   });
   // A read that started before a detail conflict cannot clear that conflict.
   // Re-fetching a failed list may also reset its error before any data arrives.
-  const needsRefresh =
-    blockedThrough !== undefined &&
-    (catalog.data?.request ?? 0) <= blockedThrough;
+  const listRequest = catalog.data?.request ?? 0;
+  const needsRefresh = [...blockedThrough.values()].some(
+    (n) => n >= listRequest,
+  );
+
+  function requireRefresh(revision: PaperRevision) {
+    // Clearing a preview must keep invalidations for all affected versions
+    // until a newer catalog succeeds.
+    const through = catalogRequest.current;
+    setBlockedThrough((previous) => {
+      const key = versionKey(revision);
+      if (previous.get(key) === through) return previous;
+      const active = new Map([...previous].filter(([, n]) => n >= listRequest));
+      active.set(key, through);
+      return active;
+    });
+  }
   const canRegister =
     catalog.isSuccess && catalog.fetchStatus === 'idle' && !needsRefresh;
   useEffect(() => () => operation.current?.abort(), []);
@@ -282,7 +366,10 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
     try {
       await action(signal);
     } catch (reason) {
-      if (!signal.aborted) setError(diagnostic(reason));
+      if (!signal.aborted) {
+        if (accessDenied(reason)) revoke();
+        else setError(diagnostic(reason));
+      }
     } finally {
       if (!current.signal.aborted) {
         setBusy('');
@@ -295,10 +382,11 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
     setView({ ...next, checkedThrough });
     if (next.state === 'stored') {
       const revision = next.plan.revision;
-      const lastList = catalog.data?.request ?? 0;
       setReceipts((previous) => {
         const active = new Map(
-          [...previous].filter(([, item]) => item.checkedThrough >= lastList),
+          [...previous].filter(
+            ([, item]) => item.checkedThrough >= listRequest,
+          ),
         );
         active.set(revision.contentSha256, { revision, checkedThrough });
         return active;
@@ -356,8 +444,12 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
       });
       return { plan, checkedThrough };
     } catch (reason) {
-      if (!signal.aborted && isLibraryConflict(reason))
-        setBlockedThrough(catalogRequest.current);
+      if (
+        !signal.aborted &&
+        reason instanceof WebRequestError &&
+        (reason.status === 404 || reason.status === 409)
+      )
+        requireRefresh(revision);
       throw reason;
     }
   }
@@ -376,14 +468,15 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
           checkedThrough,
         );
       } else {
-        setBlockedThrough(catalogRequest.current);
+        requireRefresh(plan.revision);
         show({ plan, state: 'conflict' });
         setError('同一版本已有其他内容。请递增版本后重新校验。');
       }
     } catch (reason) {
       if (signal.aborted) return;
+      if (accessDenied(reason)) throw reason;
       // Revalidating the draft alone must not clear an unresolved write.
-      setBlockedThrough(catalogRequest.current);
+      requireRefresh(plan.revision);
       show({ plan, state: 'unconfirmed' });
       setError(
         isLibraryConflict(reason)
@@ -415,7 +508,7 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
       const { plan, checkedThrough } = await readVersion(revision, signal);
       if (signal.aborted) return;
       if (!matchesRevision(revision, plan.revision)) {
-        setBlockedThrough(catalogRequest.current);
+        requireRefresh(revision);
         setError('目录与版本摘要不一致，请刷新目录后核对。');
         return;
       }
@@ -448,7 +541,96 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
     }
   }
 
-  const listRequest = catalog.data?.request ?? 0;
+  const binding =
+    summary?.state === 'stored' &&
+    summary.plan.research?.indexRoots &&
+    summary.plan.revision.verifiedAt !== null &&
+    canRegister
+      ? summary.plan
+      : undefined;
+
+  function downloadCanonical(plan: PaperPreview) {
+    const prior = catalogRequest.current;
+    void run('正在核对下载权限…', async (signal) => {
+      if (!(await hasAdminProduct('strategy_research', signal)))
+        throw new WebRequestError(403, 'Forbidden');
+      if (signal.aborted) return;
+      if (catalogRequest.current !== prior) {
+        setError('目录正在更新，请重新核对版本。');
+        return;
+      }
+      download(plan.canonical, plan.revision.contentSha256 + '.json');
+    });
+  }
+
+  function downloadRequest(values: PaperAssignment, backtestId: string | null) {
+    if (!binding) return;
+    const selected = binding;
+    const expected = selected.revision;
+    const prior = catalogRequest.current;
+    void run('正在复核绑定版本…', async (signal) => {
+      function invalidate(state: 'missing' | 'conflict') {
+        requireRefresh(expected);
+        show({ plan: selected, state });
+        setError(
+          state === 'missing'
+            ? '此版本已缺失，请刷新目录后重新核对。'
+            : '策略已变更，请刷新目录后重新核对。',
+        );
+      }
+      const result = await readVersion(expected, signal).catch(
+        (reason: unknown) => {
+          if (signal.aborted) return;
+          if (
+            reason instanceof WebRequestError &&
+            (reason.status === 404 || reason.status === 409)
+          ) {
+            invalidate(reason.status === 404 ? 'missing' : 'conflict');
+            return;
+          }
+          // A malformed response can also mean the current compiler can no
+          // longer represent a previously valid reference. Retire both
+          // downloads until a new read succeeds.
+          if (!accessDenied(reason)) {
+            requireRefresh(expected);
+            show({ plan: selected, state: 'unavailable' });
+          }
+          throw reason;
+        },
+      );
+      if (signal.aborted || !result) return;
+      const { plan, checkedThrough } = result;
+      if (
+        !matchesRevision(expected, plan.revision) ||
+        plan.canonical !== selected.canonical ||
+        !plan.research?.indexRoots ||
+        plan.research.indexRoots.join(',') !==
+          selected.research?.indexRoots?.join(',')
+      ) {
+        invalidate('conflict');
+        return;
+      }
+      // Preserve the receipt even if a later access check fails or a list
+      // invalidates the draft. checkedThrough orders both reads by start time.
+      show({ state: 'stored', plan }, checkedThrough);
+      if (!(await hasAdminProduct('strategy_research', signal)))
+        throw new WebRequestError(403, 'Forbidden');
+      if (signal.aborted) return;
+      if (catalogRequest.current !== prior) {
+        setError('目录正在更新，请重新核对组合。');
+        return;
+      }
+      if (plan.revision.verifiedAt === null) {
+        setError('此版本缺少云盘核验，请等待重新核验。');
+        return;
+      }
+      download(
+        bindingJson(expected, values, backtestId),
+        expected.contentSha256 + '.binding.json',
+      );
+    });
+  }
+
   const rows = catalog.data?.rows
     .map((row) => {
       const receipt = receipts.get(row.contentSha256);
@@ -459,7 +641,7 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
         : row;
     })
     .filter((r) =>
-      [r.title, r.id, r.instrument, r.version]
+      [r.title, r.id, r.instrument ?? '模板', r.version]
         .join(' ')
         .toLowerCase()
         .includes(search.trim().toLowerCase()),
@@ -476,7 +658,7 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
         <section className="backtest-panel research-stack">
           <div className="panel-heading research-panel-heading">
             <h2>导入策略</h2>
-            <span className="job-note">PaperStrategy v1</span>
+            <span className="job-note">PaperStrategy v1 / v2</span>
           </div>
           <form
             className="research-form"
@@ -609,6 +791,22 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
           {view && summary && (
             <>
               <Summary view={summary} />
+              {binding?.research ? (
+                <PaperBindingDraft
+                  key={binding.revision.contentSha256 + ':' + listRequest}
+                  research={binding.research}
+                  busy={!!busy}
+                  onDownload={downloadRequest}
+                />
+              ) : (
+                summary.plan.research && (
+                  <p className="job-note">
+                    {!summary.plan.research.indexRoots
+                      ? '服务未提供指数类型范围，请升级后重新读取此版本再准备绑定。'
+                      : '登记后，请等待云盘核验并刷新目录，核对无冲突后即可准备绑定。'}
+                  </p>
+                )
+              )}
               {summary.state === 'stored' && catalog.isError && (
                 <p className="job-note">
                   目录刷新失败，显示上次成功读取的状态。
@@ -647,8 +845,15 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
                 )}
                 <button
                   type="button"
-                  disabled={!!busy || !!warning}
-                  onClick={() => download(view.plan)}
+                  disabled={
+                    !!busy ||
+                    !!warning ||
+                    summary.state === 'conflict' ||
+                    summary.state === 'missing' ||
+                    summary.state === 'unavailable' ||
+                    (view.state === 'stored' && catalog.isFetching)
+                  }
+                  onClick={() => downloadCanonical(view.plan)}
                 >
                   下载规范 JSON
                 </button>
@@ -697,7 +902,7 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
         ) : rows?.length ? (
           <ul className="paper-rows">
             {rows.map((row) => (
-              <li key={row.id + '@' + row.version}>
+              <li key={versionKey(row)}>
                 <div>
                   <strong>{displayTitle(row)}</strong>
                   <code>
@@ -705,12 +910,22 @@ function PaperLibraryView({ library }: { library: PaperLibrary }) {
                   </code>
                 </div>
                 <div>
-                  {row.instrument}
+                  {row.template
+                    ? '模板 · ' +
+                      row.template.referenceCount +
+                      ' 个参考 · ' +
+                      row.template.backtestCount +
+                      ' 次回测'
+                    : row.instrument}
                   <span>
                     {row.factors} 个因子 · {row.sleeves} 个子策略
                   </span>
                 </div>
-                <SyncStatus stamp={row.verifiedAt} />
+                {(blockedThrough.get(versionKey(row)) ?? -1) >= listRequest ? (
+                  <span>待重新核对</span>
+                ) : (
+                  <SyncStatus stamp={row.verifiedAt} />
+                )}
                 <button
                   type="button"
                   disabled={!!busy}
