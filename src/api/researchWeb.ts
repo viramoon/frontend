@@ -42,6 +42,7 @@ import type {
   StrategyBundlePreview,
 } from './generated/types.gen';
 import { WebRequestError } from './index';
+import { paperStrategiesWeb } from './paperStrategiesWeb';
 import { sessionDate } from '../utils/sessionDate';
 
 const product = 'strategy_research';
@@ -321,6 +322,7 @@ async function listRunPage(cursor?: string) {
 
 export const webResearch: ResearchAdapter = {
   source: 'web',
+  paper: paperStrategiesWeb,
   async listStrategies() {
     const items = await readPages(
       async (after) =>

@@ -2340,6 +2340,36 @@ export type PaperReconciliation = {
     position_differences: number;
 };
 
+export type PaperStrategyIndex = {
+    items: Array<PaperStrategyVersion>;
+};
+
+export type PaperStrategyPreview = {
+    /**
+     * Sorted compact JSON, including metadata. SHA-256 covers its UTF-8 bytes.
+     */
+    canonical: string;
+    strategy: PaperStrategyVersion;
+};
+
+export type PaperStrategyVersion = {
+    asset: string;
+    content_sha256: string;
+    factor_count: number;
+    id: string;
+    instrument_id: string;
+    max_position_usd: string;
+    max_shares: number;
+    sleeve_count: number;
+    title: string;
+    /**
+     * Last verified read of this exact object, not an activation or a lease.
+     */
+    verified_at_ms?: number | null;
+    version: string;
+    warmup_bars: number;
+};
+
 export type Parameter = {
     kind: 'text';
     value: string;
@@ -3148,7 +3178,7 @@ export type StrategyBundlePreview = {
 
 export type StrategyDocument = {
     /**
-     * UTF-8 StrategyBundle source, at most 256 KiB before JSON escaping.
+     * UTF-8 document. StrategyBundle accepts 256 KiB and PaperStrategy accepts 32 KiB.
      */
     content: string;
     format: StrategyFormat;
@@ -3553,6 +3583,11 @@ export type HXCsrfToken = string | null;
  * Required for browser sessions
  */
 export type HXCsrfToken2 = string | null;
+
+/**
+ * Required with the session cookie
+ */
+export type HXCsrfToken3 = string;
 
 export type PId = string;
 
@@ -7211,6 +7246,204 @@ export type OptionsOpenInterestResponses = {
 };
 
 export type OptionsOpenInterestResponse = OptionsOpenInterestResponses[keyof OptionsOpenInterestResponses];
+
+export type PaperStrategyVersionsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/paper-strategies';
+};
+
+export type PaperStrategyVersionsErrors = {
+    /**
+     * Authentication required
+     */
+    401: ErrorBody;
+    /**
+     * Access denied
+     */
+    403: ErrorBody;
+    409: ErrorBody;
+    /**
+     * Finance response error
+     */
+    502: ErrorBody;
+    /**
+     * Finance unavailable
+     */
+    503: ErrorBody;
+    /**
+     * Finance request timed out
+     */
+    504: ErrorBody;
+};
+
+export type PaperStrategyVersionsError = PaperStrategyVersionsErrors[keyof PaperStrategyVersionsErrors];
+
+export type PaperStrategyVersionsResponses = {
+    200: PaperStrategyIndex;
+};
+
+export type PaperStrategyVersionsResponse = PaperStrategyVersionsResponses[keyof PaperStrategyVersionsResponses];
+
+export type RegisterPaperStrategyData = {
+    body: StrategyDocument;
+    headers?: {
+        /**
+         * Configured HTTPS origin with the session cookie
+         */
+        Origin?: string;
+        /**
+         * Required with the session cookie
+         */
+        'X-CSRF-Token'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/paper-strategies';
+};
+
+export type RegisterPaperStrategyErrors = {
+    /**
+     * Authentication required
+     */
+    401: ErrorBody;
+    /**
+     * Access denied
+     */
+    403: ErrorBody;
+    409: ErrorBody;
+    /**
+     * Request or strategy document too large
+     */
+    413: ErrorBody;
+    422: ErrorBody;
+    /**
+     * Write rate limit exceeded
+     */
+    429: ErrorBody;
+    /**
+     * Finance response error
+     */
+    502: ErrorBody;
+    /**
+     * Finance unavailable
+     */
+    503: ErrorBody;
+    /**
+     * Finance request timed out
+     */
+    504: ErrorBody;
+};
+
+export type RegisterPaperStrategyError = RegisterPaperStrategyErrors[keyof RegisterPaperStrategyErrors];
+
+export type RegisterPaperStrategyResponses = {
+    200: PaperStrategyVersion;
+};
+
+export type RegisterPaperStrategyResponse = RegisterPaperStrategyResponses[keyof RegisterPaperStrategyResponses];
+
+export type ValidatePaperStrategyData = {
+    body: StrategyDocument;
+    headers?: {
+        /**
+         * Configured HTTPS origin with the session cookie
+         */
+        Origin?: string;
+        /**
+         * Required with the session cookie
+         */
+        'X-CSRF-Token'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/paper-strategies/validate';
+};
+
+export type ValidatePaperStrategyErrors = {
+    /**
+     * Authentication required
+     */
+    401: ErrorBody;
+    /**
+     * Access denied
+     */
+    403: ErrorBody;
+    /**
+     * Request or strategy document too large
+     */
+    413: ErrorBody;
+    422: ErrorBody;
+    /**
+     * Write rate limit exceeded
+     */
+    429: ErrorBody;
+    /**
+     * Finance response error
+     */
+    502: ErrorBody;
+    /**
+     * Finance unavailable
+     */
+    503: ErrorBody;
+    /**
+     * Finance request timed out
+     */
+    504: ErrorBody;
+};
+
+export type ValidatePaperStrategyError = ValidatePaperStrategyErrors[keyof ValidatePaperStrategyErrors];
+
+export type ValidatePaperStrategyResponses = {
+    200: PaperStrategyPreview;
+};
+
+export type ValidatePaperStrategyResponse = ValidatePaperStrategyResponses[keyof ValidatePaperStrategyResponses];
+
+export type PaperStrategyVersionData = {
+    body?: never;
+    path: {
+        id: string;
+        version: string;
+    };
+    query?: never;
+    url: '/api/v1/paper-strategies/{id}/versions/{version}';
+};
+
+export type PaperStrategyVersionErrors = {
+    /**
+     * Authentication required
+     */
+    401: ErrorBody;
+    /**
+     * Access denied
+     */
+    403: ErrorBody;
+    404: ErrorBody;
+    409: ErrorBody;
+    422: ErrorBody;
+    /**
+     * Finance response error
+     */
+    502: ErrorBody;
+    /**
+     * Finance unavailable
+     */
+    503: ErrorBody;
+    /**
+     * Finance request timed out
+     */
+    504: ErrorBody;
+};
+
+export type PaperStrategyVersionError = PaperStrategyVersionErrors[keyof PaperStrategyVersionErrors];
+
+export type PaperStrategyVersionResponses = {
+    200: PaperStrategyPreview;
+};
+
+export type PaperStrategyVersionResponse = PaperStrategyVersionResponses[keyof PaperStrategyVersionResponses];
 
 export type GetPortfolioData = {
     body?: never;
