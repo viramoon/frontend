@@ -1,0 +1,376 @@
+import '@testing-library/jest-dom/vitest';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import {
+  QueryClient,
+  QueryClientProvider,
+  onlineManager,
+} from '@tanstack/react-query';
+import { MemoryRouter, useLocation } from 'react-router-dom';
+import { afterEach, expect, it, vi } from 'vitest';
+import { AppRoutes } from '../app/routes/AppRoutes';
+import { coverageLink } from '../app/routes/coverageLinks';
+import { sample } from '../features/minute-coverage/fixture';
+import {
+  clock,
+  counts,
+  period,
+  replayDay,
+  segments,
+  selection,
+  shift,
+  validate,
+  type Query,
+} from '../features/minute-coverage/model';
+
+const base: Query = {
+  symbol: 'SPY',
+  start: '2026-11-17',
+  end: replayDay,
+  detail: replayDay,
+};
+const path = '/market/coverage';
+const endpoint = '/api/v1/market/radar/coverage';
+const contract = { expiry: '2026-11-20', strike: '425.1250', right: 'P' };
+const replay = path + '?market=replay&symbol=SPY';
+const live = path + '?' + new URLSearchParams({ ...base, ...contract });
+const clients: QueryClient[] = [];
+function Address() {
+  const loc = useLocation();
+  return <output aria-label="地址">{loc.pathname + loc.search}</output>;
+}
+function locationParams() {
+  return new URL(screen.getByLabelText('地址').textContent!, location.origin)
+    .searchParams;
+}
+function mount(
+  href: string,
+  handler?: (url: URL) => Response | Promise<Response>,
+  granted = true,
+) {
+  const calls: URL[] = [];
+  const unexpected: string[] = [];
+  const fetch = vi.fn(async (request: Request) => {
+    const url = new URL(request.url);
+    if (
+      request.method !== 'GET' ||
+      request.cache !== 'no-store' ||
+      request.credentials !== 'same-origin' ||
+      url.origin !== location.origin
+    )
+      unexpected.push(url.href);
+    if (url.pathname === '/api/v1/me/capabilities')
+      return Response.json(
+        granted
+          ? { subject: 'admin', products: ['restricted_market_data'] }
+          : { subject: 'anonymous', products: [] },
+      );
+    calls.push(url);
+    if (handler && url.pathname === endpoint) return handler(url);
+    unexpected.push(url.href);
+    return Response.json({}, { status: 500 });
+  });
+  vi.stubGlobal('fetch', fetch);
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: 0 } },
+  });
+  clients.push(client);
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[href]}>
+        <AppRoutes />
+        <Address />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  return { calls, unexpected, fetch };
+}
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  for (const client of clients.splice(0)) client.clear();
+  onlineManager.setOnline(true);
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+const grid = () =>
+  screen.findByRole('region', { name: '交易日分钟空洞图' }, { timeout: 6000 });
+const detail = () =>
+  within(screen.getByRole('complementary', { name: '分钟明细' }));
+const select = (name: string | RegExp) =>
+  fireEvent.click(screen.getByRole('button', { name }));
+const input = (name: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(name), { target: { value } });
+
+it('bounds inclusive windows, validates complete option tuples and pages over leap and DST boundaries', () => {
+  const read = (params: string) =>
+    selection(new URLSearchParams(params), replayDay);
+  expect(read('symbol=spy&end=2007-01-01')).toEqual({
+    symbol: 'SPY',
+    start: '2007-01-01',
+    end: '2007-01-01',
+    detail: '2007-01-01',
+  });
+  expect(read('symbol=VX-20261216')?.symbol).toBe('VX-20261216');
+  expect(read('end=2024-03-03')?.detail).toBe('2024-03-01');
+  expect(shift('2024-02-28', 1)).toBe('2024-02-29');
+  expect(shift('2024-03-10', 1)).toBe('2024-03-11');
+  expect(period(base, 1, replayDay)).toBeUndefined();
+  expect(period({ ...base, ...contract }, -1, replayDay)).toEqual({
+    ...base,
+    ...contract,
+    start: '2026-11-14',
+    end: '2026-11-16',
+    detail: '2026-11-16',
+  });
+  expect(validate({ ...base, start: shift(base.end, -92) }, replayDay)).toBe(
+    '',
+  );
+  expect(
+    validate({ ...base, start: shift(base.end, -93) }, replayDay),
+  ).toContain('93');
+  for (const params of [
+    'symbol=U123',
+    'symbol=DU123',
+    'symbol=A..A',
+    'symbol=QQQ&symbol=SPY',
+    'symbol=VX-20260229',
+    'strike=1',
+    'expiry=2026-12-18&strike=2.01',
+    'expiry=2026-12-18&right=C&strike=0',
+    'expiry=2026-12-18&right=C&strike=01.50',
+    'expiry=2026-12-18&right=P&strike=0.0001',
+    'expiry=2026-12-18&right=S&strike=2',
+    'start=2026-02-30',
+    'end=2026-11-20',
+    'end=2006-12-31',
+    'detail=2026-11-01',
+    'start=2025-01-01',
+  ])
+    expect(read(params), params).toBeUndefined();
+});
+it('does not add unclosed, unavailable, provisional zero or archived minutes to returned bars', () => {
+  const d = {
+    session_date: base.end,
+    start_minute: 570,
+    state: 'retry',
+    minutes: 'bbpzzqnnlwxrusaaff',
+  };
+  expect(counts([d])).toEqual({
+    total: 16,
+    bars: 3,
+    provisional: 1,
+    zero: 3,
+    empty: 3,
+    open: 4,
+    stored: 3,
+  });
+  expect(segments(d).slice(0, 2)).toEqual([
+    { start: 570, end: 572, code: 'b' },
+    { start: 572, end: 573, code: 'p' },
+  ]);
+  expect(clock(segments(d).at(-1)!.end)).toBe('09:48');
+});
+it('keeps replay offline while selecting gaps, bars, skipped sessions and smaller windows', async () => {
+  onlineManager.setOnline(false);
+  const { fetch } = mount(replay);
+  await grid();
+  expect(detail().getByLabelText('定位分钟')).toHaveValue('09:59');
+  select(/11:26–11:33/);
+  expect(detail().getByLabelText('定位分钟')).toHaveValue('11:26');
+  select('前一分钟');
+  expect(detail().getByText('收')).toBeVisible();
+  input('定位分钟', '09:30');
+  expect(detail().getByRole('button', { name: '前一分钟' })).toBeDisabled();
+  select(/2026-11-15 休市/);
+  expect(await detail().findByText('休市日不计入应采分钟。')).toBeVisible();
+  expect(detail().queryByText('收')).toBeNull();
+  fireEvent.click(screen.getByText('仅看有缺口日'));
+  expect(screen.queryByRole('button', { name: /2026-11-15 休市/ })).toBeNull();
+  expect(
+    screen.queryByRole('button', { name: /2026-11-16 已覆盖/ }),
+  ).toBeNull();
+  select(/2026-11-11 已阻断/);
+  expect(await detail().findByText(/请核对供应商订阅权限/)).toBeVisible();
+  select('近 31 天');
+  await grid();
+  expect(locationParams().get('start')).toBe('2026-10-20');
+  select('← 前一区间');
+  await grid();
+  expect(locationParams().get('end')).toBe('2026-10-19');
+  expect(fetch).not.toHaveBeenCalled();
+});
+it('validates the contract form and avoids creating holes for holidays or early closes', async () => {
+  const { unexpected } = mount(replay + '&start=2025-11-27&end=2025-11-28');
+  await grid();
+  expect(
+    screen.getByRole('button', { name: /2025-11-28 .*已过 210/ }),
+  ).toBeVisible();
+  expect(detail().getByLabelText('定位分钟')).toHaveAttribute('max', '12:59');
+  const row = screen.getByRole('button', { name: /2025-11-28 .*已过 210/ });
+  const strip = row.querySelector('.mc-strip')!;
+  vi.spyOn(strip, 'getBoundingClientRect').mockReturnValue(
+    new DOMRect(0, 0, 390, 12),
+  );
+  fireEvent.mouseMove(strip, { clientX: 350 });
+  expect(screen.getByText(/15:20 · 当日已收市/)).toBeVisible();
+  fireEvent.click(strip, { clientX: 350, detail: 1 });
+  expect(detail().getByLabelText('定位分钟')).toHaveValue('09:30');
+  select('期权');
+  input('期权根', 'spxw');
+  input('到期日', '2025-11-28');
+  input('行权价', '0.0001');
+  select('查询覆盖');
+  expect(screen.getByRole('alert')).toHaveTextContent('0.001');
+  input('行权价', '515.125');
+  input('方向', 'P');
+  select('查询覆盖');
+  await grid();
+  expect(screen.getByText('SPXW · 2025-11-28 · 515.125 · Put')).toBeVisible();
+  fireEvent.click(screen.getByRole('link', { name: '查看底层' }));
+  await grid();
+  expect(locationParams().get('symbol')).toBe('SPX');
+  expect(locationParams().has('strike')).toBe(false);
+  expect(locationParams().get('detail')).toBe('2025-11-28');
+  expect(unexpected).toEqual([]);
+});
+it('preserves exactly one contract, retains replay and drops unrelated parameters', () => {
+  const search = '?market=replay&view=zero&root=XYZ&start=unrelated';
+  const href = coverageLink(search, true, 'SPXW', replayDay, contract);
+  const params = new URL(href, location.origin).searchParams;
+  expect(Object.fromEntries(params)).toEqual({
+    market: 'replay',
+    symbol: 'SPXW',
+    detail: replayDay,
+    end: replayDay,
+    ...contract,
+  });
+  expect(coverageLink(search, true, 'VIXW')).toBe(
+    path + '?market=replay&symbol=VIX',
+  );
+});
+it('queries only the private Web endpoint, removes prior detail on a day change, and hides stale prices on denial', async () => {
+  let finish!: (r: Response) => void;
+  const deferred = new Promise<Response>((resolve) => {
+    finish = resolve;
+  });
+  let n = 0;
+  const page = sample({ ...base, ...contract });
+  const { calls, unexpected } = mount(live, () => {
+    if (++n === 1) return Response.json(page);
+    if (n === 2) return deferred;
+    return Response.json({ message: 'hidden upstream text' }, { status: 403 });
+  });
+  await grid();
+  expect(Object.fromEntries(calls[0].searchParams)).toEqual({
+    ...base,
+    ...contract,
+  });
+  select('前一分钟');
+  expect(detail().getByText('临时零成交')).toBeVisible();
+  expect(detail().queryByText('收')).toBeNull();
+  select('前一分钟');
+  expect(detail().getByText('收')).toBeVisible();
+  select(/2026-11-18 /);
+  expect(await detail().findByText('正在读取分钟明细…')).toBeVisible();
+  expect(detail().queryByText('收')).toBeNull();
+  expect(calls[1].searchParams.get('detail')).toBe('2026-11-18');
+  const next = sample({ ...base, ...contract, detail: '2026-11-18' });
+  next.bars[0].open = '1.234567890123456789';
+  await act(async () => {
+    finish(Response.json(next));
+    await deferred;
+  });
+  input('定位分钟', '09:30');
+  expect(await detail().findByText('1.234567890123456789')).toBeVisible();
+  select('刷新');
+  expect(await screen.findByRole('alert')).toHaveTextContent('已隐藏数据');
+  expect(screen.queryByText('1.234567890123456789')).toBeNull();
+  expect(screen.queryByText('hidden upstream text')).toBeNull();
+  expect(screen.queryByRole('region', { name: '交易日分钟空洞图' })).toBeNull();
+  expect(unexpected).toEqual([]);
+});
+it('never opens a private ledger for an anonymous viewer', async () => {
+  const { calls } = mount(live, undefined, false);
+  expect(await screen.findByLabelText('管理令牌')).toBeVisible();
+  expect(calls).toEqual([]);
+});
+it('does not revive a previous overview while rechecking after a denied detail request', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-11-19T19:00:00Z'));
+  const days = { ...base, start: shift(replayDay, -13) };
+  let finish!: (r: Response) => void;
+  const deferred = new Promise<Response>((resolve) => {
+    finish = resolve;
+  });
+  const denied = () => Response.json({}, { status: 403 });
+  let n = 0;
+  const { calls } = mount(path + '?' + new URLSearchParams(days), () => {
+    if (++n === 1) return Response.json(sample(days));
+    return n === 2 ? denied() : deferred;
+  });
+  await grid();
+  select(/2026-11-18 /);
+  expect(await screen.findByRole('alert')).toHaveTextContent('已隐藏数据');
+  select('近 14 天');
+  await waitFor(() => expect(calls.length).toBe(3));
+  expect(calls[2].href).toBe(calls[0].href);
+  expect(screen.queryByText('已收分钟柱')).toBeNull();
+  expect(screen.queryByLabelText('交易日分钟空洞图')).toBeNull();
+  await act(async () => {
+    finish(denied());
+    await deferred;
+  });
+  expect(await screen.findByRole('alert')).toHaveTextContent('已隐藏数据');
+});
+it('rolls a default live window on New York midnight and keeps an explicit window pinned', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-11-20T04:59:59Z'));
+  const { calls } = mount(path + '?symbol=SPY', (url) =>
+    Response.json(sample(Object.fromEntries(url.searchParams) as Query)),
+  );
+  await grid();
+  expect(calls[0].searchParams.get('end')).toBe('2026-11-19');
+  vi.setSystemTime(new Date('2026-11-20T05:00:01Z'));
+  fireEvent.focus(window);
+  await waitFor(() =>
+    expect(calls.at(-1)?.searchParams.get('end')).toBe('2026-11-20'),
+  );
+  await grid();
+  expect(screen.getByLabelText('结束日期')).toHaveValue('2026-11-20');
+  select('近 14 天');
+  vi.setSystemTime(new Date('2026-11-21T05:00:01Z'));
+  fireEvent(document, new Event('visibilitychange'));
+  expect(screen.getByLabelText('结束日期')).toHaveAttribute(
+    'max',
+    '2026-11-21',
+  );
+  expect(screen.getByLabelText('结束日期')).toHaveValue('2026-11-20');
+  expect(screen.queryByText('每分钟刷新')).toBeNull();
+});
+it('maps the root to a cash name when switching the form to the underlying', async () => {
+  mount(coverageLink('', true, 'NDXP', replayDay, contract));
+  await grid();
+  select('底层');
+  select('查询覆盖');
+  await grid();
+  expect(screen.getByLabelText('标的代码')).toHaveValue('NDX');
+  expect(locationParams().get('symbol')).toBe('NDX');
+  expect(locationParams().has('expiry')).toBe(false);
+});
+it('rejects responses for a different contract even on a successful transport', async () => {
+  mount(live, () =>
+    Response.json(sample({ ...base, ...contract, right: 'C' })),
+  );
+  expect(
+    await screen.findByText(/返回的标的或日期与所选条件不一致/),
+  ).toBeVisible();
+  expect(screen.queryByRole('region', { name: '交易日分钟空洞图' })).toBeNull();
+});

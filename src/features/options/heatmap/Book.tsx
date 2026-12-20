@@ -23,7 +23,7 @@ import {
 } from './model';
 import { data, ReadState, useMatrix, type Mode } from './reads';
 import { Overview } from './Overview';
-import type { LinkToOi } from './Heatmap';
+import type { LinkToOi, LinkToCoverage } from './Heatmap';
 import { useTapeSelection } from './Tape';
 import { ContractPanel } from './ContractPanel';
 
@@ -32,6 +32,7 @@ type Props = {
   select: Select;
   mode: Mode;
   interest: LinkToOi;
+  coverage?: LinkToCoverage;
 };
 type Page = { strike_offset?: number; expiry_offset?: number; center?: string };
 const sideNames = { both: '双边', C: 'Call', P: 'Put' };
@@ -318,7 +319,7 @@ function Matrix({
   );
 }
 
-export function Book({ selected, select, mode, interest }: Props) {
+export function Book({ selected, select, mode, interest, coverage }: Props) {
   const zero = selected.view === 'zero';
   const [metric, setMetric] = useState<Metric>(zero ? 'volume' : 'oi');
   const [side, setSide] = useState<Side>('both');
@@ -534,6 +535,7 @@ export function Book({ selected, select, mode, interest }: Props) {
                   side,
                   mode,
                   interest,
+                  coverage,
                   metric,
                   right,
                   setRight,

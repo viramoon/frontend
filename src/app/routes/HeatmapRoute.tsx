@@ -5,6 +5,7 @@ import {
   type Selection,
 } from '../../features/options/heatmap/model';
 import { AdminProductAccess } from './AdminProductAccess';
+import { cashSymbol, coverageLink } from './coverageLinks';
 import { routeRegistry, terminalHref } from './registry';
 
 export default function HeatmapRoute({ replay }: { replay: boolean }) {
@@ -28,20 +29,15 @@ export default function HeatmapRoute({ replay }: { replay: boolean }) {
       next.set('expiry', expiry);
       return routeRegistry.radar.path + '?' + next.toString();
     }
-    const underlyings: Record<string, string> = {
-      SPXW: 'SPX',
-      SPXPM: 'SPX',
-      SPXQ: 'SPX',
-      NDXP: 'NDX',
-      VIXW: 'VIX',
-      RUTW: 'RUT',
-    };
-    next.set('symbol', underlyings[root] ?? root);
+    next.set('symbol', cashSymbol(root));
     return routeRegistry.optionInterest.path + '?' + next.toString();
   }
   const page = selected ? (
     <Heatmap
       {...{ selected, replay, select, interest }}
+      coverage={(root, day, contract) =>
+        coverageLink(base.toString(), replay, root, day, contract)
+      }
       radarHref={terminalHref(routeRegistry.radar.path, base.toString())}
     />
   ) : (

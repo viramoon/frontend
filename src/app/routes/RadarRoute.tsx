@@ -6,6 +6,7 @@ import {
   type RadarSelection,
 } from '../../features/radar/model';
 import { AdminProductAccess } from './AdminProductAccess';
+import { coverageLink } from './coverageLinks';
 import { routeRegistry, terminalHref } from './registry';
 
 export default function RadarRoute({ replay }: { replay: boolean }) {
@@ -35,7 +36,15 @@ export default function RadarRoute({ replay }: { replay: boolean }) {
     );
   }
   const page = selection ? (
-    <RadarPanel {...{ selection, replay, link, receipts, heatmap }} />
+    <RadarPanel
+      {...{ selection, replay, link, receipts, heatmap }}
+      coverage={coverageLink(
+        base.toString(),
+        replay,
+        selection.interest?.root ?? selection.symbol,
+        selection.interest?.session_date ?? selection.filters?.session_date,
+      )}
+    />
   ) : (
     <section>
       <h1>市场雷达</h1>

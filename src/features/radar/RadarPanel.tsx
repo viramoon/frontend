@@ -35,6 +35,7 @@ type Props = {
   replay: boolean;
   receipts: (symbol?: string) => string;
   heatmap?: (root?: string) => string;
+  coverage?: string;
 };
 
 export function RadarPanel(props: Props) {
@@ -73,6 +74,11 @@ export function RadarPanel(props: Props) {
           {replay && <DataBadges fixture replay />}
         </div>
         <div className="rd-inline">
+          {props.coverage && (
+            <Link className="rd-back" to={props.coverage}>
+              分钟覆盖 ↗
+            </Link>
+          )}
           {props.heatmap && (
             <Link
               className="rd-back"

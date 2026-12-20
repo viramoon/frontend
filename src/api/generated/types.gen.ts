@@ -691,6 +691,24 @@ export type Correction = {
 
 export type Coverage = 'full' | 'insufficient';
 
+export type CoverageBar = {
+    close: string;
+    high: string;
+    low: string;
+    minute: number;
+    open: string;
+    trades?: string | null;
+    volume?: string | null;
+};
+
+export type CoverageDay = {
+    minutes: string;
+    reason?: string | null;
+    session_date: string;
+    start_minute: number;
+    state: string;
+};
+
 export type Create = {
     connector: Connector;
     settings: Settings;
@@ -1971,6 +1989,19 @@ export type Metrics = {
      * Percent, exact decimal text.
      */
     return_pct: string;
+};
+
+export type MinuteCoverage = {
+    access: ProductPolicy;
+    as_of: string;
+    asset: string;
+    bars: Array<CoverageBar>;
+    days: Array<CoverageDay>;
+    detail?: string | null;
+    expiry?: string | null;
+    right?: string | null;
+    strike?: string | null;
+    symbol: string;
 };
 
 export type MinuteFlow = {
@@ -3554,134 +3585,134 @@ export type MaybeReviewWritable = null | ReviewDecimal;
 
 export type MaybeU64Writable = null | U64Text;
 
-/**
- * Quoted integration revision
- */
-export type HIfMatch = string;
+export type A = number;
 
-/**
- * Configured HTTPS origin, or http://127.0.0.1:<port> or http://localhost:<port> matching Host when unset
- */
-export type HOrigin = string;
+export type B = number;
 
-/**
- * Required with the session cookie: configured HTTPS origin or matching HTTP loopback origin. With a bearer, if sent, must match the configured HTTPS origin
- */
-export type HOrigin2 = string | null;
+export type C = number;
 
-/**
- * Configured HTTPS origin with the session cookie
- */
-export type HOrigin3 = string;
+export type D = number;
 
-/**
- * Required with the session cookie
- */
-export type HXCsrfToken = string | null;
+export type E = number;
 
-/**
- * Required for browser sessions
- */
-export type HXCsrfToken2 = string | null;
+export type F = number;
 
-/**
- * Required with the session cookie
- */
-export type HXCsrfToken3 = string;
+export type G = number;
 
-export type PId = string;
+export type H = ProductToken;
 
-export type PId2 = number;
+export type I = string;
 
-export type PId3 = string;
+export type J = string;
 
-/**
- * Email channel ID: email
- */
-export type PId4 = string;
+export type K = string;
 
-export type PId5 = string;
+export type L = ProductToken;
 
-/**
- * The exclusive WAL position preceding this page. Defaults to the recent committed window.
- */
-export type QAfter = string;
+export type M = string;
 
-export type QAsOf = string;
-
-/**
- * Required for quotes and book, to avoid mixing channels.
- */
-export type QChannel = ProductToken;
-
-/**
- * Required for quotes and book, to avoid mixing channels.
- */
-export type QChannel2 = ProductToken;
-
-export type QChannel3 = string;
-
-export type QConId = number;
-
-/**
- * Confirmed broker option contract.
- */
-export type QConId2 = number;
-
-/**
- * Opaque cursor from the same contract's stream or recovery snapshot.
- */
-export type QCursor = string;
-
-export type QEnd = string;
-
-export type QExpiry = string;
-
-export type QFrom = string;
-
-/**
- * Required except for depth book reads with an active focus.
- */
-export type QInstrumentId = InstrumentId;
-
-export type QInstrumentId2 = string;
-
-export type QLimit = number;
-
-export type QLimit2 = number;
-
-export type QLimit3 = number;
-
-export type QLimit4 = number;
-
-export type QLimit5 = number;
-
-export type QLimit6 = number;
-
-export type QOffset = number;
-
-export type QOffset2 = number;
-
-export type QProduct = ProductToken;
-
-export type QProduct2 = string;
-
-export type QRoot = string;
-
-export type QSessionDate = string;
-
-export type QSource = ProductToken;
-
-export type QSource2 = string;
-
-export type QStart = string;
+export type N = string;
 
 /**
  * Inclusive WAL cutoff. Preserve it when following next_after.
  */
-export type QThrough = string;
+export type O = string;
 
-export type QUntil = string;
+export type P = string;
+
+/**
+ * Quoted integration revision
+ */
+export type A2 = string;
+
+/**
+ * Configured HTTPS origin, or http://127.0.0.1:<port> or http://localhost:<port> matching Host when unset
+ */
+export type B2 = string;
+
+/**
+ * Required with the session cookie: configured HTTPS origin or matching HTTP loopback origin. With a bearer, if sent, must match the configured HTTPS origin
+ */
+export type C2 = string | null;
+
+/**
+ * Configured HTTPS origin with the session cookie
+ */
+export type D2 = string;
+
+/**
+ * Required with the session cookie
+ */
+export type E2 = string | null;
+
+/**
+ * Required for browser sessions
+ */
+export type F2 = string | null;
+
+/**
+ * Required with the session cookie
+ */
+export type G2 = string;
+
+export type H2 = string;
+
+export type I2 = number;
+
+export type J2 = string;
+
+/**
+ * Email channel ID: email
+ */
+export type K2 = string;
+
+export type L2 = string;
+
+/**
+ * The exclusive WAL position preceding this page. Defaults to the recent committed window.
+ */
+export type M2 = string;
+
+export type N2 = string;
+
+/**
+ * Required for quotes and book, to avoid mixing channels.
+ */
+export type O2 = ProductToken;
+
+/**
+ * Required for quotes and book, to avoid mixing channels.
+ */
+export type P2 = ProductToken;
+
+export type Q = string;
+
+export type R = number;
+
+/**
+ * Confirmed broker option contract.
+ */
+export type S = number;
+
+/**
+ * Opaque cursor from the same contract's stream or recovery snapshot.
+ */
+export type T = string;
+
+export type U = string;
+
+export type V = string;
+
+export type W = string;
+
+/**
+ * Required except for depth book reads with an active focus.
+ */
+export type X = InstrumentId;
+
+export type Y = string;
+
+export type Z = number;
 
 export type AccountOverviewData = {
     body?: never;
@@ -5970,6 +6001,57 @@ export type MarketRadarAlertsResponses = {
 };
 
 export type MarketRadarAlertsResponse = MarketRadarAlertsResponses[keyof MarketRadarAlertsResponses];
+
+export type MarketMinuteCoverageData = {
+    body?: never;
+    path?: never;
+    query: {
+        symbol: string;
+        start: string;
+        end: string;
+        expiry?: string;
+        strike?: string;
+        right?: string;
+        detail?: string;
+    };
+    url: '/api/v1/market/radar/coverage';
+};
+
+export type MarketMinuteCoverageErrors = {
+    400: ErrorBody;
+    /**
+     * Authentication required
+     */
+    401: ErrorBody;
+    /**
+     * Product access denied
+     */
+    403: ErrorBody;
+    /**
+     * Read rate limit exceeded
+     */
+    429: ErrorBody;
+    /**
+     * Finance response error
+     */
+    502: ErrorBody;
+    /**
+     * Finance unavailable
+     */
+    503: ErrorBody;
+    /**
+     * Finance read timed out
+     */
+    504: ErrorBody;
+};
+
+export type MarketMinuteCoverageError = MarketMinuteCoverageErrors[keyof MarketMinuteCoverageErrors];
+
+export type MarketMinuteCoverageResponses = {
+    200: MinuteCoverage;
+};
+
+export type MarketMinuteCoverageResponse = MarketMinuteCoverageResponses[keyof MarketMinuteCoverageResponses];
 
 export type MarketRadarHeatmapData = {
     body?: never;

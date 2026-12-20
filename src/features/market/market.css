@@ -70,6 +70,13 @@
   gap: 0.65rem;
 }
 
+.market-minute-link {
+  display: inline-block;
+  font-size: 0.78rem;
+  padding-block: 0.2rem;
+  color: var(--accent);
+}
+
 .market-field-label,
 .market-quote-label,
 .market-quote-comparison,

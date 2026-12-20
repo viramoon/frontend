@@ -33,6 +33,7 @@ before(async () => {
     ['/options/exposure', index],
     ['/options/interest', index],
     ['/options/heatmap', index],
+    ['/market/coverage', index],
     ['/market/radar', index],
     ['/backtests', index],
     ['/factors', index],
@@ -631,6 +632,26 @@ test('mobile chart and exact quote are visible before scrolling', async () => {
       viewport.width,
     );
   });
+});
+
+test('a mobile dashboard links directly to the selected US instrument minute map', async () => {
+  await withOfflinePage(
+    { width: 390, height: 844 },
+    '/dashboard',
+    async (page) => {
+      const link = page.getByRole('link', { name: /AAPL 分钟空洞图/ });
+      await link.waitFor();
+      assert.ok(await link.isVisible());
+      await link.click();
+      await page.getByLabel('交易日分钟空洞图').waitFor();
+      assert.equal(
+        await page.getByLabel('标的代码', { exact: true }).inputValue(),
+        'AAPL',
+      );
+      assert.equal(new URL(page.url()).searchParams.get('symbol'), 'AAPL');
+    },
+    { search: '?market=replay&instrument=AAPL.XNAS' },
+  );
 });
 
 test('keyboard symbol search opens the exact replay chart and restores focus on cancel', async () => {
@@ -2007,6 +2028,98 @@ test('option heatmap follows the contract, checks all four books and opens audit
         await fits();
         assert.deepEqual(errors, []);
       },
+    );
+  }
+});
+
+test('minute map preserves a heatmap contract, scrolls to gaps and opens the underlying without a feed', async () => {
+  for (const width of [1440, 390, 320]) {
+    await withOfflinePage(
+      { width, height: 900 },
+      '/options/heatmap',
+      async (page) => {
+        const errors = [];
+        page.on('pageerror', (error) => errors.push(error.message));
+        const fits = async () => {
+          assert.ok(
+            await page.evaluate(
+              () =>
+                globalThis.document.documentElement.scrollWidth <=
+                globalThis.innerWidth,
+            ),
+          );
+        };
+        const link = page.getByRole('link', { name: /本合约分钟空洞图/ });
+        await link.waitFor();
+        const before = new URL(await link.getAttribute('href'), origin)
+          .searchParams;
+        assert.equal(before.get('symbol'), 'SPXW');
+        assert.equal(before.get('detail'), '2026-11-19');
+        await link.click();
+        const rows = page.getByRole('region', { name: '交易日分钟空洞图' });
+        const detail = page.getByRole('complementary', { name: '分钟明细' });
+        await rows.waitFor();
+        for (const field of ['symbol', 'expiry', 'right', 'strike']) {
+          assert.ok(before.get(field));
+          assert.equal(
+            await page
+              .locator('.mc-controls [name=' + field + ']')
+              .inputValue(),
+            before.get(field),
+          );
+        }
+        await fits();
+        assert.ok(
+          await rows.locator('.mc-day[aria-pressed=true]').evaluate((el) => {
+            const rect = el.getBoundingClientRect(),
+              parent = el.parentElement.getBoundingClientRect();
+            return rect.top >= parent.top && rect.bottom <= parent.bottom + 1;
+          }),
+        );
+        const time = detail.getByLabel('定位分钟');
+        await detail.getByRole('button', { name: /11:26–11:33/ }).click();
+        assert.equal(await time.inputValue(), '11:26');
+        const cursor = detail.getByRole('slider');
+        await cursor.press('Home');
+        assert.equal(await time.inputValue(), '09:30');
+        await detail.getByText('成交量（张）').waitFor();
+        await cursor.press('ArrowRight');
+        assert.equal(await time.inputValue(), '09:31');
+        await cursor.press('End');
+        assert.equal(await time.inputValue(), '15:59');
+        await detail.getByText('尚未收完', { exact: true }).waitFor();
+        await page.getByRole('link', { name: '查看底层' }).click();
+        await rows.waitFor();
+        assert.equal(
+          await page.getByLabel('标的代码', { exact: true }).inputValue(),
+          'SPX',
+        );
+        assert.equal(new URL(page.url()).searchParams.has('strike'), false);
+        if (width === 1440) {
+          const strip = rows.locator('.mc-day[aria-pressed=true] .mc-strip');
+          await strip.click({ position: { x: 1, y: 3 } });
+          assert.equal(await time.inputValue(), '09:30');
+          await detail.getByText('收', { exact: true }).waitFor();
+          assert.equal(
+            await detail.getByText('成交量', { exact: true }).count(),
+            0,
+          );
+        }
+        await page.keyboard.press('Control+k');
+        const dialog = page.getByRole('dialog', { name: '搜索行情标的' });
+        const input = dialog.getByRole('combobox');
+        await input.fill('gaps DU12345');
+        await dialog.getByText(/单个有效标的代码/).waitFor();
+        await input.fill('gaps qqq');
+        await dialog.getByRole('option', { name: '分钟覆盖 · QQQ' }).waitFor();
+        await input.press('Enter');
+        await rows.waitFor();
+        assert.equal(new URL(page.url()).searchParams.get('symbol'), 'QQQ');
+        assert.equal(new URL(page.url()).searchParams.get('market'), 'replay');
+        await fits();
+        assert.deepEqual(errors, []);
+      },
+      { search: '?market=replay&root=SPXW' },
     );
   }
 });

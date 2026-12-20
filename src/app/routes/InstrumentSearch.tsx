@@ -11,7 +11,14 @@ import { instrumentHref } from './symbolNavigation';
 import './instrument-search.css';
 
 type Choose = (
-  destination: 'chart' | 'flow' | 'interest' | 'screen' | 'radar' | 'heatmap',
+  destination:
+    | 'chart'
+    | 'flow'
+    | 'interest'
+    | 'screen'
+    | 'radar'
+    | 'heatmap'
+    | 'gaps',
   instrument?: string,
 ) => void;
 const product = 'restricted_market_data';
@@ -65,7 +72,11 @@ export function InstrumentSearch({ replay }: { replay: boolean }) {
 
   const choose: Choose = (destination, instrument) => {
     close(false);
-    if (destination === 'radar' || destination === 'heatmap') {
+    if (
+      destination === 'radar' ||
+      destination === 'heatmap' ||
+      destination === 'gaps'
+    ) {
       const heatmap = destination === 'heatmap';
       const params = new URLSearchParams(terminalHref('', location.search));
       if (replay) params.set('market', 'replay');
@@ -73,7 +84,9 @@ export function InstrumentSearch({ replay }: { replay: boolean }) {
       void navigate(
         (heatmap
           ? routeRegistry.optionHeatmap.path
-          : routeRegistry.radar.path) +
+          : destination === 'gaps'
+            ? routeRegistry.coverage.path
+            : routeRegistry.radar.path) +
           (params.size ? '?' + params.toString() : ''),
       );
     } else if (destination === 'screen') {
@@ -141,7 +154,7 @@ function SearchItems({ replay, choose }: { replay: boolean; choose: Choose }) {
   const input = useRef<HTMLInputElement>(null);
   const normalized = query.trim().toLowerCase();
   const screen = normalized === 'screen';
-  const command = /^(radar|heatmap)(?:\s|$)/u.exec(normalized)?.[1];
+  const command = /^(radar|heatmap|gaps)(?:\s|$)/u.exec(normalized)?.[1];
   const symbol = command
     ? normalized.slice(command.length).trim().toUpperCase()
     : '';
@@ -226,7 +239,10 @@ function SearchItems({ replay, choose }: { replay: boolean; choose: Choose }) {
 
   function select(index: number) {
     if (command && !invalid)
-      choose(command === 'radar' ? 'radar' : 'heatmap', symbol);
+      choose(
+        command === 'radar' ? 'radar' : command === 'gaps' ? 'gaps' : 'heatmap',
+        symbol,
+      );
     else if (screen) choose('screen');
     else if (results[index])
       choose(
@@ -271,7 +287,8 @@ function SearchItems({ replay, choose }: { replay: boolean; choose: Choose }) {
       <p className="instrument-command-hint">
         输入 <kbd>oi SPY</kbd> 查看 0DTE 持仓量，<kbd>flow SPY</kbd>{' '}
         查看期权流水，<kbd>heatmap SPY</kbd> 查看期权热力图，
-        <kbd>radar</kbd> 打开市场雷达，或 <kbd>screen</kbd> 打开因子排行。
+        <kbd>gaps SPY</kbd> 查分钟覆盖，<kbd>radar</kbd> 打开市场雷达，或{' '}
+        <kbd>screen</kbd> 打开因子排行。
       </p>
       <ul id={id} role="listbox" aria-label="已授权行情标的" hidden={!count}>
         {direct && !invalid ? (
@@ -284,8 +301,11 @@ function SearchItems({ replay, choose }: { replay: boolean; choose: Choose }) {
           >
             <strong>
               {command
-                ? (command === 'radar' ? '市场雷达' : '期权热力图') +
-                  (symbol ? ' · ' + symbol : '')
+                ? (command === 'radar'
+                    ? '市场雷达'
+                    : command === 'gaps'
+                      ? '分钟覆盖'
+                      : '期权热力图') + (symbol ? ' · ' + symbol : '')
                 : '因子筛选与排行'}
             </strong>
           </li>

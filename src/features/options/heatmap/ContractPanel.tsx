@@ -28,7 +28,7 @@ import {
 } from './model';
 import { usePrints, ReadState, data, type Mode } from './reads';
 import { Tape, type TapeSelection } from './Tape';
-import type { LinkToOi } from './Heatmap';
+import type { LinkToOi, LinkToCoverage } from './Heatmap';
 
 type Props = {
   selected: Selection;
@@ -42,6 +42,7 @@ type Props = {
   report: OptionSession;
   mode: Mode;
   interest: LinkToOi;
+  coverage?: LinkToCoverage;
 };
 const bilateral: Metric[] = [
   'oi',
@@ -497,6 +498,7 @@ export function ContractPanel({
   mode,
   report,
   interest,
+  coverage,
 }: Props) {
   const { root, day } = selected;
   const { expiry, strike } = active;
@@ -570,6 +572,9 @@ export function ContractPanel({
         )}
         <ReadState read={read} label="合约证据" />
         {page && <History page={page} />}
+        {coverage && (
+          <Link to={coverage(root, day, contract)}>本合约分钟空洞图 ↗</Link>
+        )}
         <Link to={interest(root, day, expiry)}>
           ThetaData 同到期日两日 OI ↗
         </Link>
