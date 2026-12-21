@@ -141,6 +141,22 @@ describe('仪表盘', () => {
     );
   });
 
+  it('shows the version reported by the running service with its Web revision', async () => {
+    const web = {
+      ...status.web,
+      version: '4.5.6',
+      commit: '0123456789abcdef'.repeat(2) + '01234567',
+    };
+    mockWeb({ ...healthy, [statusPath]: { json: { ...status, web } } });
+    mount();
+
+    expect(await screen.findByText(web.version)).toBeVisible();
+    const revision = screen.getByTitle(web.commit);
+    expect(revision).toBeVisible();
+    expect(revision.textContent).toBe(web.commit.slice(0, 12));
+    expect(screen.queryByText(status.web.version)).not.toBeInTheDocument();
+  });
+
   it('shows independent failures for the status and sample calls', async () => {
     mockWeb({ [statusPath]: failure, [samplePath]: failure });
     mount();
