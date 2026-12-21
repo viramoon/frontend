@@ -47,11 +47,14 @@ function insertObservation(
   ];
 }
 
+type SnapshotPhase = 'recovering' | 'retryingSnapshot';
+
 export type OptionFlowStatus =
   | 'connecting'
   | 'live'
   | 'reconnecting'
-  | 'recovering'
+  | SnapshotPhase
+  | 'snapshotRestored'
   | 'pending'
   | 'denied'
   | 'unavailable';
@@ -221,7 +224,7 @@ export function watchOptionFlow(
   let cursor: string | undefined;
   let sequence: bigint | undefined;
   let rows: LiveObservation[] = [];
-  let recovering = false;
+  let recovery: SnapshotPhase | undefined;
   let active: { lastActivity: number; refresh(): void } | undefined;
   const retry = streamRetry(
     () => void run(),
@@ -240,8 +243,8 @@ export function watchOptionFlow(
     retry.schedule();
   }
 
-  async function restore() {
-    publish('recovering');
+  async function restore(phase: SnapshotPhase) {
+    publish(phase);
     const deadline = new AbortController();
     const timer = setTimeout(() => deadline.abort(), feedIdleMs);
     const { data } = await optionsFlowSnapshot({
@@ -271,8 +274,9 @@ export function watchOptionFlow(
         access: snapshot.access,
         observation,
       }));
-    recovering = false;
-    publish('connecting');
+    recovery = undefined;
+    // A validated snapshot is usable, but only an acknowledged cursor confirms a live feed.
+    publish(phase === 'retryingSnapshot' ? 'snapshotRestored' : 'connecting');
   }
 
   async function connect(): Promise<FeedOutcome> {
@@ -416,16 +420,16 @@ export function watchOptionFlow(
   }
 
   async function run() {
-    const restoring = recovering;
+    const restoring = recovery;
     try {
-      if (restoring) await restore();
+      if (restoring) await restore(restoring);
       if (signal.aborted) return;
       const outcome = await connect().finally(() => {
         active = undefined;
       });
       if (signal.aborted) return;
       if (outcome === 'reset') {
-        recovering = true;
+        recovery = 'recovering';
         cursor = undefined;
         sequence = undefined;
         rows = [];
@@ -462,8 +466,11 @@ export function watchOptionFlow(
         publish('pending');
         return;
       }
+      // A zero-delay retry can start before React renders the previous failure.
+      // The warning remains valid until a replacement snapshot passes validation.
+      if (recovery) recovery = 'retryingSnapshot';
       schedule(
-        !recovering && error instanceof TypeError
+        !recovery && error instanceof TypeError
           ? 'reconnecting'
           : 'unavailable',
       );
