@@ -32,6 +32,8 @@ pnpm check:client
 
 脚本从指定 Git 提交导出 web OpenAPI，用 Hey API 和 TanStack Query 插件生成 src/api/generated。openapi/web.commit 记录完整提交，openapi/web.openapi.json 保存该提交的代码导出。单仓更新使用 `pnpm generate:client`，CI 用 `pnpm check:client` 在临时目录再生成并核对。集成仓库可用 `scripts/gen-web-client.sh --check /path/to/contracts/web.openapi.json` 同时比较外部快照与生成结果。
 
+使用 `from-web` 时，脚本在临时目录将指定提交解包为本次构建的输入，保留源码内容，使用新的文件时间。这样即使连续导出多个历史提交并共用 Cargo 的构建缓存，也会重新编译相应的 Web 导出器。回到旧提交后同样需要执行生成比对。
+
 ## 将 dist 交给 web
 
 `pnpm build` 产出 dist/index.html 和 dist/assets 中带摘要的脚本与样式。将完整 dist 作为同一批构建交给 web 的 WEB_STATIC_ROOT。web 对首页和 SPA 回落使用 no-cache，对带摘要的资源使用一年 immutable 缓存，缺失的资源返回 404。代码库只保存输入、源码和锁文件。
