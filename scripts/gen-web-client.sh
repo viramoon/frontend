@@ -28,7 +28,8 @@ case "$mode" in
         # Export the committed tree even if the checkout has local edits.
         mkdir "$work/web"
         sha=$(git -C "$2" rev-parse --verify "$sha^{commit}")
-        git -C "$2" archive "$sha" | tar -x -C "$work/web"
+        # Commit timestamps can predate a cached exporter from a different revision.
+        git -C "$2" archive "$sha" | tar -xm -C "$work/web"
         # The archive has no Git metadata for web/build.rs.
         (cd "$work/web" && GITHUB_SHA="$sha" cargo run --locked --quiet -- export-openapi) > "$work/web.json"
         input="$work/web.json"
