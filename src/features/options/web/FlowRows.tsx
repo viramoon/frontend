@@ -22,6 +22,8 @@ const liveStatus: Record<OptionFlowStatus, string> = {
   live: '正在接收实时观察',
   reconnecting: '观察流已断开，正在续传 · 已确认观察保留',
   recovering: '观察流已重置，正在读取恢复快照',
+  retryingSnapshot: '实时观察上游不可用，正在重试恢复快照',
+  snapshotRestored: '上次实时观察上游不可用，快照已恢复，正在确认实时连接',
   pending: '实时观察待接入',
   denied: '无权查看实时观察',
   unavailable: '实时观察上游不可用，等待重试',
@@ -46,7 +48,9 @@ export function LiveFlow({ conId }: { conId: number }) {
       <h3 id="live-observations">实时观察 · 合约 {conId}</h3>
       <p
         role={
-          view.status === 'unavailable' || view.status === 'denied'
+          view.status === 'unavailable' ||
+          view.status === 'retryingSnapshot' ||
+          view.status === 'denied'
             ? 'alert'
             : 'status'
         }

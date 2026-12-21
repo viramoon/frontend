@@ -755,3 +755,67 @@ it('handles an unfinished forbidden recovery response without another connection
   expect(cancel).toHaveBeenCalledOnce();
   expect(calls).toHaveLength(2);
 });
+
+it.each(['valid', 'forbidden', 'stopped'] as const)(
+  'keeps the last snapshot failure visible during an immediate retry until %s',
+  async (result) => {
+    const first = feed();
+    const second = feed();
+    const hold = pendingResponse();
+    const recovered = cursor('validated');
+    let opens = 0;
+    let reads = 0;
+    const calls = mount((_, url) => {
+      if (url.pathname === sse)
+        return ++opens === 1 ? first.response : second.response;
+      expect(url.pathname).toBe(snapshot);
+      if (++reads > 1) return hold.promise;
+      const invalid = clue(1);
+      Object.assign(invalid.clue, { generation: '18446744073709551616' });
+      return snapshotResponse(url, cursor('untrusted'), [invalid]);
+    });
+    await subscribe();
+    await waitFor(() => expect(calls).toHaveLength(1));
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    await first.send(reset);
+    await waitFor(() => expect(calls).toHaveLength(3));
+    expect(opens).toBe(1);
+    expect(reads).toBe(2);
+    expect(calls[2].headers.get('Last-Event-ID')).toBeNull();
+    expect(screen.queryByText(/累计放量/)).toBeNull();
+    const warning =
+      await screen.findByText('实时观察上游不可用，正在重试恢复快照');
+    expect(warning).toHaveAttribute('role', 'alert');
+
+    if (result === 'stopped') {
+      fireEvent.click(screen.getByRole('button', { name: '停止实时观察' }));
+      expect(calls[2].signal.aborted).toBe(true);
+    }
+    await act(async () =>
+      hold.resolve(
+        result === 'forbidden'
+          ? new Response(null, { status: 403 })
+          : snapshotResponse(new URL(calls[2].url), recovered, [clue(3)]),
+      ),
+    );
+    expect(screen.queryByText(/正在重试恢复快照/)).toBeNull();
+    if (result === 'valid') {
+      await waitFor(() => expect(calls).toHaveLength(4));
+      expect(screen.getByText(/快照已恢复，正在确认实时连接/)).toHaveAttribute(
+        'role',
+        'status',
+      );
+      expect(screen.queryByText('正在接收实时观察')).toBeNull();
+      expect(calls[3].headers.get('Last-Event-ID')).toBe(recovered);
+      await second.send(live(recovered));
+      expect(await screen.findByText('正在接收实时观察')).toBeVisible();
+      expect(await screen.findByText(/累计放量/)).toBeVisible();
+    } else {
+      expect(calls).toHaveLength(3);
+      expect(screen.queryByText(/累计放量/)).toBeNull();
+      if (result === 'forbidden')
+        expect(await screen.findByText('无权查看实时观察')).toBeVisible();
+    }
+    expect(screen.queryByText(/实时观察上游不可用/)).toBeNull();
+  },
+);
