@@ -3,3 +3,9 @@ allowBuilds:
 
 patchedDependencies:
   js-yaml@4.3.2: patches/js-yaml@4.3.2.txt
+
+# Keep the audited generator and its output stable while fixing its pinned tools.
+overrides:
+  '@hey-api/json-schema-ref-parser@1.4.4>js-yaml': 4.3.2
+  '@hey-api/shared@0.5.0>cross-spawn': 7.1.2
+  '@hey-api/shared@0.5.0>semver': 7.8.6
