@@ -6,6 +6,8 @@ import {
   computeModes,
   budgetModes,
   utc,
+  utcInput,
+  utcSeconds,
   studyFields,
   type StudyRow,
   type StudyPlan,
@@ -31,8 +33,7 @@ function fromForm(form: HTMLFormElement) {
       throw new Error();
     return Number(value);
   }
-  const expiry = Date.parse(text('expires_at') + 'Z') / 1000;
-  if (!Number.isSafeInteger(expiry)) throw new Error();
+  const expiry = utcSeconds(text('expires_at'));
   // Cost stays a decimal string. Only fixed integer counts enter Number().
   return JSON.stringify({
     schema: 'research.v2',
@@ -113,9 +114,7 @@ function FormFields({ initial }: { initial: StudySpec }) {
           required
           type="datetime-local"
           step="1"
-          defaultValue={new Date(initial.expires_at * 1000)
-            .toISOString()
-            .slice(0, 19)}
+          defaultValue={utcInput(initial.expires_at)}
         />
       </label>
       {!synthetic && (

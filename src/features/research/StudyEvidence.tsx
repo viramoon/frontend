@@ -284,7 +284,7 @@ export function Controls({
       </p>
       {expired && (
         <p className="study-callout" data-warn>
-          版本已过期，不能恢复或调高优先级。
+          版本已过期，不能恢复或调整优先级。
         </p>
       )}
       {stopOnly && <p>最后一条控制记录仅供取消。</p>}

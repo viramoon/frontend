@@ -15,6 +15,10 @@ import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../app/routes/AppRoutes';
 import {
   freshExample,
+  utc,
+  utcInput,
+  utcSeconds,
+  ExpiredStudy,
   studyFile,
   type StudySpec,
 } from '../domain/research/studies';
@@ -620,4 +624,148 @@ it('preserves an unsubmitted draft across an unavailable list without permitting
   );
   expect(screen.getByLabelText('计划原文')).toHaveValue(draft);
   expect(calls.map((c) => c.method)).toEqual(['GET', 'GET', 'GET']);
+});
+
+it.each(['恢复', '调整优先级'])(
+  'rechecks expiry at confirmation of %s and keeps cancellation available',
+  async (name) => {
+    const paused = name === '恢复';
+    const actions = paused
+      ? [{ action: 'pause', value: 0, created: 1800000000, revision: 1 }]
+      : [];
+    const record = {
+      ...row(),
+      actions,
+      revision: actions.length,
+      state: paused ? 'paused' : 'active',
+    };
+    const { calls } = mount(() => Response.json({ items: [record] }));
+    await screen.findByText('控制计划');
+    if (!paused)
+      fireEvent.change(screen.getByLabelText('新优先级'), {
+        target: { value: '4' },
+      });
+    await click(paused ? '恢复计划' : '调整优先级');
+    const now = vi.spyOn(Date, 'now').mockReturnValue(spec.expires_at * 1000);
+    try {
+      await click('确认' + name);
+      expect(await screen.findByText(/该计划已过期/)).toBeVisible();
+      await click('取消计划');
+      expect(screen.getByRole('button', { name: '确认取消' })).toBeEnabled();
+      expect(calls.map((c) => c.method)).toEqual(['GET']);
+    } finally {
+      now.mockRestore();
+    }
+  },
+);
+
+it('checks expiry after an asynchronous administrator recheck without sending an expired write', async () => {
+  const clock = vi.spyOn(Date, 'now');
+  let writes = 0;
+  try {
+    vi.stubGlobal('fetch', async (req: Request) => {
+      if (req.method === 'POST') writes++;
+      clock.mockReturnValue(spec.expires_at * 1000);
+      return Response.json({
+        subject: 'admin',
+        products: ['strategy_research'],
+        csrf_token: 'synthetic',
+      });
+    });
+    const signal = new AbortController().signal;
+    await expect(
+      studiesWeb.control(
+        {
+          digest: view().digest,
+          expected_revision: 1,
+          action: 'resume',
+          value: 0,
+        },
+        signal,
+        spec.expires_at,
+      ),
+    ).rejects.toThrow(ExpiredStudy);
+    clock.mockReturnValue(spec.expires_at * 1000 - 1);
+    await expect(
+      studiesWeb.register({ ...view(), spec }, signal),
+    ).rejects.toThrow(ExpiredStudy);
+    expect(writes).toBe(0);
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+it('round-trips the full approved UTC range when copying an existing version', async () => {
+  for (const seconds of [
+    1,
+    Date.UTC(9999, 11, 31, 23, 59, 59) / 1000,
+    Date.UTC(10000, 0, 1) / 1000,
+    2 ** 40,
+  ])
+    expect(utcSeconds(utcInput(seconds))).toBe(seconds);
+  const source = { ...spec, expires_at: 2 ** 40 };
+  expect(utc(source.expires_at)).toBe('36812-02-20 00:36:16 UTC');
+  const { calls } = mount((req, body) =>
+    req.method === 'GET'
+      ? Response.json({ items: [row(source)] })
+      : Response.json(view(JSON.parse(String(body.content)))),
+  );
+  await click('以此版新建');
+  expect(screen.getByLabelText('到期时间（UTC）')).toHaveValue(
+    '36812-02-20T00:36:16.000',
+  );
+  await click('校验并预览');
+  await screen.findByRole('button', { name: '确认登记此版本' });
+  expect(JSON.parse(String(calls[1].body.content))).toMatchObject({
+    version: 2,
+    expires_at: 2 ** 40,
+  });
+});
+
+it('checks the exact historical verdict, including missing ranks and near ties', async () => {
+  vi.stubGlobal('crypto', webcrypto);
+  const approved = row({ ...spec, snapshot: 'a'.repeat(64) });
+  const read = (
+    rank_ic: string | null,
+    net_return: string,
+    benchmark: string,
+    verdict: string,
+  ) => {
+    const p = finished().progress;
+    const finding = { ...p.finding, rank_ic, net_return, benchmark };
+    const progress = { ...p, permission: 'report_approved', finding, verdict };
+    vi.stubGlobal('fetch', async () =>
+      Response.json({ items: [{ ...approved, progress }] }),
+    );
+    return studiesWeb.list(new AbortController().signal);
+  };
+  for (const [ic, net, baseline, negative] of [
+    [
+      '0.4',
+      '0.01234567890123456789012345678901235',
+      '0.01234567890123456789012345678901234',
+      false,
+    ],
+    ['0.4', '-1E-33', '-0.0000000000000000000000000000000009', true],
+    [null, '-0.05', '-0.15', false],
+    [null, '1.0', '10E-1', true],
+    ['-0.0', '1', '-1', true],
+    ['-1E-99999', '2', '1', true],
+    ['1E-20', '1E99999', '99E99997', false],
+    ['1', '1E-100', '1E-99', true],
+  ] as const) {
+    const same = negative ? 'rejected' : 'inconclusive';
+    await expect(read(ic, net, baseline, same)).resolves.toHaveLength(1);
+    await expect(
+      read(ic, net, baseline, negative ? 'inconclusive' : 'rejected'),
+    ).rejects.toThrow();
+  }
+});
+
+it('never shows a verified projection from the future', async () => {
+  vi.stubGlobal('crypto', webcrypto);
+  const impossible = finished();
+  impossible.progress.synced_at = Math.floor(Date.now() / 1000) + 600;
+  vi.stubGlobal('fetch', async () => Response.json({ items: [impossible] }));
+  await expect(studiesWeb.list(new AbortController().signal)).rejects.toThrow();
 });

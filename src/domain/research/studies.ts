@@ -206,7 +206,11 @@ export interface StudyLibrary {
   list(signal: AbortSignal): Promise<StudyRow[]>;
   preview(content: string, signal: AbortSignal): Promise<StudyPlan>;
   register(plan: StudyPlan, signal: AbortSignal): Promise<StudyRow | null>;
-  control(update: StudyUpdate, signal: AbortSignal): Promise<StudyRow | null>;
+  control(
+    update: StudyUpdate,
+    signal: AbortSignal,
+    expiresAt: number,
+  ): Promise<StudyRow | null>;
 }
 
 // The optional wrapper is the exact one-field document used by the CLI.
@@ -257,11 +261,36 @@ export function freshExample(rows: StudyRow[], now: number): StudySpec {
   };
 }
 
-export function utc(seconds: number) {
-  return (
-    new Date(seconds * 1000).toISOString().slice(0, 19).replace('T', ' ') +
-    ' UTC'
+export function utcInput(seconds: number) {
+  // HTML uses unsigned years with at least four digits. ISO uses a sign
+  // and six digits past 9999. Keep the full date and seconds for both.
+  return new Date(seconds * 1000)
+    .toISOString()
+    .replace(/\.000Z$/, '')
+    .replace(/^\+0?/, '');
+}
+
+export function utcSeconds(input: string) {
+  const iso = input.replace(
+    /^(\d{5,6})-/,
+    (_, year: string) => '+' + year.padStart(6, '0') + '-',
   );
+  const seconds = Date.parse(iso + 'Z') / 1000;
+  if (!Number.isSafeInteger(seconds) || seconds < 1 || seconds > 2 ** 40)
+    throw new Error();
+  return seconds;
+}
+
+export function utc(seconds: number) {
+  return utcInput(seconds).replace('T', ' ') + ' UTC';
+}
+
+export class ExpiredStudy extends Error {}
+
+export function checkExpiry(expiresAt: number, action?: StudyUpdate['action']) {
+  if (action === 'cancel' || action === 'pause' || action === 'lower_budget')
+    return;
+  if (expiresAt * 1000 <= Date.now()) throw new ExpiredStudy();
 }
 
 export function fieldText(spec: StudySpec, key: keyof StudySpec) {

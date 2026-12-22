@@ -32,6 +32,7 @@ import {
   trendNames,
   verdictNames,
   acknowledged,
+  checkExpiry,
   type StudySpec,
   type StudyPlan,
   type StudyLibrary,
@@ -66,31 +67,30 @@ function digest(value: unknown) {
 }
 // Compare the decimal point to the first nonzero digit. Converting a
 // 34-digit result to a JS number can hide a violation just beyond ±1.
-function exact(
-  value: unknown,
-  metric: 'return' | 'turnover' | 'drawdown' | 'rank',
-) {
-  if (typeof value !== 'string' || value.length > 96) return false;
+function exact(value: unknown) {
+  check(typeof value === 'string' && value.length <= 96);
   const match = /^(-?)(\d{1,40})(?:\.(\d{1,40}))?(?:E([+-]?\d{1,5}))?$/.exec(
     value,
   );
-  if (!match) return false;
+  check(match);
   const [, minus, whole, fraction = '', exponent = '0'] = match;
-  const digits = whole + fraction;
-  const first = digits.search(/[1-9]/);
-  if (first < 0) return true;
+  const raw = whole + fraction;
+  const first = raw.search(/[1-9]/);
+  if (first < 0) return { sign: 0, width: 0, digits: '', unit: true };
   const width = whole.length + Number(exponent) - first;
-  const unit = width < 1 || (width === 1 && /^10*$/.test(digits.slice(first)));
-  switch (metric) {
-    case 'return':
-      return !minus || unit;
-    case 'rank':
-      return unit;
-    case 'turnover':
-      return !minus;
-    case 'drawdown':
-      return !!minus && unit;
-  }
+  const digits = raw.slice(first).replace(/0+$/, '');
+  const unit = width < 1 || (width === 1 && digits === '1');
+  return { sign: minus ? -1 : 1, width, digits, unit };
+}
+
+// Compare normalized mantissas only when signs and orders of magnitude
+// match. Never allocate a decimal expansion for an untrusted exponent.
+function compare(a: ReturnType<typeof exact>, b: ReturnType<typeof exact>) {
+  if (a.sign !== b.sign) return a.sign - b.sign;
+  const diff =
+    a.width - b.width ||
+    (a.digits === b.digits ? 0 : a.digits < b.digits ? -1 : 1);
+  return a.sign * diff;
 }
 
 function timestamp(value: unknown) {
@@ -170,6 +170,7 @@ function progress(
   check(
     view.revision === revision &&
       timestamp(view.synced_at) &&
+      view.synced_at <= Math.floor(Date.now() / 1000) + 60 &&
       choice(phaseNames, view.status) &&
       choice(reasons, view.reason) &&
       choice(permissions, view.permission) &&
@@ -226,19 +227,29 @@ function progress(
         view.permission !== 'unknown' &&
         !view.conflicts &&
         view.reason === 'none' &&
-        (simulated
-          ? view.verdict === 'simulation'
-          : view.verdict === 'rejected' || view.verdict === 'inconclusive') &&
         view.accepted.includes(f.chosen_lag) &&
         count(f.tied, spec.trials, 1) &&
         f.at_boundary ===
           (spec.lookbacks[0] === f.chosen_lag ||
-            spec.lookbacks.at(-1) === f.chosen_lag) &&
-        exact(f.net_return, 'return') &&
-        exact(f.benchmark, 'return') &&
-        exact(f.drawdown, 'drawdown') &&
-        exact(f.turnover, 'turnover') &&
-        (f.rank_ic == null || exact(f.rank_ic, 'rank')),
+            spec.lookbacks.at(-1) === f.chosen_lag),
+    );
+    const net = exact(f.net_return),
+      benchmark = exact(f.benchmark);
+    const drawdown = exact(f.drawdown),
+      turnover = exact(f.turnover);
+    const rank = f.rank_ic == null ? null : exact(f.rank_ic);
+    check(
+      [net, benchmark].every((n) => n.sign >= 0 || n.unit) &&
+        drawdown.sign <= 0 &&
+        drawdown.unit &&
+        turnover.sign >= 0 &&
+        (!rank || rank.unit),
+    );
+    // Same fixed research.v2 rule as Finance. An absent rank is unknown.
+    const rejected = (rank && rank.sign <= 0) || compare(net, benchmark) <= 0;
+    check(
+      view.verdict ===
+        (simulated ? 'simulation' : rejected ? 'rejected' : 'inconclusive'),
     );
   } else check(f == null && view.report === '' && view.verdict === 'unknown');
   return view as StudyProgress;
@@ -388,6 +399,7 @@ export const studiesWeb: StudyLibrary = {
   },
   async register(approved, signal) {
     const options = await write(signal);
+    checkExpiry(approved.spec.expires_at);
     return receipt(
       signal,
       async () =>
@@ -400,8 +412,9 @@ export const studiesWeb: StudyLibrary = {
       approved,
     );
   },
-  async control(change, signal) {
+  async control(change, signal, expiresAt) {
     const options = await write(signal);
+    checkExpiry(expiresAt, change.action);
     return receipt(
       signal,
       async () => (await controlStudy({ ...options, body: change })).data,

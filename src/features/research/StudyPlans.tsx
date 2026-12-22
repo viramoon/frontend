@@ -6,6 +6,8 @@ import { InvalidStudyResponse } from '../../api/studiesWeb';
 import { OperationError } from '../../domain/operations';
 import {
   acknowledged,
+  checkExpiry,
+  ExpiredStudy,
   actionNames,
   computeModes,
   freshExample,
@@ -36,6 +38,8 @@ function denied(error: unknown) {
 }
 
 function message(error: unknown) {
+  if (error instanceof ExpiredStudy)
+    return '该计划已过期，请使用新版本。暂停、收紧预算和取消仍可操作。';
   if (denied(error)) return '当前会话没有研究管理权限，请重新核对会话。';
   if (error instanceof WebRequestError) {
     switch (error.status) {
@@ -213,12 +217,19 @@ function PrivateStudies({
     if (blocked) return;
     void once('正在提交并回读…', async (signal) => {
       if ('canonical' in target) {
-        if (target.spec.expires_at * 1000 <= Date.now()) {
-          setProblem('该计划已过期，请更新到期时间后重新校验。');
-          return;
-        }
+        checkExpiry(target.spec.expires_at);
         await library.register(target, signal);
-      } else await library.control(target, signal);
+      } else {
+        if (
+          !row ||
+          target.digest !== row.plan.digest ||
+          target.expected_revision !== row.revision
+        )
+          throw new InvalidStudyResponse();
+        const expiresAt = row.plan.spec.expires_at;
+        checkExpiry(expiresAt, target.action);
+        await library.control(target, signal, expiresAt);
+      }
       signal.throwIfAborted();
       await readBack(target, signal);
     });
