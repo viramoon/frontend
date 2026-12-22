@@ -11,6 +11,7 @@ v1 的付费数据、真实行情及衍生样本、截图、录屏、数据库�
 | `radar-session-2026-11-19` | [固定时钟样本](../src/features/radar/fixture.ts) 以循环位置和整数公式生成虚构的候选、名额、异动、逐笔依据、复盘及 3 个公布日的持仓量。按美东 11 月 19 日校验默认日，合成日历仅演示工作日。 | 市场雷达、组件回归和断网 Chromium 验收。无真实账户、持仓或历史行情。 |
 | W2a 测试 WAL | 固定 UTC 时间和虚构的 SYNTH.XNAS 定点价格与数量，按位置生成事件和超过安全整数的序号，含分离的交易所、接收及首次可用时钟，无交易所时间的逐笔，以及跨页盘口与逐笔的固定位置用例。完全替换 HTTP、WebSocket 和 SSE。 | 正式路由接入用例。[测试生成器](../src/testing/market-web.test.tsx) |
 | 盘口与重连 | 种子 9173，每步乘 48271 后对 2147483647 取余。生成 80 批买卖盘更新，每批 1、2、3 或 120 档，价格由 -32 至 32 的整数拼接 `.0100` 或 `.01`，数量为 0 至 4。另用固定的虚构帧、错误码和模拟时钟触发断线与前台重连。 | [精确增量对照测试](../src/testing/order-book.test.ts) · [重连测试](../src/testing/stream-retry.test.ts) |
+| 合成阅读区与事件 | [固定输入](../src/testing/studyFixture.ts) 用 18 个行号和 8 个列名构造虚构表格，插入空行、缺日期、长文本、精确小数和重复原列名。事件计数为手工构造，跨语言摘要来自 Finance 的公开合成例。 | [组件测试](../src/testing/study-evidence.test.tsx)与[隔离浏览器](../scripts/visual-studies.test.mjs)，无真实来源 |
 | U3 合成研究 | finance `b21f241` 的三份配置样例与仓库内的固定演示结果，生成方式见 [研究工作台](../src/features/research/README.md)。 | 策略配置校验、因子报告和作业恢复 |
 | 看盘闭环研究回放 | 固定 UTC 日期、显式种入已有虚构行情场景的标的，以及手写的合成排序、分值、仓位与缺失状态。数值覆盖相邻精确小数和陈旧快照，无生产发布输入。 | 仅显式研究回放及其离线单测、渲染测试。[因子排行](../src/features/research/fixtures/factorScreener.ts) · [候选池](../src/features/research/fixtures/candidates.ts) |
 | `u4-operations-v1` | 手工定义权限、投递、恢复和采集状态，以 UTC 2000-01-03 12:00 为基准加减固定时长。 | 离线用例，使用显式注入的合成适配器。无提供商样本、邮箱地址或密钥。 |

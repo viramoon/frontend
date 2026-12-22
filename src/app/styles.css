@@ -352,6 +352,11 @@ h3 {
 time {
   font-variant-numeric: tabular-nums;
 }
+.research-session {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0 0 0.6rem;
+}
 .refresh {
   display: inline-flex;
   align-items: center;

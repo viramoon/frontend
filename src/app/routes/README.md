@@ -1,5 +1,9 @@
 # 页面路由
 
+[组合分派](PortfolioRoute.tsx) 先区分 `/portfolio?portfolio=replay` 和正式入口。合成回放只在显式选择后加载，不请求账户接口。正式页面先通过 `portfolio` 产品授权，再加载界面和只读账户数据。[回测分派](BacktestRoute.tsx) 仅在选择历史模式后加载均线工作台，研究作业详情无需等待历史页。切换模式和浏览器后退沿用原有 URL。
+
+研究卡、计划、报告和因子回查使用[同一会话内的引用](../../hooks/useStudyLink.ts)。切换同一因子的筛选与评价视图保留对应版本。整页重载或会话更换后引用失效，须从当前目录重新定位。研究区的「退出管理员会话」先撤下私有视图，再由 Web 确认退出。失败后保留「重试退出」。
+
 首页 `/` 转到 `/dashboard`，未知路径显示找不到页面与返回入口。行情默认挂载同源 web 适配器，`?market=replay` 按需加载合成行情和期权数据。交易、期权、策略、因子、回测、设置、事件、系统和博客页面按路由加载，等待时在主内容区显示暗色骨架。
 
 策略详情按 `:id` 匹配，可附带 `?version=` 选择登记版本。`/backtests` 和 `?job=` 使用历史均线工作台，`?view=strategy` 和 `?run=` 使用配置工作台。默认策略、因子和配置工作台需要 web 管理员会话，`?research=replay` 按需加载合成适配层。打开无 `version` 参数的旧 `/strategies/example` 或 `/backtests?run=fixture-<序号>` 时，应用先在当前 URL 补上 `research=replay`。既有作业从当前浏览器会话恢复。旧目录的策略深链在 W2b 目录中优先匹配同一 ID 与版本。无研究权限或目录成功读取后缺少匹配且有本地示例时，应用同样补上 `research=replay`。若 URL 同时出现两种作业参数，优先读取 `?job=`。app 将同一策略作业提交状态传给编译页和配置回测页，有查询上下文时在确认后刷新作业列表。[AppRoutes](AppRoutes.tsx) · [页面地图](../../../docs/architecture.md#页面与功能)

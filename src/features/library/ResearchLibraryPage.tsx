@@ -1,18 +1,27 @@
-import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
-import { readLibrary } from '../../api/libraryWeb';
+import type { ResearchLibrary } from '../../api/generated/types.gen';
+import { useResearchLibrary } from '../../hooks/useResearchLibrary';
+import { useStudyLink } from '../../hooks/useStudyLink';
+import { sameCard } from '../../api/studyCards';
 import { requestStatus } from '../../api/adminWeb';
 import { LibraryReader } from './LibraryReader';
 
+// Web publishes to whole seconds and restores archived timestamps on rollback.
+// Query structurally shares unchanged snapshots. Rebuild the reader only when
+// the verified object actually changes. No private data is kept alive by keys.
+const snapshots = new WeakMap<ResearchLibrary, number>();
+let serial = 0;
+function snapshotKey(library: ResearchLibrary) {
+  const existing = snapshots.get(library);
+  if (existing !== undefined) return existing;
+  snapshots.set(library, ++serial);
+  return serial;
+}
+
 export default function ResearchLibraryPage() {
   const [search, setSearch] = useSearchParams();
-  const query = useQuery({
-    queryKey: ['research', 'web', 'library'],
-    queryFn: ({ signal }) => readLibrary(signal),
-    retry: false,
-    gcTime: 0,
-    staleTime: 0,
-  });
+  const query = useResearchLibrary();
+  const { target, lost } = useStudyLink();
   const refresh = () => void query.refetch();
   if (query.isPending || query.isError || !query.data) {
     const status = requestStatus(query.error);
@@ -38,10 +47,34 @@ export default function ResearchLibraryPage() {
       </section>
     );
   }
+  const link = target?.page === 'library' ? target : undefined;
+  if (
+    lost ||
+    (link &&
+      !query.data.cards?.some(
+        (c) =>
+          sameCard(c, link.card) &&
+          [...c.documents, ...c.tables].includes(link.entry),
+      ))
+  )
+    return (
+      <section className="library lib-message">
+        <h1>研究与战绩</h1>
+        <p role="alert">同版研究卡或原件不可读。不会替换为其他版本。</p>
+        <button type="button" onClick={refresh}>
+          重新读取
+        </button>
+        <button type="button" onClick={() => setSearch({})}>
+          查看当前目录
+        </button>
+      </section>
+    );
   return (
     <LibraryReader
+      key={snapshotKey(query.data)}
       library={query.data}
-      selected={search.get('view')}
+      selected={link?.entry ?? search.get('view')}
+      linked={link?.card}
       select={(id) => {
         const next = new URLSearchParams(search);
         next.set('view', id);

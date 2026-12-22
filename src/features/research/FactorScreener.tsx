@@ -14,7 +14,7 @@ import {
 import { compareDecimals } from './reviewMath';
 import './factor-screener.css';
 
-const factorKey = ({ id, version }: Factor) => `${id}@${version}`;
+export const factorKey = ({ id, version }: Factor) => `${id}@${version}`;
 const freshnessLabel = { fresh: '新鲜', stale: '陈旧', unknown: '时效未知' };
 const columns = [
   { key: 'rank', label: '排名' },
@@ -42,17 +42,44 @@ function compareRows(left: FactorRankRow, right: FactorRankRow, sort: Sort) {
   return comparison ? order * comparison : left.rank - right.rank;
 }
 
+type VersionSelection = {
+  factors: readonly Factor[];
+  selected?: Factor;
+  choose: (key: string) => void;
+};
+
+export function FactorVersion({ factors, selected, choose }: VersionSelection) {
+  return (
+    <div className="research-form">
+      <label>
+        因子版本
+        <select
+          value={selected ? factorKey(selected) : ''}
+          disabled={!factors.length}
+          onChange={(event) => choose(event.target.value)}
+        >
+          {!selected && (
+            <option value="" disabled>
+              {factors.length ? '请选择可用版本' : '暂无因子版本'}
+            </option>
+          )}
+          {factors.map((factor) => (
+            <option key={factorKey(factor)} value={factorKey(factor)}>
+              {factor.title} · {factor.version}
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
+  );
+}
+
 export function FactorScreener({
   adapter,
   factors,
   selected,
   choose,
-}: {
-  adapter: ResearchAdapter;
-  factors: readonly Factor[];
-  selected?: Factor;
-  choose: (key: string) => void;
-}) {
+}: VersionSelection & { adapter: ResearchAdapter }) {
   const snapshot = useQuery({
     networkMode: researchNetworkMode(adapter.source),
     gcTime: adapter.source === 'web' ? 0 : undefined,
@@ -82,26 +109,7 @@ export function FactorScreener({
       aria-labelledby="factor-screener-title"
     >
       <h2 id="factor-screener-title">因子筛选与排行</h2>
-      <div className="research-form">
-        <label>
-          因子版本
-          <select
-            value={selected ? factorKey(selected) : ''}
-            disabled={!selected}
-            onChange={(event) => choose(event.target.value)}
-          >
-            {factors.length ? (
-              factors.map((factor) => (
-                <option key={factorKey(factor)} value={factorKey(factor)}>
-                  {factor.title} · {factor.version}
-                </option>
-              ))
-            ) : (
-              <option value="">暂无因子版本</option>
-            )}
-          </select>
-        </label>
-      </div>
+      <FactorVersion factors={factors} selected={selected} choose={choose} />
       {!adapter.factorScreener && (
         <p className="job-note" role="status">
           排行不可用。当前只发布了因子目录和评价，尚未提供可读取的最新横截面排名。

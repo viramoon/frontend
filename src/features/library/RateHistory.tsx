@@ -1,5 +1,11 @@
 import { useState } from 'react';
-import type { LibraryTable } from '../../api/generated/types.gen';
+import type {
+  LibraryColumn,
+  LibraryTable,
+} from '../../api/generated/types.gen';
+import { missingCell } from '../../api/libraryWeb';
+import { compareDecimals } from '../../domain/decimal';
+import { choiceLabels } from './tableValues';
 
 type Point = { day: string; value: string; percent: number };
 function Plot({ points, name }: { points: Point[]; name: string }) {
@@ -81,67 +87,120 @@ function Plot({ points, name }: { points: Point[]; name: string }) {
   );
 }
 
-export function RateHistory({
-  table,
-  rows,
-  date,
-  group,
-}: {
+// Match the Web publisher's percent grammar before normalizing a v2 value.
+// A leading sign and complete thousands groups are legal. Spaces are not.
+function percent(value: string, declared: boolean) {
+  if (declared) {
+    if (
+      value.length - 1 > 128 ||
+      !/^[+-]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?%$/.test(value)
+    )
+      return null;
+  } else if (!/^\d+(\.\d+)?%$/.test(value)) return null;
+  const raw = value.slice(0, -1).replace(/^\+/, '').replaceAll(',', '');
+  const lower = compareDecimals(raw, '0');
+  const upper = compareDecimals(raw, '100');
+  if (lower == null || lower < 0 || upper == null || upper > 0) return null;
+  // Only SVG coordinates may use approximate values.
+  return Number(raw);
+}
+
+type Series = {
   table: LibraryTable;
   rows: string[][];
   date: number;
   group: number;
-}) {
-  const [column, setColumn] = useState('');
-  const measures = table.columns.filter((c) =>
-    /(胜率|覆盖率|命中率|正确率)/.test(c),
-  );
-  if (!measures.length || rows.length < 4) return null;
-  if (group >= 0 && new Set(rows.map((r) => r[group])).size > 1)
-    return (
-      <p className="lib-hint">选择单一{table.category_column}查看比率走势。</p>
-    );
-  const name = measures.includes(column) ? column : measures[0];
+  days: ReadonlyMap<string, string | undefined>;
+  columns?: LibraryColumn[];
+};
+
+function trend(
+  { table, rows, date, group, columns, days }: Series,
+  name: string,
+) {
   const index = table.columns.indexOf(name);
-  const points: Point[] = [];
-  for (const row of rows) {
-    const day = row[date].slice(0, 10);
-    const value = row[index].trim();
-    if (!value) continue;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !/^\d+(\.\d+)?%$/.test(value))
-      return null;
-    const percent = Number(value.slice(0, -1));
-    if (percent > 100) return null;
-    points.push({ day, value, percent });
-  }
+  // Missing markers apply to the source text, before trimming a rate or
+  // extracting a day. An ISO date or an ordinary percent can be a marker.
+  const observations = columns
+    ? rows.filter(
+        (r) =>
+          !missingCell(r[date], columns[date]) &&
+          !missingCell(r[index], columns[index]),
+      )
+    : rows;
+  if (group >= 0 && new Set(observations.map((r) => r[group])).size > 1)
+    return '选择单一' + table.category_column + '查看比率走势。';
   if (
-    points.length < 4 ||
-    new Set(points.map((p) => p.day)).size !== points.length
+    group >= 0 &&
+    columns &&
+    observations.some((r) => missingCell(r[group], columns[group]))
   )
-    return null;
+    return '类别缺失，无法确认单一序列。';
+  const points: Point[] = [];
+  const seen = new Set<string>();
+  for (const row of observations) {
+    const value = columns ? row[index] : row[index].trim();
+    if (!value) continue;
+    const day = days.get(row[date]);
+    if (!day) return '观察日期无效，请核对原表。';
+    if (seen.has(day)) return '观察日期重复，请缩小筛选范围或核对原表。';
+    seen.add(day);
+    const rate = percent(value, columns != null);
+    if (rate == null)
+      return '百分比格式或范围无效，请核对原表中的 0% 至 100% 数值。';
+    points.push({ day, value, percent: rate });
+  }
+  if (points.length < 4) return '有效观察不足 4 个，请核对缺失值或调整筛选。';
   points.sort((a, b) => a.day.localeCompare(b.day));
+  return { points, category: observations[0]?.[group] };
+}
+
+export function RateHistory(series: Series) {
+  const { table, columns } = series;
+  const [column, setColumn] = useState('');
+  const measures = table.columns.filter(
+    (c, i) =>
+      /(胜率|覆盖率|命中率|正确率)/.test(c) &&
+      (!columns || (columns[i].kind === 'percent' && columns[i].unit === '%')),
+  );
+  if (!measures.length) return null;
+  const labels = choiceLabels(measures, '指标');
+  const name = measures.includes(column) ? column : measures[0];
+  // A selected metric can be sparse or invalid even when others are usable.
+  // Validate that one series independently and keep the selector mounted.
+  const result = trend(series, name);
   return (
     <div className="lib-trend">
       <label>
         走势指标
         <select value={name} onChange={(e) => setColumn(e.target.value)}>
-          {measures.map((m) => (
-            <option key={m}>{m}</option>
+          {measures.map((m, i) => (
+            <option key={m} value={m}>
+              {labels[i]}
+            </option>
           ))}
         </select>
       </label>
-      <Plot
-        key={[
-          name,
-          points.length,
-          points.at(-1)?.day,
-          points[0].day,
-          rows[0]?.[group],
-        ].join('/')}
-        points={points}
-        name={name}
-      />
-      <small>按有值的观察日等距排列。拖动滑块或按方向键查看数值。</small>
+      {typeof result === 'string' ? (
+        <p className="lib-hint" role="status">
+          {result}
+        </p>
+      ) : (
+        <>
+          <Plot
+            key={[
+              name,
+              result.points.length,
+              result.points.at(-1)?.day,
+              result.points[0].day,
+              result.category,
+            ].join('/')}
+            points={result.points}
+            name={labels[measures.indexOf(name)]}
+          />
+          <small>按有值的观察日等距排列。拖动滑块或按方向键查看数值。</small>
+        </>
+      )}
     </div>
   );
 }

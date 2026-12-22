@@ -1,3 +1,10 @@
+import {
+  eventFields,
+  type MappedScope,
+  type Template,
+  type EventFinding,
+  type EventGaps,
+} from './studyEvents';
 // The browser edits declarative values only. Finance owns compilation,
 // admissibility, budget ownership and immutable registration.
 export const studyBytes = 16 * 1024;
@@ -23,7 +30,16 @@ export const studyFields = {
   template: '研究模板',
 } as const;
 
-export type StudySpec = {
+export const allFields = { ...studyFields, ...eventFields };
+// The event split counts distinct UTC decision dates. The rolling statistic
+// counts eligible, non-overlapping pairs, including multiple pairs per date.
+export const eventStudyFields = {
+  ...allFields,
+  lookbacks: '候选滚动窗口（有效配对数）',
+  train: '训练期（UTC 决策日期数）',
+  validation: '验证期（UTC 决策日期数）',
+} as const;
+type StudyBase = {
   research_id: string;
   version: number;
   snapshot: string;
@@ -41,9 +57,14 @@ export type StudySpec = {
   cpu_fallback: boolean;
   budget: 'bounded' | 'exclusive';
   expires_at: number;
+};
+export type DailyStudy = StudyBase & {
   schema: 'research.v2';
   template: 'daily-ridge-v1';
 };
+export type EventStudy = StudyBase &
+  MappedScope & { schema: 'research.v3'; template: Template };
+export type StudySpec = DailyStudy | EventStudy;
 
 export const methods = {
   grid: '网格',
@@ -142,6 +163,8 @@ export type StudyPlan = {
   spec: StudySpec;
   digest: string;
   canonical: string;
+  // v3 registration repeats the exact text of the accepted preview.
+  original?: string;
   rounds: number;
   max_attempts: number;
 };
@@ -174,6 +197,8 @@ export type StudyProgress = {
   resource_trend: keyof typeof trendNames;
   verdict: keyof typeof verdictNames;
   report: string;
+  event_finding?: EventFinding | null;
+  event_gaps?: EventGaps | null;
   finding?: {
     chosen_lag: number;
     at_boundary: boolean;
@@ -237,7 +262,7 @@ export function nextVersion(rows: StudyRow[], id: string) {
   );
 }
 
-export function freshExample(rows: StudyRow[], now: number): StudySpec {
+export function freshExample(rows: StudyRow[], now: number): DailyStudy {
   return {
     schema: 'research.v2',
     template: 'daily-ridge-v1',
@@ -293,7 +318,7 @@ export function checkExpiry(expiresAt: number, action?: StudyUpdate['action']) {
   if (expiresAt * 1000 <= Date.now()) throw new ExpiredStudy();
 }
 
-export function fieldText(spec: StudySpec, key: keyof StudySpec) {
+export function fieldText(spec: StudySpec, key: keyof typeof allFields) {
   switch (key) {
     case 'expires_at':
       return utc(spec.expires_at);
@@ -310,7 +335,10 @@ export function fieldText(spec: StudySpec, key: keyof StudySpec) {
     case 'lookbacks':
       return spec.lookbacks.join('、');
     default:
-      return String(spec[key]);
+      if (spec.schema === 'research.v3') return String(spec[key]);
+      return Object.hasOwn(spec, key)
+        ? String(Reflect.get(spec, key))
+        : '不适用';
   }
 }
 

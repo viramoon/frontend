@@ -4,6 +4,13 @@
   min-width: 0;
   gap: 1rem;
 }
+.study-factor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.8rem;
+  overflow-wrap: anywhere;
+}
 
 .research-page > :last-child {
   margin-bottom: 0;

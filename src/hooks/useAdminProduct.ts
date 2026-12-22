@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { createContext, useContext } from 'react';
-import { hasAdminProduct } from '../api/adminWeb';
+import { hasAdminProduct, type SignOut } from '../api/adminWeb';
 import type { Product } from '../api/generated/types.gen';
 
 export const accessKey = ['u4-access'];
@@ -9,6 +9,7 @@ export type Session = {
   products?: Product[];
   offline: boolean;
   failed?: boolean;
+  signOut?: SignOut;
 };
 export const AdminSessionContext = createContext<Session | undefined>(
   undefined,
@@ -23,7 +24,7 @@ export function useAdminProduct(product: Product, enabled = true) {
   const query = useQuery({
     queryKey: [...accessKey, product],
     queryFn: ({ signal }) => hasAdminProduct(product, signal),
-    enabled,
+    enabled: enabled && !session?.signOut,
     staleTime: 0,
     gcTime: 0,
     retry: false,
@@ -37,6 +38,7 @@ export function useAdminProduct(product: Product, enabled = true) {
     (session !== undefined && !session.products && !failed);
   return {
     generation: session?.generation ?? 0,
+    signOut: session?.signOut,
     offline: session?.offline ?? false,
     isPending: pending,
     isError: failed,

@@ -177,16 +177,60 @@ async function readPages<T>(
   return items;
 }
 
-function factorView({
-  factor_id,
-  version,
-  state,
-  details,
-}: FactorReadItem): Factor {
+function approvedAccess({ access }: Pick<FactorReadItem, 'access'>) {
+  return (
+    access?.record_local === true &&
+    access.derive_non_display === true &&
+    access.redistribute === false &&
+    !!access.license?.trim()
+  );
+}
+
+function reviewedReports(item: FactorReadItem) {
+  const { details, state } = item;
+  if (
+    details.kind !== 'factor' ||
+    !approvedAccess(item) ||
+    !details.data_version.trim() ||
+    item.tradable !== false ||
+    item.selectable_for_backtest !== (state === 'backtest_selectable')
+  )
+    return [];
+  const steps = [
+    'research',
+    'out_of_sample_validation',
+    'observe_only',
+    'backtest_selectable',
+  ];
+  const reports = new Set<string>();
+  let current = 0;
+  for (const change of details.history) {
+    const next = steps.indexOf(change.current);
+    const ref = change.evidence_ref;
+    if (
+      change.previous !== steps[current] ||
+      next < 0 ||
+      Math.abs(next - current) !== 1 ||
+      !change.reason.trim() ||
+      (next > current && !ref) ||
+      (ref != null &&
+        (!ref.trim() ||
+          (ref.startsWith('study:') && !/^study:[0-9a-f]{64}$/.test(ref))))
+    )
+      return [];
+    if (next > current && ref?.startsWith('study:')) reports.add(ref.slice(6));
+    current = next;
+  }
+  return steps[current] === state ? [...reports] : [];
+}
+
+function factorView(item: FactorReadItem): Factor {
+  const { factor_id, version, state, details } = item;
   const base = { id: factor_id, version, title: factor_id, state };
   return details.kind === 'factor'
     ? {
         ...base,
+        studyReports: reviewedReports(item),
         definition: details.definition,
         dataVersion: details.data_version,
         availability: details.availability_rule,
@@ -374,7 +418,7 @@ export const webResearch: ResearchAdapter = {
     );
     return items.map(factorView);
   },
-  async factorReport({ id, version }) {
+  async factorReport({ id, version, studyDataVersion }) {
     const { data } = await factorEvaluations({
       ...http(),
       path: { id },
@@ -382,11 +426,27 @@ export const webResearch: ResearchAdapter = {
     });
     const first = data.items[0];
     if (!first) return null;
+    const matches = (r: FactorEvaluationItem) =>
+      r.factor_id === id &&
+      r.version === version &&
+      !!r.evaluation_id.trim() &&
+      !!r.data_version.trim() &&
+      (studyDataVersion === undefined ||
+        (r.data_version === studyDataVersion &&
+          approvedAccess(r) &&
+          r.peer_factors.every(approvedAccess)));
+    if (!matches(first)) throw new Error('Mismatched factor evaluation');
     const { data: report } = await factorEvaluation({
       ...http(),
       path: { id, evaluation_id: first.evaluation_id },
       query: { version },
     });
+    if (
+      !matches(report.item) ||
+      report.item.evaluation_id !== first.evaluation_id ||
+      report.item.data_version !== first.data_version
+    )
+      throw new Error('Mismatched factor detail');
     return evaluationView(report.item);
   },
   async listRuns() {

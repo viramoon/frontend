@@ -69,6 +69,7 @@ export type Dataset = {
 };
 
 export type Factor = Version & {
+  studyReports?: string[];
   title: string;
   definition: string;
   dataVersion: string;
@@ -219,7 +220,9 @@ export interface ResearchAdapter {
     input: Pick<CompiledPlan, 'bars' | 'universe'>,
   ): Promise<Dataset[]>;
   listFactors(): Promise<Factor[]>;
-  factorReport(selection: Version): Promise<FactorReport | null>;
+  factorReport(
+    selection: Version & { studyDataVersion?: string },
+  ): Promise<FactorReport | null>;
   factorScreener?(
     selection: Version,
     signal: AbortSignal,

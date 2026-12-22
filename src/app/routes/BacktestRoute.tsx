@@ -1,5 +1,5 @@
+import { lazy } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Backtests } from '../../features/backtest/Backtests';
 import { RunWorkbench } from '../../features/research/RunWorkbench';
 import {
   researchHref,
@@ -9,6 +9,12 @@ import '../../features/research/research.css';
 import type { RunSubmission } from '../../features/research/useRunSubmission';
 import { AdminProductAccess } from './AdminProductAccess';
 import { routeRegistry } from './registry';
+
+const Backtests = lazy(() =>
+  import('../../features/backtest/Backtests').then(({ Backtests }) => ({
+    default: Backtests,
+  })),
+);
 
 export default function BacktestRoute({
   adapter,

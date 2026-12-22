@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { EventReport } from './EventReport';
 import {
   actionNames,
   availability,
@@ -8,7 +9,8 @@ import {
   permissions,
   phaseNames,
   reasons,
-  studyFields,
+  allFields,
+  eventStudyFields,
   trendNames,
   utc,
   verdictNames,
@@ -25,20 +27,30 @@ export function Fields({
   spec: StudySpec;
   previous?: StudySpec;
 }) {
-  const keys = Object.keys(studyFields) as (keyof StudySpec)[];
+  const labels = spec.schema === 'research.v3' ? eventStudyFields : allFields;
+  const priorLabels =
+    previous?.schema === 'research.v3' ? eventStudyFields : allFields;
+  const keys = (Object.keys(allFields) as (keyof typeof allFields)[]).filter(
+    (k) => Object.hasOwn(spec, k) || (previous && Object.hasOwn(previous, k)),
+  );
   return (
     <dl className="study-spec">
       {keys.map((k) => {
         const value = fieldText(spec, k);
         const before = previous ? fieldText(previous, k) : null;
-        const changed = before !== null && before !== value;
+        const differentUnit = priorLabels[k] !== labels[k];
+        const changed = before !== null && (before !== value || differentUnit);
         return (
           <div key={k} data-changed={changed || undefined}>
-            <dt>{studyFields[k]}</dt>
+            <dt>{labels[k]}</dt>
             <dd>
               {changed && (
                 <>
-                  <del>{before}</del> →{' '}
+                  <del>
+                    {differentUnit && priorLabels[k] + ' '}
+                    {before}
+                  </del>{' '}
+                  →{' '}
                 </>
               )}
               <span>{value}</span>
@@ -94,6 +106,7 @@ function Result({ progress: p }: { progress: StudyProgress }) {
 export function Evidence({ row }: { row: StudyRow }) {
   const p = row.progress;
   const spec = row.plan.spec;
+  const cancelled = row.state === 'cancelled';
   const attempts = p?.attempts;
   const completed = new Set(p?.accepted);
   const scheduled = new Set(p?.pending);
@@ -101,10 +114,18 @@ export function Evidence({ row }: { row: StudyRow }) {
     <>
       <section className="study-block" aria-label="研究进度">
         <div className="study-heading">
-          <h4>参数进度</h4>
+          <h4>{cancelled ? '取消核对' : '参数进度'}</h4>
           <strong>{p ? phaseNames[p.status] : '等待回读'}</strong>
         </div>
-        {p ? (
+        {cancelled ? (
+          p ? (
+            <p>
+              最近同步 {utc(p.synced_at)} · {reasons[p.reason]}
+            </p>
+          ) : (
+            <p>已登记取消，等待本次修订的停止回执。</p>
+          )
+        ) : p ? (
           <>
             <p className="study-small">
               最近同步 {utc(p.synced_at)} · {permissions[p.permission]}
@@ -121,7 +142,7 @@ export function Evidence({ row }: { row: StudyRow }) {
             <div className="study-lags">
               {spec.lookbacks.map((n) => (
                 <span key={n} data-ready={completed.has(n) || undefined}>
-                  {n} 日 ·{' '}
+                  {n} {spec.schema === 'research.v3' ? '个有效配对' : '日'} ·{' '}
                   {completed.has(n)
                     ? '已验收'
                     : scheduled.has(n)
@@ -166,9 +187,13 @@ export function Evidence({ row }: { row: StudyRow }) {
           </p>
         )}
       </section>
-      {p && (
+      {!cancelled && p && (
         <>
-          <Result progress={p} />
+          {spec.schema === 'research.v3' ? (
+            <EventReport p={p} spec={spec} />
+          ) : (
+            <Result progress={p} />
+          )}
           <section className="study-block">
             <div className="study-heading">
               <h4>匿名会话</h4>
@@ -246,10 +271,12 @@ export function Evidence({ row }: { row: StudyRow }) {
 export function Controls({
   row,
   disabled,
+  restricted,
   submit,
 }: {
   row: StudyRow;
   disabled: boolean;
+  restricted?: boolean;
   submit: (action: StudyUpdate) => void;
 }) {
   const [confirm, setConfirm] = useState<StudyUpdate | null>(null);
@@ -270,7 +297,10 @@ export function Controls({
   if (terminal)
     return (
       <p className="study-callout">
-        此版本已取消，不能恢复。可复制为新版本并重新验证。
+        此版本已取消，不能恢复。
+        {row.plan.spec.schema === 'research.v3'
+          ? '请先核准新版本的研究卡，再从研究卡预填计划。'
+          : '可复制为新版本并重新验证。'}
       </p>
     );
   return (
@@ -292,7 +322,7 @@ export function Controls({
         <div className="study-buttons">
           <button
             type="button"
-            disabled={stopOnly || (!pause && expired)}
+            disabled={stopOnly || (!pause && (expired || restricted))}
             onClick={() => stage(pause ? 'pause' : 'resume')}
           >
             {pause ? '暂停计划' : '恢复计划'}
@@ -312,7 +342,7 @@ export function Controls({
               <select
                 aria-label="新优先级"
                 value={priority}
-                disabled={expired}
+                disabled={expired || restricted}
                 onChange={(e) => setPriority(e.target.value)}
               >
                 {Array.from({ length: 10 }, (_, n) => (
@@ -322,7 +352,9 @@ export function Controls({
             </label>
             <button
               type="button"
-              disabled={expired || Number(priority) === row.priority}
+              disabled={
+                expired || restricted || Number(priority) === row.priority
+              }
               onClick={() => stage('priority', Number(priority))}
             >
               调整优先级
@@ -388,7 +420,12 @@ export function Controls({
             <button
               type="button"
               className="submit-backtest"
-              disabled={disabled}
+              disabled={
+                disabled ||
+                ((confirm.action === 'resume' ||
+                  confirm.action === 'priority') &&
+                  (restricted || expired))
+              }
               onClick={() => {
                 setConfirm(null);
                 submit(confirm);

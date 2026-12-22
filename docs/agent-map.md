@@ -1,0 +1,60 @@
+# 前端模块地图
+
+从[总仓总览](https://github.com/viramoon/fertile/blob/main/docs/agent-map.md)查运行进程、数据目录、安装与回滚，从[页面清单](architecture.md)查路由。这里是 Web 托管的 SPA。浏览器没有数据库、常驻工作进程或云盘客户端。历史阅读、研究计划、回测、Paper 与交易各自鉴权。初始化 issue #1 的文档范围只适用于当时的初始化工作。后续交付必须遵守 [AGENTS.md](../AGENTS.md) 的功能依赖、生成和测试规则。
+
+## 从页面定位代码
+
+表中「可用」指已接到正式界面。「需配置」还要在 Web 或 Finance 配置对应授权和输入。「实验」仅走带 Fixture 标记的本地回放。最右列的文件名均位于 [src/testing](../src/testing)，在仓库根执行 `pnpm exec vitest run src/testing/文件名`。测试使用[合成输入](data-guard.md)。浏览器只访问同源 Web 的 `/api/v1` 和 `/healthz`。行情时间按面板标注的时区显示，协议时间点按 UTC，价格、收益及数量的精确值保留十进制字符串。空值按各接口定义保留未知。
+
+| 状态与路由 | 调用者、实现、读写和权限 | 合成检查与恢复 |
+| --- | --- | --- |
+| 可用 · 应用外壳 | [AppRoutes](../src/app/routes/AppRoutes.tsx) 按 [registry](../src/app/routes/registry.ts) 组合功能。[AdminSession](../src/app/routes/AdminSession.tsx) 按 `me/capabilities`、会话代际与产品卸载私有视图。[adminWeb](../src/api/adminWeb.ts) 用会话 cookie、Origin 和 CSRF，请求不存令牌 | `admin-session.test.tsx` 模拟同权限换会话。遇到离线先恢复连接，退出未确认时重试退出 |
+| 需配置 · `/dashboard`、`/trading`、`/workspace` | [仪表盘](../src/features/dashboard/Dashboard.tsx)和[交易页](../src/features/trading/Trading.tsx)组合 [MarketTerminal](../src/features/market/MarketTerminal.tsx)。`createWebMarketAdapter` 读报价、历史、盘口和实时流，写自选和订阅需求，要求 `restricted_market_data`。布局偏好留在本机 | `market-web.test.tsx`、`market-workspace.test.tsx`。`?market=replay` 为实验。盘口断序须清空并重建快照 |
+| 需配置 · `/market/radar`、`/market/coverage`、`/calendar` | 同一行情权限下用[雷达](../src/features/radar/README.md)、[覆盖](../src/features/minute-coverage/README.md)和 [readRulesCalendar](../src/api/calendarWeb.ts) 读交易日、分钟缺口与外部候选。区分纽约交易日与 UTC 分区。候选不等于核实事件 | `market-radar.test.tsx`、`minute-coverage.test.tsx`、`decision-calendar.test.tsx`。缺源先检查采集和发布，不能填补为零 |
+| 需配置 · `/options/*` | [期权](../src/features/options/README.md)经 [watchOptionFlow](../src/api/optionsFlowWeb.ts) 和行情适配器读逐笔、场所深度、OI、热力图和敞口。受行情授权，实时观察有独立订阅，按期权根和实际到期日选择 | `options-web.test.tsx`、`options-flow-live.test.tsx`。断流先核对游标，重置后重新读快照 |
+| 需配置 · `/portfolio`、`/portfolio/risk` | `portfolio` 产品下由 [readPortfolio、readAccounts](../src/api/portfolioWeb.ts) 读账户、持仓和活动。[风险面板](../src/features/portfolio-risk/README.md) 汇总敞口和回撤。只读，无委托调用 | `accounts.test.tsx`、`portfolio-risk.test.tsx`。实验用 `?portfolio=replay`。账户断开后核对只读来源 |
+| 需配置 · `/research-library`、`/strategies?library=studies` | `strategy_research`。`readLibrary` 只读资料 v1/v2，`studiesWeb` 通过研究收件箱校验、登记和控制日线 v2、事件 v3。下文列出映射、摘要与修订 | `study-evidence.test.tsx`、`study-plans.test.tsx`。先对照版本，回执不清先回读 |
+| 需配置 · `/strategies`、`/factors`、`/backtests` | [webResearch](../src/api/researchWeb.ts) 在研究权限内读写策略版本、提交仿真，读因子定义、阶段与评价。`?view=screener` 的实时排行仍待上游发布，实验入口为 `?research=replay`。历史均线列表可公开读，[submitBacktest](../src/api/backtestsWeb.ts) 使用临时授权，待确认键在浏览器会话 | `research-web.test.tsx`、`factor-screener.test.tsx`、`backtests.test.tsx`。作业状态不明先查原键，不重复提交 |
+| 需配置 · `/strategies?library=paper`、`/review-journal` | [Paper](../src/api/paperStrategiesWeb.ts) 在研究权限下登记只读版本，回放与绑定需独立批准。[复盘日志](../src/features/review/README.md) 在当前站点本地保存用户输入与 Run 引用，采样时间转换为 UTC。退出会话不删除本机日志 | `paper-strategies.test.tsx`、`review-journal.test.tsx`。云盘状态未知时核对该版摘要 |
+| 需配置 · `/alerts`、`/settings/*`、`/system` | [OperationsRoutes](../src/app/routes/OperationsRoutes.tsx) 用 `notifications` 管理告警、静默与投递，用 `integrations` 管理草稿、启用、恢复状态和 [readDependencies](../src/api/dependenciesWeb.ts)。系统概览可公开读取，凭据不回显 | `operations-web.test.tsx`。冲突先重读版本，检查故障不代表交易受权 |
+| 可用 · `/blog`、`/blog/:slug` | [博客](../src/features/blog)仅显示 Web 公开发布的文章和分页，私有资料库不接入博客 | `blog.test.tsx`。找不到文章时核对发布时间与 slug |
+
+[domain](../src/domain/README.md) 维护无 UI 依赖的精确运算、研究和行情规则，[共享组件](../src/components/README.md) 负责展示和图表，[hooks](../src/hooks/README.md) 管理生命周期。[API 入口](../src/api/index.ts) 配置唯一 Web client。`openapi/web.commit` 和 `openapi/web.openapi.json` 由[生成脚本](../scripts/gen-web-client.sh)根据已合入 Web 的完整提交更新。生成目录、锁文件依赖和第三方声明按[构建说明](build.md)维护。部署只交付完整 `dist/`，不单独启动服务。
+
+## 从阅读区追踪证据
+
+```mermaid
+sequenceDiagram
+    participant R as 资料与计划页面
+    participant W as 同源 Web
+    participant F as Finance 收件箱
+    participant E as 获准的发布、计算与独立评价进程
+    R->>W: 读取会话与有权阅读的版本
+    W-->>R: 原文、原表区域、研究卡与当前状态
+    R->>W: 本人发起声明预览
+    W->>F: 校验受限文本与预算
+    F-->>R: 经 Web 返回规范内容与摘要
+    R->>W: 本人确认后提交同一声明
+    W->>F: 再核对许可及同版映射后登记
+    F->>E: 获准的同步进程读取请求和控制
+    E->>F: 独立回读后写入同修订摘要或缺口
+    R->>W: 回读研究索引及获准因子目录
+    W-->>R: 同版计划、报告引用或缺口
+```
+
+1. [readLibrary](../src/api/libraryWeb.ts) 核对来源、原件链接和矩形。文档按节、换行定位段落。`B5:I22@4` 对应第 4 行表头及第 5 至 22 行的 8 列。空行占坐标。排序、筛选和分页沿用原行号。正文和公式只当文字。控制面使用 Web 计算的卡摘要，来源与摘要的原始字节核验由[Web 发布器](https://github.com/viramoon/web/blob/main/docs/library.md)负责。
+2. [studyCards](../src/api/studyCards.ts) 按研究代号、版本、卡摘要、模板、精确费用、截止纳秒与核准口径对应。`study_ready` 只表示当前阅读区允许发起真实研究。计划摘要、实验输入、开发和留出分区保持独立。页面内的回链经 [useStudyLink](../src/hooks/useStudyLink.ts) 保存短期引用，历史条目只带随机键。换会话或整页重载后重新定位。
+3. [StudyEditor](../src/features/research/StudyEditor.tsx) 只构造白名单字段。`prediction-audit-v1` 区分原帖、重建与自报。`drawdown-audit-v1` 核对峰值与概率。`expiry-pricing-v1` 核对报价、费用和可成交性。`intraday-direction-v1` 限定半小时。`event-surprise-v1` 比对宏观或财报首报与事前快照。`decision-window-v1` 比对政策决定和前值。`news-window-v1` 核对消息身份与撤回。详细数据字典见 [Finance 研究证据](https://github.com/viramoon/finance/blob/main/docs/study-evidence.md)及[数学索引](https://github.com/viramoon/finance/blob/main/docs/math-index.md)。
+4. [StudyPlans](../src/features/research/StudyPlans.tsx) 按摘要回读登记和控制。只有当前修订的完成记录可用报告引用。[EventReport](../src/features/research/EventReport.tsx) 显示配对结果和排除原因。详细实验、选择和原始回执只在有权的评价环境按计划、快照与报告摘要核对。`study:<报告摘要>` 从因子审核历史回到未被否定的真实日线研究。单标的事件没有截面 IC，不能据此升级因子或授权交易。
+
+## 最小验证
+
+按[运行手册](../RUNBOOK.md#研究与战绩)检查阅读。无需账户、真实行情或云盘。先用固定位移的[合成阅读区](../src/testing/studyFixture.ts)在 jsdom 核对边界，再用[浏览器测试](../scripts/visual-studies.test.mjs)驱动同一份静态产物。浏览器请求由进程内拦截器提供，禁止录制或上传资料。
+
+```sh
+pnpm exec vitest run src/testing/research-library.test.tsx src/testing/study-plans.test.tsx src/testing/study-evidence.test.tsx src/testing/admin-session.test.tsx
+pnpm build
+CHROME_BIN=/usr/bin/chromium node --test --test-isolation=none scripts/visual-studies.test.mjs
+```
+
+需要真实服务时按[总仓研究流程](https://github.com/viramoon/fertile/blob/main/docs/research-workflow.md)在隔离目录启动同版交付树。核对管理员登录前没有私有请求，登录后只读当前获准版本。研究进程、安装和回滚由总仓管理。

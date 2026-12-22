@@ -23,7 +23,7 @@
 
 fertile 以 git submodule 引入 finance、web、frontend；agent 是独立仓库，不是 submodule。常驻业务服务只有 finance（trader / collector / api）和 web；frontend 构建产物由 web 托管，不单独起服务。
 
-- **发布**由 fertile 统一管理。子仓先通过 PR 合入主线，总仓锁定完整提交、核对契约和集成结果，在发布 PR 内更新 `VERSION` 和脚本生成的 `RELEASES.md`。CI 通过并合入后，只给总仓打 `v1.0.0` 标签。部署和回滚按总仓标签还原各组件。详见 [fertile 发版规则](https://github.com/viramoon/fertile/blob/main/docs/release.md)。
+- **发布**由 fertile 统一管理。子仓先通过 PR 合入主线，总仓锁定完整提交、核对契约和集成结果，在发布 PR 内更新 `VERSION` 和脚本生成的 `RELEASES.md`。CI 通过并合入后，只给总仓打对应的 `vX.Y.Z` 标签。部署和回滚按总仓标签还原各组件。详见 [fertile 发版规则](https://github.com/viramoon/fertile/blob/main/docs/release.md)。
 - **部署**：服务部署以 [fertile deploy/](https://github.com/viramoon/fertile/tree/main/deploy) 为唯一准绳。agent 的 deploy-map.yaml 只管 skill / prompt / 工作流分发，涉及服务只引用 fertile。
 - **契约**：finance、web 的 OpenAPI 从代码导出（Rust 侧用 utoipa），快照存放于 [fertile contracts/](https://github.com/viramoon/fertile/tree/main/contracts)，CI 比对差异；不手写契约，不手改生成客户端。web ↔ finance 走 HTTP，frontend 只调用 web。frontend 的生成输入为 openapi/web.openapi.json，openapi/web.commit 记录 web 来源。总仓库从各服务当前指针重新导出与比对。
 - **配置**：部署环境使用 `config/base.yaml` + `config/cloudbox.yaml` 或 `config/stable.yaml`，profile 与运行模式是两个独立维度。finance 的运行模式为 Backtest / Sandbox / Live；paper 与实盘是 Live 下不同账户配置。本阶段云电脑只用 IBKR paper；未来迁移专用机器的实盘需另行验证。
@@ -32,11 +32,14 @@ fertile 以 git submodule 引入 finance、web、frontend；agent 是独立仓�
 
 ## 本仓库文档索引
 
+[前端模块地图](agent-map.md) · [总仓总览](https://github.com/viramoon/fertile/blob/main/docs/agent-map.md)
+
 - [功能、数据与实时边界](architecture.md)
 - [构建与 web 托管](build.md)
 - [行情样本与截图防护](data-guard.md)
 - [技术栈决策](adr/ADR-0001-tech-stack.md)
 - [研究计划的校验、回读与会话边界](adr/ADR-0002-study-registration.md)
+- [研究卡、事件声明和独立报告的引用](adr/ADR-0003-library-events.md)
 - [研究计划操作与恢复](../src/features/research/README.md#分布式研究计划)
 - [目录索引](../src/README.md)
 - [功能边界](../src/features/README.md)

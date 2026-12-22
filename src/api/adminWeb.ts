@@ -1,5 +1,9 @@
 import { bearerAuth, WebRequestError } from './index';
-import { capabilities, createSession } from './generated/sdk.gen';
+import {
+  capabilities,
+  createSession,
+  deleteSession,
+} from './generated/sdk.gen';
 import type { Capabilities, Product } from './generated/types.gen';
 import { OperationError } from '../domain/operations';
 
@@ -9,7 +13,11 @@ const sameOrigin = {
   credentials: 'same-origin',
 } as const;
 
-type SessionChange = { kind: 'login' } | { kind: 'recheck' };
+export type SignOut = 'pending' | 'failed' | 'closed';
+type SessionChange =
+  | { kind: 'login' }
+  | { kind: 'recheck' }
+  | { kind: 'logout'; status: SignOut };
 export type SessionEvent =
   | { kind: 'check'; products?: Product[]; product?: Product }
   | SessionChange;
@@ -53,7 +61,7 @@ export function observeAdminSession(receive: (event: SessionEvent) => void) {
       return;
     }
     last = order;
-    if (event.kind === 'login') {
+    if (event.kind === 'login' || event.kind === 'logout') {
       cancelPendingWrites();
       token = undefined;
       grants = undefined;
@@ -173,6 +181,104 @@ export async function openAdminSession(token: string) {
   } finally {
     // A lost response may still have replaced the browser's cookie.
     announce(order, { kind: 'login' });
+  }
+}
+
+// Keep only an interrupted-logout flag across reloads. Never persist the
+// capability, the token, or the current document. No ordinary poll may
+// restore a private view while the result of the DELETE is uncertain.
+const interrupted = 'fertile.logout.pending';
+export function interruptedLogout(): SignOut | undefined {
+  try {
+    return sessionStorage.getItem(interrupted) ? 'failed' : undefined;
+  } catch {
+    return undefined;
+  }
+}
+const channelName = 'fertile.admin.logout';
+const logoutTimeout = 10_000;
+let logoutChannel: BroadcastChannel | undefined;
+let activeLogout: string | undefined;
+function locked(status: SignOut) {
+  try {
+    if (status === 'closed') sessionStorage.removeItem(interrupted);
+    else sessionStorage.setItem(interrupted, '1');
+  } catch {
+    /* In-memory protection still applies. */
+  }
+  announce(++sequence, { kind: 'logout', status });
+}
+function applyLogout(attempt: string, status: SignOut) {
+  if (status !== 'pending' && activeLogout !== attempt) return false;
+  activeLogout = status === 'pending' ? attempt : undefined;
+  locked(status);
+  return true;
+}
+export function observeLogout() {
+  if (!window.BroadcastChannel) return;
+  const channel = new BroadcastChannel(channelName);
+  let deadline: number | undefined;
+  logoutChannel = channel;
+  channel.onmessage = ({ data }) => {
+    const { attempt, status } = data ?? {};
+    if (
+      typeof attempt !== 'string' ||
+      (status !== 'pending' && status !== 'closed' && status !== 'failed')
+    )
+      return;
+    if (!applyLogout(attempt, status)) {
+      // A tab opened after the request may not have received its start.
+      // Recheck capabilities without accepting an unrelated success.
+      if (!activeLogout && status === 'closed') recheckAdminSession();
+      return;
+    }
+    window.clearTimeout(deadline);
+    if (status === 'pending') {
+      // Closing the initiating tab can abort DELETE without a final message.
+      // Keep the local lock, but offer a retry within the same request limit.
+      deadline = window.setTimeout(
+        () => applyLogout(attempt, 'failed'),
+        logoutTimeout,
+      );
+    }
+  };
+  return () => {
+    window.clearTimeout(deadline);
+    channel.close();
+    if (channel === logoutChannel) logoutChannel = undefined;
+  };
+}
+function hideSession(attempt: string, status: SignOut) {
+  if (applyLogout(attempt, status))
+    logoutChannel?.postMessage({ attempt, status });
+}
+export async function closeAdminSession() {
+  const attempt = crypto.getRandomValues(new Uint32Array(4)).join('-');
+  hideSession(attempt, 'pending');
+  try {
+    const options = {
+      ...sameOrigin,
+      signal: AbortSignal.timeout(logoutTimeout),
+    };
+    const { data } = await capabilities(options);
+    if (activeLogout !== attempt) return;
+    if (data.subject === 'admin' && data.csrf_token) {
+      const { response } = await deleteSession({
+        ...options,
+        headers: {
+          Origin: window.location.origin,
+          'X-CSRF-Token': data.csrf_token,
+        },
+      });
+      if (response.status !== 204) throw new OperationError('unavailable');
+      const check = await capabilities(options);
+      if (check.data.subject !== 'anonymous')
+        throw new OperationError('unavailable');
+    } else if (data.subject !== 'anonymous')
+      throw new OperationError('unavailable');
+    hideSession(attempt, 'closed');
+  } catch {
+    hideSession(attempt, 'failed');
   }
 }
 

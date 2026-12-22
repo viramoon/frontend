@@ -506,3 +506,126 @@
     display: grid;
   }
 }
+.lib-index {
+  margin-bottom: 1rem;
+  padding: 0.9rem;
+  background: var(--surface-raised);
+  border-radius: 0.5rem;
+}
+.lib-index > span {
+  align-self: center;
+  color: var(--muted);
+}
+.lib-query,
+.lib-links,
+.lib-origin {
+  margin-block: 1rem;
+}
+.lib-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+.library .lib-links button {
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.library .lib-primary {
+  color: var(--accent-ink);
+  background: var(--accent);
+}
+.library .lib-links [aria-current] {
+  border-color: var(--color-up);
+}
+.library summary {
+  color: var(--accent);
+  padding: 0.4rem 0;
+}
+.lib-card-anchor {
+  scroll-margin-block-start: 10rem;
+}
+.lib-card {
+  margin-top: 1.4rem;
+  padding: clamp(0.8rem, 2vw, 1.45rem);
+  border: 1px solid var(--line);
+  background: var(--surface-recessed);
+  border-radius: 0.5rem;
+}
+.lib-card h3 {
+  margin-top: 0.6rem;
+}
+.lib-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+  gap: 0.9rem 1.25rem;
+  padding-block: 0.9rem;
+  border-block: 1px solid var(--line);
+}
+.lib-fields dt,
+.lib-note,
+.lib-origin,
+.library small {
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+.lib-fields dd,
+.lib-card p,
+.lib-article p span,
+.lib-article :is(th, td),
+.lib-description {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.lib-fields ul {
+  padding-left: 1.25rem;
+  margin: 0;
+}
+.lib-card .lib-note {
+  margin-block: 0.6rem;
+}
+.lib-desktop span small,
+.lib-data small,
+.lib-article h3 small {
+  display: block;
+  font-weight: 400;
+}
+.lib-article p:has(small) {
+  display: grid;
+  grid-template-columns: 3.4rem minmax(0, 1fr);
+  gap: 0.4rem;
+}
+.lib-article p small {
+  font-family: var(--mono);
+  padding-top: 0.25em;
+}
+.library .lib-data td[data-label],
+.library .lib-data th {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-width: 7.25rem;
+  max-width: 30rem;
+}
+.library .lib-data td:first-child {
+  min-width: 7rem;
+}
+@media (max-width: 640px) {
+  .lib-index > span {
+    text-align: center;
+  }
+  .lib-article p:has(small) {
+    display: block;
+  }
+  .lib-article p small {
+    display: block;
+  }
+  .library .lib-data td[data-label] {
+    min-width: 0;
+    max-width: none;
+  }
+  .lib-detail dl {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 100%;
+  }
+}

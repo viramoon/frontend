@@ -17,7 +17,16 @@ import type {
 } from './generated/types.gen';
 import { sha256 } from './paperResearch';
 import {
+  cost,
+  exclusions,
+  isTemplate,
+  minSyntheticCutoff,
+  nanos,
+  validScope,
+} from '../domain/research/studyEvents';
+import {
   studyFields,
+  allFields,
   methods,
   computeModes,
   budgetModes,
@@ -101,14 +110,25 @@ function timestamp(value: unknown) {
 // Everything displayed or reused as a new draft must be a declared value.
 function decode(canonical: string): StudySpec {
   const v: StudySpec = JSON.parse(canonical);
-  const keys = Object.keys(studyFields).sort();
+  const keys = Object.keys(
+    v?.schema === 'research.v3' ? allFields : studyFields,
+  ).sort();
   check(
     v &&
       Object.keys(v).length === keys.length &&
       keys.every((k) => Object.hasOwn(v, k)) &&
       JSON.stringify(v, keys) === canonical &&
-      v.template === 'daily-ridge-v1' &&
-      v.schema === 'research.v2' &&
+      ((v.schema === 'research.v2' && v.template === 'daily-ridge-v1') ||
+        (v.schema === 'research.v3' &&
+          isTemplate(v.template) &&
+          digest(v.card_digest) &&
+          (v.compute === 'cpu' || v.compute === 'data_local') &&
+          nanos(v.as_of_ns) &&
+          timestamp(v.expires_at) &&
+          BigInt(v.as_of_ns) <= BigInt(v.expires_at) * 1000000000n &&
+          (v.snapshot !== 'synthetic' ||
+            BigInt(v.as_of_ns) >= minSyntheticCutoff) &&
+          validScope(v.template, v, v.snapshot === 'synthetic'))) &&
       typeof v.research_id === 'string' &&
       /^[a-z][a-z0-9-]{0,47}$/.test(v.research_id) &&
       count(v.version, 1000000, 1) &&
@@ -125,10 +145,7 @@ function decode(canonical: string): StudySpec {
           n + 3 <= v.train &&
           (!i || v.lookbacks[i - 1] < n),
       ) &&
-      typeof v.cost_bps === 'string' &&
-      /^(?:(?:0|[1-9]\d{0,2})(?:\.\d{1,16})?|1000(?:\.0{1,16})?)$/.test(
-        v.cost_bps,
-      ) &&
+      cost(v.cost_bps) &&
       choice(methods, v.method) &&
       choice(computeModes, v.compute) &&
       choice(budgetModes, v.budget) &&
@@ -162,11 +179,122 @@ async function plan(input: StudyPreview): Promise<StudyPlan> {
   return { canonical, max_attempts, rounds, spec, digest: input.digest };
 }
 
-function progress(
+function checkExclusions(
+  e: NonNullable<RawProgress['event_finding'] | RawProgress['event_gaps']>,
+) {
+  check(
+    count(e.evaluated, 1000000) &&
+      count(e.excluded, 1000000 - e.evaluated) &&
+      e.evaluated + e.excluded > 0 &&
+      e.exclusions &&
+      typeof e.exclusions === 'object' &&
+      !Array.isArray(e.exclusions),
+  );
+  let total = 0;
+  for (const [key, value] of Object.entries(e.exclusions)) {
+    check(choice(exclusions, key) && count(value, 1000000, 1));
+    total += value;
+  }
+  check(total === e.excluded);
+}
+// Recover integer observations from Finance's 34-significant-digit,
+// round-half-even ratios. n <= 10^6 bounds the scale to at most 10^39.
+function hits(value: unknown, evaluated: number) {
+  const rate = exact(value);
+  if (rate.sign === 0) return 0;
+  check(
+    rate.sign > 0 && rate.unit && rate.width >= -5 && rate.digits.length <= 34,
+  );
+  const total = BigInt(evaluated);
+  const unit = 10n ** BigInt(34 - rate.width);
+  const mantissa = BigInt(rate.digits.padEnd(34, '0'));
+  const count = (mantissa * total + unit / 2n) / unit;
+  const scaled = count * unit;
+  const lower = scaled / total;
+  const twice = 2n * (scaled % total);
+  const up = twice > total || (twice === total && lower % 2n === 1n);
+  check(lower + (up ? 1n : 0n) === mantissa);
+  return Number(count);
+}
+
+function checkEvent(view: RawProgress, spec: StudySpec) {
+  const f = view.event_finding,
+    gaps = view.event_gaps;
+  const event = spec.schema === 'research.v3';
+  const noScore =
+    event && view.status === 'blocked' && view.reason === 'no_score';
+  check(
+    (gaps != null) === noScore &&
+      (f != null) === (event && view.status === 'complete'),
+  );
+  if (gaps) {
+    checkExclusions(gaps);
+    check(
+      Object.keys(gaps).length === 4 &&
+        !view.conflicts &&
+        !view.pending.length &&
+        view.permission !== 'unknown' &&
+        view.accepted.length === spec.trials &&
+        (gaps.phase === 'holdout'
+          ? gaps.evaluated === 0 &&
+            view.attempts > spec.trials + view.duplicates + view.failures
+          : gaps.phase === 'validation' &&
+            view.accepted.every((n) => gaps.evaluated < n)),
+    );
+  }
+  if (!f || !event) return;
+  checkExclusions(f);
+  check(
+    f.evaluated > 0 &&
+      count(f.joint_misses, f.evaluated) &&
+      count(f.overlapping, f.excluded) &&
+      (f.exclusions.overlap ?? 0) === f.overlapping &&
+      [
+        f.source_sha256,
+        f.development_sha256,
+        f.holdout_sha256,
+        f.code_sha256,
+      ].every(digest) &&
+      f.development_sha256 !== f.holdout_sha256 &&
+      (f.checkpoint != null) ===
+        ['macro', 'news', 'earnings'].includes(spec.category) &&
+      (f.checkpoint == null || digest(f.checkpoint)),
+  );
+  const rate = (v: unknown) => {
+    const n = exact(v);
+    return n.sign >= 0 && n.unit;
+  };
+  const a = hits(f.hit_rate, f.evaluated);
+  const b = hits(f.baseline_rate, f.evaluated);
+  check(
+    f.joint_misses >= f.evaluated - a - b &&
+      f.joint_misses <= f.evaluated - Math.max(a, b),
+  );
+  const probability = spec.baseline === 'matched-probability-v1';
+  for (const x of [f.brier, f.baseline_brier])
+    check(probability ? rate(x) : x == null);
+  const score = f.score == null ? null : exact(f.score);
+  const mean = f.mean_net_return == null ? null : exact(f.mean_net_return);
+  check(
+    (score !== null) === f.evaluated >= f.chosen_lag &&
+      (!score || score.unit) &&
+      (mean === null) === ['prediction', 'drawdown'].includes(spec.category),
+  );
+  const rejected = (score && score.sign <= 0) || (mean && mean.sign <= 0);
+  check(
+    view.verdict ===
+      (spec.snapshot === 'synthetic'
+        ? 'simulation'
+        : rejected
+          ? 'rejected'
+          : 'inconclusive'),
+  );
+}
+function checkProgress(
   view: RawProgress,
   spec: StudySpec,
   revision: number,
-): StudyProgress {
+): asserts view is RawProgress & StudyProgress {
   check(
     view.revision === revision &&
       timestamp(view.synced_at) &&
@@ -217,10 +345,12 @@ function progress(
           count(s.accepted, s.attempts),
       ),
   );
-  const f = view.finding;
+  checkEvent(view, spec);
+  const f = view.finding ?? view.event_finding;
   if (finished) {
     check(
       f &&
+        (view.finding != null) === (spec.schema === 'research.v2') &&
         digest(view.report) &&
         !view.pending.length &&
         view.accepted.length === spec.trials &&
@@ -233,11 +363,13 @@ function progress(
           (spec.lookbacks[0] === f.chosen_lag ||
             spec.lookbacks.at(-1) === f.chosen_lag),
     );
-    const net = exact(f.net_return),
-      benchmark = exact(f.benchmark);
-    const drawdown = exact(f.drawdown),
-      turnover = exact(f.turnover);
-    const rank = f.rank_ic == null ? null : exact(f.rank_ic);
+    if (!view.finding) return;
+    const fDaily = view.finding;
+    const net = exact(fDaily.net_return),
+      benchmark = exact(fDaily.benchmark);
+    const drawdown = exact(fDaily.drawdown),
+      turnover = exact(fDaily.turnover);
+    const rank = fDaily.rank_ic == null ? null : exact(fDaily.rank_ic);
     check(
       [net, benchmark].every((n) => n.sign >= 0 || n.unit) &&
         drawdown.sign <= 0 &&
@@ -252,7 +384,52 @@ function progress(
         (simulated ? 'simulation' : rejected ? 'rejected' : 'inconclusive'),
     );
   } else check(f == null && view.report === '' && view.verdict === 'unknown');
-  return view as StudyProgress;
+}
+
+// Replay controls before accepting results. Discard contradictory projections
+// without hiding a verified stop, its revision or the rest of the inbox.
+function currentProgress(
+  input: StudyEntry,
+  spec: StudySpec,
+  state: StudyRow['state'],
+): StudyProgress | null {
+  const p = input.progress;
+  if (p == null) return null;
+  if (state === 'cancelled') {
+    try {
+      checkProgress(p, spec, input.revision);
+    } catch (error) {
+      if (error instanceof InvalidStudyResponse) return null;
+      throw error;
+    }
+    if (p.accepted.length || p.pending.length || p.duplicates) return null;
+    if (p.status === 'review' && p.reason === 'conflict') return p;
+    return !p.conflicts &&
+      ((p.status === 'cancelled' && p.reason === 'cancelled') ||
+        (p.status === 'blocked' && p.reason === 'permission'))
+      ? p
+      : null;
+  }
+  if (state === 'paused') {
+    if (
+      !(
+        (p.status === 'paused' && p.reason === 'paused') ||
+        (p.status === 'complete' && p.reason === 'none') ||
+        (p.status === 'expired' && p.reason === 'expired') ||
+        (p.status === 'blocked' &&
+          ['no_score', 'permission'].includes(p.reason)) ||
+        (p.status === 'review' &&
+          ['conflict', 'divergence', 'unverified'].includes(p.reason))
+      )
+    )
+      return null;
+  } else if (
+    (input.attempt_limit === 0 && ['queued', 'running'].includes(p.status)) ||
+    [p.status, p.reason].some((s) => s === 'cancelled' || s === 'paused')
+  )
+    return null;
+  checkProgress(p, spec, input.revision);
+  return p;
 }
 
 async function entry(input: StudyEntry): Promise<StudyRow> {
@@ -316,10 +493,7 @@ async function entry(input: StudyEntry): Promise<StudyRow> {
     attempt_limit: limit,
     priority,
     actions,
-    progress:
-      input.progress == null
-        ? null
-        : progress(input.progress, preview.spec, input.revision),
+    progress: currentProgress(input, preview.spec, state),
   };
 }
 
@@ -392,10 +566,26 @@ export const studiesWeb: StudyLibrary = {
     });
     const verified = await plan(data);
     const input = JSON.parse(content);
+    // A valid declaration is flat with only one array of unsigned integers.
+    // Even an erroneous successful compiler response must not hide duplicate
+    // keys (including escapes) or a JSON number rounded by the browser.
+    const keys = Object.keys(input).sort();
+    const tokens = content.match(/"(?:\\.|[^"\\])*"|[^\s[\]{}:,]+/gu) ?? [];
     check(
-      JSON.stringify(input, Object.keys(input).sort()) === verified.canonical,
+      JSON.stringify(input, keys) === verified.canonical &&
+        (content.match(/"(?:\\.|[^"\\])*"\s*:/gu)?.length ?? 0) ===
+          keys.length &&
+        tokens.every(
+          (t) =>
+            t.startsWith('"') ||
+            t === 'true' ||
+            t === 'false' ||
+            (/^(?:0|[1-9]\d*)$/.test(t) && Number.isSafeInteger(Number(t))),
+        ),
     );
-    return verified;
+    return verified.spec.schema === 'research.v3'
+      ? { ...verified, original: content }
+      : verified;
   },
   async register(approved, signal) {
     const options = await write(signal);
@@ -406,7 +596,7 @@ export const studiesWeb: StudyLibrary = {
         (
           await registerStudy({
             ...options,
-            body: { content: approved.canonical },
+            body: { content: approved.original ?? approved.canonical },
           })
         ).data,
       approved,
