@@ -126,6 +126,9 @@ const ReplayRoutes = lazy(async () => {
   };
 });
 
+const ResearchLibraryPage = lazy(
+  () => import('../../features/library/ResearchLibraryPage'),
+);
 const ReviewJournal = lazy(() =>
   import('../../features/review/ReviewJournal').then(({ ReviewJournal }) => ({
     default: ReviewJournal,
@@ -353,6 +356,11 @@ function TerminalRoutes({
     reviewJournal: (
       <AdminProductAccess title="复盘日志" product="strategy_research">
         <ReviewJournal />
+      </AdminProductAccess>
+    ),
+    researchLibrary: (
+      <AdminProductAccess title="研究与战绩" product="strategy_research">
+        <ResearchLibraryPage />
       </AdminProductAccess>
     ),
     blog: <Blog />,

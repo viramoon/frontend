@@ -1617,6 +1617,34 @@ export type L1Sample = {
     value: DecimalText;
 };
 
+export type LibraryDocument = {
+    id: string;
+    kind: LibraryKind;
+    sections: Array<LibrarySection>;
+    source_url: string;
+    title: string;
+};
+
+export type LibraryKind = 'strategy' | 'kol';
+
+export type LibrarySection = {
+    body: string;
+    heading: string;
+    table: Array<Array<string>>;
+};
+
+export type LibraryTable = {
+    category_column?: string | null;
+    columns: Array<string>;
+    date_column?: string | null;
+    description: string;
+    id: string;
+    kind: LibraryKind;
+    rows: Array<Array<string>>;
+    source_url: string;
+    title: string;
+};
+
 export type LineSchedulerPhase = 'starting' | 'online' | 'reconnecting' | 'stopped';
 
 export type LineState = 'waiting' | 'pending' | 'subscribed' | 'live' | 'stale' | 'delayed' | 'blocked' | 'closed';
@@ -2954,6 +2982,14 @@ export type RegisteredStrategy = {
     content_sha256: string;
     id: string;
     version: string;
+};
+
+export type ResearchLibrary = {
+    as_of: string;
+    documents: Array<LibraryDocument>;
+    published_at: string;
+    tables: Array<LibraryTable>;
+    version: number;
 };
 
 export type ResearchLicense = 'synthetic' | 'private_research';
@@ -7657,6 +7693,29 @@ export type QualityGapsResponses = {
 };
 
 export type QualityGapsResponse = QualityGapsResponses[keyof QualityGapsResponses];
+
+export type ResearchLibraryData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/research/library';
+};
+
+export type ResearchLibraryErrors = {
+    401: ErrorBody;
+    403: ErrorBody;
+    422: ErrorBody;
+    503: ErrorBody;
+    504: ErrorBody;
+};
+
+export type ResearchLibraryError = ResearchLibraryErrors[keyof ResearchLibraryErrors];
+
+export type ResearchLibraryResponses = {
+    200: ResearchLibrary;
+};
+
+export type ResearchLibraryResponse = ResearchLibraryResponses[keyof ResearchLibraryResponses];
 
 export type StrategyVersionsData = {
     body?: never;

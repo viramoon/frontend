@@ -99,7 +99,13 @@ describe('终端路由', () => {
       ],
       [
         '量化研究',
-        ['/strategies', '/factors', '/backtests', '/review-journal'],
+        [
+          '/strategies',
+          '/factors',
+          '/backtests',
+          '/review-journal',
+          '/research-library',
+        ],
       ],
       [
         '系统运维',

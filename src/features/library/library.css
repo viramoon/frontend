@@ -1,0 +1,508 @@
+.library {
+  color: var(--ink);
+  font-size: 1rem;
+  line-height: 1.65;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  --edge: clamp(1rem, 3vw, 2.6rem);
+}
+.library button,
+.library input,
+.library select {
+  font: inherit;
+  font-size: 0.9rem;
+  min-height: 2.55rem;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 0.38rem;
+  padding: 0.45rem 0.78rem;
+  color: var(--ink);
+  background: var(--surface-input);
+}
+.library button,
+.library summary,
+.library select {
+  cursor: pointer;
+}
+.library button {
+  background: var(--surface-raised);
+}
+.library button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.library a {
+  color: var(--accent);
+  text-underline-offset: 0.25em;
+}
+.library :is(button, summary):hover:not(:disabled),
+.library button[aria-pressed='true'] {
+  color: var(--color-positive-soft);
+  border-color: var(--color-up);
+}
+.library :focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.library .lib-content:focus,
+.lib-article h3:focus {
+  outline: none;
+}
+.library h1 {
+  font-size: clamp(1.65rem, 3vw, 2.2rem);
+  font-weight: 680;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+}
+.library h2 {
+  font-size: clamp(1.5rem, 2.6vw, 2.15rem);
+  letter-spacing: 0;
+  line-height: 1.45;
+  margin: 0.65rem 0 1.2rem;
+}
+.library h3 {
+  font-size: 1.2em;
+  line-height: 1.5;
+  letter-spacing: 0;
+  scroll-margin-top: 5rem;
+  margin: 1.65em 0 0.68em;
+}
+.lib-header,
+.lib-header > div,
+.lib-overline,
+.lib-reading,
+.lib-page,
+.lib-page > div,
+.lib-axis,
+.lib-focus {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.lib-header {
+  margin-bottom: 1.4rem;
+}
+.lib-brand {
+  font: 600 0.84rem var(--mono);
+  letter-spacing: 0.14em;
+  color: var(--color-up);
+  padding-right: 0.92rem;
+  border-right: 1px solid var(--line);
+}
+.lib-stamp {
+  font-size: 0.94rem;
+  color: var(--muted);
+}
+.lib-stamp time {
+  color: var(--ink);
+  font: inherit;
+}
+.lib-stamp small,
+.lib-trend small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+.lib-grid {
+  display: grid;
+  grid-template-columns: clamp(14.5rem, 22%, 18.5rem) minmax(0, 1fr);
+  gap: clamp(1rem, 2.2vw, 2.25rem);
+  align-items: start;
+}
+.lib-desktop {
+  position: sticky;
+  top: 4.6rem;
+  max-height: calc(100vh - 6rem);
+  overflow: auto;
+  padding: 0.25rem;
+}
+.lib-desktop strong {
+  display: block;
+  font-size: 1rem;
+  color: var(--ink);
+  margin-bottom: 0.45rem;
+  padding-left: 0.6rem;
+}
+.lib-desktop > div + div {
+  border-top: 1px solid var(--line);
+  padding-top: 1.25rem;
+  margin-top: 1.25rem;
+}
+.lib-desktop button {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.65rem;
+  text-align: left;
+  width: 100%;
+  background: none;
+  border: 1px solid transparent;
+  font-size: 0.95rem;
+  color: var(--muted);
+  padding: 0.6rem;
+  line-height: 1.55;
+}
+.lib-desktop button small {
+  flex: none;
+  font-size: 0.815rem;
+}
+.lib-desktop button[aria-current='page'] {
+  color: var(--color-positive-soft);
+  background: var(--success-surface);
+  border-left: 3px solid var(--color-up);
+}
+.lib-desktop button:hover:not(:disabled) {
+  background: var(--surface-raised);
+  border-color: var(--line);
+}
+.lib-mobile {
+  display: none;
+}
+.lib-content,
+.lib-message {
+  scroll-margin: 5rem 0;
+  min-width: 0;
+  padding: var(--edge);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+}
+.lib-message p,
+.lib-description {
+  margin: 0.8rem 0 1.2rem;
+  color: var(--muted);
+}
+.lib-overline {
+  font-size: 0.92rem;
+  color: var(--color-positive-soft);
+}
+.lib-article {
+  font-size: 1.06rem;
+  max-width: 54rem;
+  margin: 0 auto 1rem;
+}
+.lib-article.lib-large {
+  font-size: 1.22rem;
+}
+.lib-content:has(.lib-article) :is(h2, .lib-overline) {
+  max-width: 54rem;
+  margin-inline: auto;
+}
+.lib-article p {
+  line-height: 1.98;
+  margin: 0 0 0.82em;
+  letter-spacing: 0.018em;
+}
+.lib-reading {
+  font-size: 0.93rem;
+  color: var(--muted);
+  border-block: 1px solid var(--line);
+  padding: 0.5rem 0;
+  align-items: baseline;
+}
+.lib-reading details {
+  min-width: 0;
+  flex: 1;
+}
+.lib-reading summary {
+  cursor: pointer;
+  padding: 0.48rem 0;
+  color: var(--accent);
+}
+.lib-reading details button {
+  display: block;
+  margin: 0.4rem 0;
+  text-align: left;
+  border-color: transparent;
+  background: none;
+}
+.lib-reading > button {
+  padding: 0.35rem 0.7rem;
+  min-height: 2rem;
+}
+.lib-scroll {
+  max-width: 100%;
+  overflow: auto;
+  margin-top: 1rem;
+  scrollbar-color: var(--market-selected-border) var(--paper);
+}
+.library table {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--ink);
+  font-size: 0.925rem;
+  line-height: 1.6;
+  text-align: left;
+  white-space: normal;
+}
+.library :is(th, td) {
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+  padding: 0.72rem 0.8rem;
+  overflow-wrap: normal;
+  white-space: normal;
+}
+.library th {
+  font-weight: 600;
+  min-width: 4.75rem;
+}
+.library thead th {
+  white-space: nowrap;
+  background: var(--surface-raised);
+  color: var(--color-positive-soft);
+}
+.library tbody tr:hover {
+  background: var(--surface-recessed);
+}
+.lib-article tbody th {
+  min-width: 6em;
+  color: var(--accent-soft);
+}
+.lib-article td {
+  min-width: 5.2em;
+}
+.lib-article table {
+  font-size: 0.92em;
+}
+.lib-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+}
+.library label {
+  font-size: 0.9rem;
+  color: var(--muted);
+  display: grid;
+  gap: 0.32rem;
+  min-width: 0;
+}
+.library label select {
+  appearance: none;
+  padding-right: 2.25rem;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position:
+    right 1rem top 50%,
+    right 0.65rem top 50%;
+  background-size: 0.36rem 0.36rem;
+  background-repeat: no-repeat;
+}
+.lib-search {
+  flex: 1 1 12rem;
+}
+.library input::placeholder {
+  color: var(--state-muted);
+}
+.lib-data th,
+.lib-data td {
+  vertical-align: middle;
+  white-space: nowrap;
+  padding: 0.6rem 0.65rem;
+}
+.lib-data tr[aria-selected='true'] {
+  background: var(--surface-raised);
+}
+.lib-data td button {
+  padding: 0.25rem 0.58rem;
+  min-height: 2.1rem;
+}
+.lib-page {
+  margin-top: 1.25rem;
+  font-size: 0.93rem;
+  color: var(--muted);
+}
+.lib-data .lib-detail td {
+  white-space: normal;
+  background: var(--surface-recessed);
+}
+.lib-detail dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+  gap: 0.9rem 1.25rem;
+  padding: 1rem;
+  position: sticky;
+  left: 0;
+  max-width: min(80vw, 60rem);
+  margin: 0;
+}
+.lib-detail dt,
+.lib-empty {
+  color: var(--muted);
+}
+.lib-detail dt {
+  font-size: 0.85rem;
+}
+.lib-detail dd {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+.library [data-result] {
+  color: var(--warning);
+}
+.library :is([data-result='盈利'], [data-result='命中'], [data-result='相容']) {
+  color: var(--color-up);
+}
+.library :is([data-result='亏损'], [data-result='未中']) {
+  color: var(--color-down);
+}
+.lib-hint {
+  color: var(--color-positive-soft);
+  margin-top: 1.25rem;
+  font-size: 0.94rem;
+}
+.lib-trend {
+  margin-top: 1.5rem;
+  padding: 1rem;
+  background: var(--chart-canvas-surface);
+  border: 1px solid var(--chart-border);
+  border-radius: 0.45rem;
+}
+.lib-trend label {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.lib-history {
+  padding: 0.4rem 0.4rem 0.4rem 0;
+}
+.lib-focus {
+  justify-content: flex-end;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+.lib-focus strong {
+  color: var(--chart-gain-ink);
+  font-size: 1.28rem;
+}
+.lib-plot {
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr);
+  margin-top: 0.35rem;
+}
+.lib-plot svg {
+  width: 100%;
+  height: 9.5rem;
+  overflow: visible;
+}
+.lib-plot > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.lib-history input {
+  display: block;
+  accent-color: var(--chart-line-benchmark);
+  margin: 0 0 0 3.5rem;
+  width: calc(100% - 3.5rem);
+  min-height: 2.1rem;
+  padding: 0;
+  cursor: ew-resize;
+}
+.lib-axis {
+  margin-left: 3.5rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+@media (max-width: 900px) {
+  .lib-grid {
+    display: block;
+  }
+  .lib-desktop {
+    display: none;
+  }
+  .lib-mobile {
+    display: block;
+    margin-bottom: 1rem;
+    position: sticky;
+    top: 3.5rem;
+    z-index: 2;
+    padding: 0.35rem 0;
+    background: var(--bg-canvas);
+  }
+  .lib-content,
+  .lib-article h3 {
+    scroll-margin-top: 9.5rem;
+  }
+  .library select {
+    max-width: 100%;
+    width: 100%;
+    text-overflow: ellipsis;
+  }
+}
+@media (max-width: 640px) {
+  .lib-tools {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+  }
+  .lib-tools label {
+    grid-column: span 2;
+  }
+  .lib-data table,
+  .lib-data tbody,
+  .lib-data tr {
+    display: block;
+  }
+  .lib-data tr {
+    border-bottom: 1px solid var(--line);
+    padding-block: 0.65rem;
+  }
+  .lib-data thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .lib-data td {
+    display: block;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    padding: 0.28rem 0;
+    border: 0;
+  }
+  .lib-data td[data-label] {
+    display: grid;
+    grid-template-columns: minmax(4.5em, 34%) minmax(0, 1fr);
+    gap: 0.65rem;
+  }
+  .lib-data td[data-label]::before {
+    content: attr(data-label);
+    color: var(--muted);
+  }
+  .lib-detail dl {
+    padding: 0.65rem;
+  }
+  .lib-header > div {
+    gap: 0.6rem;
+  }
+  .lib-page > div {
+    gap: 0.45rem;
+  }
+  .lib-overline,
+  .lib-stamp {
+    font-size: 0.88rem;
+  }
+  .lib-article {
+    font-size: 1rem;
+  }
+  .lib-axis {
+    margin-left: 0;
+  }
+  .lib-trend {
+    padding: 0.75rem;
+  }
+  .lib-trend label {
+    display: grid;
+  }
+}

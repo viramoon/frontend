@@ -68,6 +68,10 @@ export const routeRegistry = {
     path: '/review-journal',
     navigation: { label: '复盘日志', group: 'research' },
   },
+  researchLibrary: {
+    path: '/research-library',
+    navigation: { label: '研究与战绩', group: 'research' },
+  },
   alerts: {
     path: '/alerts',
     navigation: { label: '事件', group: 'operations' },
