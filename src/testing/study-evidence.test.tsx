@@ -265,6 +265,209 @@ function history(rates: string[], missing: string[], dates: string[]) {
   return data;
 }
 
+function twoRates(coverage: string[], first = false) {
+  const data = history(['50%', '51%', '52%', '53%', '54%', '55%'], [], []);
+  const table = data.tables[0];
+  const source = data.sources[1];
+  const index = first ? 2 : 4;
+  table.columns[index] = '覆盖率';
+  source.columns[index] = {
+    ...source.columns[3],
+    name: '覆盖率',
+    label: '覆盖率',
+    missing: ['99%'],
+  };
+  table.rows.forEach((row, i) => {
+    row[index] = coverage[i];
+  });
+  return data;
+}
+
+it.each([false, true])(
+  'keeps other rate series reachable when a short series is first=%s',
+  async (first) => {
+    const state = mount(library + '?view=records');
+    const data = twoRates(['40%', '41%', '42%', '99%', '99%', '99%'], first);
+    state.read = () => Response.json(data);
+    await screen.findByRole('heading', { name: '合成原表' });
+    if (!first) {
+      expect(screen.getByLabelText('命中率观察日')).toHaveAttribute('max', '5');
+      change('走势指标', '覆盖率');
+    }
+    expect(screen.getByLabelText('走势指标')).toHaveValue('覆盖率');
+    expect(screen.queryByRole('slider')).toBeNull();
+    expect(screen.getByText(/有效观察不足 4 个/)).toBeVisible();
+    click('重置');
+    click('重新读取');
+    await waitFor(() => expect(button('重新读取')).toBeEnabled());
+    change('走势指标', '命中率');
+    expect(screen.getByLabelText('命中率观察日')).toHaveAttribute(
+      'aria-valuetext',
+      '2024-01-06 55%',
+    );
+  },
+);
+
+it('keeps other rate series reachable after category, duplicate date and missing filters', async () => {
+  const state = mount(library + '?view=records');
+  const data = twoRates(['40%', '41%', '42%', '43%', '99%', '99%']);
+  const rows = data.tables[0].rows;
+  rows[4][0] = rows[3][0];
+  rows[5][1] = '甲';
+  state.read = () => Response.json(data);
+  await screen.findByRole('heading', { name: '合成原表' });
+  expect(screen.getByText('选择单一类别查看比率走势。')).toBeVisible();
+  change('类别', '乙');
+  expect(screen.queryByRole('slider')).toBeNull();
+  expect(screen.getByText(/观察日期重复/)).toBeVisible();
+  change('走势指标', '覆盖率');
+  expect(screen.getByLabelText('覆盖率观察日')).toHaveAttribute('max', '3');
+  change('日期起', '2024-01-02');
+  expect(screen.queryByRole('slider')).toBeNull();
+  expect(screen.getByLabelText('走势指标')).toHaveValue('覆盖率');
+  click('重置');
+  expect(screen.getByLabelText('覆盖率观察日')).toHaveAttribute('max', '3');
+  change('走势指标', '命中率');
+  expect(screen.getByText('选择单一类别查看比率走势。')).toBeVisible();
+});
+
+it('plots v2 signed and grouped source percents with the original text and exact bounds', async () => {
+  const state = mount(library + '?view=records');
+  const values = ['+52.5%', '-0.000%', '0,001%', '+000,100.0000%'];
+  state.read = () => Response.json(history(values, [], []));
+  await screen.findByRole('heading', { name: '合成原表' });
+  const slider = screen.getByLabelText('命中率观察日');
+  const curve = screen.getByRole('img', { name: '命中率按日期排列' });
+  expect(curve.querySelector('polyline')).toHaveAttribute(
+    'points',
+    '0,57 200,120 400,118.8 600,0',
+  );
+  values.forEach((v, i) => {
+    fireEvent.change(slider, { target: { value: String(i) } });
+    expect(slider).toHaveAttribute(
+      'aria-valuetext',
+      '2024-01-0' + (i + 1) + ' ' + v,
+    );
+  });
+});
+
+it.each([
+  '-0.000000000000000000000000001%',
+  '+0,100.000000000000000000001%',
+  '0,01%',
+  '0000,001%',
+  '00,0,001%',
+  '1.2,300%',
+  ' 20%',
+  '20% ',
+  '1e1%',
+  '0'.repeat(128) + '1%',
+])(
+  'rejects invalid or out-of-range v2 percent %s without hiding a valid metric',
+  async (invalid) => {
+    const state = mount(library + '?view=records');
+    state.read = () =>
+      Response.json(
+        twoRates(['40%', '41%', '42%', '43%', '44%', invalid], true),
+      );
+    await screen.findByRole('heading', { name: '合成原表' });
+    expect(screen.queryByRole('slider')).toBeNull();
+    expect(screen.getByText(/百分比格式或范围/)).toBeVisible();
+    change('走势指标', '命中率');
+    expect(screen.getByLabelText('命中率观察日')).toHaveAttribute('max', '5');
+  },
+);
+
+it.each([
+  ['text', '%'],
+  ['identifier', '%'],
+  ['text', '原文'],
+  ['identifier', '原文'],
+  ['percent', '原文'],
+])(
+  'does not infer a v2 percent from the title with kind %s and unit %s',
+  async (kind, unit) => {
+    const state = mount(library + '?view=records');
+    const data = twoRates(['40%', '41%', '42%', '43%', '44%', '45%']);
+    data.sources[1].columns[3].kind = kind;
+    data.sources[1].columns[3].unit = unit;
+    state.read = () => Response.json(data);
+    await screen.findByRole('heading', { name: '合成原表' });
+    expect(screen.queryByRole('option', { name: '命中率' })).toBeNull();
+    expect(screen.getByLabelText('覆盖率观察日')).toHaveAttribute('max', '5');
+  },
+);
+
+it('keeps percent-like text and identifiers in the table without offering a trend', async () => {
+  const state = mount(library + '?view=records');
+  const data = twoRates(['40%', '41%', '42%', '43%', '44%', '45%']);
+  const columns = data.sources[1].columns;
+  columns[3].kind = 'text';
+  columns[4].kind = 'identifier';
+  columns[3].unit = columns[4].unit = '原文';
+  state.read = () => Response.json(data);
+  await screen.findByRole('heading', { name: '合成原表' });
+  expect(screen.queryByLabelText('走势指标')).toBeNull();
+  expect(screen.queryByRole('slider')).toBeNull();
+  expect(screen.getByText('6 / 6 条记录')).toBeVisible();
+});
+
+it('handles a declared missing group and a bad date per metric while keeping the original rows available', async () => {
+  const state = mount(library + '?view=records');
+  const data = twoRates(['40%', '41%', '42%', '43%', '99%', '99%']);
+  const rows = data.tables[0].rows;
+  rows[4][0] = '2024-02-30';
+  rows[5][1] = 'N/A';
+  state.read = () => Response.json(data);
+  await screen.findByRole('heading', { name: '合成原表' });
+  change('类别', 'N/A');
+  expect(screen.getByText(/类别缺失，无法确认/)).toBeVisible();
+  change('类别', '乙');
+  expect(screen.getByText(/观察日期无效/)).toBeVisible();
+  expect(screen.queryByRole('slider')).toBeNull();
+  change('走势指标', '覆盖率');
+  expect(screen.getByLabelText('覆盖率观察日')).toHaveAttribute('max', '3');
+  expect(screen.getByText('5 / 6 条记录')).toBeVisible();
+});
+
+it.each([
+  ['identifier', '2024-01-04'],
+  ['text', '2024-02-31'],
+  ['text', '2024-01-04备注'],
+  ['text', '2024-01-04T25:00:00Z'],
+  ['text', '2024-01-04T00:01:02Z后缀'],
+  ['date', '2024-01-04T00:00:00Z'],
+])(
+  'does not chart a date column with kind %s and value %s as a day',
+  async (kind, last) => {
+    const state = mount(library + '?view=records');
+    const data = history(['50%', '51%', '52%', '53%'], [], []);
+    data.sources[1].columns[0].kind = kind;
+    data.tables[0].rows[3][0] = last;
+    state.read = () => Response.json(data);
+    await screen.findByRole('heading', { name: '合成原表' });
+    expect(screen.queryByRole('slider')).toBeNull();
+    expect(screen.getByText(/观察日期无效/)).toBeVisible();
+    expect(screen.getByText('4 / 4 条记录')).toBeVisible();
+  },
+);
+
+it('keeps the displayed day of valid text timestamps, including an offset crossing UTC midnight', async () => {
+  const state = mount(library + '?view=records');
+  const data = history(['50%', '51%', '52%', '53%'], [], []);
+  data.sources[1].columns[0].kind = 'text';
+  const rows = data.tables[0].rows;
+  rows[1][0] += ' 09:34';
+  rows[2][0] += 'T12:00:00Z';
+  rows[3][0] += 'T23:45:12.012345678-08:00';
+  state.read = () => Response.json(data);
+  await screen.findByRole('heading', { name: '合成原表' });
+  expect(screen.getByLabelText('命中率观察日')).toHaveAttribute(
+    'aria-valuetext',
+    '2024-01-04 53%',
+  );
+});
+
 it('resets hidden reading filters when a refresh switches schemas in either direction', async () => {
   const state = mount();
   await screen.findByText('第一段');
