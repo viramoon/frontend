@@ -34,6 +34,8 @@ pnpm check:client
 
 使用 `from-web` 时，脚本在临时目录将指定提交解包为本次构建的输入，保留源码内容，使用新的文件时间。这样即使连续导出多个历史提交并共用 Cargo 的构建缓存，也会重新编译相应的 Web 导出器。回到旧提交后同样需要执行生成比对。
 
+若 Web 仅更新了 Finance 来源，仍按上面的顺序从 Web 合入提交重新生成。接口字节相同时，提交中的生成差异应仅有 `openapi/web.commit`。总仓更新三个 gitlink 后运行 `scripts/contract-diff.sh --check-pins` 验证完整链路。主机配置、券商凭据和委托授权使用主生产机本地管理页，公开 SPA 不打包管理页或其密钥。
+
 ## 将 dist 交给 web
 
 `pnpm build` 产出 dist/index.html 和 dist/assets 中带摘要的脚本与样式。将完整 dist 作为同一批构建交给 web 的 WEB_STATIC_ROOT。web 对首页和 SPA 回落使用 no-cache，对带摘要的资源使用一年 immutable 缓存，缺失的资源返回 404。代码库只保存输入、源码和锁文件。
