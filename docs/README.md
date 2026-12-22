@@ -36,6 +36,8 @@ fertile 以 git submodule 引入 finance、web、frontend；agent 是独立仓�
 - [构建与 web 托管](build.md)
 - [行情样本与截图防护](data-guard.md)
 - [技术栈决策](adr/ADR-0001-tech-stack.md)
+- [研究计划的校验、回读与会话边界](adr/ADR-0002-study-registration.md)
+- [研究计划操作与恢复](../src/features/research/README.md#分布式研究计划)
 - [目录索引](../src/README.md)
 - [功能边界](../src/features/README.md)
 - [生成客户端](../src/api/generated/README.md)

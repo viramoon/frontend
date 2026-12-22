@@ -122,18 +122,18 @@ export type AccountStats = {
     funding?: MaybeMoney;
     gain: MoneyText;
     gross?: MaybeMoney;
-    known: number;
+    known: U64;
     known_net?: MaybeMoney;
     loss: MoneyText;
-    losses: number;
+    losses: U64;
     max_net?: MaybeMoney;
     min_net?: MaybeMoney;
     name: string;
     payoff?: MaybeMoney;
-    samples: number;
-    trades: number;
+    samples: U64;
+    trades: U64;
     win_pct?: MaybeMoney;
-    wins: number;
+    wins: U64;
 };
 
 export type AccountSummary = {
@@ -145,8 +145,8 @@ export type AccountSummary = {
     equity?: MaybeMoney;
     exposures: Array<AccountExposure>;
     failure?: string | null;
-    fills: number;
-    flows: number;
+    fills: U64;
+    flows: U64;
     from_ms?: number | null;
     funding?: MaybeMoney;
     history: Array<AccountDay>;
@@ -176,9 +176,9 @@ export type Activate = {
 export type AdapterResult = 'missing_credential' | 'unsupported' | 'deadline_exceeded';
 
 export type Alert = {
-    acknowledged_at?: string | null;
+    acknowledged_at?: OptTime;
     condition: Condition;
-    created_at: string;
+    created_at: Time;
     deliveries: Array<Delivery>;
     disposition: Disposition;
     duplicate_count: number;
@@ -187,8 +187,8 @@ export type Alert = {
      * Whether this event belongs to the currently active incident. Null for observations without an incident.
      */
     incident_active?: boolean | null;
-    last_duplicate_at?: string | null;
-    observed_at: string;
+    last_duplicate_at?: OptTime;
+    observed_at: Time;
     phase: Phase;
     rule_id?: string | null;
     sequence: string;
@@ -205,13 +205,13 @@ export type AlertPage = {
 };
 
 export type AlertUpdate = {
-    acknowledged_at?: string | null;
+    acknowledged_at?: OptTime;
     condition: Condition;
     disposition: Disposition;
     duplicate_count: number;
     id: string;
-    last_duplicate_at?: string | null;
-    observed_at: string;
+    last_duplicate_at?: OptTime;
+    observed_at: Time;
     phase: Phase;
     severity: Severity;
 };
@@ -260,8 +260,8 @@ export type BacktestReviewFills = {
 
 export type BacktestSummary = {
     currency: string;
-    end: string;
-    generated_at: string;
+    end: Time;
+    generated_at: Time;
     instrument: string;
     /**
      * 精确十进制字符串，禁止 JSON number。
@@ -276,7 +276,7 @@ export type BacktestSummary = {
     run_manifest?: {
         [key: string]: unknown;
     };
-    start: string;
+    start: Time;
     strategy: string;
     /**
      * Exact positions, cash, fills, and per-recipe attribution for a StrategyBundle run.
@@ -284,8 +284,8 @@ export type BacktestSummary = {
     strategy_report?: {
         [key: string]: unknown;
     };
-    total_orders: number;
-    total_positions: number;
+    total_orders: U64;
+    total_positions: U64;
 };
 
 export type BackupState = 'disabled' | 'unavailable' | 'no_verified_point' | 'healthy' | 'degraded';
@@ -300,10 +300,10 @@ export type BackupStatus = {
      * The latest T2b producer observation reported an error or invalid recovery chain.
      */
     degraded: boolean;
-    last_full_at?: string | null;
-    last_hourly_at?: string | null;
+    last_full_at?: OptTime;
+    last_hourly_at?: OptTime;
     last_isolated_restore?: null | IsolatedRestore;
-    last_recoverable_at?: string | null;
+    last_recoverable_at?: OptTime;
     last_recoverable_point?: string | null;
     /**
      * Modification time of the last valid T2b state file observation.
@@ -318,11 +318,11 @@ export type BackupStatus = {
 export type BackupUpdate = {
     alert: boolean;
     degraded: boolean;
-    last_full_at?: string | null;
-    last_hourly_at?: string | null;
-    last_isolated_restore_at?: string | null;
-    last_recoverable_at?: string | null;
-    observed_at?: string | null;
+    last_full_at?: OptTime;
+    last_hourly_at?: OptTime;
+    last_isolated_restore_at?: OptTime;
+    last_recoverable_at?: OptTime;
+    observed_at?: OptTime;
     state: BackupState;
 };
 
@@ -371,7 +371,7 @@ export type BaselineCohort = {
  */
 export type BaselineVolumeRate = {
     contracts: string;
-    elapsed_millis: number;
+    elapsed_millis: U32;
 };
 
 export type BenchmarkUnavailable = 'not_configured';
@@ -380,7 +380,7 @@ export type BlockedOrder = {
     bar_volume: string;
     execution_session: string;
     reason: string;
-    requested_shares: number;
+    requested_shares: U32;
     signal_session: string;
 };
 
@@ -398,7 +398,7 @@ export type BlogPostPage = {
 
 export type BlogPostSummary = {
     author: string;
-    published_at: string;
+    published_at: Time;
     slug: string;
     summary: string;
     title: string;
@@ -432,7 +432,7 @@ export type BookUpdate = {
 
 export type BudgetStatus = {
     account_lines: number;
-    as_of: string;
+    as_of: Time;
     confirmed_options: number;
     discovery_complete: boolean;
     hot_lines: number;
@@ -445,18 +445,18 @@ export type BudgetStatus = {
 
 export type BundleRequestView = {
     content_sha256: string;
-    end: string;
+    end: Time;
     source: AcceptedSource;
-    start: string;
+    start: Time;
     strategy: BundleStrategy;
 };
 
 export type BundleStrategy = 'StrategyBundle';
 
 export type BundleSubmission = {
-    end: string;
+    end: Time;
     source: StrategySource;
-    start: string;
+    start: Time;
     strategy: BundleStrategy;
 };
 
@@ -494,13 +494,13 @@ export type ChannelTest = ChannelTestDelivery & {
 
 export type ChannelTestDelivery = {
     attempts: Array<DeliveryAttempt>;
-    available_at: string;
-    created_at: string;
+    available_at: Time;
+    created_at: Time;
     defer_reason?: null | DeferReason;
     deferrals: Array<DeliveryDeferral>;
     last_outcome?: null | AttemptOutcome;
     status: DeliveryStatus;
-    updated_at: string;
+    updated_at: Time;
 };
 
 export type ChartBar = {
@@ -541,7 +541,7 @@ export type ChartCoverage = {
      * All closed observations from the publisher's declared calculation origin.
      */
     history_complete: boolean;
-    last_closed_end_ts: string | null;
+    last_closed_end_ts: OptTime;
     returned_closed_bars: number;
     returned_provisional: boolean;
 };
@@ -581,7 +581,7 @@ export type CompiledComponent = {
      * Explicit output selection for an indicator used as a scalar factor.
      */
     output?: string | null;
-    warmup_sessions: number;
+    warmup_sessions: U64;
 };
 
 export type CompiledPlan = {
@@ -610,7 +610,7 @@ export type CompiledPlan = {
 
 export type CompiledSleeve = {
     budget_weight: string;
-    priority: number;
+    priority: U64;
     recipe: string;
 };
 
@@ -648,7 +648,7 @@ export type ConflictRules = {
 
 export type ConnectionCheck = {
     dependency: Dependency;
-    http_status?: number | null;
+    http_status?: OptU32;
     /**
      * Milliseconds to a TCP handshake or HTTP response headers. Not throughput.
      */
@@ -662,12 +662,12 @@ export type ConnectionState = 'connected' | 'degraded' | 'disconnected';
 export type Connector = 'binance_spot' | 'binance_usd_m' | 'hyperliquid_perp' | 'licensed_options' | 'ibkr_paper' | 'strategy_file' | 'research_file' | 'smtp' | 'google_drive';
 
 export type ContractCoverage = {
-    days: number;
+    days: U32;
     dealer?: string | null;
     first: string;
-    flow_days: number;
+    flow_days: U32;
     last: string;
-    pending_days: number;
+    pending_days: U32;
     unknown?: string | null;
     volume?: string | null;
 };
@@ -695,7 +695,7 @@ export type CoverageBar = {
     close: string;
     high: string;
     low: string;
-    minute: number;
+    minute: U32;
     open: string;
     trades?: string | null;
     volume?: string | null;
@@ -705,7 +705,7 @@ export type CoverageDay = {
     minutes: string;
     reason?: string | null;
     session_date: string;
-    start_minute: number;
+    start_minute: U32;
     state: string;
 };
 
@@ -720,12 +720,12 @@ export type Credential = {
 
 export type CredentialView = {
     mask: string;
-    rotated_at: string;
+    rotated_at: Time;
     version: number;
 };
 
 export type CryptoMarketEvidence = {
-    event_at?: string | null;
+    event_at?: OptTime;
     metadata: boolean;
     price_precision?: number | null;
     snapshot: boolean;
@@ -740,7 +740,7 @@ export type DailyScreen = {
     low_20?: string | null;
     ma_20?: string | null;
     oversold_at?: string | null;
-    priority: number;
+    priority: U32;
     rsi?: string | null;
 };
 
@@ -752,7 +752,7 @@ export type Dataset = {
     first_session: string;
     instrument: string;
     last_session: string;
-    observations: number;
+    observations: U32;
     price_basis: string;
     source: string;
     source_sha256: string;
@@ -770,7 +770,7 @@ export type DbStatus = {
 export type DealerScenario = 'absolute' | 'dealer_short' | 'dealer_long' | 'call_long_put_short';
 
 export type DecimalObservation = {
-    observed_at: string;
+    observed_at: Time;
     value: DecimalText;
 };
 
@@ -782,8 +782,8 @@ export type DelayTier = 'realtime' | 'delayed' | 'replay';
 
 export type Delivery = {
     attempts: Array<DeliveryAttempt>;
-    available_at: string;
-    created_at: string;
+    available_at: Time;
+    created_at: Time;
     defer_reason?: null | DeferReason;
     deferrals: Array<DeliveryDeferral>;
     id: string;
@@ -809,19 +809,19 @@ export type Delivery = {
     summary_id?: string | null;
     summary_status?: null | DeliveryStatus;
     suppression_reason?: null | SuppressionReason;
-    updated_at: string;
+    updated_at: Time;
 };
 
 export type DeliveryAttempt = {
     attempt: number;
-    finished_at?: string | null;
+    finished_at?: OptTime;
     outcome: AttemptOutcome;
-    started_at: string;
+    started_at: Time;
 };
 
 export type DeliveryDeferral = {
-    available_at: string;
-    deferred_at: string;
+    available_at: Time;
+    deferred_at: Time;
     reason: DeferReason;
 };
 
@@ -832,7 +832,7 @@ export type DeliveryStatus = 'pending' | 'sending' | 'accepted' | 'failed' | 'su
 export type Dependency = 'market_api' | 'broker_api' | 'google_drive' | 'ibkr' | 'thetadata';
 
 export type DependencyHealth = {
-    checked_at: string;
+    checked_at: Time;
     checks: Array<ConnectionCheck>;
 };
 
@@ -848,8 +848,8 @@ export type DepthBook = {
      */
     market_data_type?: number | null;
     permissions: DepthPermissions;
-    received_at?: string | null;
-    requested_rows: number;
+    received_at?: OptTime;
+    requested_rows: U32;
     returned_rows: number;
     state: DepthBookState;
     symbol: DepthSymbol;
@@ -992,13 +992,13 @@ export type Exclusions = {
 };
 
 export type ExecutionAudit = {
-    blocked_insufficient_cash: number;
-    blocked_insufficient_volume: number;
-    blocked_zero_volume: number;
-    fills: number;
+    blocked_insufficient_cash: U32;
+    blocked_insufficient_volume: U32;
+    blocked_zero_volume: U32;
+    fills: U32;
     recent_blocked: Array<BlockedOrder>;
     recent_fills: Array<Fill>;
-    zero_volume_bars: number;
+    zero_volume_bars: U32;
 };
 
 export type ExecutionModel = 'execution.next_close_cash_equity@1.0.0';
@@ -1026,7 +1026,7 @@ export type ExposureCoverage = {
 
 export type ExposureReport = {
     all: ExposureView;
-    as_of: string;
+    as_of: Time;
     gamma_grid?: null | GammaGridProvenance;
     later: ExposureView;
     model_version: string;
@@ -1055,7 +1055,7 @@ export type ExposureView = {
 export type ExternalCalendarPage = {
     budget_exhausted: boolean;
     events: Array<MarketEvent>;
-    fetched_at?: string | null;
+    fetched_at?: OptTime;
     status: CalendarFeedStatus;
 };
 
@@ -1088,14 +1088,14 @@ export type FactorDetails = {
 };
 
 export type FactorDistribution = {
-    count: number;
+    count: U32;
     mean?: MaybeFactor;
     ratio?: MaybeFactor;
     sample_std?: MaybeFactor;
 };
 
 export type FactorEvaluationDetail = {
-    as_of: string;
+    as_of: Time;
     item: FactorEvaluationItem;
     schema_version: number;
 };
@@ -1107,7 +1107,7 @@ export type FactorEvaluationItem = {
     evaluation_id: string;
     factor_id: string;
     peer_factors: Array<FactorPeer>;
-    quantile_count: number;
+    quantile_count: U32;
     version: string;
     windows: Array<FactorWindowSummary>;
 };
@@ -1137,12 +1137,12 @@ export type FactorPeer = {
 export type FactorPortfolioSummary = {
     cumulative_gross_return?: MaybeFactor;
     cumulative_net_return?: MaybeFactor;
-    gross_observations: number;
-    net_observations: number;
-    periods: number;
+    gross_observations: U32;
+    net_observations: U32;
+    periods: U32;
     total_fee_fraction?: MaybeFactor;
     total_turnover?: MaybeFactor;
-    turnover_observations: number;
+    turnover_observations: U32;
 };
 
 export type FactorReadAccess = {
@@ -1211,7 +1211,7 @@ export type FactorWindowSummary = {
 
 export type Factors = {
     close: string;
-    end_minute: number;
+    end_minute: U32;
     rsi_1m?: string | null;
     rsi_5m?: string | null;
     volume_ratio?: string | null;
@@ -1227,11 +1227,11 @@ export type FeedState = 'disabled' | 'connecting' | 'connected' | 'offline' | 'r
 
 export type Fill = {
     commission: string;
-    executed_at: string;
+    executed_at: Time;
     execution_session: string;
     order_id: string;
     price: string;
-    shares: number;
+    shares: U32;
     side: string;
     signal_session: string;
 };
@@ -1240,7 +1240,7 @@ export type FinanceLineState = 'finance_contract_pending';
 
 export type FinanceStatus = {
     circuit: string;
-    latency_ms: number;
+    latency_ms: U64;
     ok: boolean;
 };
 
@@ -1265,7 +1265,7 @@ export type FlowObservation = {
     generation: U64Text;
     multiplier: DecimalText;
     observation: ObservationEvidence;
-    observed_at: string;
+    observed_at: Time;
     rule_version: string;
     status: ObservationStatus;
 };
@@ -1292,7 +1292,7 @@ export type GammaFlip = {
 export type GammaGridProvenance = {
     annual_dividend_yield: DecimalText;
     annual_risk_free_rate: DecimalText;
-    as_of: string;
+    as_of: Time;
     implied_volatilities: Array<ContractVolatility>;
     model: NonEmptyText;
     spots: Array<DecimalText>;
@@ -1328,10 +1328,10 @@ export type Heartbeat = {
  */
 export type HistoricalBatch = {
     kind: HistoricalKind;
-    obtained_at: string;
-    page: number;
+    obtained_at: Time;
+    page: U32;
     provider_request_id?: number | null;
-    requested_start: string;
+    requested_start: Time;
 };
 
 export type HistoricalCounts = {
@@ -1364,11 +1364,11 @@ export type HistoricalDecision = {
 };
 
 export type HistoricalIssue = {
-    end: string;
+    end: Time;
     kind: HistoricalKind;
-    observed_at: string;
+    observed_at: Time;
     reason: HistoricalIssueReason;
-    start: string;
+    start: Time;
 };
 
 export type HistoricalIssueReason = 'expired_contract' | 'no_history' | 'permission_denied' | 'pacing' | 'timeout' | 'disconnected' | 'unsupported' | 'provider_error' | 'incomplete_page' | 'page_limit' | 'inconsistent_overlap' | 'unconfirmed_contract' | 'future_window' | 'pacing_state';
@@ -1434,8 +1434,8 @@ export type IndicatorCatalog = {
 export type IndicatorDefault = number | string;
 
 export type IndicatorDefinition = {
-    ddof?: number | null;
-    decimal_places: number;
+    ddof?: OptU32;
+    decimal_places: U32;
     defaults: {
         [key: string]: IndicatorDefault;
     };
@@ -1482,7 +1482,7 @@ export type InstrumentId = string;
 export type InstrumentStatus = {
     age_seconds?: number | null;
     instrument: string;
-    last_bar_at?: string | null;
+    last_bar_at?: OptTime;
     stale: boolean;
 };
 
@@ -1524,7 +1524,7 @@ export type InterestDay = {
 };
 
 export type InterestMark = {
-    observed_at: string;
+    observed_at: Time;
     value: string;
 };
 
@@ -1555,13 +1555,13 @@ export type InterestUnderlying = {
 };
 
 export type InterestWindow = {
-    as_of: string;
+    as_of: Time;
     /**
      * Eastern receipt dates for this exact underlying and expiry.
      */
     available_dates: Array<string>;
     available_expiries: Array<string>;
-    bucket_minutes: number;
+    bucket_minutes: U32;
     contracts: Array<InterestContract>;
     current: InterestDay;
     expiry: string;
@@ -1570,20 +1570,20 @@ export type InterestWindow = {
     phase: SchedulerPhase;
     previous?: null | InterestDay;
     retained_from: string;
-    started_at: string;
+    started_at: Time;
     underlying_con_id?: number | null;
     underlyings: Array<InterestUnderlying>;
 };
 
 export type IsolatedRestore = {
     point: string;
-    recoverable_at: string;
-    restored_at: string;
+    recoverable_at: Time;
+    restored_at: Time;
 };
 
 export type Job = {
-    attempt: number;
-    created_at: string;
+    attempt: U32;
+    created_at: Time;
     error?: string | null;
     id: number;
     request: JobRequestView;
@@ -1592,10 +1592,10 @@ export type Job = {
 };
 
 export type JobRequest = {
-    end: string;
+    end: Time;
     instrument: string;
     params: StrategyParams;
-    start: string;
+    start: Time;
     strategy: string;
 };
 
@@ -1604,7 +1604,7 @@ export type JobRequestView = JobRequest | BundleRequestView;
 export type JobStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'timed_out';
 
 export type JobUpdate = {
-    attempt: number;
+    attempt: U32;
     id: string;
     /**
      * Values are queued, running, succeeded, failed or timed_out.
@@ -1613,7 +1613,7 @@ export type JobUpdate = {
 };
 
 export type L1Sample = {
-    received_at: string;
+    received_at: Time;
     value: DecimalText;
 };
 
@@ -1697,17 +1697,17 @@ export type MarketCalendarCoverage = {
 
 export type MarketEvent = {
     detail?: string | null;
-    ends_at?: string | null;
+    ends_at?: OptTime;
     /**
      * Stable within an event source. Clients treat the identifier as opaque.
      */
     id: string;
     impact: MarketEventImpact;
     kind: MarketEventKind;
-    retrieved_at?: string | null;
+    retrieved_at?: OptTime;
     scope: MarketEventScope;
     source: MarketEventSource;
-    starts_at: string;
+    starts_at: Time;
     status: MarketEventStatus;
     /**
      * Canonical ticker identifiers. An empty list represents market-wide scope.
@@ -1793,7 +1793,7 @@ export type MarketMessage = {
 
 export type MarketObservation = {
     details: ObservationDetails;
-    observed_at: string;
+    observed_at: Time;
     origin: ObservationOrigin;
 };
 
@@ -1819,7 +1819,7 @@ export type MarketPartitionCursor = {
 
 export type MarketPartitionPage = {
     access: ProductPolicy;
-    as_of: string;
+    as_of: Time;
     items: Array<MarketPartition>;
     next_after: null | MarketPartitionCursor;
     projected_through: U64Text;
@@ -1827,7 +1827,7 @@ export type MarketPartitionPage = {
 
 export type MarketPartitionRecords = {
     access: ProductPolicy;
-    as_of: string;
+    as_of: Time;
     next_before: MaybeU64;
     projected_through: U64Text;
     /**
@@ -1838,20 +1838,14 @@ export type MarketPartitionRecords = {
 };
 
 export type MarketProducts = {
-    /**
-     * UTC time at which finance observed this query result.
-     */
-    as_of: string;
+    as_of: ObservedAt;
     items: Array<ProductPolicy>;
     next_offset: number | null;
 };
 
 export type MarketQualityPage = {
     access: ProductPolicy;
-    /**
-     * UTC time at which finance observed this query result.
-     */
-    as_of: string;
+    as_of: ObservedAt;
     items: Array<QualityReport>;
     next_offset: number | null;
 };
@@ -1867,13 +1861,13 @@ export type MarketResult = 'verified' | 'market_closed' | 'delayed' | 'frozen' |
 
 export type MarketStatus = {
     instruments: Array<InstrumentStatus>;
-    max_age_seconds?: number | null;
+    max_age_seconds?: OptU32;
     source?: string | null;
     /**
      * ready, starting, recovering, degraded, stopped, expired, missing, unreadable or invalid
      */
     state: string;
-    updated_at?: string | null;
+    updated_at?: OptTime;
 };
 
 export type MarketStreamCommand = {
@@ -1933,10 +1927,7 @@ export type MarketViewMetadata = {
 
 export type MarketWalPage = {
     access: ProductPolicy;
-    /**
-     * UTC time at which finance observed this query result.
-     */
-    as_of: string;
+    as_of: ObservedAt;
     durable_through: U64Text;
     /**
      * Exclusive cursor for the next page within `through`. Null at the cutoff.
@@ -1948,10 +1939,7 @@ export type MarketWalPage = {
 
 export type MarketWatermarks = {
     access: ProductPolicy;
-    /**
-     * UTC time at which finance observed this query result.
-     */
-    as_of: string;
+    as_of: ObservedAt;
     watermarks: Watermarks;
 };
 
@@ -2045,9 +2033,9 @@ export type MinuteGreeks = {
     available_ns: string;
     gamma?: string | null;
     iv?: string | null;
-    ms: number;
+    ms: U32;
     spot?: string | null;
-    spot_ms?: number | null;
+    spot_ms?: OptU32;
 };
 
 export type MoneyText = string;
@@ -2055,9 +2043,9 @@ export type MoneyText = string;
 export type NonEmptyText = string;
 
 export type NotificationHealth = {
-    failure_since?: string | null;
-    last_accepted_at?: string | null;
-    last_attempt_at?: string | null;
+    failure_since?: OptTime;
+    last_accepted_at?: OptTime;
+    last_attempt_at?: OptTime;
     last_outcome?: null | AttemptOutcome;
     state: NotificationState;
 };
@@ -2093,23 +2081,32 @@ export type ObservationEvidence = {
 export type ObservationOrigin = 'live' | 'replay';
 
 export type ObservationRange = {
-    earliest: string;
-    latest: string;
+    earliest: Time;
+    latest: Time;
 };
 
 /**
  * Serde's wire representation of a standard Duration.
  */
 export type ObservationSkew = {
-    nanos: number;
-    secs: number;
+    nanos: U32;
+    secs: U64;
 };
 
 export type ObservationStatus = 'pending_verification';
 
+/**
+ * UTC time at which finance observed this query result.
+ */
+export type ObservedAt = string;
+
 export type OpenInterest = {
     quantity: DecimalText;
 };
+
+export type OptTime = string | null;
+
+export type OptU32 = number | null;
 
 export type OptionCell = {
     buy?: string | null;
@@ -2120,7 +2117,7 @@ export type OptionCell = {
     flow_gex?: string | null;
     gamma?: string | null;
     gex?: string | null;
-    greek_ms?: number | null;
+    greek_ms?: OptU32;
     greek_ns?: string | null;
     greek_source?: string | null;
     iv?: string | null;
@@ -2129,11 +2126,11 @@ export type OptionCell = {
     oi_ns?: string | null;
     premium?: string | null;
     previous?: string | null;
-    publication_ms?: number | null;
+    publication_ms?: OptU32;
     right: string;
     sell?: string | null;
     spot?: string | null;
-    spot_ms?: number | null;
+    spot_ms?: OptU32;
     strike: string;
     tape_volume?: string | null;
     unknown?: string | null;
@@ -2152,7 +2149,7 @@ export type OptionChainContract = {
 
 export type OptionChainPage = {
     access: ProductPolicy;
-    as_of: string;
+    as_of: Time;
     /**
      * Discovery status for the scheduler's watchlist.
      */
@@ -2177,12 +2174,12 @@ export type OptionFlowObservation = {
 
 export type OptionFlowObservationPage = {
     access: ProductPolicy;
-    as_of: string;
+    as_of: Time;
     con_id: number;
-    end: string;
+    end: Time;
     items: Array<OptionFlowObservation>;
     next_offset: number | null;
-    start: string;
+    start: Time;
 };
 
 export type OptionFlowStreamSnapshot = {
@@ -2201,36 +2198,36 @@ export type OptionFlowVerificationPage = {
      * F3 local WAL watermark for ibkr/opra-history, when local recording is licensed.
      */
     durable_through: null | U64Text;
-    end: string;
+    end: Time;
     issues: Array<HistoricalIssue>;
     max_quote_age_ms: number;
     multiplier: DecimalText;
     next_offset: number | null;
     observation_coverage: null | SubscriptionCoverage;
-    quote_start: string;
-    start: string;
+    quote_start: Time;
+    start: Time;
     trades: Array<VerifiedTrade>;
-    verified_at: string;
+    verified_at: Time;
 };
 
 export type OptionHeatmap = {
     access: ProductPolicy;
     cells: Array<OptionCell>;
     expiries: Array<string>;
-    expiry_count: number;
-    expiry_offset: number;
+    expiry_count: U32;
+    expiry_offset: U32;
     pending: boolean;
     report?: null | OptionSession;
     root: string;
     session_date: string;
-    strike_count: number;
-    strike_offset: number;
+    strike_count: U32;
+    strike_offset: U32;
     strikes: Array<string>;
 };
 
 export type OptionHistoryPage = {
     access: ProductPolicy;
-    as_of: string;
+    as_of: Time;
     end: U64Text;
     items: Array<HistoricalOptionResult>;
     next_offset?: number | null;
@@ -2251,7 +2248,7 @@ export type OptionMark = {
 export type OptionMinute = {
     flow?: null | MinuteFlow;
     greeks?: null | MinuteGreeks;
-    minute: number;
+    minute: U32;
 };
 
 export type OptionMinuteBar = {
@@ -2261,12 +2258,12 @@ export type OptionMinuteBar = {
 
 export type OptionPrint = {
     cluster?: string | null;
-    condition: number;
-    exchange: number;
+    condition: U32;
+    exchange: U32;
     expiry: string;
     inclusive?: null | QuoteMatch;
     live?: null | QuoteMatch;
-    ms: number;
+    ms: U32;
     ordered?: null | QuoteMatch;
     quality: string;
     right: string;
@@ -2304,27 +2301,27 @@ export type OptionReconciliation = {
 export type OptionSession = {
     business_date: string;
     comparisons: Array<PairComparison>;
-    conflicts: number;
-    contracts: number;
-    corrections: number;
+    conflicts: U64;
+    contracts: U32;
+    corrections: U64;
     crossings: Array<FlipCrossing>;
     curve: Array<OptionMark>;
-    eligible: number;
+    eligible: U32;
     generated_ns: string;
     interruptions?: number | null;
-    live: number;
-    missing: number;
-    modelled: number;
-    multiplier?: number | null;
+    live: U64;
+    missing: U64;
+    modelled: U32;
+    multiplier?: OptU32;
     pending: boolean;
-    positive_oi: number;
+    positive_oi: U32;
     prior_date: string;
-    recovered: number;
-    rejected: number;
+    recovered: U64;
+    rejected: U64;
     released: boolean;
-    same_ms: number;
+    same_ms: U64;
     session_date: string;
-    signed: number;
+    signed: U64;
     source_conflicts?: number | null;
     sources: Array<OptionTaskCount>;
     spot?: string | null;
@@ -2336,20 +2333,20 @@ export type OptionSession = {
      * Still open at the time of the last live-tape observation.
      */
     stream_open?: boolean | null;
-    trades: number;
-    unstable: number;
-    unusual: number;
-    valuation_ms?: number | null;
+    trades: U64;
+    unstable: U64;
+    unusual: U64;
+    valuation_ms?: OptU32;
 };
 
 export type OptionTaskCount = {
-    empty: number;
-    failed: number;
+    empty: U32;
+    failed: U32;
     kind: string;
     latest?: string | null;
-    paused: number;
-    ready: number;
-    total: number;
+    paused: U32;
+    ready: U32;
+    total: U32;
 };
 
 export type Page = {
@@ -2358,45 +2355,45 @@ export type Page = {
 };
 
 export type PairComparison = {
-    agreed: number;
+    agreed: U64;
     agreed_premium: string;
     agreement?: string | null;
-    base: number;
-    conflicts: number;
+    base: U64;
+    conflicts: U64;
     coverage?: string | null;
     effective?: string | null;
-    matched: number;
+    matched: U64;
     max_weight?: string | null;
-    other: number;
+    other: U64;
     pair: string;
     premium: string;
     quote_rate?: string | null;
-    quoted: number;
-    same_quote: number;
-    signed: number;
+    quoted: U64;
+    same_quote: U64;
+    signed: U64;
     signed_rate?: string | null;
     weighted?: string | null;
 };
 
 export type PaperMarketEvidence = {
     nasdaq_depth_callback: boolean;
-    option_contract_id?: number | null;
+    option_contract_id?: OptU32;
     option_greeks: boolean;
     option_l1_market_data_type?: number | null;
     option_open_interest: boolean;
     paper_account: boolean;
     paper_endpoint: boolean;
     read_only: boolean;
-    remaining_depth_lines?: number | null;
-    remaining_l1_lines?: number | null;
+    remaining_depth_lines?: OptU32;
+    remaining_l1_lines?: OptU32;
     stock_l1_market_data_type?: number | null;
     unique_market_data_client: boolean;
 };
 
 export type PaperReconciliation = {
-    confirmed: number;
-    orders: number;
-    position_differences: number;
+    confirmed: U64;
+    orders: U64;
+    position_differences: U64;
 };
 
 export type PaperStrategyIndex = {
@@ -2418,18 +2415,18 @@ export type PaperStrategyPreview = {
 
 export type PaperStrategyVersion = {
     asset: string;
-    backtest_count?: number | null;
+    backtest_count?: OptU32;
     content_sha256: string;
-    factor_count: number;
+    factor_count: U32;
     id: string;
     /**
      * Only legacy plans carry a fixed instrument.
      */
     instrument_id?: string | null;
     max_position_usd: string;
-    max_shares: number;
-    reference_count?: number | null;
-    sleeve_count: number;
+    max_shares: U32;
+    reference_count?: OptU32;
+    sleeve_count: U32;
     /**
      * Digest of the reusable logic, independent of research metadata.
      */
@@ -2440,7 +2437,7 @@ export type PaperStrategyVersion = {
      */
     verified_at_ms?: number | null;
     version: string;
-    warmup_bars: number;
+    warmup_bars: U32;
 };
 
 export type Parameter = {
@@ -2499,7 +2496,7 @@ export type PortfolioDecimal = string;
 export type PortfolioDisconnectReason = 'account_source_unconfigured' | 'account_selection_required' | 'account_unavailable';
 
 export type PortfolioEquityPoint = {
-    at: string;
+    at: Time;
     daily_pnl?: null | PortfolioPnl;
     equity: PortfolioDecimal;
 };
@@ -2555,7 +2552,7 @@ export type PortfolioSnapshot = {
      */
     account_id?: string | null;
     account_type?: string | null;
-    as_of: string;
+    as_of: Time;
     balances: PortfolioBalances;
     cumulative_pnl: PortfolioPnl;
     /**
@@ -2605,7 +2602,7 @@ export type Profile = 'primary' | 'secondary';
 
 export type ProjectedBar = {
     close: DecimalText;
-    end_ts: string;
+    end_ts: Time;
     /**
      * Availability of this bar revision, independent of the derived chart values.
      */
@@ -2613,17 +2610,14 @@ export type ProjectedBar = {
     high: DecimalText;
     low: DecimalText;
     open: DecimalText;
-    open_ts: string;
+    open_ts: Time;
     trading_day: string;
     volume: DecimalText;
 };
 
 export type ProjectedMarketEvent = {
     access: ProductPolicy;
-    /**
-     * UTC time at which finance observed this query result.
-     */
-    as_of: string;
+    as_of: ObservedAt;
     projected_through: U64Text;
     /**
      * The committed original event or latest correction envelope for the supplied F1 key.
@@ -2657,7 +2651,7 @@ export type QualityGap = {
 };
 
 export type QualityGapsPage = {
-    as_of?: string | null;
+    as_of?: OptTime;
     coverage: Array<QualityCoverage>;
     items: Array<QualityGap>;
     next_offset?: number | null;
@@ -2715,7 +2709,7 @@ export type QuoteMatch = {
     bid_size?: string | null;
     dealer?: string | null;
     price: string;
-    quote_ms?: number | null;
+    quote_ms?: OptU32;
     quote_order?: string | null;
     side: string;
     size: string;
@@ -2739,16 +2733,16 @@ export type RadarAlert = {
     ask?: string | null;
     bid?: string | null;
     cluster_premium?: string | null;
-    condition: number;
+    condition: U32;
     contracts: string;
-    exchange: number;
+    exchange: U32;
     expiry: string;
     inferred_dealer_change?: string | null;
     kind: PrintKind;
-    ms: number;
+    ms: U32;
     premium_estimate: string;
     price: string;
-    quote_age_ms?: number | null;
+    quote_age_ms?: OptU32;
     right: string;
     root: string;
     sequence: string;
@@ -2768,11 +2762,11 @@ export type RadarAlertPage = {
 
 export type RadarBoard = {
     code: ScannerCode;
-    live: number;
-    matched: number;
-    selected: number;
+    live: U32;
+    matched: U32;
+    selected: U32;
     state: BoardState;
-    updated_ms?: number | null;
+    updated_ms?: OptU32;
 };
 
 export type RadarBudget = {
@@ -2794,11 +2788,11 @@ export type RadarExpiry = {
 };
 
 export type RadarFlowCoverage = {
-    connections: number;
-    first_ms?: number | null;
-    interruptions: number;
-    last_ms?: number | null;
-    late: number;
+    connections: U32;
+    first_ms?: OptU32;
+    interruptions: U32;
+    last_ms?: OptU32;
+    late: U32;
 };
 
 export type RadarFocus = 'scanned' | 'multiple' | 'rapid_up' | 'rapid_down';
@@ -2807,9 +2801,9 @@ export type RadarGroup = 'locked' | 'core' | 'flow' | 'scanner' | 'expiring' | '
 
 export type RadarHit = {
     code: ScannerCode;
-    previous_rank?: number | null;
-    rank: number;
-    streak: number;
+    previous_rank?: OptU32;
+    rank: U32;
+    streak: U32;
 };
 
 export type RadarMotion = {
@@ -2821,7 +2815,7 @@ export type RadarMotion = {
 export type RadarMove = {
     group: RadarGroup;
     joined: boolean;
-    minute: number;
+    minute: U32;
     scan_hit?: null | RadarHit;
     symbol: string;
 };
@@ -2858,7 +2852,7 @@ export type RadarOiWindow = {
 export type RadarOutcome = {
     captured: boolean;
     group?: null | RadarGroup;
-    minute: number;
+    minute: U32;
     return_15m_pct?: string | null;
     signal: Signal;
     symbol: string;
@@ -2869,13 +2863,13 @@ export type RadarResponse = {
     alerts: Array<RadarAlert>;
     budget: RadarBudget;
     changes: Array<RadarMove>;
-    close_minute: number;
+    close_minute: U32;
     expirations: FeedState;
-    generated_at: string;
+    generated_at: Time;
     history: FeedState;
     ib: FeedState;
     matched: number;
-    minute: number;
+    minute: U32;
     minutes: FeedState;
     motion?: null | RadarMotion;
     offset: number;
@@ -2907,11 +2901,11 @@ export type RadarReview = {
 };
 
 export type RadarRow = {
-    alert_count: number;
-    consecutive: number;
+    alert_count: U32;
+    consecutive: U32;
     core: boolean;
     expiring: boolean;
-    flow_at?: number | null;
+    flow_at?: OptU32;
     gross_premium: string;
     group: RadarGroup;
     history_stopped: boolean;
@@ -2920,11 +2914,11 @@ export type RadarRow = {
     move_3m_pct?: string | null;
     premarket?: null | DailyScreen;
     price?: string | null;
-    quote_ms?: number | null;
+    quote_ms?: OptU32;
     ready: boolean;
     scan_hits?: Array<RadarHit> | null;
-    score: number;
-    selected_since?: number | null;
+    score: U32;
+    selected_since?: OptU32;
     series: Array<RadarExpiry>;
     state: LineState;
     symbol: string;
@@ -2934,26 +2928,26 @@ export type RadarRow = {
 
 export type RadarScanner = {
     boards: Array<RadarBoard>;
-    live: number;
-    matched: number;
-    multiple: number;
-    rows_per_board: number;
+    live: U32;
+    matched: U32;
+    multiple: U32;
+    rows_per_board: U32;
     seen: number;
-    selected: number;
+    selected: U32;
 };
 
 export type RadarScope = 'all' | 'selected' | 'live' | 'expiring' | 'flow' | 'premarket' | 'waiting';
 
 export type RadarSignal = {
-    emitted_ms: number;
+    emitted_ms: U32;
     group: RadarGroup;
-    minute: number;
+    minute: U32;
     signal: Signal;
     symbol: string;
 };
 
 export type RadarTotals = {
-    alerts: number;
+    alerts: U32;
     backfill_errors: number;
     backfilled: number;
     blocked: number;
@@ -2987,9 +2981,9 @@ export type RegisteredStrategy = {
 export type ResearchLibrary = {
     as_of: string;
     documents: Array<LibraryDocument>;
-    published_at: string;
+    published_at: Time;
     tables: Array<LibraryTable>;
-    version: number;
+    version: U32;
 };
 
 export type ResearchLicense = 'synthetic' | 'private_research';
@@ -3000,7 +2994,7 @@ export type ResearchPreview = {
     instrument: string;
     last_session: string;
     license: ResearchLicense;
-    observations: number;
+    observations: U32;
     source_sha256: string;
 };
 
@@ -3014,13 +3008,13 @@ export type ResearchReport = {
     execution: string;
     initial_equity: string;
     metrics?: null | Metrics;
-    observations: number;
+    observations: U32;
     performance_start: string;
     requested_end: string;
     requested_start: string;
     risk_free_rate: string;
-    slippage_bps: number;
-    warmup_sessions: number;
+    slippage_bps: U32;
+    warmup_sessions: U32;
     windows: Array<Window>;
 };
 
@@ -3068,7 +3062,7 @@ export type ReviewClaim = {
     reason?: string | null;
     recipe: string;
     requested_quantity?: MaybeReview;
-    signal_at?: string | null;
+    signal_at?: OptTime;
     signal_close_price?: MaybeReview;
     signal_session?: string | null;
     target_quantity?: MaybeReview;
@@ -3091,7 +3085,7 @@ export type ReviewDecision = {
     } | null;
     reason?: string | null;
     requested_quantity?: MaybeReview;
-    signal_at?: string | null;
+    signal_at?: OptTime;
     signal_close_price?: MaybeReview;
     signal_session?: string | null;
     slippage_cost?: MaybeReview;
@@ -3109,7 +3103,7 @@ export type ReviewEquityPoint = {
 export type ReviewFill = {
     commission: ReviewDecimal;
     decision: ReviewDecision;
-    executed_at?: string | null;
+    executed_at?: OptTime;
     execution_session: string;
     instrument_id: string;
     order_id: string;
@@ -3209,12 +3203,12 @@ export type Signal = 'rsi1m' | 'rsi5m' | 'breakout' | 'vwap_reclaim';
 
 export type Silence = {
     end_action?: null | SilenceEndAction;
-    ended_at?: string | null;
+    ended_at?: OptTime;
     ended_by?: string | null;
     reason: string;
-    started_at: string;
+    started_at: Time;
     started_by: string;
-    until: string;
+    until: Time;
 };
 
 export type SilenceEndAction = 'released' | 'replaced';
@@ -3268,9 +3262,9 @@ export type StrategyDocument = {
 export type StrategyFormat = 'yaml' | 'json';
 
 export type StrategyParams = {
-    fast_period?: number | null;
-    shares?: number | null;
-    slow_period?: number | null;
+    fast_period?: OptU32;
+    shares?: OptU32;
+    slow_period?: OptU32;
 };
 
 export type StrategyPreview = {
@@ -3306,6 +3300,99 @@ export type StrikeExposure = {
     totals: ExposureTotals;
 };
 
+export type StudyAction = {
+    action: string;
+    created: number;
+    revision: U32;
+    value: U32;
+};
+
+export type StudyControl = {
+    /**
+     * pause, resume, cancel, priority or lower_budget
+     */
+    action: string;
+    digest: string;
+    expected_revision: U32;
+    /**
+     * Zero for state changes. A budget change can only reduce total attempts.
+     */
+    value: number;
+};
+
+export type StudyDocument = {
+    /**
+     * Strict JSON, never a program or an executable archive.
+     */
+    content: string;
+};
+
+export type StudyEntry = {
+    actions: Array<StudyAction>;
+    attempt_limit: U32;
+    plan: StudyPreview;
+    priority: U32;
+    progress?: null | StudyProgress;
+    revision: U32;
+    state: string;
+};
+
+export type StudyFinding = {
+    at_boundary: boolean;
+    benchmark: string;
+    chosen_lag: U32;
+    drawdown: string;
+    net_return: string;
+    /**
+     * Decimal strings retain the precision of the research context.
+     */
+    rank_ic?: string | null;
+    tied: U32;
+    turnover: string;
+};
+
+export type StudyIndex = {
+    items: Array<StudyEntry>;
+};
+
+export type StudyPreview = {
+    canonical: string;
+    digest: string;
+    max_attempts: U32;
+    research_id: string;
+    rounds: U32;
+    version: U32;
+};
+
+export type StudyProgress = {
+    accepted: Array<number>;
+    attempts: U32;
+    conflicts: U32;
+    coverage: string;
+    duplicates: U32;
+    failures: U32;
+    finding?: null | StudyFinding;
+    paper: string;
+    pending: Array<number>;
+    permission: string;
+    reason: string;
+    report: string;
+    resource_trend: string;
+    revision: U32;
+    sessions: Array<StudySession>;
+    status: string;
+    synced_at: number;
+    verdict: string;
+};
+
+export type StudySession = {
+    accepted: U32;
+    attempts: U32;
+    availability: string;
+    capability: string;
+    session: string;
+};
+
 export type Subject = 'anonymous' | 'admin';
 
 export type SubmitRequest = JobRequest | BundleSubmission;
@@ -3313,7 +3400,7 @@ export type SubmitRequest = JobRequest | BundleSubmission;
 export type SubscriptionBudget = {
     access: ProductPolicy;
     account_lines: number;
-    as_of: string;
+    as_of: Time;
     confirmed_options: number;
     discovery_complete: boolean;
     hot_lines: number;
@@ -3328,14 +3415,14 @@ export type SubscriptionCoverage = {
     access: ProductPolicy;
     con_id: number;
     covered: Array<SubscriptionCoverageInterval>;
-    last_observed_at?: string | null;
+    last_observed_at?: OptTime;
     uncovered: Array<SubscriptionCoverageInterval>;
     unknown: Array<SubscriptionCoverageInterval>;
 };
 
 export type SubscriptionCoverageInterval = {
-    end: string;
-    start: string;
+    end: Time;
+    start: Time;
 };
 
 export type SubscriptionQuota = {
@@ -3395,17 +3482,19 @@ export type TestStatus = 'pending' | 'passed' | 'failed' | 'unavailable' | 'supe
 export type TestView = {
     config_version: number;
     evidence?: null | TestEvidence;
-    finished_at?: string | null;
+    finished_at?: OptTime;
     id: string;
     integration_id: string;
-    started_at: string;
+    started_at: Time;
     status: TestStatus;
 };
 
+export type Time = string;
+
 export type TimingPolicy = {
-    max_gamma_age_seconds: number;
-    max_spot_age_seconds: number;
-    max_spot_gamma_skew_seconds: number;
+    max_gamma_age_seconds: U32;
+    max_spot_age_seconds: U32;
+    max_spot_gamma_skew_seconds: U32;
 };
 
 export type Token = string;
@@ -3441,9 +3530,9 @@ export type TradeLink = {
  * The local within-request evidence key. This is never a provider trade ID.
  */
 export type TradeOccurrence = {
-    occurred_at: string;
-    occurrence: number;
-    page: number;
+    occurred_at: Time;
+    occurrence: U32;
+    page: U32;
 };
 
 export type TradeSide = 'buy' | 'sell' | 'unknown';
@@ -3456,6 +3545,10 @@ export type Transition = {
     previous: FactorState;
     reason: string;
 };
+
+export type U32 = number;
+
+export type U64 = number;
 
 export type U64Text = string;
 
@@ -3480,7 +3573,7 @@ export type UpdateWatchlist = {
      * Unique F1 identifiers, in the order to store and display.
      */
     instrument_ids: Array<InstrumentId>;
-    revision: number;
+    revision: U64;
 };
 
 export type ValueStatus = 'warmup' | 'ready' | 'undefined';
@@ -3509,7 +3602,7 @@ export type VersionView = {
 
 export type VolumeComparison = {
     baseline_samples: number;
-    elapsed_millis: number;
+    elapsed_millis: U32;
     elevated?: boolean | null;
     typical_rate?: null | BaselineVolumeRate;
 };
@@ -3558,7 +3651,7 @@ export type Wall = {
 export type Watchlist = {
     id: string;
     instrument_ids: Array<InstrumentId>;
-    revision: number;
+    revision: U64;
     /**
      * Items still saved for display that the finance registry most recently rejected.
      */
@@ -3574,7 +3667,7 @@ export type Watermarks = {
 
 export type WebStatus = {
     commit: string;
-    started_at: string;
+    started_at: Time;
     version: string;
 };
 
@@ -3599,14 +3692,14 @@ export type Window = {
      * Reason reported when the calendar cannot cover the requested dates.
      */
     coverage_reason?: string | null;
-    expected_sessions?: number | null;
+    expected_sessions?: OptU32;
     label?: string | null;
     metrics?: null | WindowMetrics;
     missing_pct?: string | null;
-    missing_sessions?: number | null;
-    observations?: number | null;
+    missing_sessions?: OptU32;
+    observations?: OptU32;
     requested_start?: string | null;
-    requested_years?: number | null;
+    requested_years?: OptU32;
     rf_source?: string | null;
     /**
      * Window identifier (50y, 10y, 5y, longest_sample).
@@ -4141,7 +4234,7 @@ export type ListData = {
         /**
          * 1..100, default 20
          */
-        limit?: number;
+        limit?: U32;
         /**
          * Exclusive last id in ascending order
          */
@@ -4353,7 +4446,7 @@ export type BacktestReviewBarsData = {
         instrument_id: string;
         start?: string;
         end?: string;
-        padding?: number;
+        padding?: U32;
     };
     url: '/api/v1/backtests/{id}/review/bars';
 };
@@ -5414,11 +5507,11 @@ export type MarketChartData = {
         /**
          * Inclusive lower bound on bar open time, RFC3339.
          */
-        start: string;
+        start: Time;
         /**
          * Exclusive upper bound on bar open time, RFC3339.
          */
-        end: string;
+        end: Time;
         include_provisional?: boolean;
         limit?: number;
         /**
@@ -5860,7 +5953,7 @@ export type MarketPartitionListData = {
     query: {
         source: string;
         product: string;
-        after_instrument_id?: string;
+        after_instrument_id?: InstrumentId;
         after_channel?: string;
         limit?: number;
     };
@@ -6110,8 +6203,8 @@ export type MarketRadarHeatmapData = {
         root: string;
         session_date: string;
         zero_dte?: boolean;
-        expiry_offset?: number;
-        strike_offset?: number;
+        expiry_offset?: U32;
+        strike_offset?: U32;
         center?: string;
     };
     url: '/api/v1/market/radar/heatmap';
@@ -6881,7 +6974,7 @@ export type OptionsChainData = {
         /**
          * F10c page size: 1–500, defaults to 100. Legacy queries retain their original range.
          */
-        limit?: number;
+        limit?: U32;
         /**
          * Legacy placeholder parameter. Use the F10c chain query.
          *
@@ -6893,13 +6986,13 @@ export type OptionsChainData = {
          *
          * @deprecated
          */
-        as_of?: string;
+        as_of?: Time;
         /**
          * Legacy placeholder parameter. Use the F10c chain query.
          *
          * @deprecated
          */
-        offset?: number;
+        offset?: U32;
     };
     url: '/api/v1/options/chain';
 };
@@ -6944,7 +7037,7 @@ export type OptionsExposureData = {
     body?: never;
     path?: never;
     query?: {
-        underlying_id?: string;
+        underlying_id?: InstrumentId;
         as_of?: string;
         /**
          * Use absolute (default), dealer_short, dealer_long, or call_long_put_short. Unsupported ProductToken values return 503 finance_contract_pending.
@@ -7610,7 +7703,7 @@ export type MarketFinanceGapsData = {
         source: string;
         product: string;
         channel?: string;
-        instrument_id?: string;
+        instrument_id?: InstrumentId;
         /**
          * Inclusive UTC Unix nanosecond bound of the search window.
          */
@@ -7669,7 +7762,7 @@ export type QualityGapsData = {
         source?: string;
         product?: string;
         from?: string;
-        to?: string;
+        to?: Time;
         offset?: number;
         limit?: number;
     };
@@ -7716,6 +7809,218 @@ export type ResearchLibraryResponses = {
 };
 
 export type ResearchLibraryResponse = ResearchLibraryResponses[keyof ResearchLibraryResponses];
+
+export type ListStudiesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/research/plans';
+};
+
+export type ListStudiesErrors = {
+    /**
+     * Authentication required
+     */
+    401: ErrorBody;
+    /**
+     * Access denied
+     */
+    403: ErrorBody;
+    /**
+     * Finance response error
+     */
+    502: ErrorBody;
+    /**
+     * Finance unavailable
+     */
+    503: ErrorBody;
+    /**
+     * Finance request timed out
+     */
+    504: ErrorBody;
+};
+
+export type ListStudiesError = ListStudiesErrors[keyof ListStudiesErrors];
+
+export type ListStudiesResponses = {
+    200: StudyIndex;
+};
+
+export type ListStudiesResponse = ListStudiesResponses[keyof ListStudiesResponses];
+
+export type RegisterStudyData = {
+    body: StudyDocument;
+    headers?: {
+        /**
+         * Configured HTTPS origin with the session cookie
+         */
+        Origin?: string;
+        /**
+         * Required with the session cookie
+         */
+        'X-CSRF-Token'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/research/plans';
+};
+
+export type RegisterStudyErrors = {
+    /**
+     * Authentication required
+     */
+    401: ErrorBody;
+    /**
+     * Access denied
+     */
+    403: ErrorBody;
+    409: ErrorBody;
+    /**
+     * Research request too large
+     */
+    413: ErrorBody;
+    422: ErrorBody;
+    /**
+     * Write rate limit exceeded
+     */
+    429: ErrorBody;
+    /**
+     * Finance response error
+     */
+    502: ErrorBody;
+    /**
+     * Finance unavailable
+     */
+    503: ErrorBody;
+    /**
+     * Finance request timed out
+     */
+    504: ErrorBody;
+};
+
+export type RegisterStudyError = RegisterStudyErrors[keyof RegisterStudyErrors];
+
+export type RegisterStudyResponses = {
+    200: StudyEntry;
+};
+
+export type RegisterStudyResponse = RegisterStudyResponses[keyof RegisterStudyResponses];
+
+export type ControlStudyData = {
+    body: StudyControl;
+    headers?: {
+        /**
+         * Configured HTTPS origin with the session cookie
+         */
+        Origin?: string;
+        /**
+         * Required with the session cookie
+         */
+        'X-CSRF-Token'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/research/plans/control';
+};
+
+export type ControlStudyErrors = {
+    /**
+     * Authentication required
+     */
+    401: ErrorBody;
+    /**
+     * Access denied
+     */
+    403: ErrorBody;
+    404: ErrorBody;
+    409: ErrorBody;
+    /**
+     * Research request too large
+     */
+    413: ErrorBody;
+    422: ErrorBody;
+    /**
+     * Write rate limit exceeded
+     */
+    429: ErrorBody;
+    /**
+     * Finance response error
+     */
+    502: ErrorBody;
+    /**
+     * Finance unavailable
+     */
+    503: ErrorBody;
+    /**
+     * Finance request timed out
+     */
+    504: ErrorBody;
+};
+
+export type ControlStudyError = ControlStudyErrors[keyof ControlStudyErrors];
+
+export type ControlStudyResponses = {
+    200: StudyEntry;
+};
+
+export type ControlStudyResponse = ControlStudyResponses[keyof ControlStudyResponses];
+
+export type PreviewStudyData = {
+    body: StudyDocument;
+    headers?: {
+        /**
+         * Configured HTTPS origin with the session cookie
+         */
+        Origin?: string;
+        /**
+         * Required with the session cookie
+         */
+        'X-CSRF-Token'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/research/plans/preview';
+};
+
+export type PreviewStudyErrors = {
+    /**
+     * Authentication required
+     */
+    401: ErrorBody;
+    /**
+     * Access denied
+     */
+    403: ErrorBody;
+    /**
+     * Research request too large
+     */
+    413: ErrorBody;
+    422: ErrorBody;
+    /**
+     * Write rate limit exceeded
+     */
+    429: ErrorBody;
+    /**
+     * Finance response error
+     */
+    502: ErrorBody;
+    /**
+     * Finance unavailable
+     */
+    503: ErrorBody;
+    /**
+     * Finance request timed out
+     */
+    504: ErrorBody;
+};
+
+export type PreviewStudyError = PreviewStudyErrors[keyof PreviewStudyErrors];
+
+export type PreviewStudyResponses = {
+    200: StudyPreview;
+};
+
+export type PreviewStudyResponse = PreviewStudyResponses[keyof PreviewStudyResponses];
 
 export type StrategyVersionsData = {
     body?: never;
