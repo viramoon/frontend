@@ -20,6 +20,7 @@ before(async () => {
   responses = new Map([
     ['/dashboard', index],
     ['/review-journal', index],
+    ['/research-library', index],
     ['/calendar', index],
     ['/workspace', index],
     ['/trading', index],
@@ -440,6 +441,102 @@ test('tablet navigation uses a single row and its drawer closes on Escape or sel
     },
     { search: '?market=replay&research=replay' },
   );
+});
+
+test('private library reads the article and precise evidence on mobile and desktop', async () => {
+  const api = new Map([
+    [
+      '/api/v1/me/capabilities',
+      { json: { subject: 'admin', products: ['strategy_research'] } },
+    ],
+    [
+      '/api/v1/research/library',
+      {
+        json: {
+          version: 1,
+          as_of: '2025-02-02',
+          published_at: '2025-02-03T00:01:00Z',
+          documents: [
+            {
+              id: 'analysis',
+              title: '合成研究报告',
+              kind: 'strategy',
+              source_url: 'https://docs.google.com/document/d/sample/edit',
+              sections: [
+                {
+                  heading: '估计方法',
+                  body: '合成研究的说明。',
+                  table: [
+                    ['窗口', '可用样本'],
+                    ['首个窗口', '200'],
+                  ],
+                },
+              ],
+            },
+          ],
+          tables: [
+            {
+              id: 'log',
+              kind: 'kol',
+              title: '合成记录',
+              source_url:
+                'https://docs.google.com/spreadsheets/d/sample/edit#gid=10',
+              description: '虚构数据',
+              date_column: '日期',
+              category_column: '类别',
+              columns: [
+                '日期',
+                '类别',
+                '结果',
+                '胜率',
+                '价位',
+                '条件',
+                '原始编号',
+              ],
+              rows: [1, 2, 3, 4].map((k) => [
+                '2025-01-0' + k,
+                '示例',
+                '待核对',
+                k * 10 + '%',
+                '1234.500',
+                '示例条件',
+                '9007199254740993' + k,
+              ]),
+            },
+          ],
+        },
+      },
+    ],
+  ]);
+  for (const width of [320, 1280]) {
+    await withOfflinePage(
+      { width, height: 850 },
+      '/research-library',
+      async (page) => {
+        await page.getByRole('heading', { name: '估计方法' }).waitFor();
+        await page.getByRole('button', { name: '放大正文' }).click();
+        const fits = () =>
+          page.evaluate(
+            () =>
+              globalThis.document.documentElement.scrollWidth <=
+              globalThis.document.documentElement.clientWidth,
+          );
+        assert.ok(await fits());
+        if (width < 900) await page.getByLabel('阅读内容').selectOption('log');
+        else await page.getByRole('button', { name: /合成记录/ }).click();
+        await page.getByRole('slider').press('ArrowLeft');
+        assert.match(
+          await page.getByRole('slider').getAttribute('aria-valuetext'),
+          /2025-01-03 30%/,
+        );
+        await page.getByRole('button', { name: '展开第 1 条' }).click();
+        await page.getByText('90071992547409934').waitFor();
+        assert.match(page.url(), /view=log/);
+        assert.ok(await fits());
+      },
+      { search: '', api },
+    );
+  }
 });
 
 test('private review journal persists a synthetic run note in the mobile layout', async () => {
