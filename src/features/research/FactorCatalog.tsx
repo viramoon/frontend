@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import {
   AnalysisChart,
   AnalysisChartCredits,
@@ -13,6 +13,7 @@ import {
 } from '../../domain/research/adapter';
 import { FixtureNotice, LoadFailure } from './ResearchStates';
 import { FactorScreener } from './FactorScreener';
+import { useStudyLink } from '../../hooks/useStudyLink';
 import { decimalDifference } from './reviewMath';
 import './research.css';
 
@@ -32,6 +33,8 @@ const digits = (value: string | null) => value ?? '不可用';
 const factorKey = ({ id, version }: Factor) => `${id}@${version}`;
 
 export function FactorCatalog({ adapter }: { adapter: ResearchAdapter }) {
+  const { target, follow, lost } = useStudyLink();
+  const { state } = useLocation();
   const [choice, setChoice] = useState('');
   const [search] = useSearchParams();
   const screening = search.get('view') === 'screener';
@@ -45,9 +48,21 @@ export function FactorCatalog({ adapter }: { adapter: ResearchAdapter }) {
     queryKey: ['research', adapter.source, 'factors'],
     queryFn: () => adapter.listFactors(),
   });
-  const selected = choice
-    ? catalog.data?.find((factor) => factorKey(factor) === choice)
-    : catalog.data?.[0];
+  const link =
+    target?.page === 'factor' && adapter.source === 'web' && !choice
+      ? target
+      : undefined;
+  const linkState = link || lost ? { researchLink: state?.researchLink } : null;
+  const selected = link
+    ? catalog.data?.find(
+        (f) =>
+          factorKey(f) === link.factor && f.studyReports?.includes(link.report),
+      )
+    : choice
+      ? catalog.data?.find((factor) => factorKey(factor) === choice)
+      : lost
+        ? undefined
+        : catalog.data?.[0];
 
   return (
     <section className="research-page">
@@ -63,12 +78,14 @@ export function FactorCatalog({ adapter }: { adapter: ResearchAdapter }) {
       <nav className="research-nav factor-nav" aria-label="因子视图">
         <Link
           to={{ search: evaluationSearch.toString() }}
+          state={linkState}
           aria-current={screening ? undefined : 'page'}
         >
           定义与评价
         </Link>
         <Link
           to={{ search: screeningSearch.toString() }}
+          state={linkState}
           aria-current={screening ? 'page' : undefined}
         >
           筛选与排行
@@ -81,6 +98,46 @@ export function FactorCatalog({ adapter }: { adapter: ResearchAdapter }) {
         </LoadFailure>
       )}
       {catalog.data?.length === 0 && <p className="feedback">暂无因子版本。</p>}
+      {(link || lost) && catalog.isSuccess && !selected && (
+        <p role="alert">
+          未找到同一因子版本与已批准报告。
+          <button
+            type="button"
+            onClick={() =>
+              setChoice(catalog.data[0] ? factorKey(catalog.data[0]) : '')
+            }
+          >
+            返回目录
+          </button>
+        </p>
+      )}
+      {adapter.source === 'web' &&
+        catalog.isSuccess &&
+        selected &&
+        !!selected.studyReports?.length && (
+          <section
+            className="backtest-panel research-stack"
+            aria-label="因子审核记录"
+          >
+            <h2>因子审核记录</h2>
+            <p>
+              {factorKey(selected)} · {stateLabel[selected.state]} ·
+              人工审核引用仅关联已复核的日线报告，仍须独立评价。
+            </p>
+            {selected.studyReports.map((report) => (
+              <div key={report} className="study-factor">
+                <code>study:{report}</code>
+                <button
+                  className="refresh"
+                  type="button"
+                  onClick={() => follow({ page: 'report', report })}
+                >
+                  核对日线报告
+                </button>
+              </div>
+            ))}
+          </section>
+        )}
       {screening ? (
         !catalog.isError &&
         catalog.data && (
@@ -155,6 +212,9 @@ function Evaluation({
   adapter: ResearchAdapter;
   factor: Factor;
 }) {
+  const studyDataVersion = factor.studyReports?.length
+    ? factor.dataVersion
+    : undefined;
   const report = useQuery({
     networkMode: researchNetworkMode(adapter.source),
     gcTime: adapter.source === 'web' ? 0 : undefined,
@@ -164,9 +224,14 @@ function Evaluation({
       'factor-report',
       factor.id,
       factor.version,
+      studyDataVersion,
     ],
     queryFn: () =>
-      adapter.factorReport({ id: factor.id, version: factor.version }),
+      adapter.factorReport({
+        id: factor.id,
+        version: factor.version,
+        studyDataVersion,
+      }),
   });
   return (
     <section

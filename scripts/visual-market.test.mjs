@@ -121,6 +121,33 @@ function scriptsContaining(marker) {
   return matches;
 }
 
+test('portfolio mode selection keeps anonymous access, live code and replay separate', async () => {
+  const viewport = { width: 1280, height: 820 };
+  const api = new Map([
+    [
+      '/api/v1/me/capabilities',
+      { json: { subject: 'anonymous', products: [] } },
+    ],
+  ]);
+  const replay = scriptsContaining('account-dashboard-synthetic-v1');
+  const live = scriptsContaining('账户数据源尚未接入');
+  await withOfflinePage(
+    viewport,
+    '/portfolio',
+    async (page, scripts) => {
+      await page.getByLabel('管理令牌').waitFor();
+      assert.ok(![...live, ...replay].some((path) => scripts.has(path)));
+      await page.goto(origin + '/portfolio?portfolio=replay&view=accounts');
+      await page.getByRole('region', { name: '账户对比' }).waitFor();
+      assert.ok(replay.some((path) => scripts.has(path)));
+      await page.goBack();
+      await page.getByLabel('管理令牌').waitFor();
+      assert.equal(await page.getByText('合成回放 · 示例数据').count(), 0);
+    },
+    { search: '', api },
+  );
+});
+
 test('production routes defer non-entry pages and fetch fixtures only for replay', async () => {
   const viewport = { width: 1440, height: 900 };
   const api = new Map([

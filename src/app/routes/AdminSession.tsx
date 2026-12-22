@@ -4,7 +4,13 @@ import {
   type QueryKey,
 } from '@tanstack/react-query';
 import { useContext, useLayoutEffect, useState, type ReactNode } from 'react';
-import { observeAdminSession, type SessionEvent } from '../../api/adminWeb';
+import {
+  observeAdminSession,
+  observeLogout,
+  interruptedLogout,
+  type SignOut,
+  type SessionEvent,
+} from '../../api/adminWeb';
 import type { Product } from '../../api/generated/types.gen';
 
 import {
@@ -32,9 +38,11 @@ export function AdminSession({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session>(() => ({
     generation: 0,
     offline: !onlineManager.isOnline(),
+    signOut: interruptedLogout(),
   }));
   useLayoutEffect(() => {
     if (!client) return;
+    let signOut: SignOut | undefined = interruptedLogout();
     const replace = (
       products?: Product[],
       current?: Product,
@@ -60,9 +68,19 @@ export function AdminSession({ children }: { children: ReactNode }) {
         offline: !onlineManager.isOnline(),
         products,
         failed,
+        signOut,
       }));
     };
     const receive = (event: SessionEvent) => {
+      if (event.kind === 'logout') {
+        signOut = event.status;
+        replace([]);
+        return;
+      }
+      if (signOut) {
+        if (event.kind !== 'login' || signOut !== 'closed') return;
+        signOut = undefined;
+      }
       if (event.kind === 'check') {
         replace(event.products, event.product, !event.products);
       } else {
@@ -70,22 +88,33 @@ export function AdminSession({ children }: { children: ReactNode }) {
         void client.invalidateQueries({ queryKey: accessKey });
       }
     };
-    let stop = onlineManager.isOnline()
-      ? observeAdminSession(receive)
-      : undefined;
+    let stop = observeAdminSession(receive);
+    const stopLogout = observeLogout();
+    function suspend() {
+      stop();
+      replace();
+      stop = observeAdminSession(receive);
+    }
+    function restore(event: PageTransitionEvent) {
+      if (event.persisted)
+        void client?.invalidateQueries({ queryKey: accessKey });
+    }
+    window.addEventListener('pagehide', suspend);
+    window.addEventListener('pageshow', restore);
     const unsubscribe = onlineManager.subscribe((online) => {
       if (!online) {
-        stop?.();
-        replace();
+        suspend();
       } else {
-        stop = observeAdminSession(receive);
         setSession((previous) => ({ ...previous, offline: false }));
         void client.invalidateQueries({ queryKey: accessKey });
       }
     });
     return () => {
       unsubscribe();
-      stop?.();
+      stop();
+      stopLogout?.();
+      window.removeEventListener('pagehide', suspend);
+      window.removeEventListener('pageshow', restore);
     };
   }, [client]);
   return (

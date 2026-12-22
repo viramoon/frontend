@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, useMemo } from 'react';
 import type {
   LibraryDocument,
   LibraryTable,
@@ -6,92 +6,35 @@ import type {
   ResearchLibrary,
 } from '../../api/generated/types.gen';
 import { EvidenceTable } from './EvidenceTable';
+import { Article } from './LibraryArticle';
+import { ResearchCard, Source, roles } from './ResearchCards';
+import { sameCard, type CardRef } from '../../api/studyCards';
 import './library.css';
 
 type Entry = LibraryDocument | LibraryTable;
 const kinds = { strategy: '策略研究', kol: 'KOL 战绩' } as const;
 const allKinds: LibraryKind[] = ['strategy', 'kol'];
 
-function Article({ doc }: { doc: LibraryDocument }) {
-  const [large, setLarge] = useState(false);
-  return (
-    <article className={large ? 'lib-article lib-large' : 'lib-article'}>
-      <div className="lib-reading">
-        <details>
-          <summary>文章目录</summary>
-          {doc.sections.map((section, i) => (
-            <button
-              key={i}
-              type="button"
-              onClick={(event) => {
-                event.currentTarget.closest('details')?.removeAttribute('open');
-                const to = document.getElementById('lib-section-' + i);
-                to?.focus({ preventScroll: true });
-                to?.scrollIntoView({ block: 'start' });
-              }}
-            >
-              {section.heading}
-            </button>
-          ))}
-        </details>
-        <button
-          type="button"
-          aria-pressed={large}
-          onClick={() => setLarge(!large)}
-        >
-          {large ? '标准字号' : '放大正文'}
-        </button>
-      </div>
-      {doc.sections.map((section, i) => (
-        <section key={i}>
-          <h3 id={'lib-section-' + i} tabIndex={-1}>
-            {section.heading}
-          </h3>
-          {section.body
-            .split('\n')
-            .map((p, k) => p.trim() && <p key={k}>{p}</p>)}
-          {section.table.length > 0 && (
-            <div
-              role="region"
-              aria-label={section.heading + '数据'}
-              tabIndex={0}
-              className="lib-scroll"
-            >
-              <table>
-                <thead>
-                  <tr>
-                    {section.table[0].map((x, j) => (
-                      <th scope="col" key={j}>
-                        {x}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {section.table.slice(1).map((row, k) => (
-                    <tr key={k}>
-                      {row.map((x, j) =>
-                        j === 0 ? (
-                          <th scope="row" key={j}>
-                            {x}
-                          </th>
-                        ) : (
-                          <td key={j}>{x}</td>
-                        ),
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-      ))}
-    </article>
-  );
-}
+function Item({
+  entry,
+  library,
+  open,
+  linked,
+}: {
+  entry: Entry;
+  library: ResearchLibrary;
+  open: (id: string) => void;
+  linked?: CardRef;
+}) {
+  const source = library.sources?.find((s) => s.entry_id === entry.id);
+  const cards = library.cards
+    ?.filter(
+      (c) => c.documents.includes(entry.id) || c.tables.includes(entry.id),
+    )
+    .sort((a, b) =>
+      linked ? Number(sameCard(b, linked)) - Number(sameCard(a, linked)) : 0,
+    );
 
-function Item({ entry }: { entry: Entry }) {
   return (
     <>
       <div className="lib-overline">
@@ -103,11 +46,46 @@ function Item({ entry }: { entry: Entry }) {
         </a>
       </div>
       <h2>{entry.title}</h2>
+      {source && <Source source={source} url={entry.source_url} />}
+      {cards?.length ? (
+        <div className="lib-links">
+          {cards.map((c) => (
+            <button
+              key={c.research_id}
+              type="button"
+              onClick={() => {
+                const section = document.getElementById(
+                  'card-' + c.research_id,
+                );
+                section?.focus({ preventScroll: true });
+                section?.scrollIntoView?.({ block: 'start' });
+              }}
+            >
+              跳到研究卡 · {c.research_id} · v{c.version}
+            </button>
+          ))}
+        </div>
+      ) : null}
       {'sections' in entry ? (
         <Article doc={entry} />
       ) : (
-        <EvidenceTable table={entry} />
+        <EvidenceTable table={entry} source={source} />
       )}
+      {cards?.map((c) => (
+        <div
+          tabIndex={-1}
+          className="lib-card-anchor"
+          key={c.card_digest}
+          id={'card-' + c.research_id}
+        >
+          <ResearchCard
+            card={c}
+            library={library}
+            active={entry.id}
+            open={open}
+          />
+        </div>
+      ))}
     </>
   );
 }
@@ -115,6 +93,7 @@ function Item({ entry }: { entry: Entry }) {
 interface ReaderProps {
   library: ResearchLibrary;
   selected: string | null;
+  linked?: CardRef;
   select: (id: string) => void;
   refresh?: () => void;
   refreshing?: boolean;
@@ -123,14 +102,38 @@ interface ReaderProps {
 export function LibraryReader({
   library,
   selected,
+  linked,
   select,
   refresh,
   refreshing,
 }: ReaderProps) {
-  const entries: Entry[] = [...library.documents, ...library.tables];
+  const [filter, setFilter] = useState('');
+  const [role, setRole] = useState('');
+  const entries = useMemo(() => {
+    const terms = filter.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    return [...library.documents, ...library.tables].filter((t) => {
+      const source = library.sources?.find((s) => s.entry_id === t.id);
+      if (role && source?.role !== role) return false;
+      if (!terms.length) return true;
+      const cards = library.cards?.filter(
+        (c) => c.documents.includes(t.id) || c.tables.includes(t.id),
+      );
+      const content = JSON.stringify([
+        t.title,
+        source?.locator,
+        source?.columns,
+        cards,
+        'sections' in t ? t.sections : [t.description, t.columns, t.rows],
+      ]).toLowerCase();
+      return terms.every((x) => content.includes(x));
+    });
+  }, [library, filter, role]);
+
   const active = entries.find((t) => t.id === selected) ?? entries[0];
   const content = useRef<HTMLDivElement>(null);
   function open(id: string) {
+    setFilter('');
+    setRole('');
     select(id);
     content.current?.focus({ preventScroll: true });
     content.current?.scrollIntoView?.({ block: 'start' });
@@ -157,11 +160,55 @@ export function LibraryReader({
           )}
         </div>
       </header>
+      {library.stale_reason && (
+        <p role="alert" className="lib-note">
+          最近刷新失败（{library.stale_reason}
+          ），正在阅读上次获准的快照。已暂停创建研究计划。
+        </p>
+      )}
+      {library.version === 2 && (
+        <div className="lib-tools lib-index">
+          <label className="lib-search">
+            检索全部资料
+            <input
+              type="search"
+              autoComplete="off"
+              maxLength={120}
+              placeholder="文档、原表、研究卡或缺口"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            />
+          </label>
+          <label>
+            阅读区域
+            <select value={role} onChange={(e) => setRole(e.target.value)}>
+              <option value="">全部</option>
+              {Object.entries(roles).map(([key, name]) => (
+                <option value={key} key={key}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            onClick={() => {
+              setFilter('');
+              setRole('');
+            }}
+          >
+            清空筛选
+          </button>
+          <span role="status">{entries.length} 个条目</span>
+        </div>
+      )}
       {!active ? (
-        <p role="status">还没有可供阅读的文档或记录。</p>
+        <p role="status">
+          {filter || role ? '没有匹配的资料。' : '还没有可供阅读的文档或记录。'}
+        </p>
       ) : (
         <>
-          {selected && selected !== active.id && (
+          {!role && !filter && selected && selected !== active.id && (
             <p role="status">原链接所指资料已不在当前版本中，正在显示首项。</p>
           )}
           <div className="lib-grid">
@@ -179,7 +226,18 @@ export function LibraryReader({
                           aria-current={t === active ? 'page' : undefined}
                           onClick={() => open(t.id)}
                         >
-                          <span>{t.title}</span>
+                          <span>
+                            {t.title}
+                            {library.version === 2 && (
+                              <small>
+                                {
+                                  library.sources?.find(
+                                    (s) => s.entry_id === t.id,
+                                  )?.locator
+                                }
+                              </small>
+                            )}
+                          </span>
                           <small>
                             {'sections' in t ? '文章' : t.rows.length + ' 条'}
                           </small>
@@ -203,7 +261,11 @@ export function LibraryReader({
                         .filter((t) => t.kind === k)
                         .map((t) => (
                           <option key={t.id} value={t.id}>
-                            {t.title}
+                            {t.title}{' '}
+                            {
+                              library.sources?.find((s) => s.entry_id === t.id)
+                                ?.locator
+                            }
                           </option>
                         ))}
                     </optgroup>
@@ -214,6 +276,9 @@ export function LibraryReader({
             <div className="lib-content" tabIndex={-1} ref={content}>
               <Item
                 entry={active}
+                library={library}
+                open={open}
+                linked={linked}
                 key={active.id + '/' + library.published_at}
               />
             </div>

@@ -571,6 +571,8 @@ export type ClosedBar = {
     volume: DecimalText;
 };
 
+export type ColumnKind = 'text' | 'identifier' | 'decimal' | 'percent' | 'date';
+
 export type CompiledComponent = {
     available_at: Availability;
     component: string;
@@ -951,6 +953,48 @@ export type Event = Message & {
 
 export type EventData = EventPayload & {
     schema_version: EventSchemaVersion;
+};
+
+/**
+ * Matched event outcomes, never an IC, approval, or executable order.
+ */
+export type EventFinding = {
+    at_boundary: boolean;
+    baseline_brier?: string | null;
+    baseline_rate?: string | null;
+    brier?: string | null;
+    checkpoint?: string | null;
+    chosen_lag: U32;
+    code_sha256: string;
+    development_sha256: string;
+    evaluated: U32;
+    excluded: U32;
+    exclusions: {
+        [key: string]: number;
+    };
+    hit_rate?: string | null;
+    holdout_sha256: string;
+    joint_misses: U32;
+    mean_net_return?: string | null;
+    overlapping: U32;
+    /**
+     * Average of the matched rolling differences. Omitted for too few observations.
+     */
+    score?: string | null;
+    source_sha256: string;
+    tied: U32;
+};
+
+/**
+ * Accepted receipt diagnostics only. No verdict, report or factor approval.
+ */
+export type EventGaps = {
+    evaluated: U32;
+    excluded: U32;
+    exclusions: {
+        [key: string]: number;
+    };
+    phase: string;
 };
 
 export type EventPayload = {
@@ -1617,6 +1661,37 @@ export type L1Sample = {
     value: DecimalText;
 };
 
+export type LibraryCard = {
+    as_of_ns: string;
+    baseline: string;
+    calendar: string;
+    card_digest: string;
+    cost_bps: string;
+    counterexamples: Array<string>;
+    cutoffs: string;
+    data_gaps: Array<string>;
+    documents: Array<string>;
+    formula: string;
+    freeze_rule: string;
+    hypothesis: string;
+    research_id: string;
+    status: string;
+    study_ready?: boolean | null;
+    study_scope?: null | StudyScope;
+    tables: Array<string>;
+    template: string;
+    version: U32;
+};
+
+export type LibraryColumn = {
+    kind: ColumnKind;
+    label: string;
+    missing: Array<string>;
+    name: string;
+    unit: string;
+    zone: string;
+};
+
 export type LibraryDocument = {
     id: string;
     kind: LibraryKind;
@@ -1631,6 +1706,18 @@ export type LibrarySection = {
     body: string;
     heading: string;
     table: Array<Array<string>>;
+};
+
+export type LibrarySource = {
+    columns: Array<LibraryColumn>;
+    cutoff_ns: string;
+    digest: string;
+    entry_id: string;
+    export_sha256: string;
+    locator: string;
+    revision: string;
+    role: SourceRole;
+    scope: string;
 };
 
 export type LibraryTable = {
@@ -2969,6 +3056,8 @@ export type RadarTotals = {
 
 export type RecoveryOutcome = 'tick_backfilled' | 'bar_backfilled' | 'book_restored_from_snapshot' | 'history_unrecoverable';
 
+export type RefreshFailure = 'source_changed' | 'source_unavailable' | 'invalid_export' | 'revision_conflict' | 'overlapping_ranges' | 'duplicate_source' | 'history_corrupt' | 'publication_failed' | 'limit_exceeded' | 'version_missing' | 'use_rollback';
+
 export type RegisteredStrategy = {
     /**
      * SHA-256 of the compiled, canonical bundle.
@@ -2980,9 +3069,13 @@ export type RegisteredStrategy = {
 
 export type ResearchLibrary = {
     as_of: string;
+    cards?: Array<LibraryCard> | null;
     documents: Array<LibraryDocument>;
     published_at: Time;
+    sources?: Array<LibrarySource> | null;
+    stale_reason?: null | RefreshFailure;
     tables: Array<LibraryTable>;
+    valid_until?: OptTime;
     version: U32;
 };
 
@@ -3242,6 +3335,8 @@ export type SourceObservation = {
     seq: U64Text;
 };
 
+export type SourceRole = 'body' | 'data' | 'guide' | 'view';
+
 export type Status = {
     state: ConnectionState;
 };
@@ -3370,6 +3465,8 @@ export type StudyProgress = {
     conflicts: U32;
     coverage: string;
     duplicates: U32;
+    event_finding?: null | EventFinding;
+    event_gaps?: null | EventGaps;
     failures: U32;
     finding?: null | StudyFinding;
     paper: string;
@@ -3383,6 +3480,20 @@ export type StudyProgress = {
     status: string;
     synced_at: number;
     verdict: string;
+};
+
+export type StudyScope = {
+    baseline: string;
+    category: string;
+    instrument: string;
+    latency_ns: string;
+    source_id: string;
+    timezone: string;
+    train: U32;
+    validation: U32;
+    verification: string;
+    visibility: string;
+    window_ns: string;
 };
 
 export type StudySession = {

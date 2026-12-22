@@ -14,20 +14,27 @@ import {
   type StudySpec,
 } from '../../domain/research/studies';
 import { Fields } from './StudyEvidence';
+import {
+  baselines,
+  compatibleBaselines,
+  templates,
+} from '../../domain/research/studyEvents';
+import type { LibraryCard } from '../../api/generated/types.gen';
 
 type Props = {
   rows: StudyRow[];
   initial: StudySpec;
   base?: StudySpec;
+  card?: LibraryCard;
   disabled: boolean;
   preview: (content: string) => Promise<StudyPlan | undefined>;
   register: (plan: StudyPlan) => void;
   close: () => void;
 };
 
-function fromForm(form: HTMLFormElement) {
+function fromForm(form: HTMLFormElement, initial: StudySpec) {
   const data = new FormData(form);
-  const text = (name: keyof StudySpec) => String(data.get(name) ?? '').trim();
+  const text = (name: string) => String(data.get(name) ?? '').trim();
   function integer(value: string) {
     if (!/^(0|[1-9]\d*)$/.test(value) || !Number.isSafeInteger(Number(value)))
       throw new Error();
@@ -35,9 +42,16 @@ function fromForm(form: HTMLFormElement) {
   }
   const expiry = utcSeconds(text('expires_at'));
   // Cost stays a decimal string. Only fixed integer counts enter Number().
+  const study =
+    initial.schema === 'research.v3'
+      ? {
+          ...initial,
+          baseline: text('baseline') || initial.baseline,
+          category: text('category') || initial.category,
+        }
+      : { schema: 'research.v2', template: 'daily-ridge-v1' };
   return JSON.stringify({
-    schema: 'research.v2',
-    template: 'daily-ridge-v1',
+    ...study,
     research_id: text('research_id'),
     version: integer(text('version')),
     snapshot: text('snapshot') || 'synthetic',
@@ -70,15 +84,81 @@ const counts = [
   ['priority', 0, 9],
 ] as const;
 
-function FormFields({ initial }: { initial: StudySpec }) {
+function FormFields({ initial, card }: Pick<Props, 'initial' | 'card'>) {
+  const event = initial.schema === 'research.v3';
   const [compute, setCompute] = useState<string>(initial.compute);
   const [synthetic, setSynthetic] = useState(initial.snapshot === 'synthetic');
   return (
     <div className="study-form-grid">
+      {event && (
+        <>
+          <div className="study-wide">
+            <h4>
+              {templates[initial.template]} ·{' '}
+              {synthetic ? '合成模拟' : '真实研究'}
+            </h4>
+            <p>{card?.hypothesis}</p>
+            <p className="study-small">
+              研究卡摘要 <code>{initial.card_digest}</code>
+            </p>
+            <p>
+              截止 {initial.as_of_ns} UTC 纳秒 · {initial.source_id} ·{' '}
+              {initial.instrument}
+            </p>
+            <p>
+              窗口 {initial.window_ns} 纳秒 · 延迟 {initial.latency_ns} 纳秒 ·{' '}
+              {initial.visibility} · {initial.verification}
+            </p>
+            <p className="study-small">
+              {synthetic
+                ? '使用合成输入，仅验证流程，不复算原表。'
+                : '只接收独立审核并编译的快照摘要。许可需覆盖计划有效期。'}
+            </p>
+          </div>
+          {card?.study_scope ? (
+            <p className="study-wide">
+              已核准映射 · {initial.category} · {initial.baseline}
+            </p>
+          ) : (
+            <>
+              <label>
+                合成配对基准
+                <select name="baseline" required defaultValue="">
+                  <option value="" disabled>
+                    请选择相容基准
+                  </option>
+                  {Object.entries(baselines)
+                    .filter(([k]) =>
+                      compatibleBaselines(
+                        initial.template,
+                        card?.baseline ?? '',
+                      ).includes(k),
+                    )
+                    .map(([k, v]) => (
+                      <option key={k} value={k}>
+                        {v} · {k}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              {initial.template === 'event-surprise-v1' && (
+                <label>
+                  合成事件类别
+                  <select name="category" defaultValue={initial.category}>
+                    <option value="macro">宏观</option>
+                    <option value="earnings">财报</option>
+                  </select>
+                </label>
+              )}
+            </>
+          )}
+        </>
+      )}
       <label>
         研究代号
         <input
           name="research_id"
+          readOnly={event}
           required
           maxLength={48}
           pattern="[a-z][a-z0-9\x2D]{0,47}"
@@ -90,6 +170,7 @@ function FormFields({ initial }: { initial: StudySpec }) {
         版本
         <input
           name="version"
+          readOnly={event}
           required
           type="number"
           min="1"
@@ -97,16 +178,18 @@ function FormFields({ initial }: { initial: StudySpec }) {
           defaultValue={initial.version}
         />
       </label>
-      <label>
-        输入来源
-        <select
-          value={synthetic ? 'synthetic' : 'snapshot'}
-          onChange={(e) => setSynthetic(e.target.value === 'synthetic')}
-        >
-          <option value="synthetic">合成数据</option>
-          <option value="snapshot">已批准的快照</option>
-        </select>
-      </label>
+      {!event && (
+        <label>
+          输入来源
+          <select
+            value={synthetic ? 'synthetic' : 'snapshot'}
+            onChange={(e) => setSynthetic(e.target.value === 'synthetic')}
+          >
+            <option value="synthetic">合成数据</option>
+            <option value="snapshot">已批准的快照</option>
+          </select>
+        </label>
+      )}
       <label>
         到期时间（UTC）
         <input
@@ -146,6 +229,7 @@ function FormFields({ initial }: { initial: StudySpec }) {
         成本（基点）
         <input
           name="cost_bps"
+          readOnly={event}
           required
           type="text"
           maxLength={21}
@@ -167,6 +251,10 @@ function FormFields({ initial }: { initial: StudySpec }) {
           {studyFields[field]}
           <input
             name={field}
+            readOnly={
+              !!card?.study_scope &&
+              (field === 'train' || field === 'validation')
+            }
             type="number"
             required
             min={min}
@@ -182,11 +270,13 @@ function FormFields({ initial }: { initial: StudySpec }) {
           value={compute}
           onChange={(e) => setCompute(e.target.value)}
         >
-          {Object.entries(computeModes).map(([k, v]) => (
-            <option key={k} value={k}>
-              {v}
-            </option>
-          ))}
+          {Object.entries(computeModes)
+            .filter(([k]) => !event || k === 'cpu' || k === 'data_local')
+            .map(([k, v]) => (
+              <option key={k} value={k}>
+                {v}
+              </option>
+            ))}
         </select>
       </label>
       {compute === 'prefer_gpu' && (
@@ -228,6 +318,7 @@ function Comparison({
   plan: StudyPlan;
 }) {
   const spec = plan.spec;
+  const [reviewed, setReviewed] = useState(false);
   const versions = rows.filter(
     (x) => x.plan.spec.research_id === spec.research_id,
   );
@@ -257,6 +348,12 @@ function Comparison({
         <p>首次登记该代号，暂无历史版本。</p>
       )}
       <Fields previous={previous} spec={spec} />
+      {plan.original && (
+        <details>
+          <summary>送检原文</summary>
+          <pre>{plan.original}</pre>
+        </details>
+      )}
       <details>
         <summary>规范 JSON</summary>
         <pre>{plan.canonical}</pre>
@@ -284,10 +381,21 @@ function Comparison({
               仅靠文件同步无法证明排他，缺少所有权证明时将阻塞。
             </p>
           )}
+          {spec.schema === 'research.v3' && (
+            <label className="study-check">
+              <input
+                type="checkbox"
+                checked={reviewed}
+                disabled={disabled}
+                onChange={(e) => setReviewed(e.target.checked)}
+              />
+              本人已核对研究卡、时点、费用、切分与输入授权
+            </label>
+          )}
           <button
             type="button"
             className="submit-backtest"
-            disabled={disabled}
+            disabled={disabled || (spec.schema === 'research.v3' && !reviewed)}
             onClick={() => register(plan)}
           >
             确认登记此版本
@@ -300,6 +408,7 @@ function Comparison({
 
 export function StudyEditor({
   initial,
+  card,
   rows,
   disabled,
   base,
@@ -362,7 +471,7 @@ export function StudyEditor({
     reset();
     let content: string;
     try {
-      content = raw ? studyFile(text) : fromForm(event.currentTarget);
+      content = raw ? studyFile(text) : fromForm(event.currentTarget, initial);
     } catch {
       setIssue('请检查候选窗口、整数、UTC 时间或 JSON 外层格式。');
       return;
@@ -381,7 +490,10 @@ export function StudyEditor({
         </button>
       </div>
       <p className="study-small">
-        仅支持日线研究模板。请使用匿名代号，勿填入凭据、位置、账户或脚本。
+        {card
+          ? '仅可登记同一版本和口径的研究声明。'
+          : '日线模板可直接填写，事件计划请从同版研究卡预填。'}
+        请使用匿名代号，勿填入凭据、位置、账户或脚本。
       </p>
       <div className="study-buttons">
         <button
@@ -414,7 +526,7 @@ export function StudyEditor({
       <form onSubmit={submit} autoComplete="off" onChangeCapture={reset}>
         <fieldset disabled={disabled || reading} className="study-fields">
           <fieldset disabled={raw} hidden={raw}>
-            <FormFields initial={initial} />
+            <FormFields initial={initial} card={card} />
           </fieldset>
           {raw && (
             <div className="study-input">

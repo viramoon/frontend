@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { EventReport } from './EventReport';
 import {
   actionNames,
   availability,
@@ -8,7 +9,7 @@ import {
   permissions,
   phaseNames,
   reasons,
-  studyFields,
+  allFields,
   trendNames,
   utc,
   verdictNames,
@@ -25,7 +26,9 @@ export function Fields({
   spec: StudySpec;
   previous?: StudySpec;
 }) {
-  const keys = Object.keys(studyFields) as (keyof StudySpec)[];
+  const keys = (Object.keys(allFields) as (keyof typeof allFields)[]).filter(
+    (k) => Object.hasOwn(spec, k) || (previous && Object.hasOwn(previous, k)),
+  );
   return (
     <dl className="study-spec">
       {keys.map((k) => {
@@ -34,7 +37,7 @@ export function Fields({
         const changed = before !== null && before !== value;
         return (
           <div key={k} data-changed={changed || undefined}>
-            <dt>{studyFields[k]}</dt>
+            <dt>{allFields[k]}</dt>
             <dd>
               {changed && (
                 <>
@@ -168,7 +171,11 @@ export function Evidence({ row }: { row: StudyRow }) {
       </section>
       {p && (
         <>
-          <Result progress={p} />
+          {spec.schema === 'research.v3' ? (
+            <EventReport p={p} spec={spec} />
+          ) : (
+            <Result progress={p} />
+          )}
           <section className="study-block">
             <div className="study-heading">
               <h4>匿名会话</h4>
@@ -246,10 +253,12 @@ export function Evidence({ row }: { row: StudyRow }) {
 export function Controls({
   row,
   disabled,
+  restricted,
   submit,
 }: {
   row: StudyRow;
   disabled: boolean;
+  restricted?: boolean;
   submit: (action: StudyUpdate) => void;
 }) {
   const [confirm, setConfirm] = useState<StudyUpdate | null>(null);
@@ -292,7 +301,7 @@ export function Controls({
         <div className="study-buttons">
           <button
             type="button"
-            disabled={stopOnly || (!pause && expired)}
+            disabled={stopOnly || (!pause && (expired || restricted))}
             onClick={() => stage(pause ? 'pause' : 'resume')}
           >
             {pause ? '暂停计划' : '恢复计划'}
@@ -312,7 +321,7 @@ export function Controls({
               <select
                 aria-label="新优先级"
                 value={priority}
-                disabled={expired}
+                disabled={expired || restricted}
                 onChange={(e) => setPriority(e.target.value)}
               >
                 {Array.from({ length: 10 }, (_, n) => (
@@ -322,7 +331,9 @@ export function Controls({
             </label>
             <button
               type="button"
-              disabled={expired || Number(priority) === row.priority}
+              disabled={
+                expired || restricted || Number(priority) === row.priority
+              }
               onClick={() => stage('priority', Number(priority))}
             >
               调整优先级
@@ -388,7 +399,12 @@ export function Controls({
             <button
               type="button"
               className="submit-backtest"
-              disabled={disabled}
+              disabled={
+                disabled ||
+                ((confirm.action === 'resume' ||
+                  confirm.action === 'priority') &&
+                  (restricted || expired))
+              }
               onClick={() => {
                 setConfirm(null);
                 submit(confirm);

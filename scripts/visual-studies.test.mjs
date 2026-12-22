@@ -177,3 +177,216 @@ test('study drafts and their readback fit a phone and desktop, with keyboard-onl
     await browser.close();
   }
 });
+
+test('versioned reading, exact evidence, explicit registration and sign-out stay private at both sizes', async () => {
+  const { reading, marker, observation, pairedRate } = await import(
+    '../src/testing/studyFixture.ts'
+  );
+  const browser = await chromium.launch({
+    ...(process.env.CHROME_BIN
+      ? { executablePath: process.env.CHROME_BIN }
+      : { channel: 'chrome' }),
+    args: ['--host-resolver-rules=MAP * ~NOTFOUND', '--no-proxy-server'],
+  });
+  try {
+    for (const width of [320, 1280]) {
+      const context = await browser.newContext({
+        viewport: { width, height: 880 },
+        locale: 'zh-CN',
+        timezoneId: 'UTC',
+        serviceWorkers: 'block',
+        acceptDownloads: false,
+      });
+      const problems = [];
+      let admin = true,
+        sent = 0,
+        approved = '',
+        saved;
+      try {
+        await context.routeWebSocket('**/*', async (s) => {
+          problems.push('socket');
+          await s.close();
+        });
+        await context.route('**/*', async (route) => {
+          const req = route.request();
+          const { origin: host, pathname: path } = new URL(req.url());
+          if (host !== origin) {
+            problems.push('external');
+            return route.abort();
+          }
+          if (req.method() === 'GET') {
+            if (assets.has(path) || path === '/research-library')
+              return route.fulfill(
+                assets.get(path) ?? assets.get('/strategies'),
+              );
+            if (path === '/api/v1/me/capabilities')
+              return route.fulfill({
+                json: admin
+                  ? {
+                      subject: 'admin',
+                      products: ['strategy_research'],
+                      csrf_token: 'synthetic',
+                    }
+                  : { subject: 'anonymous', products: [] },
+              });
+            if (
+              [
+                '/favicon.ico',
+                '/api/v1/system/status',
+                '/api/v1/backtests/sample',
+              ].includes(path)
+            )
+              return route.fulfill({ status: 404 });
+            if (admin && path === '/api/v1/research/library')
+              return route.fulfill({ json: reading() });
+            if (admin && path === plans)
+              return route.fulfill({ json: { items: saved ? [saved] : [] } });
+          }
+          if (admin && req.headers()['x-csrf-token'] === 'synthetic') {
+            if (req.method() === 'POST' && path === plans + '/preview') {
+              approved = req.postDataJSON().content;
+              return route.fulfill({ json: preview(approved) });
+            }
+            if (req.method() === 'POST' && path === plans) {
+              const content = req.postDataJSON().content;
+              if (approved !== content) problems.push('changed');
+              sent++;
+              const plan = preview(content);
+              saved = {
+                plan,
+                state: 'active',
+                actions: [],
+                attempt_limit: plan.max_attempts,
+                revision: 0,
+                priority: 1,
+              };
+              return route.fulfill({ json: saved });
+            }
+            if (req.method() === 'DELETE' && path === '/api/v1/admin/session') {
+              admin = false;
+              return route.fulfill({ status: 204 });
+            }
+          }
+          problems.push('unexpected ' + req.method());
+          return route.abort();
+        });
+        const page = await context.newPage();
+        page.setDefaultTimeout(10000);
+        page.on('pageerror', () => problems.push('pageerror'));
+        const enter = async (name) => {
+          const b = page.getByRole('button', {
+            name,
+            exact: typeof name === 'string',
+          });
+          await b.focus();
+          await page.keyboard.press('Enter');
+        };
+        const fits = async () => {
+          assert.ok(
+            await page
+              .locator('html')
+              .evaluate(
+                (root) =>
+                  root.scrollWidth <=
+                  root.ownerDocument.defaultView.innerWidth + 1,
+              ),
+          );
+        };
+        await page.goto(origin + '/research-library');
+        await page
+          .getByText('<script>仅作文本</script>', { exact: true })
+          .waitFor();
+        await page.getByLabel('检索正文与文内表').fill('文内样例');
+        await page.getByText('文内样例', { exact: true }).waitFor();
+        await fits();
+        await enter(/原表 · 合成原表/);
+        await page.getByLabel('原表行号').fill('5');
+        await enter('展开全部列');
+        await enter('展开原表第 5 行');
+        await page.getByText(marker, { exact: true }).first().waitFor();
+        await fits();
+        await enter('预填合成模拟');
+        await page
+          .getByText(/研究卡摘要/)
+          .first()
+          .waitFor();
+        await fit(page);
+        await enter('校验并预览');
+        const checkbox = page.getByRole('checkbox', { name: /本人已核对/ });
+        await checkbox.focus();
+        assert.equal(sent, 0);
+        assert.equal(
+          await page
+            .getByRole('button', { name: '确认登记此版本' })
+            .isDisabled(),
+          true,
+        );
+        assert.equal(JSON.parse(approved).as_of_ns, '1704067200000000001');
+        assert.equal(JSON.parse(approved).cost_bps, '0.0500');
+        assert.equal(Object.keys(JSON.parse(approved)).length, 30);
+        await page.keyboard.press('Space');
+        await fit(page);
+        await enter('确认登记此版本');
+        await page.getByText(/已按摘要回读/).waitFor();
+        assert.equal(sent, 1);
+        await fit(page);
+        const spec = JSON.parse(saved.plan.canonical);
+        saved.progress = {
+          revision: saved.revision,
+          status: 'complete',
+          reason: 'none',
+          synced_at: 1704067201,
+          accepted: spec.lookbacks.slice(0, spec.trials),
+          pending: [],
+          attempts: spec.trials + 1,
+          failures: 0,
+          duplicates: 0,
+          conflicts: 0,
+          sessions: [],
+          permission: 'generated',
+          report: 'a'.repeat(64),
+          verdict: 'simulation',
+          resource_trend: 'unknown',
+          paper: 'unknown',
+          coverage: 'unknown',
+          event_finding: observation(),
+        };
+        await enter('刷新列表');
+        const report = page.getByRole('region', { name: '事件验收报告' });
+        await report.getByText(pairedRate, { exact: true }).waitFor();
+        await report.getByText(/合成模拟只验证流程/).waitFor();
+        await report.getByText('核对输入、留出和代码').focus();
+        await page.keyboard.press('Enter');
+        await report.getByText('开发', { exact: true }).waitFor();
+        await fit(page);
+        await enter(/回到原表/);
+        await page.getByLabel('原表行号').waitFor();
+        await enter('退出管理员会话');
+        await page.getByText('管理员会话已退出。', { exact: true }).waitFor();
+        await page.goBack();
+        await page
+          .getByText('此页面需要 web 管理员会话。', { exact: true })
+          .waitFor();
+        assert.equal(admin, false);
+        assert.equal(await page.getByText(/合成假设是否成立/).count(), 0);
+        assert.equal(await report.count(), 0);
+        await page.reload();
+        await page.getByLabel('管理令牌').waitFor();
+        assert.equal(await report.count(), 0);
+        assert.equal(await page.getByText(/合成假设是否成立/).count(), 0);
+        assert.equal(sent, 1);
+        assert.equal(
+          await page.evaluate(
+            () => sessionStorage.length + localStorage.length,
+          ),
+          0,
+        );
+      } finally {
+        await context.close();
+        assert.deepEqual(problems, []);
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+});

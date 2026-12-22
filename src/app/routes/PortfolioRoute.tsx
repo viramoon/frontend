@@ -1,9 +1,15 @@
 import { lazy, Suspense } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { DataState } from '../../components/TerminalStates';
-import { WebPortfolio } from '../../features/portfolio/PortfolioPage';
 import { AdminProductAccess } from './AdminProductAccess';
 
+// Resolve the mode before fetching a page. The replay must remain behind its
+// explicit URL and the live workspace must stay behind the product check.
+const WebPortfolio = lazy(() =>
+  import('../../features/portfolio/PortfolioPage').then(({ WebPortfolio }) => ({
+    default: WebPortfolio,
+  })),
+);
 const ReplayPortfolio = lazy(
   () => import('../../features/portfolio/PortfolioReplay'),
 );

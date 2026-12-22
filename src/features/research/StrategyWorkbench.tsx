@@ -169,7 +169,7 @@ export function StrategyWorkbench({
           </nav>
         )}
       {studies ? (
-        <StudyPlans library={studies} />
+        <StudyPlans library={studies} factors={adapter.listFactors} />
       ) : paper ? (
         <PaperStrategies library={paper} />
       ) : (

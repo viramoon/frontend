@@ -48,6 +48,10 @@ const textPaths = new Set([
 const fixturePath = /fixture|(?:^|\/)(?:replays?|samples?)(?:[./_-]|$)/i;
 const fixtureSources = new Map([
   [
+    'src/testing/studyFixture.ts',
+    '// Invented bounded reading regions and event counts. No external inputs.',
+  ],
+  [
     'src/api/operationsFixture.ts',
     '// Hand-authored scenarios, independent of any account, provider or production snapshot.',
   ],

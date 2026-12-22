@@ -1,8 +1,19 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, useMemo } from 'react';
 import { WebRequestError } from '../../api';
 import { adminWriteSignal, recheckAdminSession } from '../../api/adminWeb';
 import { InvalidStudyResponse } from '../../api/studiesWeb';
+import {
+  fromCard,
+  matchesCard,
+  permitted,
+  reference,
+  sameCard,
+  unavailable,
+} from '../../api/studyCards';
+import { useResearchLibrary, libraryKey } from '../../hooks/useResearchLibrary';
+import { useStudyLink } from '../../hooks/useStudyLink';
+import { Link } from 'react-router-dom';
 import { OperationError } from '../../domain/operations';
 import {
   acknowledged,
@@ -24,12 +35,15 @@ import {
 } from '../../domain/research/studies';
 import { StudyEditor } from './StudyEditor';
 import { Evidence, Controls } from './StudyEvidence';
+import type { ResearchAdapter } from '../../domain/research/adapter';
 import './study-plans.css';
 
 type Target = StudyPlan | StudyUpdate;
 type Draft = { initial: StudySpec; base?: StudySpec };
 
 function denied(error: unknown) {
+  if (error instanceof WebRequestError && error.code === 'study_not_permitted')
+    return false;
   return (
     (error instanceof OperationError && error.code === 'forbidden') ||
     (error instanceof WebRequestError &&
@@ -42,6 +56,11 @@ function message(error: unknown) {
     return '该计划已过期，请使用新版本。暂停、收紧预算和取消仍可操作。';
   if (denied(error)) return '当前会话没有研究管理权限，请重新核对会话。';
   if (error instanceof WebRequestError) {
+    if (
+      error.code === 'study_not_permitted' ||
+      error.code === 'library_unavailable'
+    )
+      return '请重新核对同版研究卡、截止纳秒、精确费用与资料授权。暂停、收紧预算和取消仍可操作。';
     switch (error.status) {
       case 404:
       case 405:
@@ -80,12 +99,14 @@ function key(row: StudyRow) {
 
 const studyKey = ['research', 'web', 'studies'] as const;
 
-export function StudyPlans({ library }: { library: StudyLibrary }) {
+type Props = { library: StudyLibrary; factors: ResearchAdapter['listFactors'] };
+export function StudyPlans({ library, factors }: Props) {
   const client = useQueryClient();
   const [revoked, setRevoked] = useState(false);
   useLayoutEffect(() => {
     if (revoked) {
       client.removeQueries({ queryKey: studyKey, exact: true });
+      client.removeQueries({ queryKey: libraryKey, exact: true });
       recheckAdminSession();
     }
   }, [client, revoked]);
@@ -104,14 +125,67 @@ export function StudyPlans({ library }: { library: StudyLibrary }) {
         的安全连接。
       </section>
     );
-  return <PrivateStudies library={library} revoke={() => setRevoked(true)} />;
+  return (
+    <PrivateStudies
+      library={library}
+      factors={factors}
+      revoke={() => setRevoked(true)}
+    />
+  );
+}
+
+function StudyFactors({
+  report,
+  factors,
+}: {
+  report: string;
+  factors: Props['factors'];
+}) {
+  const { follow } = useStudyLink();
+  const catalog = useQuery({
+    queryKey: ['research', 'web', 'factors'],
+    queryFn: () => factors(),
+    gcTime: 0,
+    staleTime: 0,
+    retry: false,
+  });
+  const reviewed = catalog.data?.filter((f) =>
+    f.studyReports?.includes(report),
+  );
+  return (
+    <section className="study-block" aria-label="日线因子复核">
+      <h4>日线因子复核</h4>
+      {catalog.isError ? (
+        <p>因子目录暂不可读，无法核对人工审核历史。</p>
+      ) : catalog.isPending ? (
+        <p>正在读取因子目录…</p>
+      ) : reviewed?.length ? (
+        <div className="study-buttons">
+          {reviewed.map((f) => {
+            const factor = f.id + '@' + f.version;
+            return (
+              <button
+                key={factor}
+                type="button"
+                onClick={() => follow({ page: 'factor', factor, report })}
+              >
+                查看审核记录 · {factor}
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <p>当前获准的因子目录没有引用此报告的人工审核记录。</p>
+      )}
+    </section>
+  );
 }
 
 function PrivateStudies({
   library,
+  factors,
   revoke,
-}: {
-  library: StudyLibrary;
+}: Props & {
   revoke: () => void;
 }) {
   const index = useQuery({
@@ -138,7 +212,11 @@ function PrivateStudies({
   const [busy, setBusy] = useState('');
   const [filter, setFilter] = useState('');
   const [selected, setSelected] = useState<string>();
-  const [draft, setDraft] = useState<Draft>();
+  const [daily, setDaily] = useState<Draft>();
+  const { target, follow, lost } = useStudyLink();
+  const [dismissed, dismiss] = useState(false);
+  const link = dismissed ? undefined : target;
+  const requested = link?.page === 'plan' ? link : undefined;
   const [notice, setNotice] = useState('');
   const [problem, setProblem] = useState('');
   const [uncertain, setUncertain] = useState<{
@@ -149,9 +227,65 @@ function PrivateStudies({
   const matching = rows.filter((row) =>
     key(row).includes(filter.trim().toLowerCase()),
   );
-  const row = matching.find((x) => x.plan.digest === selected) ?? matching[0];
+  const sources = useResearchLibrary(
+    !!requested || rows.some((x) => x.plan.spec.schema === 'research.v3'),
+  );
+  const currentLibrary = sources.data;
+  const card = currentLibrary?.cards?.find(
+    (c) => requested && sameCard(c, requested.card),
+  );
+  const prefill = requested && requested.mode !== 'open';
+  const initial = useMemo(
+    () =>
+      prefill && currentLibrary && card
+        ? fromCard(currentLibrary, card, requested.mode === 'simulation')
+        : undefined,
+    [prefill, currentLibrary, card, requested],
+  );
+  const draft: Draft | undefined = initial ? { initial } : daily;
+  const linkedRow = requested
+    ? rows.find(
+        ({ plan: { spec } }) =>
+          spec.schema === 'research.v3' &&
+          sameCard(spec, requested.card) &&
+          (!card || matchesCard(card, spec)),
+      )
+    : link?.page === 'report'
+      ? rows.find(
+          (x) =>
+            x.plan.spec.schema === 'research.v2' &&
+            x.progress?.status === 'complete' &&
+            x.progress.verdict === 'inconclusive' &&
+            x.progress.report === link.report,
+        )
+      : undefined;
+  const directed = requested || link?.page === 'report' || (lost && !dismissed);
+  const row = directed
+    ? linkedRow
+    : (matching.find((x) => x.plan.digest === selected) ?? matching[0]);
+  const associated = currentLibrary?.cards?.find(
+    (c) => row && matchesCard(c, row.plan.spec),
+  );
+  const restricted = !!row && !permitted(currentLibrary, row.plan.spec);
   const locked = !!busy || index.isFetching;
   const blocked = locked || !!uncertain || !index.isSuccess;
+  function setDraft(next?: Draft) {
+    dismiss(true);
+    setDaily(next);
+  }
+  function rejectCard(): never {
+    throw new WebRequestError(
+      403,
+      'study_not_permitted',
+      'study_not_permitted',
+    );
+  }
+  async function checkCard(s: StudySpec, signal: AbortSignal) {
+    if (s.schema !== 'research.v3') return;
+    const confirmed = await sources.refetch();
+    signal.throwIfAborted();
+    if (!confirmed.isSuccess || !permitted(confirmed.data, s)) rejectCard();
+  }
 
   function clearFeedback() {
     setProblem('');
@@ -177,7 +311,17 @@ function PrivateStudies({
     } catch (e) {
       if (!signal.aborted) {
         if (denied(e)) revoke();
-        else setProblem(message(e));
+        else {
+          setProblem(message(e));
+          if (
+            e instanceof WebRequestError &&
+            ['study_not_permitted', 'library_unavailable'].includes(
+              e.code ?? '',
+            ) &&
+            currentLibrary
+          )
+            void sources.refetch();
+        }
       }
     } finally {
       if (current.current === handle) {
@@ -208,6 +352,8 @@ function PrivateStudies({
     );
   }
   function refresh() {
+    if (requested || row?.plan.spec.schema === 'research.v3')
+      void sources.refetch();
     void once('正在回读…', async (signal) => {
       if (uncertain) return readBack(uncertain.target, signal);
       await index.refetch();
@@ -218,6 +364,7 @@ function PrivateStudies({
     void once('正在提交并回读…', async (signal) => {
       if ('canonical' in target) {
         checkExpiry(target.spec.expires_at);
+        await checkCard(target.spec, signal);
         await library.register(target, signal);
       } else {
         if (
@@ -228,6 +375,8 @@ function PrivateStudies({
           throw new InvalidStudyResponse();
         const expiresAt = row.plan.spec.expires_at;
         checkExpiry(expiresAt, target.action);
+        if (target.action === 'resume' || target.action === 'priority')
+          await checkCard(row.plan.spec, signal);
         await library.control(target, signal, expiresAt);
       }
       signal.throwIfAborted();
@@ -261,6 +410,7 @@ function PrivateStudies({
           </p>
         </div>
         <div className="study-buttons">
+          <Link to="/research-library">从研究卡创建</Link>
           <button type="button" onClick={refresh} disabled={locked}>
             {uncertain ? '回读确认' : '刷新列表'}
           </button>
@@ -283,6 +433,30 @@ function PrivateStudies({
         <p role="alert" className="study-callout" data-warn>
           {problem}
         </p>
+      )}
+      {directed && !draft && !row && index.isSuccess && (
+        <div className="study-callout" role="status">
+          {lost
+            ? '回链已失效，请从有权查看的资料或因子重新定位。'
+            : requested && sources.isPending
+              ? '正在核对同版研究卡…'
+              : requested && !card
+                ? '同版研究卡不可读或摘要已变化。不会替换为其他版本。'
+                : requested && prefill && currentLibrary && card
+                  ? unavailable(
+                      currentLibrary,
+                      card,
+                      requested.mode === 'simulation',
+                    )
+                  : requested
+                    ? '此研究卡尚无同版计划或报告。'
+                    : '未找到同一修订的获准日线报告。'}
+          <div className="study-buttons">
+            <button type="button" onClick={() => dismiss(true)}>
+              查看全部计划
+            </button>
+          </div>
+        </div>
       )}
       {uncertain && (
         <div className="study-callout" data-warn role="alert">
@@ -360,7 +534,10 @@ function PrivateStudies({
                     value={filter}
                     placeholder="输入研究代号"
                     disabled={!!draft || locked}
-                    onChange={(e) => setFilter(e.target.value)}
+                    onChange={(e) => {
+                      dismiss(true);
+                      setFilter(e.target.value);
+                    }}
                   />
                 </label>
                 {!matching.length && (
@@ -378,6 +555,7 @@ function PrivateStudies({
                           !draft && item === row ? 'true' : undefined
                         }
                         onClick={() => {
+                          dismiss(true);
                           setSelected(item.plan.digest);
                           clearFeedback();
                         }}
@@ -401,7 +579,17 @@ function PrivateStudies({
             )}
             {draft ? (
               <StudyEditor
+                key={
+                  card
+                    ? [
+                        card.card_digest,
+                        card.study_ready,
+                        currentLibrary?.valid_until,
+                      ].join('/')
+                    : 'daily'
+                }
                 initial={draft.initial}
+                card={initial ? card : undefined}
                 base={draft.base}
                 rows={rows}
                 disabled={blocked}
@@ -411,9 +599,21 @@ function PrivateStudies({
                 }}
                 register={update}
                 preview={(content) =>
-                  once('正在校验声明…', (signal) =>
-                    library.preview(content, signal),
-                  )
+                  once('正在校验声明…', async (signal) => {
+                    const preview = await library.preview(content, signal);
+                    if (initial) {
+                      if (
+                        !card ||
+                        !matchesCard(card, preview.spec) ||
+                        (initial.snapshot === 'synthetic') !==
+                          (preview.spec.snapshot === 'synthetic')
+                      )
+                        rejectCard();
+                    } else if (preview.spec.schema !== 'research.v2')
+                      rejectCard();
+                    await checkCard(preview.spec, signal);
+                    return preview;
+                  })
                 }
               />
             ) : row ? (
@@ -436,24 +636,89 @@ function PrivateStudies({
                 <p className="study-small">
                   到期 {utc(row.plan.spec.expires_at)}
                 </p>
-                <div className="study-buttons">
-                  <button
-                    type="button"
-                    disabled={blocked}
-                    onClick={() => start(row.plan.spec)}
-                  >
-                    以此版新建
-                  </button>
-                </div>
+                {row.plan.spec.schema === 'research.v3' ? (
+                  <div className="study-block">
+                    <h4>同版研究卡 · {row.plan.spec.template}</h4>
+                    <p>
+                      截止 {row.plan.spec.as_of_ns} UTC 纳秒 · 成本{' '}
+                      {row.plan.spec.cost_bps} 基点
+                    </p>
+                    {associated && currentLibrary ? (
+                      <>
+                        <p>{associated.hypothesis}</p>
+                        <div className="study-buttons">
+                          {[...associated.documents, ...associated.tables].map(
+                            (entry) => (
+                              <button
+                                type="button"
+                                key={entry}
+                                onClick={() =>
+                                  follow({
+                                    page: 'library',
+                                    card: reference(associated),
+                                    entry,
+                                  })
+                                }
+                              >
+                                {associated.documents.includes(entry)
+                                  ? '回到原文'
+                                  : '回到原表'}{' '}
+                                ·{' '}
+                                {
+                                  [
+                                    ...currentLibrary.documents,
+                                    ...currentLibrary.tables,
+                                  ].find((x) => x.id === entry)?.title
+                                }{' '}
+                                ·{' '}
+                                {
+                                  currentLibrary.sources?.find(
+                                    (s) => s.entry_id === entry,
+                                  )?.locator
+                                }
+                              </button>
+                            ),
+                          )}
+                        </div>
+                      </>
+                    ) : (
+                      <p>同版原件不可读或未关联，只显示独立研究记录。</p>
+                    )}
+                    {restricted && (
+                      <p className="study-callout" data-warn>
+                        当前授权或版本不满足条件。暂停、收紧预算和取消仍可操作。
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <div className="study-buttons">
+                    <button
+                      type="button"
+                      disabled={blocked}
+                      onClick={() => start(row.plan.spec)}
+                    >
+                      以此版新建
+                    </button>
+                  </div>
+                )}
                 <Evidence row={row} />
+                {row.plan.spec.schema === 'research.v2' &&
+                  row.progress?.status === 'complete' &&
+                  row.progress.verdict === 'inconclusive' && (
+                    <StudyFactors
+                      report={row.progress.report}
+                      factors={factors}
+                    />
+                  )}
                 <Controls
                   key={row.plan.digest + ':' + row.revision}
                   row={row}
+                  restricted={restricted}
                   disabled={blocked}
                   submit={update}
                 />
               </article>
-            ) : (
+            ) : directed ? null : (
               <section className="study-content study-empty backtest-panel">
                 <h3>
                   {rows.length ? '换个代号试试' : '从一份可复算的计划开始'}

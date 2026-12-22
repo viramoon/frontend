@@ -1,5 +1,9 @@
 # frontend
 
+[前端模块地图](docs/agent-map.md) · [总仓总览](https://github.com/viramoon/fertile/blob/main/docs/agent-map.md)
+
+管理员从 [研究与战绩](RUNBOOK.md#研究与战绩) 读取获准的原文、原表和研究卡，预填同版声明，核对差异后本人确认登记。研究计划提供日线报告、事件配对结果、缺口与获准的因子审核回链。研究结果不授予交易权限。
+
 fertile 的前端界面与 submodule。采用 React + TypeScript + Vite SPA，按功能组织。API 由 web 同源提供，构建静态文件也由 web 托管。
 
 `/dashboard` 通过同源 web 的 W2a 接口提供自选、价量历史、报价与场所盘口。`/trading` 另提供逐笔和永续摘要。两页均展示 W8 券商线路预算和 Web 订阅槽位，目录为空或读取失败时仍可查看额度。有选中标的时可在报价区管理深度焦点。行情读取需要管理员会话。附加 `?market=replay` 可显式进入带 Fixture 标记的合成回放。系统状态和示例回测也可在 `/system` 查看。`/backtests` 可从已导入的日线数据中选择标的，填写日期、均线周期和股数，提交后查看作业状态、覆盖区间和成交审计。告警和通知设置通过 web 管理邮件和投递。接口设置支持草稿、候选测试、启用和回滚；系统页展示 Drive 已验证恢复点和采集缺口。其余入口和后续接入计划见 [页面地图](docs/architecture.md#页面与功能)，操作与异常恢复见 [运行手册](RUNBOOK.md)，开发流程见 [AGENTS.md](AGENTS.md)。

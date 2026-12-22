@@ -1,5 +1,13 @@
 import { QueryClientContext } from '@tanstack/react-query';
-import { lazy, Suspense, useContext, useState, type ReactNode } from 'react';
+import {
+  lazy,
+  Suspense,
+  useContext,
+  useState,
+  useMemo,
+  type ReactNode,
+} from 'react';
+import { ResearchLinks, type ResearchTarget } from '../../hooks/useStudyLink';
 import {
   Link,
   Navigate,
@@ -28,6 +36,7 @@ import { useAdminSession } from '../../hooks/useAdminProduct';
 import { InstrumentSearch } from './InstrumentSearch';
 import { MarketRoute } from './MarketRoutes';
 import { MarketSession } from './MarketSession';
+import { PortfolioRoute } from './PortfolioRoute';
 import { ResearchReplayRedirect } from './ResearchReplayRedirect';
 import { RouteSkeleton } from './RouteSkeleton';
 import { SymbolSession } from './SymbolSession';
@@ -83,11 +92,6 @@ const InterestRoute = lazy(() => import('./InterestRoute'));
 const OptionsMarketRoute = lazy(() =>
   import('./OptionsMarketRoute').then(({ OptionsMarketRoute }) => ({
     default: OptionsMarketRoute,
-  })),
-);
-const PortfolioRoute = lazy(() =>
-  import('./PortfolioRoute').then(({ PortfolioRoute }) => ({
-    default: PortfolioRoute,
   })),
 );
 const PortfolioRiskRoute = lazy(() =>
@@ -244,6 +248,7 @@ function TerminalRoutes({
   const replay = marketReplay || params.get('market') === 'replay';
   const submission = useResearchSubmission(research);
   const generation = useAdminSession()?.generation;
+  const links = useMemo(() => new Map<string, ResearchTarget>(), [generation]);
   const [emailTest, setEmailTest] = useState<{
     generation?: number;
     key: string;
@@ -374,23 +379,25 @@ function TerminalRoutes({
   } satisfies Record<RouteId, ReactNode>;
 
   return (
-    <Suspense
-      key={pathname.split('/')[1]?.toLowerCase()}
-      fallback={<RouteSkeleton />}
-    >
-      <Routes>
-        {routeIds.map((id) => (
-          <Route
-            key={id}
-            path={routeRegistry[id].path}
-            element={
-              <RouteErrorBoundary resetKey={`${id}:${pathname}${search}`}>
-                {elements[id]}
-              </RouteErrorBoundary>
-            }
-          />
-        ))}
-      </Routes>
-    </Suspense>
+    <ResearchLinks.Provider value={links}>
+      <Suspense
+        key={pathname.split('/')[1]?.toLowerCase()}
+        fallback={<RouteSkeleton />}
+      >
+        <Routes>
+          {routeIds.map((id) => (
+            <Route
+              key={id}
+              path={routeRegistry[id].path}
+              element={
+                <RouteErrorBoundary resetKey={`${id}:${pathname}${search}`}>
+                  {elements[id]}
+                </RouteErrorBoundary>
+              }
+            />
+          ))}
+        </Routes>
+      </Suspense>
+    </ResearchLinks.Provider>
   );
 }

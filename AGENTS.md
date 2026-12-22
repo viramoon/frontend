@@ -2,6 +2,8 @@
 
 本规范从初始化 PR 起生效。开始工作先读本文件、关联 issue 的最新方案和本仓库文档；issue #1 的「方案 v2」优先于正文 v1。
 
+[前端模块地图](docs/agent-map.md) · [总仓总览](https://github.com/viramoon/fertile/blob/main/docs/agent-map.md)。下文「本 issue」与禁止创建源码的初始化范围仅指 issue #1。后续实现以当前 issue 和仓库代码、文档为准。
+
 ## 任务与交付
 
 - 一个任务对应一个 issue；一个 agent 会话只做一个 issue，越界改动另开 issue。
