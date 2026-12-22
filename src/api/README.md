@@ -168,3 +168,11 @@ W3 的收件地址和全局邮件静默时段由 web 配置。[合成实现](ope
 [Paper 接口适配](paperStrategiesWeb.ts) 使用生成的 `paperStrategyVersions`、`paperStrategyVersion`、`validatePaperStrategy` 与 `registerPaperStrategy`。复用 `strategy_research` 管理员权限、同源会话、CSRF、登出中断和禁止缓存设置。读取和提交使用十秒截止时间。手动登记仅提交已验证的规范 JSON。完整预览按收到的 UTF-8 字节计算摘要，并与 ID、版本、标的和风控摘要交叉核对。金额始终保留十进制字符串。
 
 写入结果不明时按原版本读取一次。只有 ID、版本和 SHA-256 全部相同才确认成功。目录刷新仅更新同一摘要的核验时间。上传文档、已登记版本和云端核对均不授权执行。详见[使用流程](../features/research/README.md#paper-分钟策略库)。
+
+## 研究计划与证据
+
+[studiesWeb](studiesWeb.ts) 只通过生成的 `listStudies`、`previewStudy`、`registerStudy` 和 `controlStudy` 操作访问同源 Web。来源由 [web.commit](../../openapi/web.commit) 指向已经合入的提交，生成和核对按[构建文档](../../docs/build.md#更新生成客户端)执行。
+
+读取使用管理员会话、禁止缓存，写入前重新检查 `strategy_research` 及会话代际。登记和控制各发一次，超时、冲突、不可信应答或丢失回执均需要回读。登记按规范内容和摘要核对，控制按原修订的下一条动作核对，允许其他管理员随后继续操作。仅保留当前页面生命周期内的请求状态。
+
+响应边界校验包括声明字段、摘要、版本、预算、修订顺序、候选集合、许可及结论。用十进制字符和指数定位有效数字，拒绝正回撤、负换手、超出单位区间的 Rank IC 和低于负一的收益，不通过浮点转换比较。仅对非合成报告复核固定结论。Rank IC 有值且不为正，或费后收益未超过基线，结论应为假设被否定。其余为证据不足。合成报告只允许演练标签。比较归一化有效数字与指数，不因末位差异误判。同步时间比浏览器时钟超前超过一分钟时拒绝回执，先检查时钟再刷新。服务端错误详情不会直接展示。

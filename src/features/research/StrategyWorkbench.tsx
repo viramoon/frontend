@@ -26,15 +26,16 @@ import {
 import type { RunSubmission } from './useRunSubmission';
 import { RunSetup } from './RunSetup';
 import { PaperStrategies } from './PaperStrategies';
+import { StudyPlans } from './StudyPlans';
 import './yaml-editor.css';
 
 const versionKey = ({ id, version }: Strategy) => `${id}@${version}`;
 const versionHref = (strategy: Strategy) =>
   `/strategies/${encodeURIComponent(strategy.id)}?version=${encodeURIComponent(strategy.version)}`;
 
-function libraryHref(search: URLSearchParams, paper: boolean) {
+function libraryHref(search: URLSearchParams, library?: 'paper' | 'studies') {
   const params = new URLSearchParams();
-  if (paper) params.set('library', 'paper');
+  if (library) params.set('library', library);
   for (const key of ['market', 'calendar']) {
     if (search.get(key) === 'replay') params.set(key, 'replay');
   }
@@ -96,8 +97,12 @@ export function StrategyWorkbench({
     search.get('library') === 'paper'
       ? adapter.paper
       : undefined;
+  const studies =
+    !routeId && adapter.source === 'web' && search.get('library') === 'studies'
+      ? adapter.studies
+      : undefined;
   const catalog = useQuery({
-    enabled: !paper,
+    enabled: !paper && !studies,
     networkMode: researchNetworkMode(adapter.source),
     gcTime: adapter.source === 'web' ? 0 : undefined,
     queryKey: ['research', adapter.source, 'strategies'],
@@ -135,23 +140,37 @@ export function StrategyWorkbench({
           <Link to={researchHref('/strategies', search)}>返回策略</Link>
         )}
       </header>
-      {!routeId && adapter.source === 'web' && adapter.paper && (
-        <nav className="research-nav paper-nav" aria-label="策略用途">
-          <Link
-            to={libraryHref(search, false)}
-            aria-current={paper ? undefined : 'page'}
-          >
-            日线回测
-          </Link>
-          <Link
-            to={libraryHref(search, true)}
-            aria-current={paper ? 'page' : undefined}
-          >
-            Paper 分钟
-          </Link>
-        </nav>
-      )}
-      {paper ? (
+      {!routeId &&
+        adapter.source === 'web' &&
+        (adapter.paper || adapter.studies) && (
+          <nav className="research-nav paper-nav" aria-label="策略用途">
+            <Link
+              to={libraryHref(search)}
+              aria-current={paper || studies ? undefined : 'page'}
+            >
+              日线回测
+            </Link>
+            {adapter.paper && (
+              <Link
+                to={libraryHref(search, 'paper')}
+                aria-current={paper ? 'page' : undefined}
+              >
+                Paper 分钟
+              </Link>
+            )}
+            {adapter.studies && (
+              <Link
+                to={libraryHref(search, 'studies')}
+                aria-current={studies ? 'page' : undefined}
+              >
+                研究计划
+              </Link>
+            )}
+          </nav>
+        )}
+      {studies ? (
+        <StudyPlans library={studies} />
+      ) : paper ? (
         <PaperStrategies library={paper} />
       ) : (
         <>
