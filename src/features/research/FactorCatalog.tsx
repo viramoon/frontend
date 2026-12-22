@@ -12,7 +12,7 @@ import {
   type ResearchAdapter,
 } from '../../domain/research/adapter';
 import { FixtureNotice, LoadFailure } from './ResearchStates';
-import { FactorScreener } from './FactorScreener';
+import { FactorScreener, FactorVersion, factorKey } from './FactorScreener';
 import { useStudyLink } from '../../hooks/useStudyLink';
 import { decimalDifference } from './reviewMath';
 import './research.css';
@@ -30,7 +30,6 @@ const phaseLabel = {
   out_of_sample: '样本外',
 };
 const digits = (value: string | null) => value ?? '不可用';
-const factorKey = ({ id, version }: Factor) => `${id}@${version}`;
 
 export function FactorCatalog({ adapter }: { adapter: ResearchAdapter }) {
   const { target, follow, lost } = useStudyLink();
@@ -52,7 +51,8 @@ export function FactorCatalog({ adapter }: { adapter: ResearchAdapter }) {
     target?.page === 'factor' && adapter.source === 'web' && !choice
       ? target
       : undefined;
-  const linkState = link || lost ? { researchLink: state?.researchLink } : null;
+  const linkState =
+    link || (lost && !choice) ? { researchLink: state?.researchLink } : null;
   const selected = link
     ? catalog.data?.find(
         (f) =>
@@ -98,18 +98,18 @@ export function FactorCatalog({ adapter }: { adapter: ResearchAdapter }) {
         </LoadFailure>
       )}
       {catalog.data?.length === 0 && <p className="feedback">暂无因子版本。</p>}
-      {(link || lost) && catalog.isSuccess && !selected && (
-        <p role="alert">
-          未找到同一因子版本与已批准报告。
-          <button
-            type="button"
-            onClick={() =>
-              setChoice(catalog.data[0] ? factorKey(catalog.data[0]) : '')
-            }
-          >
-            返回目录
-          </button>
-        </p>
+      {(choice || link || lost) && catalog.isSuccess && !selected && (
+        <div className="backtest-panel research-stack">
+          <p role="alert">
+            {choice
+              ? '所选因子版本已不可用。'
+              : '未找到同一因子版本与已批准报告。'}
+            {catalog.data.length > 0 && '请重新选择因子版本。'}
+          </p>
+          {!screening && (
+            <FactorVersion factors={catalog.data} choose={setChoice} />
+          )}
+        </div>
       )}
       {adapter.source === 'web' &&
         catalog.isSuccess &&
@@ -158,21 +158,11 @@ export function FactorCatalog({ adapter }: { adapter: ResearchAdapter }) {
               <h2 id="factor-definition">因子定义</h2>
               <span className="job-status">{stateLabel[selected.state]}</span>
             </div>
-            <div className="research-form">
-              <label>
-                因子版本
-                <select
-                  value={factorKey(selected)}
-                  onChange={(event) => setChoice(event.target.value)}
-                >
-                  {catalog.data.map((factor) => (
-                    <option key={factorKey(factor)} value={factorKey(factor)}>
-                      {factor.title} · {factor.version}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
+            <FactorVersion
+              factors={catalog.data}
+              selected={selected}
+              choose={setChoice}
+            />
             <p>
               <code>{factorKey(selected)}</code>
             </p>

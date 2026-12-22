@@ -564,12 +564,14 @@ function PrivateStudies({
                         <span>{label(item)}</span>
                         <small>
                           {methods[item.plan.spec.method]} ·{' '}
-                          {item.progress
-                            ? item.progress.accepted.length +
-                              ' / ' +
-                              item.plan.spec.trials +
-                              ' 个已验收'
-                            : '无同步记录'}
+                          {item.state === 'cancelled'
+                            ? '控制修订 ' + item.revision
+                            : item.progress
+                              ? item.progress.accepted.length +
+                                ' / ' +
+                                item.plan.spec.trials +
+                                ' 个已验收'
+                              : '无同步记录'}
                         </small>
                       </button>
                     </li>
@@ -684,7 +686,7 @@ function PrivateStudies({
                     ) : (
                       <p>同版原件不可读或未关联，只显示独立研究记录。</p>
                     )}
-                    {restricted && (
+                    {restricted && row.state !== 'cancelled' && (
                       <p className="study-callout" data-warn>
                         当前授权或版本不满足条件。暂停、收紧预算和取消仍可操作。
                       </p>

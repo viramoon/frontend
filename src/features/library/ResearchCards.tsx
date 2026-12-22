@@ -10,7 +10,7 @@ import {
   scopeKeys,
   templates,
 } from '../../domain/research/studyEvents';
-import { allFields } from '../../domain/research/studies';
+import { eventStudyFields } from '../../domain/research/studies';
 export const roles = {
   body: '正文',
   data: '原表',
@@ -185,7 +185,7 @@ export function ResearchCard({
           <dl className="lib-fields">
             {scopeKeys.map((k) => (
               <div key={k}>
-                <dt>{allFields[k]}</dt>
+                <dt>{eventStudyFields[k]}</dt>
                 <dd>{scope[k]}</dd>
               </div>
             ))}

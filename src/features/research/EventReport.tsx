@@ -73,7 +73,7 @@ export function EventReport({
       </p>
       <dl className="study-values study-metrics">
         {[
-          ['选中窗口', f.chosen_lag],
+          ['选中滚动窗口（有效配对数）', f.chosen_lag],
           ['并列候选', f.tied],
           ['搜索边界', f.at_boundary ? '位于边界' : '未触及边界'],
           ['命中率', f.hit_rate],

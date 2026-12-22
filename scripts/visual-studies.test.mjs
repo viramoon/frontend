@@ -390,3 +390,139 @@ test('versioned reading, exact evidence, explicit registration and sign-out stay
     await browser.close();
   }
 });
+
+test(
+  'an interrupted sign-out in a closed tab leaves other tabs locked with a bounded retry',
+  { timeout: 20000 },
+  async () => {
+    const { reading } = await import('../src/testing/studyFixture.ts');
+    const browser = await chromium.launch({
+      ...(process.env.CHROME_BIN
+        ? { executablePath: process.env.CHROME_BIN }
+        : { channel: 'chrome' }),
+      args: ['--host-resolver-rules=MAP * ~NOTFOUND', '--no-proxy-server'],
+    });
+    const context = await browser.newContext({
+      serviceWorkers: 'block',
+      acceptDownloads: false,
+    });
+    const problems = [];
+    const interrupt = Promise.withResolvers();
+    const intercepted = Promise.withResolvers();
+    let admin = true,
+      deletes = 0,
+      reads = 0;
+    try {
+      await context.routeWebSocket('**/*', async (socket) => {
+        problems.push('socket');
+        await socket.close();
+      });
+      await context.route('**/*', async (route) => {
+        const request = route.request();
+        const { origin: host, pathname } = new URL(request.url());
+        if (host === origin && request.method() === 'GET') {
+          if (assets.has(pathname) || pathname === '/research-library')
+            return route.fulfill(
+              assets.get(pathname) ?? assets.get('/strategies'),
+            );
+          if (pathname === '/api/v1/me/capabilities')
+            return route.fulfill({
+              json: admin
+                ? {
+                    subject: 'admin',
+                    products: ['strategy_research'],
+                    csrf_token: 'synthetic',
+                  }
+                : { subject: 'anonymous', products: [] },
+            });
+          if (admin && pathname === '/api/v1/research/library') {
+            reads++;
+            return route.fulfill({ json: reading() });
+          }
+          if (
+            [
+              '/favicon.ico',
+              '/api/v1/system/status',
+              '/api/v1/backtests/sample',
+            ].includes(pathname)
+          )
+            return route.fulfill({ status: 404 });
+        }
+        if (
+          host === origin &&
+          admin &&
+          pathname === '/api/v1/admin/session' &&
+          request.method() === 'DELETE' &&
+          request.headers()['x-csrf-token'] === 'synthetic'
+        ) {
+          if (++deletes === 1) {
+            intercepted.resolve();
+            await interrupt.promise;
+            return route.abort().catch(() => {});
+          }
+          admin = false;
+          return route.fulfill({ status: 204 });
+        }
+        problems.push('unexpected');
+        return route.abort();
+      });
+      const owner = await context.newPage();
+      const reader = await context.newPage();
+      await reader.clock.install();
+      for (const page of [owner, reader]) {
+        page.setDefaultTimeout(5000);
+        page.on('pageerror', () => problems.push('pageerror'));
+        await page.goto(origin + '/research-library');
+        await page.getByText('第一段', { exact: true }).waitFor();
+      }
+      await reader.evaluate(() => {
+        globalThis.oldAttempt = new Promise((resolve) => {
+          const channel = new BroadcastChannel('fertile.admin.logout');
+          channel.onmessage = ({ data }) => {
+            resolve(data);
+            channel.close();
+          };
+        });
+      });
+      await owner.getByRole('button', { name: '退出管理员会话' }).click();
+      await reader.getByText(/正在核对退出结果/).waitFor();
+      await intercepted.promise;
+      await owner.close();
+      interrupt.resolve();
+      assert.equal(
+        await reader.getByText('第一段', { exact: true }).count(),
+        0,
+      );
+      await reader.clock.fastForward(11000);
+      const retry = reader.getByRole('button', { name: '重试退出' });
+      await retry.waitFor();
+      await reader.evaluate(async () => {
+        const channel = new BroadcastChannel('fertile.admin.logout');
+        channel.postMessage({
+          ...(await globalThis.oldAttempt),
+          status: 'closed',
+        });
+        channel.close();
+      });
+      await reader.clock.fastForward(30000);
+      await reader.getByText(/无法确认服务端/).waitFor();
+      assert.equal(await reader.getByText(/管理员会话已退出/).count(), 0);
+      assert.equal(reads, 2);
+      assert.equal(deletes, 1);
+      await retry.click();
+      await reader.getByText('管理员会话已退出。', { exact: true }).waitFor();
+      assert.equal(deletes, 2);
+      assert.equal(admin, false);
+      assert.equal(
+        await reader.evaluate(
+          () => sessionStorage.length + localStorage.length,
+        ),
+        0,
+      );
+      assert.deepEqual(problems, []);
+    } finally {
+      interrupt.resolve();
+      await browser.close();
+    }
+  },
+);

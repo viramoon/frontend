@@ -4,6 +4,7 @@ import { researchLibrary } from './generated/sdk.gen';
 import type {
   ResearchLibrary,
   LibraryCard,
+  LibraryColumn,
   LibrarySource,
 } from './generated/types.gen';
 import {
@@ -15,6 +16,10 @@ import {
 } from '../domain/research/studyEvents';
 
 const bytes = new TextEncoder();
+export function missingCell(value: string, column?: LibraryColumn) {
+  return !value.trim() || column?.missing.includes(value) === true;
+}
+
 function text(v: unknown, max = 16384): v is string {
   return (
     typeof v === 'string' &&

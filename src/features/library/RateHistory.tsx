@@ -1,5 +1,10 @@
 import { useState } from 'react';
-import type { LibraryTable } from '../../api/generated/types.gen';
+import type {
+  LibraryColumn,
+  LibraryTable,
+} from '../../api/generated/types.gen';
+import { missingCell } from '../../api/libraryWeb';
+import { compareDecimals } from '../../domain/decimal';
 
 type Point = { day: string; value: string; percent: number };
 function Plot({ points, name }: { points: Point[]; name: string }) {
@@ -86,33 +91,46 @@ export function RateHistory({
   rows,
   date,
   group,
+  columns,
 }: {
   table: LibraryTable;
   rows: string[][];
   date: number;
   group: number;
+  columns?: LibraryColumn[];
 }) {
   const [column, setColumn] = useState('');
   const measures = table.columns.filter((c) =>
     /(胜率|覆盖率|命中率|正确率)/.test(c),
   );
   if (!measures.length || rows.length < 4) return null;
-  if (group >= 0 && new Set(rows.map((r) => r[group])).size > 1)
+  const name = measures.includes(column) ? column : measures[0];
+  const index = table.columns.indexOf(name);
+  // Missing markers apply to the source text, before trimming a rate or
+  // extracting a day. An ISO date or an ordinary percent can be a marker.
+  const observations = columns
+    ? rows.filter(
+        (r) =>
+          !missingCell(r[date], columns[date]) &&
+          !missingCell(r[index], columns[index]),
+      )
+    : rows;
+  if (group >= 0 && new Set(observations.map((r) => r[group])).size > 1)
     return (
       <p className="lib-hint">选择单一{table.category_column}查看比率走势。</p>
     );
-  const name = measures.includes(column) ? column : measures[0];
-  const index = table.columns.indexOf(name);
   const points: Point[] = [];
-  for (const row of rows) {
+  for (const row of observations) {
     const day = row[date].slice(0, 10);
     const value = row[index].trim();
     if (!value) continue;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !/^\d+(\.\d+)?%$/.test(value))
       return null;
-    const percent = Number(value.slice(0, -1));
-    if (percent > 100) return null;
-    points.push({ day, value, percent });
+    const raw = value.slice(0, -1);
+    const bound = compareDecimals(raw, '100');
+    if (bound == null || bound > 0) return null;
+    // Only SVG coordinates may use approximate values.
+    points.push({ day, value, percent: Number(raw) });
   }
   if (
     points.length < 4 ||
@@ -136,7 +154,7 @@ export function RateHistory({
           points.length,
           points.at(-1)?.day,
           points[0].day,
-          rows[0]?.[group],
+          observations[0]?.[group],
         ].join('/')}
         points={points}
         name={name}

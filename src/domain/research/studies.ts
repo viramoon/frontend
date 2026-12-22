@@ -31,6 +31,14 @@ export const studyFields = {
 } as const;
 
 export const allFields = { ...studyFields, ...eventFields };
+// The event split counts distinct UTC decision dates. The rolling statistic
+// counts eligible, non-overlapping pairs, including multiple pairs per date.
+export const eventStudyFields = {
+  ...allFields,
+  lookbacks: '候选滚动窗口（有效配对数）',
+  train: '训练期（UTC 决策日期数）',
+  validation: '验证期（UTC 决策日期数）',
+} as const;
 type StudyBase = {
   research_id: string;
   version: number;

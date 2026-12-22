@@ -196,7 +196,9 @@ export function interruptedLogout(): SignOut | undefined {
   }
 }
 const channelName = 'fertile.admin.logout';
+const logoutTimeout = 10_000;
 let logoutChannel: BroadcastChannel | undefined;
+let activeLogout: string | undefined;
 function locked(status: SignOut) {
   try {
     if (status === 'closed') sessionStorage.removeItem(interrupted);
@@ -206,28 +208,60 @@ function locked(status: SignOut) {
   }
   announce(++sequence, { kind: 'logout', status });
 }
+function applyLogout(attempt: string, status: SignOut) {
+  if (status !== 'pending' && activeLogout !== attempt) return false;
+  activeLogout = status === 'pending' ? attempt : undefined;
+  locked(status);
+  return true;
+}
 export function observeLogout() {
   if (!window.BroadcastChannel) return;
   const channel = new BroadcastChannel(channelName);
+  let deadline: number | undefined;
   logoutChannel = channel;
   channel.onmessage = ({ data }) => {
-    if (data === 'pending' || data === 'closed' || data === 'failed')
-      locked(data);
+    const { attempt, status } = data ?? {};
+    if (
+      typeof attempt !== 'string' ||
+      (status !== 'pending' && status !== 'closed' && status !== 'failed')
+    )
+      return;
+    if (!applyLogout(attempt, status)) {
+      // A tab opened after the request may not have received its start.
+      // Recheck capabilities without accepting an unrelated success.
+      if (!activeLogout && status === 'closed') recheckAdminSession();
+      return;
+    }
+    window.clearTimeout(deadline);
+    if (status === 'pending') {
+      // Closing the initiating tab can abort DELETE without a final message.
+      // Keep the local lock, but offer a retry within the same request limit.
+      deadline = window.setTimeout(
+        () => applyLogout(attempt, 'failed'),
+        logoutTimeout,
+      );
+    }
   };
   return () => {
+    window.clearTimeout(deadline);
     channel.close();
     if (channel === logoutChannel) logoutChannel = undefined;
   };
 }
-function hideSession(status: SignOut) {
-  locked(status);
-  logoutChannel?.postMessage(status);
+function hideSession(attempt: string, status: SignOut) {
+  if (applyLogout(attempt, status))
+    logoutChannel?.postMessage({ attempt, status });
 }
 export async function closeAdminSession() {
-  hideSession('pending');
+  const attempt = crypto.getRandomValues(new Uint32Array(4)).join('-');
+  hideSession(attempt, 'pending');
   try {
-    const options = { ...sameOrigin, signal: AbortSignal.timeout(10000) };
+    const options = {
+      ...sameOrigin,
+      signal: AbortSignal.timeout(logoutTimeout),
+    };
     const { data } = await capabilities(options);
+    if (activeLogout !== attempt) return;
     if (data.subject === 'admin' && data.csrf_token) {
       const { response } = await deleteSession({
         ...options,
@@ -242,9 +276,9 @@ export async function closeAdminSession() {
         throw new OperationError('unavailable');
     } else if (data.subject !== 'anonymous')
       throw new OperationError('unavailable');
-    hideSession('closed');
+    hideSession(attempt, 'closed');
   } catch {
-    hideSession('failed');
+    hideSession(attempt, 'failed');
   }
 }
 

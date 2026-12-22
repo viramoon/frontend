@@ -8,6 +8,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import {
   MemoryRouter,
@@ -240,6 +241,153 @@ it('reads v2 metadata, hidden fields, empty rows, exact original coordinates and
   expect(localStorage.length + sessionStorage.length).toBe(0);
 });
 
+function history(rates: string[], missing: string[], dates: string[]) {
+  const data = reading();
+  const table = data.tables[0];
+  const source = data.sources[1];
+  table.columns[3] = '命中率';
+  source.columns[3] = {
+    name: '命中率',
+    label: '命中率',
+    kind: 'percent',
+    unit: '%',
+    zone: '',
+    missing,
+  };
+  source.columns[0].missing = dates;
+  source.locator = 'B5:I' + (4 + rates.length) + '@4';
+  table.rows = rates.map((rate, i) => {
+    const row = [...table.rows[0]];
+    row[0] = '2024-01-' + String(i + 1).padStart(2, '0');
+    row[3] = rate;
+    return row;
+  });
+  return data;
+}
+
+it('resets hidden reading filters when a refresh switches schemas in either direction', async () => {
+  const state = mount();
+  await screen.findByText('第一段');
+  change('阅读区域', 'data');
+  change('检索全部资料', '合成原表');
+  expect(screen.getByRole('heading', { name: '合成原表' })).toBeVisible();
+  const { as_of, published_at, tables, documents } = reading();
+  const old = {
+    ...documents[0],
+    title: '旧版文档',
+    source_url: documents[0].source_url.split('?')[0],
+  };
+  state.read = () =>
+    Response.json({
+      version: 1,
+      documents: [old],
+      tables,
+      as_of,
+      published_at,
+    });
+  click('重新读取');
+  await waitFor(() => expect(screen.queryByLabelText('阅读区域')).toBeNull());
+  expect(screen.getByRole('heading', { name: '旧版文档' })).toBeVisible();
+  expect(screen.getByLabelText('检索正文与文内表')).toHaveValue('');
+  change('检索正文与文内表', '旧版');
+  state.read = () => Response.json(reading());
+  click('重新读取');
+  expect(await screen.findByLabelText('阅读区域')).toHaveValue('');
+  expect(screen.getByLabelText('检索全部资料')).toHaveValue('');
+  expect(screen.getByLabelText('检索正文与文内表')).toHaveValue('');
+  expect(screen.getByText('第一段')).toBeVisible();
+});
+
+it.each([
+  ['100.0000000000000000000001%', false],
+  ['100.0000000000000000000000%', true],
+  ['99.9999999999999999999999%', true],
+])(
+  'checks %s at the exact upper limit before plotting',
+  async (last, valid) => {
+    const state = mount(library + '?view=records');
+    state.read = () =>
+      Response.json(history(['50%', '51%', '52%', last], [], []));
+    await screen.findByRole('heading', { name: '合成原表' });
+    if (valid)
+      expect(screen.getByRole('slider')).toHaveAttribute(
+        'aria-valuetext',
+        '2024-01-04 ' + last,
+      );
+    else expect(screen.queryByRole('slider')).toBeNull();
+  },
+);
+
+it.each(['99%', 'N/A'])(
+  'omits a declared %s from the v2 plot and slider without removing the original row',
+  async (marker) => {
+    const state = mount(library + '?view=records');
+    state.read = () =>
+      Response.json(
+        history(['50%', '51%', '52%', '53%', '54%', marker], [marker], []),
+      );
+    const slider = await screen.findByRole('slider', { name: '命中率观察日' });
+    expect(
+      within(screen.getByRole('region', { name: '合成原表明细' })).getByText(
+        marker,
+      ),
+    ).toHaveTextContent(marker + '（缺失）');
+    expect(slider).toHaveAttribute('max', '4');
+    expect(slider).toHaveAttribute('aria-valuetext', '2024-01-05 54%');
+    const curve = screen.getByRole('img', { name: '命中率按日期排列' });
+    expect(
+      curve.querySelector('polyline')?.getAttribute('points')?.split(' '),
+    ).toHaveLength(5);
+    expect(screen.getByText('6 / 6 条记录')).toBeVisible();
+  },
+);
+
+it('excludes missing dates and N/A before graph validation and preserves exact observed zero', async () => {
+  const state = mount(library + '?view=records');
+  const precise = '52.00000000000000002%';
+  state.read = () =>
+    Response.json(
+      history(
+        ['0%', '51%', precise, '53%', '54%', 'N/A'],
+        ['N/A'],
+        ['2024-01-05'],
+      ),
+    );
+  await screen.findByRole('heading', { name: '合成原表' });
+  const slider = screen.getByRole('slider', { name: '命中率观察日' });
+  expect(slider).toHaveAttribute('max', '3');
+  expect(slider).toHaveAttribute('aria-valuetext', '2024-01-04 53%');
+  fireEvent.change(slider, { target: { value: '0' } });
+  expect(slider).toHaveAttribute('aria-valuetext', '2024-01-01 0%');
+  fireEvent.change(slider, { target: { value: '2' } });
+  expect(slider).toHaveAttribute('aria-valuetext', '2024-01-03 ' + precise);
+});
+
+it('requires four valid date and rate pairs even when missing markers look like valid observations', async () => {
+  const state = mount(library + '?view=records');
+  state.read = () =>
+    Response.json(
+      history(['50%', '51%', '52%', '99%', '54%'], ['99%'], ['2024-01-05']),
+    );
+  await screen.findByRole('heading', { name: '合成原表' });
+  expect(screen.queryByRole('slider')).toBeNull();
+  expect(screen.queryByRole('img', { name: '命中率按日期排列' })).toBeNull();
+  expect(screen.getByText('5 / 5 条记录')).toBeVisible();
+});
+
+it('preserves numeric-looking values in a v1 chart with no missing metadata', async () => {
+  const state = mount(library + '?view=records');
+  const { tables, as_of, published_at } = history(
+    ['50%', '51%', '52%', '99%'],
+    ['99%'],
+    [],
+  );
+  state.read = () =>
+    Response.json({ version: 1, tables, documents: [], as_of, published_at });
+  const slider = await screen.findByRole('slider', { name: '命中率观察日' });
+  expect(slider).toHaveAttribute('aria-valuetext', '2024-01-04 99%');
+});
+
 it('refuses expired, misaligned or untrusted documents, and closes stale research while keeping reading available', async () => {
   const data = reading();
   for (const invalid of [
@@ -437,6 +585,36 @@ it('agrees with the Finance reference digest and all seven templates, including 
       readIndex([entry({ ...shared, ...change })]),
     ).rejects.toThrow();
 });
+it('separates UTC decision dates, event nanoseconds and rolling pairs in v3 drafts and previews', async () => {
+  mount();
+  await screen.findByText('预填合成模拟');
+  click('预填合成模拟');
+  const editor = within(
+    await screen.findByRole('region', { name: '计划编辑' }),
+  );
+  expect(editor.getByLabelText('训练期（UTC 决策日期数）')).toHaveValue(60);
+  expect(editor.getByLabelText('验证期（UTC 决策日期数）')).toHaveValue(30);
+  expect(editor.getByLabelText(/候选滚动窗口（有效配对数/)).toHaveValue(
+    '2, 5, 10',
+  );
+  expect(editor.getByText(/同一日期只计一次/)).toHaveTextContent(
+    '有效且不重叠的配对',
+  );
+  expect(editor.queryByText(/交易日/)).toBeNull();
+  click('校验并预览');
+  const result = within(
+    await screen.findByRole('region', { name: '已校验的预览' }),
+  );
+  for (const label of [
+    'research.v3',
+    '训练期（UTC 决策日期数）',
+    '验证期（UTC 决策日期数）',
+    '候选滚动窗口（有效配对数）',
+    '事件窗口（纳秒）',
+  ])
+    expect(result.getByText(label)).toBeVisible();
+});
+
 it('shows an event refutation with exact rates and no factor promotion', async () => {
   const state = mount(route);
   state.items = [
@@ -451,6 +629,9 @@ it('shows an event refutation with exact rates and no factor promotion', async (
     ),
   ];
   await screen.findByText('假设被否定');
+  expect(screen.getByText('5 个有效配对 · 已验收')).toBeVisible();
+  expect(screen.queryByText('5 日 · 已验收')).toBeNull();
+  expect(screen.getByText('选中滚动窗口（有效配对数）')).toBeVisible();
   expect(screen.getByText(pairedRate)).toBeVisible();
   expect(screen.getByText('共同失效')).toBeVisible();
   expect(screen.queryByText('Rank IC')).toBeNull();
@@ -590,6 +771,138 @@ it('keeps verified stops and unrelated plans when projections contradict control
     }
   }
 });
+it.each([daily, spec])(
+  'explains the next permitted action for a cancelled $schema plan',
+  async (s) => {
+    const state = mount(route);
+    state.items = [
+      {
+        ...entry(s),
+        state: 'cancelled',
+        revision: 1,
+        actions: [
+          { action: 'cancel', value: 0, created: 1704067200, revision: 1 },
+        ],
+      },
+    ];
+    const note = await screen.findByText(/此版本已取消/);
+    expect(screen.queryByRole('button', { name: '恢复计划' })).toBeNull();
+    if (s.schema === 'research.v3') {
+      expect(note).toHaveTextContent('核准新版本的研究卡');
+      expect(note).not.toHaveTextContent('可复制');
+      expect(screen.queryByText('以此版新建')).toBeNull();
+    } else {
+      expect(note).toHaveTextContent('可复制为新版本');
+      expect(button('以此版新建')).toBeEnabled();
+    }
+  },
+);
+
+it.each([
+  ['cancelled', 'cancelled', '取消已同步'],
+  ['blocked', 'permission', '数据或报告许可不足'],
+  ['review', 'conflict', '证据冲突'],
+])(
+  'retains only the %s diagnosis and control history for a stopped projection',
+  async (status, reason, diagnosis) => {
+    const state = mount(route);
+    state.items = [
+      {
+        ...entry(spec, {
+          ...complete,
+          revision: 1,
+          status,
+          reason,
+          accepted: [],
+          pending: [],
+          report: '',
+          verdict: 'unknown',
+          conflicts: reason === 'conflict' ? 1 : 0,
+        }),
+        state: 'cancelled',
+        revision: 1,
+        actions: [
+          { action: 'cancel', value: 0, created: 1704067200, revision: 1 },
+        ],
+      },
+    ];
+    await screen.findByText(/此版本已取消/);
+    expect(screen.getByText(new RegExp(diagnosis))).toBeVisible();
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(
+      screen.queryByText(/个已验收|未列入本轮|累计尝试|匿名会话|输入覆盖/),
+    ).toBeNull();
+    expect(screen.getByText('版本证据与规范内容')).toBeVisible();
+    expect(screen.getByText('控制历史 · 1')).toBeVisible();
+    expect(screen.getByText('修订 1 · 取消')).toBeInTheDocument();
+  },
+);
+
+async function refreshFactors() {
+  await act(async () => {
+    await client.invalidateQueries({
+      queryKey: ['research', 'web', 'factors'],
+    });
+  });
+}
+
+it.each(['/factors', '/factors?view=screener'])(
+  'requires explicit reselection if a chosen version disappears in %s',
+  async (url) => {
+    const state = mount(url);
+    const factor = (version: string) => ({
+      factor_id: 'synthetic-factor',
+      version,
+      state: 'research',
+      tradable: false,
+      selectable_for_backtest: false,
+      access: {
+        record_local: true,
+        derive_non_display: true,
+        redistribute: false,
+        license: 'synthetic',
+      },
+      details: {
+        kind: 'factor',
+        history: [],
+        data_version: 'dataset-' + version,
+        definition: '定义-' + version,
+        availability_rule: 'session_close',
+        warmup_sessions: '1',
+      },
+    });
+    state.factors = [factor('1'), factor('2')];
+    await screen.findByLabelText('因子版本');
+    change('因子版本', 'synthetic-factor@2');
+    expect(screen.getByLabelText('因子版本')).toHaveValue('synthetic-factor@2');
+    state.factors = [factor('1')];
+    await refreshFactors();
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('option', { name: /synthetic-factor · 2/ }),
+      ).toBeNull(),
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent('所选因子版本已不可用');
+    expect(screen.getByLabelText('因子版本')).toHaveValue('');
+    expect(screen.getByLabelText('因子版本')).toHaveDisplayValue(
+      '请选择可用版本',
+    );
+    expect(screen.getByLabelText('因子版本')).toBeEnabled();
+    expect(screen.queryByText(/定义-[12]/)).toBeNull();
+    change('因子版本', 'synthetic-factor@1');
+    expect(screen.getByLabelText('因子版本')).toHaveValue('synthetic-factor@1');
+    expect(screen.queryByText(/所选因子版本已不可用/)).toBeNull();
+    state.factors = [];
+    await refreshFactors();
+    await waitFor(() =>
+      expect(screen.getByLabelText('因子版本')).toBeDisabled(),
+    );
+    expect(screen.getByLabelText('因子版本')).toHaveDisplayValue(
+      '暂无因子版本',
+    );
+  },
+);
+
 it('follows reviewed daily evidence by exact report digest and factor version in both directions', async () => {
   const state = mount(route);
   state.items = [
@@ -659,7 +972,34 @@ it('follows reviewed daily evidence by exact report digest and factor version in
   await screen.findByText('该版本暂无评价报告。');
   click('核对日线报告');
   await screen.findByText('验收报告');
+  expect(screen.getByText('5 日 · 已验收')).toBeVisible();
   expect(screen.getByText(complete.report)).toBeVisible();
+  await screen.findByText(/查看审核记录/);
+  click(/查看审核记录/);
+  await screen.findByText('study:' + complete.report);
+  state.factors = [state.factors[0]];
+  await refreshFactors();
+  await screen.findByText(/未找到同一因子版本与已批准报告/);
+  expect(screen.getByLabelText('因子版本')).toHaveValue('');
+  expect(screen.getByLabelText('因子版本')).toBeEnabled();
+  expect(
+    screen.queryByRole('option', { name: /synthetic-factor · 1/ }),
+  ).toBeNull();
+  state.factors.push({
+    ...factor,
+    state: 'research',
+    details: { ...factor.details, history: [] },
+  });
+  await refreshFactors();
+  await screen.findByRole('option', { name: /synthetic-factor · 1/ });
+  expect(screen.getByLabelText('因子版本')).toHaveValue('');
+  expect(screen.queryByText('核对日线报告')).toBeNull();
+  fireEvent.click(screen.getByRole('link', { name: '定义与评价' }));
+  expect(screen.getByLabelText('因子版本')).toHaveValue('');
+  expect(screen.queryByText('合成定义')).toBeNull();
+  change('因子版本', 'synthetic-factor@0');
+  expect(screen.getByLabelText('因子版本')).toHaveValue('synthetic-factor@0');
+  expect(screen.getByText('合成定义')).toBeVisible();
   state.factors = [
     { ...factor, version: '2', state: 'observe_only' },
     {

@@ -58,6 +58,7 @@ export default function ResearchLibraryPage() {
     );
   return (
     <LibraryReader
+      key={query.data.version}
       library={query.data}
       selected={link?.entry ?? search.get('view')}
       linked={link?.card}

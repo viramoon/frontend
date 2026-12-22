@@ -10,6 +10,7 @@ import {
   phaseNames,
   reasons,
   allFields,
+  eventStudyFields,
   trendNames,
   utc,
   verdictNames,
@@ -26,6 +27,9 @@ export function Fields({
   spec: StudySpec;
   previous?: StudySpec;
 }) {
+  const labels = spec.schema === 'research.v3' ? eventStudyFields : allFields;
+  const priorLabels =
+    previous?.schema === 'research.v3' ? eventStudyFields : allFields;
   const keys = (Object.keys(allFields) as (keyof typeof allFields)[]).filter(
     (k) => Object.hasOwn(spec, k) || (previous && Object.hasOwn(previous, k)),
   );
@@ -34,14 +38,19 @@ export function Fields({
       {keys.map((k) => {
         const value = fieldText(spec, k);
         const before = previous ? fieldText(previous, k) : null;
-        const changed = before !== null && before !== value;
+        const differentUnit = priorLabels[k] !== labels[k];
+        const changed = before !== null && (before !== value || differentUnit);
         return (
           <div key={k} data-changed={changed || undefined}>
-            <dt>{allFields[k]}</dt>
+            <dt>{labels[k]}</dt>
             <dd>
               {changed && (
                 <>
-                  <del>{before}</del> →{' '}
+                  <del>
+                    {differentUnit && priorLabels[k] + ' '}
+                    {before}
+                  </del>{' '}
+                  →{' '}
                 </>
               )}
               <span>{value}</span>
@@ -97,6 +106,7 @@ function Result({ progress: p }: { progress: StudyProgress }) {
 export function Evidence({ row }: { row: StudyRow }) {
   const p = row.progress;
   const spec = row.plan.spec;
+  const cancelled = row.state === 'cancelled';
   const attempts = p?.attempts;
   const completed = new Set(p?.accepted);
   const scheduled = new Set(p?.pending);
@@ -104,10 +114,18 @@ export function Evidence({ row }: { row: StudyRow }) {
     <>
       <section className="study-block" aria-label="研究进度">
         <div className="study-heading">
-          <h4>参数进度</h4>
+          <h4>{cancelled ? '取消核对' : '参数进度'}</h4>
           <strong>{p ? phaseNames[p.status] : '等待回读'}</strong>
         </div>
-        {p ? (
+        {cancelled ? (
+          p ? (
+            <p>
+              最近同步 {utc(p.synced_at)} · {reasons[p.reason]}
+            </p>
+          ) : (
+            <p>已登记取消，等待本次修订的停止回执。</p>
+          )
+        ) : p ? (
           <>
             <p className="study-small">
               最近同步 {utc(p.synced_at)} · {permissions[p.permission]}
@@ -124,7 +142,7 @@ export function Evidence({ row }: { row: StudyRow }) {
             <div className="study-lags">
               {spec.lookbacks.map((n) => (
                 <span key={n} data-ready={completed.has(n) || undefined}>
-                  {n} 日 ·{' '}
+                  {n} {spec.schema === 'research.v3' ? '个有效配对' : '日'} ·{' '}
                   {completed.has(n)
                     ? '已验收'
                     : scheduled.has(n)
@@ -169,7 +187,7 @@ export function Evidence({ row }: { row: StudyRow }) {
           </p>
         )}
       </section>
-      {p && (
+      {!cancelled && p && (
         <>
           {spec.schema === 'research.v3' ? (
             <EventReport p={p} spec={spec} />
@@ -279,7 +297,10 @@ export function Controls({
   if (terminal)
     return (
       <p className="study-callout">
-        此版本已取消，不能恢复。可复制为新版本并重新验证。
+        此版本已取消，不能恢复。
+        {row.plan.spec.schema === 'research.v3'
+          ? '请先核准新版本的研究卡，再从研究卡预填计划。'
+          : '可复制为新版本并重新验证。'}
       </p>
     );
   return (

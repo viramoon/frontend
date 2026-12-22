@@ -9,6 +9,7 @@ import {
   utcInput,
   utcSeconds,
   studyFields,
+  eventStudyFields,
   type StudyRow,
   type StudyPlan,
   type StudySpec,
@@ -106,8 +107,8 @@ function FormFields({ initial, card }: Pick<Props, 'initial' | 'card'>) {
               {initial.instrument}
             </p>
             <p>
-              窗口 {initial.window_ns} 纳秒 · 延迟 {initial.latency_ns} 纳秒 ·{' '}
-              {initial.visibility} · {initial.verification}
+              事件窗口 {initial.window_ns} 纳秒 · 延迟 {initial.latency_ns} 纳秒
+              · {initial.visibility} · {initial.verification}
             </p>
             <p className="study-small">
               {synthetic
@@ -238,7 +239,9 @@ function FormFields({ initial, card }: Pick<Props, 'initial' | 'card'>) {
         />
       </label>
       <label className="study-wide">
-        候选窗口（从小到大，用逗号分隔）
+        {event
+          ? '候选滚动窗口（有效配对数，从小到大，用逗号分隔）'
+          : '候选窗口（从小到大，用逗号分隔）'}
         <input
           name="lookbacks"
           required
@@ -248,7 +251,7 @@ function FormFields({ initial, card }: Pick<Props, 'initial' | 'card'>) {
       </label>
       {counts.map(([field, min, max]) => (
         <label key={field}>
-          {studyFields[field]}
+          {(event ? eventStudyFields : studyFields)[field]}
           <input
             name={field}
             readOnly={
@@ -300,9 +303,10 @@ function FormFields({ initial, card }: Pick<Props, 'initial' | 'card'>) {
         </select>
       </label>
       <p className="study-small study-wide">
-        训练期至少比最大窗口多 3
-        个交易日。候选总数不得超过窗口数。合成数据的训练和验证合计至多 117
-        个交易日。预算含一次最终复算。
+        {event
+          ? '事件计划 research.v3 按 UTC 决策日期切分训练和验证，同一日期只计一次。滚动窗口按有效且不重叠的配对计数。声明要求 train ≥ max(lookbacks) + 3。合成输入的训练和验证合计至多 117 个 UTC 决策日期。'
+          : '日线计划 research.v2 的训练期至少比最大窗口多 3 个交易日。合成数据的训练和验证合计至多 117 个交易日。'}
+        候选总数不得超过窗口数。预算含一次最终复算。
       </p>
     </div>
   );

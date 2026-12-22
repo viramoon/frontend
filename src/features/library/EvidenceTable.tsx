@@ -4,13 +4,13 @@ import type {
   LibraryTable,
   LibraryColumn,
 } from '../../api/generated/types.gen';
-import { region } from '../../api/libraryWeb';
+import { missingCell, region } from '../../api/libraryWeb';
 import { RateHistory } from './RateHistory';
 
 const size = 15;
 
 function Cell({ value, column }: { value: string; column?: LibraryColumn }) {
-  if (!value.trim() || column?.missing.includes(value))
+  if (missingCell(value, column))
     return (
       <span className="lib-empty">
         {value.trim() ? value : '—'}
@@ -175,7 +175,8 @@ function Records({
   );
 }
 
-function day(s: string) {
+function day(s: string, column?: LibraryColumn) {
+  if (missingCell(s, column)) return '';
   return /^\d{4}-\d{2}-\d{2}/.exec(s)?.[0] ?? '';
 }
 
@@ -212,14 +213,8 @@ export function EvidenceTable({
       if (line && String(positions.get(row)) !== line) return false;
       if (category && row[group] !== category) return false;
       if (from || until) {
-        const d = day(row[date]);
-        if (
-          !d ||
-          source?.columns[date].missing.includes(row[date]) ||
-          (from && d < from) ||
-          (until && d > until)
-        )
-          return false;
+        const d = day(row[date], source?.columns[date]);
+        if (!d || (from && d < from) || (until && d > until)) return false;
       }
       if (!terms.length) return true;
       const haystack = row.join(' ').toLowerCase();
@@ -227,7 +222,9 @@ export function EvidenceTable({
     });
     if (date >= 0)
       filtered.sort((a, b) => {
-        const missing = Number(!day(a[date])) - Number(!day(b[date]));
+        const column = source?.columns[date];
+        const missing =
+          Number(!day(a[date], column)) - Number(!day(b[date], column));
         return missing || (ascending ? 1 : -1) * a[date].localeCompare(b[date]);
       });
     return filtered;
@@ -334,7 +331,13 @@ export function EvidenceTable({
       ) : (
         <>
           {date >= 0 && (
-            <RateHistory table={table} rows={rows} date={date} group={group} />
+            <RateHistory
+              table={table}
+              rows={rows}
+              date={date}
+              group={group}
+              columns={source?.columns}
+            />
           )}
           <Records
             key={filters}

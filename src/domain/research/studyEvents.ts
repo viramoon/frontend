@@ -44,7 +44,7 @@ export const eventFields = {
   visibility: '可见口径',
   source_id: '匿名来源',
   instrument: '标的',
-  window_ns: '窗口（纳秒）',
+  window_ns: '事件窗口（纳秒）',
   latency_ns: '延迟（纳秒）',
   timezone: '时区',
   baseline: '配对基准',
