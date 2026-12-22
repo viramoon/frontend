@@ -6,6 +6,7 @@ import type {
 } from '../../api/generated/types.gen';
 import { missingCell, region } from '../../api/libraryWeb';
 import { RateHistory } from './RateHistory';
+import { choiceLabels, observationDay } from './tableValues';
 
 const size = 15;
 
@@ -175,11 +176,6 @@ function Records({
   );
 }
 
-function day(s: string, column?: LibraryColumn) {
-  if (missingCell(s, column)) return '';
-  return /^\d{4}-\d{2}-\d{2}/.exec(s)?.[0] ?? '';
-}
-
 export function EvidenceTable({
   table,
   source,
@@ -207,13 +203,30 @@ export function EvidenceTable({
         : [...new Set(table.rows.map((row) => row[group]).filter(Boolean))],
     [table, group],
   );
+  const categoryLabels = useMemo(
+    () => choiceLabels(categories, '类别'),
+    [categories],
+  );
+  // Parse each distinct source value once for sorting, filtering and plots.
+  // Invalid values remain visible without a range and sort after real days.
+  const days = useMemo(() => {
+    const parsed = new Map<string, string | undefined>();
+    if (date >= 0) {
+      for (const row of table.rows) {
+        const raw = row[date];
+        if (!parsed.has(raw))
+          parsed.set(raw, observationDay(raw, source?.columns[date]));
+      }
+    }
+    return parsed;
+  }, [table, date, source]);
   const rows = useMemo(() => {
     const terms = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
     const filtered = table.rows.filter((row) => {
       if (line && String(positions.get(row)) !== line) return false;
-      if (category && row[group] !== category) return false;
-      if (from || until) {
-        const d = day(row[date], source?.columns[date]);
+      if (group >= 0 && category && row[group] !== category) return false;
+      if (date >= 0 && (from || until)) {
+        const d = days.get(row[date]);
         if (!d || (from && d < from) || (until && d > until)) return false;
       }
       if (!terms.length) return true;
@@ -222,10 +235,13 @@ export function EvidenceTable({
     });
     if (date >= 0)
       filtered.sort((a, b) => {
-        const column = source?.columns[date];
-        const missing =
-          Number(!day(a[date], column)) - Number(!day(b[date], column));
-        return missing || (ascending ? 1 : -1) * a[date].localeCompare(b[date]);
+        const left = days.get(a[date]);
+        const right = days.get(b[date]);
+        if (!left || !right) return Number(!left) - Number(!right);
+        return (
+          (ascending ? 1 : -1) *
+          (left.localeCompare(right) || a[date].localeCompare(b[date]))
+        );
       });
     return filtered;
   }, [
@@ -239,7 +255,7 @@ export function EvidenceTable({
     ascending,
     line,
     positions,
-    source,
+    days,
   ]);
   const reset = () => {
     setQuery('');
@@ -293,8 +309,10 @@ export function EvidenceTable({
               onChange={(e) => setCategory(e.target.value)}
             >
               <option value="">全部</option>
-              {categories.map((c) => (
-                <option key={c}>{c}</option>
+              {categories.map((c, i) => (
+                <option key={c} value={c}>
+                  {categoryLabels[i]}
+                </option>
               ))}
             </select>
           </label>
@@ -336,6 +354,7 @@ export function EvidenceTable({
               rows={rows}
               date={date}
               group={group}
+              days={days}
               columns={source?.columns}
             />
           )}

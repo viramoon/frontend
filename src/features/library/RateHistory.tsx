@@ -5,7 +5,7 @@ import type {
 } from '../../api/generated/types.gen';
 import { missingCell } from '../../api/libraryWeb';
 import { compareDecimals } from '../../domain/decimal';
-import { sessionDate } from '../../domain/sessionDate';
+import { choiceLabels } from './tableValues';
 
 type Point = { day: string; value: string; percent: number };
 function Plot({ points, name }: { points: Point[]; name: string }) {
@@ -105,26 +105,19 @@ function percent(value: string, declared: boolean) {
   return Number(raw);
 }
 
-// A display date column may contain timestamps in text cells, but an
-// identifier or an arbitrary suffix is not an observation. Keep the stated
-// calendar day, including when the offset would put it on another UTC day.
-const displayDate =
-  /^(\d{4}-\d{2}-\d{2})(?:[T ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)?)?$/i;
-function observationDay(value: string, column?: LibraryColumn) {
-  if (column && column.kind !== 'text' && column.kind !== 'date') return;
-  const day = column?.kind === 'date' ? value : displayDate.exec(value)?.[1];
-  return day && !day.startsWith('0000') && sessionDate(day) ? day : undefined;
-}
-
 type Series = {
   table: LibraryTable;
   rows: string[][];
   date: number;
   group: number;
+  days: ReadonlyMap<string, string | undefined>;
   columns?: LibraryColumn[];
 };
 
-function trend({ table, rows, date, group, columns }: Series, name: string) {
+function trend(
+  { table, rows, date, group, columns, days }: Series,
+  name: string,
+) {
   const index = table.columns.indexOf(name);
   // Missing markers apply to the source text, before trimming a rate or
   // extracting a day. An ISO date or an ordinary percent can be a marker.
@@ -148,7 +141,7 @@ function trend({ table, rows, date, group, columns }: Series, name: string) {
   for (const row of observations) {
     const value = columns ? row[index] : row[index].trim();
     if (!value) continue;
-    const day = observationDay(row[date], columns?.[date]);
+    const day = days.get(row[date]);
     if (!day) return '观察日期无效，请核对原表。';
     if (seen.has(day)) return '观察日期重复，请缩小筛选范围或核对原表。';
     seen.add(day);
@@ -171,6 +164,7 @@ export function RateHistory(series: Series) {
       (!columns || (columns[i].kind === 'percent' && columns[i].unit === '%')),
   );
   if (!measures.length) return null;
+  const labels = choiceLabels(measures, '指标');
   const name = measures.includes(column) ? column : measures[0];
   // A selected metric can be sparse or invalid even when others are usable.
   // Validate that one series independently and keep the selector mounted.
@@ -180,8 +174,10 @@ export function RateHistory(series: Series) {
       <label>
         走势指标
         <select value={name} onChange={(e) => setColumn(e.target.value)}>
-          {measures.map((m) => (
-            <option key={m}>{m}</option>
+          {measures.map((m, i) => (
+            <option key={m} value={m}>
+              {labels[i]}
+            </option>
           ))}
         </select>
       </label>
@@ -200,7 +196,7 @@ export function RateHistory(series: Series) {
               result.category,
             ].join('/')}
             points={result.points}
-            name={name}
+            name={labels[measures.indexOf(name)]}
           />
           <small>按有值的观察日等距排列。拖动滑块或按方向键查看数值。</small>
         </>

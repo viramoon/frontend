@@ -59,6 +59,153 @@ async function fit(page) {
   assert.deepEqual(overflow.buttons, []);
 }
 
+test('literal table choices survive keyboard navigation and same-second replacements reset obsolete filters', async () => {
+  const { literalTable } = await import('../src/testing/studyFixture.ts');
+  const browser = await chromium.launch({
+    ...(process.env.CHROME_BIN
+      ? { executablePath: process.env.CHROME_BIN }
+      : { channel: 'chrome' }),
+    args: ['--host-resolver-rules=MAP * ~NOTFOUND', '--no-proxy-server'],
+  });
+  try {
+    for (const [width, version] of [
+      [320, 1],
+      [320, 2],
+      [1280, 1],
+      [1280, 2],
+    ]) {
+      const context = await browser.newContext({
+        viewport: { width, height: 880 },
+        serviceWorkers: 'block',
+        acceptDownloads: false,
+      });
+      const problems = [];
+      let data = literalTable();
+      await context.routeWebSocket('**/*', async (s) => {
+        problems.push('socket');
+        await s.close();
+      });
+      await context.route('**/*', async (route) => {
+        const request = route.request();
+        const { origin: host, pathname } = new URL(request.url());
+        if (host === origin && request.method() === 'GET') {
+          if (assets.has(pathname) || pathname === '/research-library')
+            return route.fulfill(
+              assets.get(pathname) ?? assets.get('/strategies'),
+            );
+          if (pathname === '/api/v1/me/capabilities')
+            return route.fulfill({
+              json: {
+                subject: 'admin',
+                products: ['strategy_research'],
+                csrf_token: 'synthetic',
+              },
+            });
+          if (pathname === '/api/v1/research/library') {
+            const { tables, as_of, published_at } = data;
+            return route.fulfill({
+              json:
+                version === 1
+                  ? { version, tables, as_of, published_at, documents: [] }
+                  : data,
+            });
+          }
+          if (
+            [
+              '/favicon.ico',
+              '/api/v1/system/status',
+              '/api/v1/backtests/sample',
+            ].includes(pathname)
+          )
+            return route.fulfill({ status: 404 });
+        }
+        problems.push('unexpected');
+        return route.abort();
+      });
+      const page = await context.newPage();
+      page.setDefaultTimeout(5000);
+      page.on('pageerror', () => problems.push('pageerror'));
+      await page.goto(origin + '/research-library?view=records');
+      const category = page.getByRole('combobox', {
+        name: '类别',
+        exact: true,
+      });
+      const metric = page.getByLabel('走势指标');
+      const slider = page.getByRole('slider');
+      const shown = () => slider.getAttribute('aria-valuetext');
+      await category.press('ArrowDown');
+      assert.equal(await shown(), '2024-03-04 99%');
+      await category.press('ArrowDown');
+      assert.equal(await category.inputValue(), 'Beta ');
+      assert.equal(await shown(), '2024-03-04 23%');
+      await metric.press('ArrowDown');
+      assert.equal(await metric.inputValue(), '近月  覆盖率');
+      assert.equal(await shown(), '2024-03-04 37%');
+      await metric.press('ArrowDown');
+      assert.equal(await metric.inputValue(), '近月 覆盖率');
+      assert.equal(await shown(), '2024-03-04 47%');
+      await metric.selectOption({ index: 1 });
+      assert.equal(await shown(), '2024-03-04 37%');
+      await page.getByLabel('日期起').fill('2024-03-02');
+      await page.getByText('2 / 8 条记录').waitFor();
+      const reread = page.getByRole('button', { name: '重新读取' });
+      data = literalTable();
+      data.tables[0].date_column = null;
+      data.tables[0].category_column = null;
+      data.sources[1].revision = 'r13';
+      data.sources[1].digest = 'a'.repeat(64);
+      data.cards[0].version++;
+      data.cards[0].card_digest = 'b'.repeat(64);
+      await reread.click();
+      await page.getByText('8 / 8 条记录').waitFor();
+      assert.equal(await category.count(), 0);
+      assert.equal(await slider.count(), 0);
+      data = literalTable();
+      await reread.click();
+      await category.waitFor();
+      assert.equal(await category.inputValue(), '');
+      assert.equal(await page.getByLabel('日期起').inputValue(), '');
+      assert.equal(await metric.inputValue(), '命中率');
+      data = literalTable();
+      data.sources[1].locator = 'B5:I10@4';
+      data.tables[0].rows.length = 6;
+      data.tables[0].rows.forEach((row) => {
+        row[1] = 'Beta ';
+      });
+      data.tables[0].rows[3][0] += 'T23:15:00-05:00';
+      data.tables[0].rows[4][0] = '2024-02-30';
+      data.tables[0].rows[5][0] = '2024-03-05备注';
+      await reread.click();
+      await page.getByText('6 / 6 条记录').waitFor();
+      await category.press('ArrowDown');
+      assert.equal(await category.inputValue(), 'Beta ');
+      await page.getByText('6 / 6 条记录').waitFor();
+      await page.getByLabel('日期起').fill('2024-02-29');
+      await page.getByLabel('日期止').fill('2024-03-04');
+      await page.getByText('4 / 6 条记录').waitFor();
+      assert.equal(await slider.getAttribute('max'), '3');
+      await page.getByLabel('日期止').fill('2024-03-05');
+      await page.getByLabel('日期起').fill('2024-03-05');
+      await page.getByText('没有匹配记录。').waitFor();
+      await page.getByRole('button', { name: '重置', exact: true }).click();
+      await page.getByText('6 / 6 条记录').waitFor();
+      assert.equal(
+        await page
+          .locator('html')
+          .evaluate(
+            (root) =>
+              root.scrollWidth <= root.ownerDocument.defaultView.innerWidth + 1,
+          ),
+        true,
+      );
+      assert.deepEqual(problems, []);
+      await context.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
 test('study drafts and their readback fit a phone and desktop, with keyboard-only confirmation', async () => {
   const browser = await chromium.launch({
     ...(process.env.CHROME_BIN

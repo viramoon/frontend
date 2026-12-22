@@ -20,7 +20,13 @@ import { AppRoutes } from '../app/routes/AppRoutes';
 import { webResearch } from '../api/researchWeb';
 import { studiesWeb } from '../api/studiesWeb';
 import { readLibrary } from '../api/libraryWeb';
-import { reading, observation, marker, pairedRate } from './studyFixture';
+import {
+  reading,
+  literalTable,
+  observation,
+  marker,
+  pairedRate,
+} from './studyFixture';
 import { freshExample } from '../domain/research/studies';
 import { libraryKey } from '../hooks/useResearchLibrary';
 
@@ -467,6 +473,270 @@ it('keeps the displayed day of valid text timestamps, including an offset crossi
     '2024-01-04 53%',
   );
 });
+
+function asVersion(data: ReturnType<typeof reading>, version: number) {
+  const { tables, as_of, published_at } = data;
+  return version === 1
+    ? { version, tables, as_of, published_at, documents: [] }
+    : data;
+}
+
+it('distinguishes tabs, literal symbols, reserved categories and generated labels without changing raw values', async () => {
+  const state = mount(library + '?view=records');
+  const data = literalTable();
+  const groups = [
+    '全部',
+    '全部（原表值）',
+    'A\tB',
+    'A B',
+    '␠',
+    '⟨U+2420⟩',
+    '类别 1 · 全部',
+    'A\nB',
+  ];
+  data.tables[0].rows.forEach((row, i) => {
+    row[1] = groups[i];
+  });
+  const metrics = ['命中率␠', '命中率⟨U+2420⟩', '命中率\t'];
+  metrics.forEach((name, i) => {
+    data.tables[0].columns[i + 2] = name;
+    data.sources[1].columns[i + 2].name = name;
+    data.sources[1].columns[i + 2].label = name;
+  });
+  state.read = () => Response.json(data);
+  await screen.findByRole('heading', { name: '合成原表' });
+  const options = (name: string) =>
+    within(screen.getByLabelText(name)).getAllByRole('option');
+  for (const [name, values] of [
+    ['类别', ['', ...groups]],
+    ['走势指标', metrics],
+  ] as const) {
+    const all = options(name);
+    expect(new Set(all.map((o) => o.textContent)).size).toBe(values.length);
+    values.forEach((v, i) => expect(all[i]).toHaveValue(v));
+  }
+  expect(options('类别')[3]).toHaveTextContent('A⇥B');
+  expect(options('类别')[8]).toHaveTextContent('A↵B');
+  change('类别', 'A\tB');
+  expect(screen.getByText('1 / 8 条记录')).toBeVisible();
+  expect(button('展开原表第 7 行')).toBeVisible();
+});
+
+it('keeps the precise linked card across equivalent rereads and stops at a changed reference', async () => {
+  const state = mount(route);
+  state.items = [entry(spec)];
+  state.read = () => Response.json(literalTable());
+  fireEvent.click(await screen.findByRole('button', { name: /回到原表/ }));
+  await screen.findByRole('heading', { name: '合成原表' });
+  change('日期起', '2024-03-04');
+  const refreshed = literalTable();
+  refreshed.valid_until = '2099-03-02T00:00:00Z';
+  state.read = () => Response.json(refreshed);
+  click('重新读取');
+  await screen.findByText('8 / 8 条记录');
+  expect(screen.getByRole('heading', { name: '合成原表' })).toBeVisible();
+  expect(screen.getByText('合成假设是否成立')).toBeVisible();
+  expect(screen.getByLabelText('日期起')).toHaveValue('');
+  state.read = () =>
+    Response.json({
+      ...refreshed,
+      cards: [{ ...card, version: 4, card_digest: '7'.repeat(64) }],
+    });
+  click('重新读取');
+  await screen.findByText(/不会替换为其他版本/);
+  expect(screen.queryByText('合成假设是否成立')).toBeNull();
+  expect(screen.queryByLabelText('日期起')).toBeNull();
+});
+
+it('clears local filters and retains the selected table on a one-second publication change', async () => {
+  const state = mount(library + '?view=records');
+  const data = literalTable();
+  state.read = () => Response.json(data);
+  await screen.findByRole('heading', { name: '合成原表' });
+  change('检索全部资料', '合成原表');
+  change('日期起', '2024-03-04');
+  state.read = () =>
+    Response.json({ ...data, published_at: '2024-03-07T00:00:01Z' });
+  click('重新读取');
+  await screen.findByText('8 / 8 条记录');
+  expect(screen.getByRole('heading', { name: '合成原表' })).toBeVisible();
+  expect(screen.getByLabelText('检索全部资料')).toHaveValue('');
+  expect(screen.getByLabelText('日期起')).toHaveValue('');
+});
+
+it.each([1, 2])(
+  'keeps whitespace-distinct category and metric labels selectable in v%s',
+  async (version) => {
+    const state = mount(library + '?view=records');
+    state.read = () => Response.json(asVersion(literalTable(), version));
+    await screen.findByRole('heading', { name: '合成原表' });
+    const group = within(screen.getByLabelText('类别'));
+    const measures = within(screen.getByLabelText('走势指标'));
+    expect(group.getByRole('option', { name: /^Beta$/ })).toHaveValue('Beta');
+    expect(group.getByRole('option', { name: 'Beta␠' })).toHaveValue('Beta ');
+    expect(measures.getByRole('option', { name: '近月␠␠覆盖率' })).toHaveValue(
+      '近月  覆盖率',
+    );
+    change('类别', 'Beta');
+    expect(screen.getByRole('slider')).toHaveAttribute(
+      'aria-valuetext',
+      '2024-03-04 99%',
+    );
+    change('类别', 'Beta ');
+    expect(screen.getByText('4 / 8 条记录')).toBeVisible();
+    expect(screen.getByRole('slider')).toHaveAttribute(
+      'aria-valuetext',
+      '2024-03-04 23%',
+    );
+    change('走势指标', '近月  覆盖率');
+    expect(screen.getByRole('slider')).toHaveAttribute(
+      'aria-valuetext',
+      '2024-03-04 37%',
+    );
+    change('走势指标', '近月 覆盖率');
+    expect(screen.getByRole('slider')).toHaveAttribute(
+      'aria-valuetext',
+      '2024-03-04 47%',
+    );
+  },
+);
+
+it.each([1, 2])(
+  'uses the same real days in v%s ordering, inclusive filters and rate charts',
+  async (version) => {
+    const state = mount(library + '?view=records');
+    const data = history(['50%', '51%', '52%', '53%', '54%', '55%'], [], []);
+    data.sources[1].columns[0].kind = 'text';
+    data.as_of = '2024-03-06';
+    data.published_at = '2024-03-07T00:00:00Z';
+    [
+      '2024-02-29',
+      '2024-03-01',
+      '2024-03-02 10:30',
+      '2024-03-04T23:45:00-08:00',
+      '2024-02-30',
+      '2024-03-05备注',
+    ].forEach((v, i) => {
+      data.tables[0].rows[i][0] = v;
+    });
+    state.read = () => Response.json(asVersion(data, version));
+    await screen.findByRole('heading', { name: '合成原表' });
+    expect(screen.getByText('6 / 6 条记录')).toBeVisible();
+    expect(screen.getByText('2024-03-05备注')).toBeInTheDocument();
+    expect(screen.queryByRole('slider')).toBeNull();
+    const body = within(
+      screen.getByRole('region', { name: '合成原表明细' }),
+    ).getAllByRole('row');
+    expect(body[1]).toHaveTextContent('2024-03-04T23:45:00-08:00');
+    change('日期起', '2024-03-05');
+    change('日期止', '2024-03-05');
+    expect(screen.getByText('没有匹配记录。')).toBeVisible();
+    change('日期起', '2024-02-29');
+    change('日期止', '2024-03-04');
+    expect(screen.getByText('4 / 6 条记录')).toBeVisible();
+    expect(screen.queryByText('2024-02-30')).toBeNull();
+    expect(screen.getByRole('slider')).toHaveAttribute(
+      'aria-valuetext',
+      '2024-03-04 53%',
+    );
+    change('日期起', '2024-03-04');
+    expect(screen.getByText('1 / 6 条记录')).toBeVisible();
+    click('重置');
+    expect(screen.getByText('6 / 6 条记录')).toBeVisible();
+  },
+);
+
+it.each([1, 2])(
+  'resets v%s table filters on same-second replacement and rollback while preserving identical refetches',
+  async (version) => {
+    const state = mount(library + '?view=records');
+    const original = literalTable();
+    const replacement = literalTable();
+    replacement.tables[0].title = '替换原表';
+    replacement.sources[1].revision = 'r13';
+    replacement.sources[1].digest = 'a'.repeat(64);
+    replacement.cards[0].version++;
+    replacement.cards[0].card_digest = 'b'.repeat(64);
+    state.read = () => Response.json(asVersion(original, version));
+    await screen.findByRole('heading', { name: '合成原表' });
+    change('类别', 'Beta');
+    change('日期起', '2024-03-02');
+    change('走势指标', '近月 覆盖率');
+    await act(async () => {
+      await client.refetchQueries({ queryKey: libraryKey });
+    });
+    expect(screen.getByText('2 / 8 条记录')).toBeVisible();
+    expect(screen.getByLabelText('走势指标')).toHaveValue('近月 覆盖率');
+    const next = asVersion(replacement, version);
+    state.read = () =>
+      Response.json({
+        ...next,
+        tables: [
+          {
+            ...next.tables[0],
+            date_column: undefined,
+            category_column: undefined,
+          },
+        ],
+      });
+    click('重新读取');
+    await screen.findByRole('heading', { name: '替换原表' });
+    expect(screen.getByText('8 / 8 条记录')).toBeVisible();
+    expect(screen.queryByLabelText('类别')).toBeNull();
+    expect(screen.queryByLabelText('日期起')).toBeNull();
+    expect(screen.queryByLabelText('走势指标')).toBeNull();
+    change('查找记录', 'filter-to-clear');
+    state.read = () => Response.json(asVersion(original, version));
+    click('重新读取');
+    await screen.findByRole('heading', { name: '合成原表' });
+    expect(screen.getByText('8 / 8 条记录')).toBeVisible();
+    expect(screen.getByLabelText('查找记录')).toHaveValue('');
+    expect(screen.getByLabelText('日期起')).toHaveValue('');
+    expect(screen.getByLabelText('类别')).toHaveValue('');
+    expect(screen.getByLabelText('走势指标')).toHaveValue('命中率');
+  },
+);
+
+it.each([1, 2])(
+  'never indexes a removed date column on a v%s replacement with the same ID and time',
+  async (version) => {
+    const state = mount(library + '?view=records');
+    const data = asVersion(literalTable(), version);
+    state.read = () => Response.json(data);
+    await screen.findByRole('heading', { name: '合成原表' });
+    change('日期起', '2024-03-04');
+    expect(screen.getByText('2 / 8 条记录')).toBeVisible();
+    state.read = () =>
+      Response.json({
+        ...data,
+        tables: [{ ...data.tables[0], date_column: undefined }],
+      });
+    click('重新读取');
+    await waitFor(() => expect(screen.queryByLabelText('日期起')).toBeNull());
+    expect(screen.getByText('8 / 8 条记录')).toBeVisible();
+    expect(screen.getByLabelText('类别')).toHaveValue('');
+  },
+);
+
+it.each([1, 2])(
+  'drops a hidden category filter on v%s refresh without a new publication second',
+  async (version) => {
+    const state = mount(library + '?view=records');
+    const data = asVersion(literalTable(), version);
+    state.read = () => Response.json(data);
+    await screen.findByRole('heading', { name: '合成原表' });
+    change('类别', 'Beta');
+    expect(screen.getByText('4 / 8 条记录')).toBeVisible();
+    state.read = () =>
+      Response.json({
+        ...data,
+        tables: [{ ...data.tables[0], category_column: undefined }],
+      });
+    click('重新读取');
+    await waitFor(() => expect(screen.queryByLabelText('类别')).toBeNull());
+    expect(screen.getByText('8 / 8 条记录')).toBeVisible();
+  },
+);
 
 it('resets hidden reading filters when a refresh switches schemas in either direction', async () => {
   const state = mount();

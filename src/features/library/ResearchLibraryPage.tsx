@@ -1,9 +1,22 @@
 import { useSearchParams } from 'react-router-dom';
+import type { ResearchLibrary } from '../../api/generated/types.gen';
 import { useResearchLibrary } from '../../hooks/useResearchLibrary';
 import { useStudyLink } from '../../hooks/useStudyLink';
 import { sameCard } from '../../api/studyCards';
 import { requestStatus } from '../../api/adminWeb';
 import { LibraryReader } from './LibraryReader';
+
+// Web publishes to whole seconds and restores archived timestamps on rollback.
+// Query structurally shares unchanged snapshots. Rebuild the reader only when
+// the verified object actually changes. No private data is kept alive by keys.
+const snapshots = new WeakMap<ResearchLibrary, number>();
+let serial = 0;
+function snapshotKey(library: ResearchLibrary) {
+  const existing = snapshots.get(library);
+  if (existing !== undefined) return existing;
+  snapshots.set(library, ++serial);
+  return serial;
+}
 
 export default function ResearchLibraryPage() {
   const [search, setSearch] = useSearchParams();
@@ -58,7 +71,7 @@ export default function ResearchLibraryPage() {
     );
   return (
     <LibraryReader
-      key={query.data.version}
+      key={snapshotKey(query.data)}
       library={query.data}
       selected={link?.entry ?? search.get('view')}
       linked={link?.card}

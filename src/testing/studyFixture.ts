@@ -130,6 +130,39 @@ export function reading() {
     cards: [{ ...card, study_scope: mapping, study_ready: true }],
   };
 }
+// Two category values and two rate names differ only in ASCII whitespace.
+export function literalTable() {
+  const data = reading();
+  data.as_of = '2024-03-06';
+  data.published_at = '2024-03-07T00:00:00Z';
+  const table = data.tables[0];
+  const source = data.sources[1];
+  source.columns[0].kind = 'text';
+  source.locator = 'B5:I12@4';
+  ['命中率', '近月  覆盖率', '近月 覆盖率'].forEach((name, i) => {
+    table.columns[2 + i] = name;
+    source.columns[2 + i] = {
+      name,
+      label: name,
+      kind: 'percent',
+      unit: '%',
+      zone: '',
+      missing: [''],
+    };
+  });
+  const days = ['2024-02-29', '2024-03-01', '2024-03-02', '2024-03-04'];
+  table.rows = Array.from({ length: 8 }, (_, i) => {
+    const row = [...table.rows[0]];
+    row[0] = days[i % 4];
+    row[1] = i < 4 ? 'Beta' : 'Beta ';
+    row[2] = i < 4 ? '99%' : 16 + i + '%';
+    row[3] = 30 + i + '%';
+    row[4] = 40 + i + '%';
+    return row;
+  });
+  return data;
+}
+
 export function observation() {
   return {
     chosen_lag: 5,

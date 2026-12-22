@@ -6,6 +6,7 @@ import type {
   ResearchLibrary,
 } from '../../api/generated/types.gen';
 import { EvidenceTable } from './EvidenceTable';
+import { choiceLabels } from './tableValues';
 import { Article } from './LibraryArticle';
 import { ResearchCard, Source, roles } from './ResearchCards';
 import { sameCard, type CardRef } from '../../api/studyCards';
@@ -130,6 +131,13 @@ export function LibraryReader({
   }, [library, filter, role]);
 
   const active = entries.find((t) => t.id === selected) ?? entries[0];
+  const titles = useMemo(() => {
+    const labels = choiceLabels(
+      entries.map((t) => t.title),
+      '条目',
+    );
+    return new Map(entries.map((t, i) => [t.id, labels[i]]));
+  }, [entries]);
   const content = useRef<HTMLDivElement>(null);
   function open(id: string) {
     setFilter('');
@@ -227,7 +235,7 @@ export function LibraryReader({
                           onClick={() => open(t.id)}
                         >
                           <span>
-                            {t.title}
+                            {titles.get(t.id)}
                             {library.version === 2 && (
                               <small>
                                 {
@@ -261,7 +269,7 @@ export function LibraryReader({
                         .filter((t) => t.kind === k)
                         .map((t) => (
                           <option key={t.id} value={t.id}>
-                            {t.title}{' '}
+                            {titles.get(t.id)}{' '}
                             {
                               library.sources?.find((s) => s.entry_id === t.id)
                                 ?.locator
@@ -279,7 +287,7 @@ export function LibraryReader({
                 library={library}
                 open={open}
                 linked={linked}
-                key={active.id + '/' + library.published_at}
+                key={active.id}
               />
             </div>
           </div>
