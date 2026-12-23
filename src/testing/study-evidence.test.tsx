@@ -18,7 +18,7 @@ import {
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../app/routes/AppRoutes';
 import { webResearch } from '../api/researchWeb';
-import { studiesWeb } from '../api/studiesWeb';
+import { InvalidStudyResponse, studiesWeb } from '../api/studiesWeb';
 import { readLibrary } from '../api/libraryWeb';
 import {
   reading,
@@ -1110,6 +1110,171 @@ it('shows an event refutation with exact rates and no factor promotion', async (
   expect(screen.queryByText('Rank IC')).toBeNull();
   expect(screen.queryByText('日线因子复核')).toBeNull();
 });
+
+const intraday = {
+  ...spec,
+  template: 'intraday-direction-v1',
+  category: 'intraday',
+  baseline: 'matched-direction-v1',
+  cost_bps: '100.0000000000000001',
+  snapshot: '9'.repeat(64),
+};
+const paired = {
+  ...observation(),
+  chosen_lag: 2,
+  at_boundary: true,
+  excluded: 0,
+  overlapping: 0,
+  exclusions: {},
+};
+
+// Two identical non-overlapping observations at the fee boundary. Reference
+// values use the exact signed price difference before rounding to 34 digits.
+// With just the first observation, the mean alone determines the verdict.
+it.each([
+  // Mean after fees, signal and baseline hit rates, rolling difference, verdict.
+  ['1.000000000000000001000000000000000E-38', '1', '0', '1', 'inconclusive'],
+  ['-0.02000000000000000002000000000000000', '0', '1', '-1', 'rejected'],
+  ['-1.010101010101010100999897969594939E-40', '0', '0', '0', 'rejected'],
+  ['0E-16', '0', '0', '0', 'rejected'],
+  ['0E-38', '0', '0', '0', 'rejected'],
+  ['1.010101010101009998979695949392929E-54', '1', '0', '1', 'inconclusive'],
+  ['-1.010101010101010203040506070809111E-54', '0', '0', '0', 'rejected'],
+])(
+  'reads the original intraday mean %s and checks both full and short holdouts',
+  async (mean_net_return, hit_rate, baseline_rate, score, verdict) => {
+    function result(evaluated: number) {
+      const event_finding = {
+        ...paired,
+        evaluated,
+        hit_rate,
+        baseline_rate,
+        joint_misses: hit_rate === '0' && baseline_rate === '0' ? evaluated : 0,
+        mean_net_return,
+        score: evaluated === 1 ? null : score,
+      };
+      return {
+        ...complete,
+        permission: 'report_approved',
+        verdict,
+        event_finding,
+      };
+    }
+    for (const evaluated of [1, 2]) {
+      const progress = result(evaluated);
+      const [row] = await readIndex([entry(intraday, progress)]);
+      expect(row.plan.spec).toEqual(intraday);
+      expect(row.progress).toEqual(progress);
+      const opposite = verdict === 'rejected' ? 'inconclusive' : 'rejected';
+      await expect(
+        readIndex([entry(intraday, { ...progress, verdict: opposite })]),
+      ).rejects.toThrow(InvalidStudyResponse);
+    }
+    const state = mount(route);
+    state.items = [entry(intraday, result(1))];
+    const report = within(
+      await screen.findByRole('region', { name: '事件验收报告' }),
+    );
+    expect(report.getByText('观察不足，未评分')).toBeVisible();
+    expect(
+      report.getByText('平均费后收益').nextElementSibling?.textContent,
+    ).toBe(mean_net_return);
+    expect(
+      report.getByText(verdict === 'rejected' ? '假设被否定' : '证据不足'),
+    ).toBeVisible();
+  },
+);
+
+it('keeps exact rates and costs from a mapped card to the report, then retires it on cancellation', async () => {
+  const state = mount();
+  const data = reading();
+  const mapped = data.cards[0];
+  mapped.cost_bps = intraday.cost_bps;
+  mapped.template = intraday.template;
+  mapped.baseline = intraday.baseline;
+  mapped.study_scope.baseline = intraday.baseline;
+  mapped.study_scope.category = intraday.category;
+  state.read = () => Response.json(data);
+  await screen.findByText('预填真实研究计划');
+  click('预填真实研究计划');
+  const cost = await screen.findByLabelText('成本（基点）');
+  expect(cost).toHaveValue(intraday.cost_bps);
+  expect(cost).toHaveAttribute('readonly');
+  change('快照摘要', intraday.snapshot);
+  click('校验并预览');
+  const preview = await screen.findByRole('region', { name: '已校验的预览' });
+  expect(within(preview).getByText(intraday.cost_bps)).toBeVisible();
+  expect(JSON.parse(state.previews[0])).toEqual({
+    ...intraday,
+    expires_at: expect.any(Number),
+  });
+  fireEvent.click(screen.getByRole('checkbox', { name: /本人已核对/ }));
+  click('确认登记此版本');
+  await screen.findByText(/已按摘要回读/);
+  expect(state.sent).toEqual([state.previews[0]]);
+  const plan = JSON.parse(state.sent[0]);
+
+  // Entry 10000, exits 10200, 10800, 10200. Signals -1, +1, -1 against
+  // opposite baselines give two tied windows despite the positive mean.
+  const event_finding = {
+    ...paired,
+    evaluated: 3,
+    hit_rate: '0.3333333333333333333333333333333333',
+    baseline_rate: '0.6666666666666666666666666666666667',
+    joint_misses: 0,
+    mean_net_return: '0.003333333333333333323333333333333333',
+    score: '0',
+  };
+  const progress = {
+    ...complete,
+    permission: 'report_approved',
+    verdict: 'rejected',
+    event_finding,
+  };
+  const row = entry(plan, progress);
+  state.items = [row];
+  click('刷新列表');
+  const report = within(
+    await screen.findByRole('region', { name: '事件验收报告' }),
+  );
+  expect(report.getByText('假设被否定')).toBeVisible();
+  expect(
+    report.getByText(
+      'SYN · matched-direction-v1 · 成本 ' + intraday.cost_bps + ' 基点',
+    ),
+  ).toBeVisible();
+  for (const [name, value] of [
+    ['有效观察', '3'],
+    ['命中率', event_finding.hit_rate],
+    ['基准命中率', event_finding.baseline_rate],
+    ['共同失效', '0'],
+    ['滚动配对差', '0'],
+    ['平均费后收益', event_finding.mean_net_return],
+  ])
+    expect(report.getByText(name).nextElementSibling?.textContent).toBe(value);
+  expect(report.getByText(complete.report)).toBeVisible();
+  expect(screen.queryByText('日线因子复核')).toBeNull();
+
+  // A late completion from the previous revision must not resurrect results.
+  state.items = [
+    {
+      ...row,
+      state: 'cancelled',
+      revision: 1,
+      actions: [
+        { action: 'cancel', value: 0, created: 1704067202, revision: 1 },
+      ],
+    },
+  ];
+  click('刷新列表');
+  await screen.findByText('已登记取消，等待本次修订的停止回执。');
+  expect(screen.queryByRole('region', { name: '事件验收报告' })).toBeNull();
+  expect(screen.queryByText(complete.report)).toBeNull();
+  expect(screen.queryByText(event_finding.mean_net_return)).toBeNull();
+  expect(screen.getByText(row.plan.digest)).toBeInTheDocument();
+  expect(state.sent).toHaveLength(1);
+});
+
 it.each(['validation', 'holdout'])(
   'distinguishes %s exclusions without promoting a blocked attempt to a report',
   async (phase) => {
