@@ -5,6 +5,7 @@ import {
   paperDocumentBytes,
   type PaperLibrary,
   type PaperPreview,
+  type PaperRequest,
   type PaperRevision,
   type PaperVote,
 } from '../domain/research/paper';
@@ -246,19 +247,28 @@ async function preview(data: PaperStrategyPreview): Promise<PaperPreview> {
   };
 }
 
-function readOptions(signal: AbortSignal) {
-  return {
-    ...privateOptions,
-    signal: AbortSignal.any([
-      signal,
-      adminWriteSignal(),
-      AbortSignal.timeout(10000),
-    ]),
+function readOptions({ signal, onDenied }: PaperRequest) {
+  const lifetime = AbortSignal.any([
+    signal,
+    adminWriteSignal(),
+    AbortSignal.timeout(10000),
+  ]);
+  // A capability recheck may unmount this view while the SDK is reading
+  // the error body. Report denial to the active view as soon as headers arrive.
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    const response = await privateOptions.fetch(input, init);
+    if (
+      !lifetime.aborted &&
+      (response.status === 401 || response.status === 403)
+    )
+      onDenied();
+    return response;
   };
+  return { ...privateOptions, signal: lifetime, fetch };
 }
 
-async function writeOptions(signal: AbortSignal) {
-  const options = readOptions(signal);
+async function writeOptions(request: PaperRequest) {
+  const options = readOptions(request);
   const headers = await adminMutationHeaders(
     'strategy_research',
     options.signal,
@@ -268,8 +278,8 @@ async function writeOptions(signal: AbortSignal) {
 }
 
 export const paperStrategiesWeb: PaperLibrary = {
-  async list(signal) {
-    const { data } = await paperStrategyVersions(readOptions(signal));
+  async list(request) {
+    const { data } = await paperStrategyVersions(readOptions(request));
     ensure(Array.isArray(data.items) && data.items.length <= 512);
     const rows = data.items.map(revision);
     ensure(
@@ -278,10 +288,10 @@ export const paperStrategiesWeb: PaperLibrary = {
     );
     return rows;
   },
-  async read({ id, version }: Version, signal, onReadStart) {
+  async read({ id, version }: Version, request, onReadStart) {
     // Another tab can replace an HttpOnly cookie while a write is in flight.
     // Recheck the session before sending the old document's identifier.
-    const options = readOptions(signal);
+    const options = readOptions(request);
     const authorized = await hasAdminProduct(
       'strategy_research',
       options.signal,
@@ -297,16 +307,16 @@ export const paperStrategiesWeb: PaperLibrary = {
     ensure(view.revision.id === id && view.revision.version === version);
     return view;
   },
-  async validate(input, signal) {
+  async validate(input, request) {
     const { data } = await validatePaperStrategy({
-      ...(await writeOptions(signal)),
+      ...(await writeOptions(request)),
       body: input,
     });
     return preview(data);
   },
-  async register(view, signal) {
+  async register(view, request) {
     // A failed session or CSRF check never sent the document.
-    const options = await writeOptions(signal);
+    const options = await writeOptions(request);
     try {
       const { data } = await registerPaperStrategy({
         ...options,
@@ -316,7 +326,7 @@ export const paperStrategiesWeb: PaperLibrary = {
       ensure(matchesRevision(view.revision, saved));
       return saved;
     } catch (reason) {
-      signal.throwIfAborted();
+      request.signal.throwIfAborted();
       // A truncated success response can be wrapped as an HTTP 2xx error.
       // Only a definite refusal rules out a committed write.
       if (

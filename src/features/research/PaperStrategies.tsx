@@ -1,11 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { WebRequestError } from '../../api';
 import {
   adminWriteSignal,
   hasAdminProduct,
   recheckAdminSession,
 } from '../../api/adminWeb';
+import { useAdminSession } from '../../hooks/useAdminProduct';
 import { OperationError } from '../../domain/operations';
 import { bindingJson } from '../../domain/research/paperBinding';
 import { ResearchEvidence, PaperBindingDraft } from './PaperResearch';
@@ -45,6 +46,9 @@ const captions = {
 
 const conflictNotice = '本机策略库中存在同版本冲突。请暂停发布并核对来源。';
 
+// An offline or failed capability check unmounts the view even when the
+// next successful check belongs to the same login.
+const deniedLogins = new WeakSet<object>();
 const catalogKey = ['research', 'web', 'paper-strategies'] as const;
 
 function accessDenied(error: unknown) {
@@ -250,8 +254,16 @@ function Summary({ view }: { view: View }) {
 
 export function PaperStrategies({ library }: { library: PaperLibrary }) {
   const client = useQueryClient();
+  const loginScope = useAdminSession()?.loginScope;
   const [denied, setDenied] = useState(false);
-  if (denied) {
+  useLayoutEffect(() => {
+    if (!denied) return;
+    // Removing the query before the private view unmounts lets a pending
+    // observer update recreate it and fetch the denied catalog again.
+    client.removeQueries({ queryKey: catalogKey, exact: true });
+    recheckAdminSession();
+  }, [client, denied]);
+  if (denied || (loginScope && deniedLogins.has(loginScope))) {
     return (
       <section className="backtest-panel" role="alert">
         管理员授权已失效，已清除私有内容。请重新登录后再打开策略库。
@@ -267,11 +279,8 @@ export function PaperStrategies({ library }: { library: PaperLibrary }) {
     );
   }
   function revoke() {
-    // Unmount drafts and receipts even if a session recheck is slow or
-    // returns the same cookie with a stale capability claim.
+    if (loginScope) deniedLogins.add(loginScope);
     setDenied(true);
-    client.removeQueries({ queryKey: catalogKey, exact: true });
-    recheckAdminSession();
   }
   return <PaperLibraryView library={library} revoke={revoke} />;
 }
@@ -291,6 +300,7 @@ function PaperLibraryView({
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
   const [search, setSearch] = useState('');
+  const [owner] = useState(adminWriteSignal);
   const operation = useRef<AbortController | null>(null);
   const preview = useRef<HTMLElement>(null);
   const catalogRequest = useRef(0);
@@ -304,20 +314,26 @@ function PaperLibraryView({
       new Map<string, { revision: PaperRevision; checkedThrough: number }>(),
   );
   const size = new TextEncoder().encode(draft).length;
+
+  function onDenied() {
+    operation.current?.abort();
+    revoke();
+  }
+
   const catalog = useQuery({
     queryKey: catalogKey,
     gcTime: 0,
     retry: false,
     staleTime: 0,
     queryFn: async ({ signal }) => {
+      // A 401 can also retire the entire route before its pending query
+      // effect runs. Never start a new read on behalf of that old view.
+      owner.throwIfAborted();
       const request = ++catalogRequest.current;
       try {
-        return { request, rows: await library.list(signal) };
+        return { request, rows: await library.list({ signal, onDenied }) };
       } catch (reason) {
-        if (!signal.aborted && accessDenied(reason)) {
-          operation.current?.abort();
-          revoke();
-        }
+        if (!signal.aborted && accessDenied(reason)) onDenied();
         throw reason;
       }
     },
@@ -358,7 +374,7 @@ function PaperLibraryView({
     if (operation.current) return;
     const current = new AbortController();
     // Keep the original administrator's lifetime through the optional GET.
-    const signal = AbortSignal.any([current.signal, adminWriteSignal()]);
+    const signal = AbortSignal.any([current.signal, owner]);
     operation.current = current;
     setBusy(label);
     setNote('');
@@ -421,7 +437,10 @@ function PaperLibraryView({
   function validate() {
     reset();
     void run('正在校验…', async (signal) => {
-      const plan = await library.validate({ format, content: draft }, signal);
+      const plan = await library.validate(
+        { format, content: draft },
+        { signal, onDenied },
+      );
       if (!signal.aborted) show({ plan, state: 'validated' });
     });
   }
@@ -439,7 +458,7 @@ function PaperLibraryView({
   async function readVersion(revision: PaperRevision, signal: AbortSignal) {
     let checkedThrough = catalogRequest.current;
     try {
-      const plan = await library.read(revision, signal, () => {
+      const plan = await library.read(revision, { signal, onDenied }, () => {
         checkedThrough = catalogRequest.current;
       });
       return { plan, checkedThrough };
@@ -491,7 +510,7 @@ function PaperLibraryView({
   function register(plan: PaperPreview) {
     if (!canRegister) return;
     void run('正在登记…', async (signal) => {
-      const revision = await library.register(plan, signal);
+      const revision = await library.register(plan, { signal, onDenied });
       if (signal.aborted) return;
       if (revision) {
         stored({ ...plan, revision }, '已登记到本机。云盘核验后仍需单独审批。');

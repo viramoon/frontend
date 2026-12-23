@@ -87,19 +87,24 @@ export type PaperPreview = {
   }[];
 };
 
+export type PaperRequest = {
+  signal: AbortSignal;
+  onDenied: () => void;
+};
+
 export interface PaperLibrary {
-  list(signal: AbortSignal): Promise<PaperRevision[]>;
+  list(request: PaperRequest): Promise<PaperRevision[]>;
   // Record ordering at the document request, after any access checks.
   read(
     selection: Version,
-    signal: AbortSignal,
+    request: PaperRequest,
     onReadStart?: () => void,
   ): Promise<PaperPreview>;
-  validate(input: PaperDocument, signal: AbortSignal): Promise<PaperPreview>;
+  validate(input: PaperDocument, request: PaperRequest): Promise<PaperPreview>;
   // null means a write was attempted and needs a read-only confirmation.
   register(
     preview: PaperPreview,
-    signal: AbortSignal,
+    request: PaperRequest,
   ): Promise<PaperRevision | null>;
 }
 
