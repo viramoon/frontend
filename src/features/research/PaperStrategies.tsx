@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { WebRequestError } from '../../api';
 import {
   adminWriteSignal,
@@ -251,6 +251,13 @@ function Summary({ view }: { view: View }) {
 export function PaperStrategies({ library }: { library: PaperLibrary }) {
   const client = useQueryClient();
   const [denied, setDenied] = useState(false);
+  useLayoutEffect(() => {
+    if (!denied) return;
+    // Removing the query before the private view unmounts lets a pending
+    // observer update recreate it and fetch the denied catalog again.
+    client.removeQueries({ queryKey: catalogKey, exact: true });
+    recheckAdminSession();
+  }, [client, denied]);
   if (denied) {
     return (
       <section className="backtest-panel" role="alert">
@@ -266,14 +273,7 @@ export function PaperStrategies({ library }: { library: PaperLibrary }) {
       </section>
     );
   }
-  function revoke() {
-    // Unmount drafts and receipts even if a session recheck is slow or
-    // returns the same cookie with a stale capability claim.
-    setDenied(true);
-    client.removeQueries({ queryKey: catalogKey, exact: true });
-    recheckAdminSession();
-  }
-  return <PaperLibraryView library={library} revoke={revoke} />;
+  return <PaperLibraryView library={library} revoke={() => setDenied(true)} />;
 }
 
 function PaperLibraryView({

@@ -1438,3 +1438,123 @@ it('uses compiler capabilities for index roles, equity reservations and unsuppor
   fireEvent.click(ack());
   expect(download).toBeEnabled();
 });
+
+it.each([401, 403])(
+  'never restarts a denied catalog when refreshed as the preview appears (%s)',
+  async (status) => {
+    const { response } = paperTemplate();
+    let listed = false;
+    const { calls } = mount((_, path) => {
+      if (path === lookup) return Response.json(response);
+      if (listed) return failure(status, 'forbidden');
+      listed = true;
+      return Response.json({ items: [response.strategy] });
+    });
+    const inspect = await screen.findByRole('button', {
+      name: '查看 test.minute@1.0.0',
+    });
+    const refresh = screen.getByRole('button', { name: '刷新目录' });
+    // Click at DOM commit, before the preview's pending query effect runs.
+    // Waiting for findByRole here can miss the race.
+    const observer = new MutationObserver(() => {
+      if (!screen.queryByLabelText('复用回测组合')) return;
+      observer.disconnect();
+      fireEvent.click(refresh);
+    });
+    try {
+      observer.observe(document.body, { childList: true, subtree: true });
+      fireEvent.click(inspect);
+      await screen.findByText(/已清除私有内容/);
+      expect(calls.map((c) => c.path)).toEqual([root, lookup, root]);
+      expect(
+        clients[0].getQueryState(['research', 'web', 'paper-strategies']),
+      ).toBeUndefined();
+      expect(screen.queryByLabelText('策略正文')).toBeNull();
+      expect(screen.queryByText(/研究模板/)).toBeNull();
+      expect(screen.queryByRole('button', { name: /下载/ })).toBeNull();
+    } finally {
+      observer.disconnect();
+    }
+  },
+);
+
+it('aborts binding export before a slow recheck and only reloads for a new session', async () => {
+  const { response } = paperTemplate();
+  const detail = delayedResponse();
+  const { files, click } = interceptJson();
+  let pending: AbortSignal | undefined;
+  let catalogs = 0;
+  let reads = 0;
+  const { calls, delayNextAccess, replaceSession } = mount((request, path) => {
+    if (path === lookup) {
+      if (++reads === 1) return Response.json(response);
+      pending = request.signal;
+      return detail.pending;
+    }
+    if (++catalogs === 1) return Response.json({ items: [response.strategy] });
+    if (catalogs === 2) return failure(403, 'forbidden');
+    return Response.json({ items: [view('新会话版本').strategy] });
+  });
+  const client = clients[0];
+  const catalog = ['research', 'web', 'paper-strategies'];
+  const access = ['u4-access', 'strategy_research'];
+  let resume: (() => void) | undefined;
+  try {
+    fireEvent.change(await screen.findByLabelText('策略正文'), {
+      target: { value: input },
+    });
+    const { select, change, download } = await inspectTemplate();
+    change(select, 'report');
+    fireEvent.click(download);
+    await waitFor(() => expect(pending?.aborted).toBe(false));
+    resume = delayNextAccess();
+    void client.refetchQueries({ queryKey: catalog });
+    await screen.findByText(/已清除私有内容/);
+    expect(client.getQueryState(access)?.fetchStatus).toBe('fetching');
+    expect(client.getQueryState(catalog)).toBeUndefined();
+    expect(pending?.aborted).toBe(true);
+    expect(screen.queryByLabelText('策略正文')).toBeNull();
+    expect(screen.queryByLabelText('复用回测组合')).toBeNull();
+    expect(screen.queryByRole('button', { name: /下载/ })).toBeNull();
+
+    detail.resolve(Response.json(response));
+    resume();
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    await act(async () => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    expect(screen.getByText(/已清除私有内容/)).toBeVisible();
+    expect(calls.map((c) => c.path)).toEqual([root, lookup, lookup, root]);
+    expect(client.getQueryState(catalog)).toBeUndefined();
+    expect(files).toHaveLength(0);
+
+    replaceSession();
+    await client.refetchQueries({ queryKey: access });
+    expect(await screen.findByText('新会话版本')).toBeVisible();
+    expect(screen.getByLabelText('策略正文')).toHaveValue('');
+    expect(screen.queryByText(/研究模板/)).toBeNull();
+    expect(catalogs).toBe(3);
+  } finally {
+    resume?.();
+    click.mockRestore();
+    focusManager.setFocused(undefined);
+  }
+});
+
+it('keeps the preview and allows a manual retry after a temporary catalog outage', async () => {
+  const { response } = paperTemplate();
+  let catalogs = 0;
+  mount((_, path) => {
+    if (path === lookup) return Response.json(response);
+    if (++catalogs === 2) return failure(503, 'unavailable');
+    return Response.json({ items: [response.strategy] });
+  });
+  await inspectTemplate();
+  fireEvent.click(screen.getByRole('button', { name: '刷新目录' }));
+  await screen.findByText(/目录刷新失败/);
+  expect(screen.getByText(response.strategy.content_sha256)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '重新读取' }));
+  expect(await screen.findByLabelText('复用回测组合')).toBeVisible();
+  expect(catalogs).toBe(3);
+});
