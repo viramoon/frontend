@@ -1558,3 +1558,166 @@ it('keeps the preview and allows a manual retry after a temporary catalog outage
   expect(await screen.findByLabelText('复用回测组合')).toBeVisible();
   expect(catalogs).toBe(3);
 });
+
+it.each([401, 403])(
+  'keeps a denied catalog closed across reconnect and page restoration (%s)',
+  async (status) => {
+    let catalogs = 0;
+    const { replaceSession } = mount(() => {
+      if (++catalogs === 2) return failure(status, 'forbidden');
+      return Response.json({ items: [view('合成版本').strategy] });
+    });
+    const blocked = async () => {
+      await screen.findByText(/已清除私有内容/);
+      expect(catalogs).toBe(2);
+      expect(screen.queryByLabelText('策略正文')).toBeNull();
+      expect(
+        clients[0].getQueryState(['research', 'web', 'paper-strategies']),
+      ).toBeUndefined();
+    };
+    await screen.findByText('合成版本');
+    fireEvent.click(screen.getByRole('button', { name: '刷新目录' }));
+    await blocked();
+    try {
+      fireEvent(window, new Event('offline'));
+      await screen.findByText(/网络离线/);
+    } finally {
+      fireEvent(window, new Event('online'));
+    }
+    await blocked();
+    fireEvent(window, new PageTransitionEvent('pagehide', { persisted: true }));
+    expect(screen.queryByText(/已清除私有内容/)).toBeNull();
+    fireEvent(window, new PageTransitionEvent('pageshow', { persisted: true }));
+    await blocked();
+    replaceSession();
+    fireEvent(window, new Event('visibilitychange'));
+    await screen.findByText('合成版本');
+    expect(catalogs).toBe(3);
+  },
+);
+
+it.each(
+  [401, 403].flatMap((status) =>
+    ['catalog', 'detail', 'validate', 'register'].map((operation) => ({
+      status,
+      operation,
+    })),
+  ),
+)(
+  'remembers $operation denial ($status) before the body arrives and after a failed capability poll',
+  async ({ status, operation }) => {
+    // Keep DOM notification timers real. Advance only the capability interval.
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const { response } = paperTemplate();
+    let trigger: MutationObserver | undefined;
+    let denied: AbortSignal | undefined;
+    let outage = false;
+    let finish: (() => void) | undefined;
+    let catalogs = 0;
+    const { calls, unmount } = mount((request, path) => {
+      if (path === root && request.method === 'GET' && ++catalogs === 1)
+        return Response.json({ items: [response.strategy] });
+      if (operation === 'catalog' && path === lookup)
+        return Response.json(response);
+      if (path === root + '/validate' && operation === 'register')
+        return Response.json(view());
+      denied = request.signal;
+      outage = true;
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            finish = () => controller.close();
+          },
+        }),
+        { status },
+      );
+    });
+    const synthetic = fetch;
+    vi.stubGlobal('fetch', (request: Request) => {
+      if (outage && new URL(request.url).pathname === '/api/v1/me/capabilities')
+        return Promise.resolve(failure(503, 'unavailable'));
+      return synthetic(request);
+    });
+    try {
+      const inspect = await screen.findByRole('button', {
+        name: '查看 test.minute@1.0.0',
+      });
+      if (operation === 'catalog') {
+        // Let a 401 recheck fail while the preview's query effect is pending.
+        const refresh = screen.getByRole('button', { name: '刷新目录' });
+        trigger = new MutationObserver(() => {
+          if (!screen.queryByLabelText('复用回测组合')) return;
+          trigger?.disconnect();
+          fireEvent.click(refresh);
+        });
+        trigger.observe(document.body, { childList: true, subtree: true });
+        fireEvent.click(inspect);
+      } else if (operation === 'detail') fireEvent.click(inspect);
+      else if (operation === 'register') {
+        await validate();
+        fireEvent.click(screen.getByRole('button', { name: '登记此版本' }));
+      } else {
+        fireEvent.change(screen.getByLabelText('策略正文'), {
+          target: { value: input },
+        });
+        fireEvent.click(screen.getByRole('button', { name: '校验策略' }));
+      }
+      await screen.findByText('读取状态失败');
+      expect(denied?.aborted).toBe(true);
+      expect(screen.queryByLabelText('策略正文')).toBeNull();
+      const requests = calls.length;
+      expect(catalogs).toBe(operation === 'catalog' ? 2 : 1);
+      outage = false;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000);
+      });
+      expect(await screen.findByText(/已清除私有内容/)).toBeVisible();
+      expect(calls).toHaveLength(requests);
+      expect(
+        clients[0].getQueryState(['research', 'web', 'paper-strategies']),
+      ).toBeUndefined();
+    } finally {
+      trigger?.disconnect();
+      finish?.();
+      unmount();
+      vi.useRealTimers();
+    }
+  },
+);
+
+it.each([200, 401, 403])(
+  'ignores a cancelled catalog response (%s) after another login changes access',
+  async (status) => {
+    const delayed = delayedResponse();
+    let pending: AbortSignal | undefined;
+    let catalogs = 0;
+    const { replaceSession } = mount((request) => {
+      if (++catalogs === 1) return Response.json({ items: [] });
+      if (catalogs === 2) {
+        pending = request.signal;
+        return delayed.pending;
+      }
+      return status === 200
+        ? failure(403, 'forbidden')
+        : Response.json({ items: [view('新会话目录').strategy] });
+    });
+    await screen.findByText('还没有登记的分钟策略。');
+    fireEvent.click(screen.getByRole('button', { name: '刷新目录' }));
+    await waitFor(() => expect(pending?.aborted).toBe(false));
+    replaceSession();
+    await clients[0].refetchQueries({ queryKey: ['u4-access'] });
+    const expected = status === 200 ? /已清除私有内容/ : '新会话目录';
+    await screen.findByText(expected);
+    expect(pending?.aborted).toBe(true);
+    await act(async () => {
+      delayed.resolve(
+        status === 200
+          ? Response.json({ items: [view('旧会话目录').strategy] })
+          : failure(status, 'forbidden'),
+      );
+    });
+    expect(screen.getByText(expected)).toBeVisible();
+    expect(screen.queryByText('旧会话目录')).toBeNull();
+    expect(catalogs).toBe(3);
+  },
+);

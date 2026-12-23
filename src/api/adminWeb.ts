@@ -19,7 +19,12 @@ type SessionChange =
   | { kind: 'recheck' }
   | { kind: 'logout'; status: SignOut };
 export type SessionEvent =
-  | { kind: 'check'; products?: Product[]; product?: Product }
+  | {
+      kind: 'check';
+      products?: Product[];
+      product?: Product;
+      loginScope: object;
+    }
   | SessionChange;
 type AccessEvent =
   | { kind: 'check'; data?: Capabilities; product?: Product }
@@ -45,6 +50,7 @@ export function observeAdminSession(receive: (event: SessionEvent) => void) {
   let last = sequence;
   let recheckStarted = sequence;
   let token: string | null | undefined;
+  let loginScope = {};
   let grants: string | undefined;
   const observer: Observer = (order, event) => {
     if (order <= last) {
@@ -63,7 +69,10 @@ export function observeAdminSession(receive: (event: SessionEvent) => void) {
     last = order;
     if (event.kind === 'login' || event.kind === 'logout') {
       cancelPendingWrites();
-      token = undefined;
+      if (event.kind === 'logout') {
+        token = undefined;
+        loginScope = {};
+      }
       grants = undefined;
       receive(event);
       return;
@@ -77,13 +86,28 @@ export function observeAdminSession(receive: (event: SessionEvent) => void) {
     const next = products?.join(',');
     if (data && next === grants && token === data.csrf_token) return;
     if (grants !== undefined) cancelPendingWrites();
-    token = data?.csrf_token;
+    // An unavailable check invalidates the view, but cannot establish a new
+    // login. Only compare confirmed credentials here, within the subscription.
+    if (data && token !== data.csrf_token) {
+      token = data.csrf_token;
+      loginScope = {};
+    }
     grants = next;
-    receive({ kind: 'check', products, product });
+    receive({ kind: 'check', products, product, loginScope });
   };
   observers.add(observer);
-  return () => {
-    if (observers.delete(observer)) cancelPendingWrites();
+  return {
+    suspend() {
+      // Ignore older checks and require new grants after a disconnect.
+      last = sequence;
+      recheckStarted = sequence;
+      grants = undefined;
+      cancelPendingWrites();
+    },
+    stop() {
+      token = undefined;
+      if (observers.delete(observer)) cancelPendingWrites();
+    },
   };
 }
 

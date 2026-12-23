@@ -47,6 +47,7 @@ export function AdminSession({ children }: { children: ReactNode }) {
       products?: Product[],
       current?: Product,
       failed = false,
+      loginScope?: object,
     ) => {
       // Removing a query cancels its retryer, including requests whose
       // underlying adapter does not consume the abort signal.
@@ -65,6 +66,7 @@ export function AdminSession({ children }: { children: ReactNode }) {
       }
       setSession((previous) => ({
         generation: previous.generation + 1,
+        loginScope,
         offline: !onlineManager.isOnline(),
         products,
         failed,
@@ -82,18 +84,22 @@ export function AdminSession({ children }: { children: ReactNode }) {
         signOut = undefined;
       }
       if (event.kind === 'check') {
-        replace(event.products, event.product, !event.products);
+        replace(
+          event.products,
+          event.product,
+          !event.products,
+          event.loginScope,
+        );
       } else {
         if (event.kind === 'login') replace();
         void client.invalidateQueries({ queryKey: accessKey });
       }
     };
-    let stop = observeAdminSession(receive);
+    const subscription = observeAdminSession(receive);
     const stopLogout = observeLogout();
     function suspend() {
-      stop();
+      subscription.suspend();
       replace();
-      stop = observeAdminSession(receive);
     }
     function restore(event: PageTransitionEvent) {
       if (event.persisted)
@@ -111,7 +117,7 @@ export function AdminSession({ children }: { children: ReactNode }) {
     });
     return () => {
       unsubscribe();
-      stop();
+      subscription.stop();
       stopLogout?.();
       window.removeEventListener('pagehide', suspend);
       window.removeEventListener('pageshow', restore);

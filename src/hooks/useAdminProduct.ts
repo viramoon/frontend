@@ -6,6 +6,8 @@ import type { Product } from '../api/generated/types.gen';
 export const accessKey = ['u4-access'];
 export type Session = {
   generation: number;
+  // Opaque, in-memory identity shared across view resets for one login.
+  loginScope?: object;
   products?: Product[];
   offline: boolean;
   failed?: boolean;
