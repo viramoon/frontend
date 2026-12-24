@@ -8,6 +8,8 @@ fertile 的前端界面与 submodule。采用 React + TypeScript + Vite SPA，�
 
 `/dashboard` 通过同源 web 的 W2a 接口提供自选、价量历史、报价与场所盘口。`/trading` 另提供逐笔和永续摘要。两页均展示 W8 券商线路预算和 Web 订阅槽位，目录为空或读取失败时仍可查看额度。有选中标的时可在报价区管理深度焦点。行情读取需要管理员会话。附加 `?market=replay` 可显式进入带 Fixture 标记的合成回放。系统状态和示例回测也可在 `/system` 查看。`/backtests` 可从已导入的日线数据中选择标的，填写日期、均线周期和股数，提交后查看作业状态、覆盖区间和成交审计。告警和通知设置通过 web 管理邮件和投递。接口设置支持草稿、候选测试、启用和回滚；系统页展示 Drive 已验证恢复点和采集缺口。其余入口和后续接入计划见 [页面地图](docs/architecture.md#页面与功能)，操作与异常恢复见 [运行手册](RUNBOOK.md)，开发流程见 [AGENTS.md](AGENTS.md)。
 
+管理员打开「系统运维 → 接口设置」(`/settings/integrations`) 查看生产机采集、缺口、归档和磁盘状态。安装后尚未配置外部账户时，从「打开本机配置」进入受保护的本机向导。远程使用请先把 8091 端口转发到生产机的回环地址。配置与恢复操作不经过公网 API。离线研究机无需安装前端。
+
 管理员可在 `/alerts` 和 `/settings/notifications` 通过 W5 对单条告警或通知规则设置静默截止时间和原因，也可提前解除。页面展示服务端确认的有效截止时间。[离线验证设置、通知与系统页](RUNBOOK.md#离线验证设置通知与系统页)
 
 [市场雷达](src/features/radar/README.md) 位于 `/market/radar`。从仪表盘打开，或按 Ctrl/Cmd + K 输入 `radar SPY`。盘前看连续日线选出的候选，盘中查看 IBKR 市场扫描、实时覆盖、3 分钟涨跌和 ThetaData 期权大单，盘后核对补录与漏报。选「0DTE」按最后交易日筛选，点期权根对比两日公布的 OI。用 `/market/radar?market=replay` 查看离线示例。正式采集默认关闭。

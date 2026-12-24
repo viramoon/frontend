@@ -12,6 +12,7 @@ import {
   getIntegration,
   getScopedTest,
   list2,
+  productionStatus,
   putCredential,
   rollback,
   startTest,
@@ -21,6 +22,7 @@ import type {
   CatalogEntry,
   Connector,
   Integration,
+  ProductionStatus,
   Settings,
   TestView,
   VersionView,
@@ -54,6 +56,7 @@ export type ManagedChange =
   | { kind: 'disable' };
 
 export type WebIntegrationsAdapter = {
+  production(signal?: AbortSignal): Promise<ProductionStatus>;
   list(signal?: AbortSignal): Promise<{
     catalog: readonly CatalogEntry[];
     items: readonly ManagedIntegration[];
@@ -170,6 +173,10 @@ async function changeIntegration(
 }
 
 export const webIntegrations: WebIntegrationsAdapter = {
+  production: (signal) =>
+    privateRequest(
+      async () => (await productionStatus({ ...privateOptions, signal })).data,
+    ),
   list: (signal) =>
     privateRequest(async () => {
       const [catalogResult, integrations] = await Promise.all([

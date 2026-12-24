@@ -2685,6 +2685,50 @@ export type ProductPolicy = {
 
 export type ProductToken = string;
 
+export type ProductionComponent = 'gateway' | 'terminal' | 'drive' | 'universe' | 'radar' | 'ibkr' | 'theta' | 'options' | 'macro' | 'archive' | 'research';
+
+export type ProductionCoverage = {
+    archived: U64;
+    blocked: U64;
+    completed: U64;
+    first_day?: string | null;
+    gaps: U64;
+    last_day?: string | null;
+    pending: U64;
+    product: ProductionProduct;
+};
+
+export type ProductionDetail = {
+    coverage: Array<ProductionCoverage>;
+    services: Array<ProductionService>;
+    storage: ProductionStorage;
+    symbols: U32;
+};
+
+export type ProductionProduct = 'ibkr' | 'theta' | 'flow' | 'macro';
+
+export type ProductionService = {
+    component: ProductionComponent;
+    state: ProductionServiceState;
+};
+
+export type ProductionServiceState = 'unconfigured' | 'waiting' | 'starting' | 'running' | 'recovering' | 'attention' | 'retrying' | 'disabled';
+
+export type ProductionState = 'unmanaged' | 'unconfigured' | 'current' | 'stale' | 'invalid';
+
+export type ProductionStatus = {
+    detail?: null | ProductionDetail;
+    observed_at?: OptTime;
+    state: ProductionState;
+};
+
+export type ProductionStorage = {
+    budget_mib: U64;
+    free_mib: U64;
+    total_mib: U64;
+    used_mib: U64;
+};
+
 export type Profile = 'primary' | 'secondary';
 
 export type ProjectedBar = {
@@ -8381,6 +8425,28 @@ export type DependencyHealthResponses = {
 };
 
 export type DependencyHealthResponse = DependencyHealthResponses[keyof DependencyHealthResponses];
+
+export type ProductionStatusData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/system/production';
+};
+
+export type ProductionStatusErrors = {
+    400: ErrorBody;
+    401: ErrorBody;
+    403: ErrorBody;
+    504: ErrorBody;
+};
+
+export type ProductionStatusError = ProductionStatusErrors[keyof ProductionStatusErrors];
+
+export type ProductionStatusResponses = {
+    200: ProductionStatus;
+};
+
+export type ProductionStatusResponse = ProductionStatusResponses[keyof ProductionStatusResponses];
 
 export type StatusData = {
     body?: never;

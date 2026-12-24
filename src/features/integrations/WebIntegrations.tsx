@@ -19,6 +19,8 @@ import {
   useOperation,
 } from '../../components/OperationsStates';
 
+import { ProductionPanel } from './ProductionPanel';
+
 const marketResults: Record<MarketResult, string> = {
   verified: '已验证',
   market_closed: '收盘待验',
@@ -463,6 +465,7 @@ export function WebIntegrations({
   return (
     <section className="operations-page" aria-labelledby="integrations-title">
       <h1 id="integrations-title">接口设置</h1>
+      <ProductionPanel adapter={adapter} />
       {list.isSuccess ? (
         <div className="operations-grid">
           <NewIntegration

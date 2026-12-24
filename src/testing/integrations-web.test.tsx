@@ -15,6 +15,7 @@ import type {
   CatalogEntry,
   Integration,
   MarketResult,
+  ProductionStatus,
   QualityGapsPage,
   TestView,
 } from '../api/generated/types.gen';
@@ -89,6 +90,7 @@ function mount(path: string) {
 
 function mockWeb(
   reply: (request: Request, url: URL) => Response | Promise<Response>,
+  production: () => Response = () => Response.json({ state: 'unmanaged' }),
 ) {
   const unexpected: string[] = [];
   const fetch = vi.fn(async (request: Request) => {
@@ -97,6 +99,12 @@ function mockWeb(
       expect(url.origin).toBe(location.origin);
       if (url.pathname === '/api/v1/me/capabilities')
         return Response.json(admin);
+      if (url.pathname === '/api/v1/system/production') {
+        expect(request.method).toBe('GET');
+        expect(request.credentials).toBe('same-origin');
+        expect(url.search).toBe('');
+        return production();
+      }
       return await reply(request, url);
     } catch (error) {
       unexpected.push(`${request.method} ${url.pathname}: ${String(error)}`);
@@ -650,3 +658,113 @@ it('uses web Drive age and alert while the observation stalls, preserves exact w
   expect(history.queryByText('持续中')).not.toBeInTheDocument();
   expect(unexpected).toEqual([]);
 });
+
+const hostSnapshot: ProductionStatus = {
+  state: 'current',
+  observed_at: time,
+  detail: {
+    services: [
+      { component: 'gateway', state: 'unconfigured' },
+      { component: 'terminal', state: 'running' },
+      { component: 'archive', state: 'retrying' },
+    ],
+    coverage: [
+      {
+        product: 'flow',
+        first_day: '2000-01-03',
+        last_day: '2000-01-05',
+        completed: 117,
+        pending: 14,
+        gaps: 5,
+        blocked: 1,
+        archived: 97,
+      },
+      {
+        product: 'macro',
+        first_day: null,
+        last_day: null,
+        completed: 0,
+        pending: 0,
+        gaps: 0,
+        blocked: 0,
+        archived: 0,
+      },
+    ],
+    storage: {
+      budget_mib: 8192,
+      used_mib: 1536,
+      free_mib: 385,
+      total_mib: 65536,
+    },
+    symbols: 12808,
+  },
+};
+
+function productionPage(production: () => Response) {
+  const result = mockWeb((_, url) => {
+    if (url.pathname === base + '/catalog')
+      return Response.json([catalogEntry]);
+    if (url.pathname === base) return Response.json([]);
+    throw new Error('unexpected production request');
+  }, production);
+  mount('/settings/integrations');
+  return result;
+}
+
+it('reports independent acquisition, archive retries and disk usage, then marks stale observations on refresh', async () => {
+  const user = userEvent.setup();
+  let snapshot = hostSnapshot;
+  const { unexpected } = productionPage(() => Response.json(snapshot));
+  const panel = within(await screen.findByRole('region', { name: '生产机' }));
+  expect(panel.getByText('12,808')).toBeVisible();
+  expect(panel.getByText('1.5 GiB / 8 GiB')).toBeVisible();
+  expect(panel.getByText('385 MiB / 64 GiB')).toBeVisible();
+  expect(field(panel, 'IB Gateway')).toHaveTextContent('待配置');
+  expect(field(panel, 'Theta Terminal')).toHaveTextContent('运行中');
+  expect(field(panel, '历史归档')).toHaveTextContent('等待重试');
+  const row = within(panel.getByRole('row', { name: /期权流/ }));
+  expect(row.getAllByRole('cell').map((cell) => cell.textContent)).toEqual([
+    '2000-01-03 – 2000-01-05',
+    '117',
+    '14',
+    '5',
+    '1',
+    '97',
+  ]);
+  expect(panel.getByText('暂无日期')).toBeVisible();
+  const local = panel.getByRole('link', { name: '打开本机配置' });
+  expect(local).toHaveAttribute('href', 'http://127.0.0.1:8091/');
+  expect(local).toHaveAttribute('rel', 'noopener noreferrer');
+  expect(panel.getByRole('link', { name: '研究计划与结果' })).toHaveAttribute(
+    'href',
+    '/strategies?library=studies',
+  );
+  snapshot = { ...snapshot, state: 'stale' };
+  await user.click(panel.getByRole('button', { name: '刷新状态' }));
+  expect(await panel.findByRole('alert')).toHaveTextContent('状态已过期');
+  expect(field(panel, 'Theta Terminal')).toHaveAttribute('data-state', 'stale');
+  expect(unexpected).toEqual([]);
+});
+
+it.each([
+  ['unconfigured', '等待生产机初始化'],
+  ['invalid', '生产机状态校验失败'],
+  ['error', '暂时无法读取生产机状态'],
+])(
+  'keeps integration management available while host status is %s',
+  async (state, label) => {
+    const { unexpected } = productionPage(() =>
+      state === 'error'
+        ? Response.json({}, { status: 503 })
+        : Response.json({ state }),
+    );
+    expect(
+      await screen.findByRole('region', { name: '新建配置' }),
+    ).toBeVisible();
+    expect(await screen.findByText(new RegExp(label))).toBeVisible();
+    expect(
+      screen.queryByRole('table', { name: '历史数据覆盖' }),
+    ).not.toBeInTheDocument();
+    expect(unexpected).toEqual([]);
+  },
+);
