@@ -853,6 +853,8 @@ it('uses live W4 catalogue and status routes while reading W3 mail health', asyn
         ...admin,
         products: ['notifications', 'integrations'],
       });
+    if (url.pathname === '/api/v1/system/production')
+      return Response.json({ state: 'unmanaged' });
     if (
       url.pathname === '/api/v1/integrations' ||
       url.pathname === '/api/v1/integrations/catalog'

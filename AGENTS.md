@@ -29,4 +29,4 @@ issue #1 只写中文文档和仓库组织结构，允许最小文档检查 CI�
 
 ## frontend 专属规则
 
-禁止功能之间互相引用；页面在 app 层组合功能。全局只有一个 API client，frontend 只调用 web。src/api/generated 只能通过 Hey API（加 TanStack Query 插件）更新，禁止手改。Vite 静态产物交给 web 托管，不增加独立服务或 service.yaml。本 issue 不创建 package.json 或 TS/JS 源码。
+禁止功能之间互相引用；页面在 app 层组合功能。全局只有一个 API client，frontend 只调用 web。src/api/generated 只能通过 Hey API（加 TanStack Query 插件）更新，禁止手改。Vite 静态产物交给 web 托管，不增加独立服务或 service.yaml。生产机摘要经 `integrationsWeb` 读取，账户和存储向导只允许跳转到本机服务。修改面板时验证管理员与普通用户的可见性、过期状态和窄屏布局。
