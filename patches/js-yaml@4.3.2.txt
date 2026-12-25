@@ -2,17 +2,32 @@ diff --git a/lib/loader.js b/lib/loader.js
 index 62cee3c..bc69e26 100644
 --- a/lib/loader.js
 +++ b/lib/loader.js
-@@ -153,0 +154 @@ function State (input, options) {
+@@ -152,4 +152,5 @@ function State (input, options) {
+   this.json = options['json'] || false
+   this.listener = options['listener'] || null
 +  this.onMappingKey = options['onMappingKey'] || null
-@@ -405,0 +407,5 @@ function storeMappingPair (state, _result, overridableKeys, keyTag, keyNode, val
+   this.maxDepth = typeof options['maxDepth'] === 'number' ? options['maxDepth'] : 100
+   this.maxTotalMergeKeys = typeof options['maxTotalMergeKeys'] === 'number' ? options['maxTotalMergeKeys'] : 10000
+@@ -404,5 +405,10 @@ function mergeMappings (state, destination, source, overridableKeys) {
+ function storeMappingPair (state, _result, overridableKeys, keyTag, keyNode, valueNode,
+   startLine, startLineStart, startPos) {
 +  if (state.onMappingKey !== null) {
 +    if (_result === null) _result = {}
 +    if (state.onMappingKey(_result, keyNode, startPos == null ? state.position : startPos) === false) return _result
 +  }
 +
+   // The output is a plain object here, so keys can only be strings.
+   // We need to convert keyNode to a string, but doing so can hang the process
+   // (deeply nested arrays that explode exponentially using aliases).
 diff --git a/package.json b/package.json
 index f02c218..3c2797e 100644
 --- a/package.json
 +++ b/package.json
-@@ -46,0 +47 @@
+@@ -44,6 +44,7 @@
+       "import": "./dist/js-yaml.mjs",
+       "require": "./index.js"
+     },
 +    "./mapping-loader": "./index.js",
+     "./package.json": "./package.json"
+   },
+   "scripts": {

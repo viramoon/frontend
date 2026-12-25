@@ -7,9 +7,9 @@
 | 仓库文档 | 当前事实（current truth）与明确标注的设计 | 行为发生变化时，在同一个 PR 更新对应文档 |
 | ADR | 重大决策、背景、备选和后果 | `docs/adr/ADR-<编号>-<标题>.md`，使用 [模板](adr/TEMPLATE.md)，后续变更另记 ADR |
 
-原始需求与历史讨论留在 issue，PR 说明实现过程，文档只保留当前结论；仓库之外不维护第二份文档。文档统一用中文。目录中的 README 说明职责与边界，不代表该模块已经实现。
+原始需求与历史讨论留在 issue，PR 说明实现过程，文档只保留当前结论；仓库之外不维护第二份文档。文档统一用中文。初始化 issue #1 仅写文档的范围限制只适用于历史初始化阶段；当前目录中的 README 记录各模块已生效的职责与边界，尚未落地的事项必须显式标注 `TBD` 并紧跟待确认事项、确认依据或负责阶段，不能用空文件代替说明。
 
-`TBD` 必须紧跟待确认事项、确认依据或负责阶段，不能用空文件代替说明。当前所有 service.yaml、配置例子和脚本说明均为设计文档，不能直接部署。
+`frontend` 构建静态产物 `dist/` 交由 `web` 同源托管，本仓库不增加独立服务进程，也不维护 `service.yaml`。系统服务清单、安装入口与主机配置向导统一以 [fertile deploy/](https://github.com/viramoon/fertile/tree/main/deploy) 为唯一准绳。
 
 ## 系统共同约定
 
@@ -21,14 +21,14 @@
 | [frontend](https://github.com/viramoon/frontend) | React + TypeScript + Vite 单页应用；只调用 web |
 | [agent](https://github.com/viramoon/agent) | 独立的开发流程知识库；通用 skill、prompt、工作流、评估和复盘 |
 
-fertile 以 git submodule 引入 finance、web、frontend；agent 是独立仓库，不是 submodule。常驻业务服务只有 finance（trader / collector / api）和 web；frontend 构建产物由 web 托管，不单独起服务。
+fertile 以 git submodule 引入 finance、web、frontend；agent 是独立仓库，不是 submodule。生产机业务进程由 fertile 编排 `finance`（采集、投影、回测、账户、研究与受控执行）和 `web`；`frontend` 的 Vite 静态构建产物由 `web`（`WEB_STATIC_ROOT`）托管，不单独起服务。离线研究节点只运行研究 worker，不安装也不运行 `web` 与 `frontend`。
 
 - **发布**由 fertile 统一管理。子仓先通过 PR 合入主线，总仓锁定完整提交、核对契约和集成结果，在发布 PR 内更新 `VERSION` 和脚本生成的 `RELEASES.md`。CI 通过并合入后，只给总仓打对应的 `vX.Y.Z` 标签。部署和回滚按总仓标签还原各组件。详见 [fertile 发版规则](https://github.com/viramoon/fertile/blob/main/docs/release.md)。
-- **部署**：服务部署以 [fertile deploy/](https://github.com/viramoon/fertile/tree/main/deploy) 为唯一准绳。agent 的 deploy-map.yaml 只管 skill / prompt / 工作流分发，涉及服务只引用 fertile。
-- **契约**：finance、web 的 OpenAPI 从代码导出（Rust 侧用 utoipa），快照存放于 [fertile contracts/](https://github.com/viramoon/fertile/tree/main/contracts)，CI 比对差异；不手写契约，不手改生成客户端。web ↔ finance 走 HTTP，frontend 只调用 web。frontend 的生成输入为 openapi/web.openapi.json，openapi/web.commit 记录 web 来源。总仓库从各服务当前指针重新导出与比对。
-- **配置**：部署环境使用 `config/base.yaml` + `config/cloudbox.yaml` 或 `config/stable.yaml`，profile 与运行模式是两个独立维度。finance 的运行模式为 Backtest / Sandbox / Live；paper 与实盘是 Live 下不同账户配置。本阶段云电脑只用 IBKR paper；未来迁移专用机器的实盘需另行验证。
-- **路径与恢复**：按只有 `/home/box` 持久处理。所有运行时路径从配置读取，默认根目录位于 `/home/box` 下，不硬编码 `/srv`、`/etc`。系统级改动纳入可重复执行的初始化设计。环境约束见 [fertile ADR-001](https://github.com/viramoon/fertile/blob/main/docs/adr/ADR-001-cloud-box-network-constraints.md)。
-- **健康**：finance、web 提供 `/healthz`，区分 `live`（进程存活）与 `ready`（关键依赖可用且数据新鲜）。web/frontend 故障不影响 finance 交易核心，finance 不依赖 Cloudflare Tunnel。
+- **部署**：系统入口为 `sudo ./install.sh production` 与 `sudo ./install.sh research`，服务部署以 [fertile deploy/](https://github.com/viramoon/fertile/tree/main/deploy) 为唯一准绳。生产机账户、数据许可、历史存储与恢复仅在主机回环配置服务（`http://127.0.0.1:8091/`）操作，前端 `/settings/integrations` 经 `integrationsWeb` 只读展示生产机摘要并仅提供本机回环跳转。agent 的 `deploy-map.yaml` 只管 skill / prompt / 工作流分发，涉及服务只引用 fertile。
+- **契约与模块边界**：finance、web 的 OpenAPI 从代码导出（Rust 侧用 utoipa），快照存放于 [fertile contracts/](https://github.com/viramoon/fertile/tree/main/contracts)，CI 比对差异；不手写契约，不手改生成客户端。web ↔ finance 走环回 HTTP，frontend 全局只配置一个同源 API client（[`src/api/index.ts`](../src/api/index.ts)），只调用 web。frontend 以 [`openapi/web.commit`](../openapi/web.commit) 记录已合入 web 主线的完整提交，以 [`openapi/web.openapi.json`](../openapi/web.openapi.json) 为输入，通过 Hey API（加 TanStack Query 插件）更新 [`src/api/generated`](../src/api/generated/README.md)，并由 `pnpm check:client` 核对一致性。各功能目录（`src/features/*`）禁止互相引用，页面统一在 `src/app` 组合，由 ESLint 规则与 [`scripts/verify-boundaries.mjs`](../scripts/verify-boundaries.mjs) 强校验。
+- **配置与账户边界**：运行根由 `FERTILE_ROOT`（`stable` 默认 `/var/lib/fertile`，`cloudbox` 默认 `/home/box/fertile`）与运行时配置决定。IBKR 默认 `IB_ACCOUNT_MODE=paper`；受管采集与账户 Gateway 在 `live` 模式下强制 `ReadOnlyApi=yes` 只读访问并绑定单账户，独立 Live 委托通道要求本机显式临时授权且不复用只读采集连接。前端只消费并展示 `web` 返回的十进制精确数值文本，不转为浮点，也不在浏览器保存外部凭据。
+- **路径与恢复**：所有运行时路径从配置读取，`cloudbox` 环境按只有 `/home/box` 持久处理，不硬编码 `/srv`、`/etc`。升级不得自动重置许可、账本与任务。环境约束见 [fertile ADR-001](https://github.com/viramoon/fertile/blob/main/docs/adr/ADR-001-cloud-box-network-constraints.md)。
+- **健康**：finance、web 提供 `/healthz`，区分 `live`（进程存活）与 `ready`（关键依赖可用且数据新鲜）。web/frontend 故障不影响 finance 核心进程，finance 不依赖 Cloudflare Tunnel。
 
 ## 本仓库文档索引
 
@@ -42,7 +42,10 @@ fertile 以 git submodule 引入 finance、web、frontend；agent 是独立仓�
 - [研究卡、事件声明和独立报告的引用](adr/ADR-0003-library-events.md)
 - [研究计划操作与恢复](../src/features/research/README.md#分布式研究计划)
 - [目录索引](../src/README.md)
+- [页面路由与注册表](../src/app/routes/README.md)
+- [领域模型与精确计算](../src/domain/README.md)
 - [功能边界](../src/features/README.md)
+- [请求入口与唯一 client](../src/api/README.md)
 - [生成客户端](../src/api/generated/README.md)
-- [唯一 client](../src/lib/README.md)
+- [公共库说明](../src/lib/README.md)
 - [发布与回滚手册](../RUNBOOK.md)
