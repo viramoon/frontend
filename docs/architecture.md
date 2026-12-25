@@ -1,48 +1,52 @@
 # frontend 架构
 
-采用 React + TypeScript + Vite 单页应用。frontend 是 fertile submodule，通过 web 读取系统与行情状态并提交回测。web（axum）同源托管静态产物与 API，使用 `127.0.0.1:8090`。Ruler 管理公网入口 `https://fertile.viramoon.com`，现有站点使用 `8080`。
+采用 React + TypeScript + Vite 单页应用。frontend 是 fertile submodule，通过同源 web 读取系统、行情、账户、研究与运维状态并提交受权请求。Vite 生产构建产物 `dist/` 交由 web（axum，`WEB_STATIC_ROOT`）同源托管静态资源与 API，使用 `127.0.0.1:8090`；本仓库不启动独立前端进程，也不增加 `service.yaml`，离线研究节点不运行前端。Ruler 管理公网入口 `https://fertile.viramoon.com`，现有站点使用 `8080`。
 
 从[模块地图](agent-map.md)查各路由的具体权限、适配器和合成测试。研究区跨页定位由应用层的 [ResearchLinks](../src/hooks/useStudyLink.ts) 按会话代际管理。阅读区和工作台分别读取当前授权的版本，跨功能不互相导入。
 
 ## 页面与功能
 
-| 路由 | 当前功能 | 后续接入的 web 接口 |
+| 路由 | 当前功能 | 同源 web 接口与运行边界 |
 | --- | --- | --- |
-| `/`、`/dashboard` | 管理员行情使用 W2a 自选、价量历史、指标、最优报价和场所订单簿。系统状态与示例回测为独立公共区。 | W8 券商线路预算和 Web 订阅槽位在空目录或目录读取失败时仍可查看 |
-| `/workspace` | 管理员可在同一页排列行情图表、订单簿、期权流水和做市商 GEX。宽屏支持双列和通栏，窄屏按同一顺序堆叠。 | 复用行情和期权页的现有读接口 |
-| `/trading` | W2a 只读报价、场所盘口、逐笔、永续摘要和自选。 | 与仪表盘共用订阅额度及深度焦点 |
-| `/portfolio` | 管理员只读账户和组合页面，显示净权益历史、已实现与未实现盈亏、现金、保证金、持仓和敞口。 | 启用只读账户来源后，可[按账户查看分布、归因、成交流水和对账](../src/features/portfolio/README.md)。`?portfolio=replay` 提供独立的合成回放。 |
-| `/market/radar` | [市场雷达](../src/features/radar/README.md) 展示盘前候选、IBKR 扫描排名、3 分钟异动、实时线路、0DTE、期权异动、信号、复盘和两日 OI。 | 管理员私有读取，依赖 finance 显式启用。独立合成回放无需账户。 |
-| `/options/interest` | 管理员按标的和到期日比较两个美东观察日的持仓量，查看 0DTE 和合约分布。[口径](../src/features/options/README.md#持仓量与-0dte) | 数据仅驻留在采集进程，观察日缺报保留空值 |
+| `/`、`/dashboard` | 管理员行情使用 W2a 自选、价量历史、指标、最优报价和场所订单簿。系统状态与示例回测为独立公共区。 | W8 券商线路预算和 Web 订阅槽位在空目录或目录读取失败时仍可查看；`?market=replay` 显式进入合成回放 |
+| `/workspace` | 管理员可在同一页排列行情图表、订单簿、期权流水和做市商 GEX。宽屏支持双列和通栏，窄屏按同一顺序堆叠。 | 复用行情和期权页的现有同源读接口，仅在本机浏览器保存布局偏好 |
+| `/trading` | W2a 只读报价、场所盘口、逐笔、永续摘要和自选。 | 与仪表盘共用订阅额度及深度焦点，看盘标的选择独立于后台执行 |
+| `/portfolio` | 管理员只读账户和组合页面，显示净权益历史、已实现与未实现盈亏、现金、保证金、持仓和敞口。 | 启用只读账户来源后，可[按账户查看分布、归因、成交流水和对账](../src/features/portfolio/README.md)。`?portfolio=replay` 提供独立的合成回放 |
+| `/portfolio/risk` | 管理员只读组合风险。显示期权净 Delta、Gamma、Vega、Theta、持仓集中度提示与最大回撤。 | 读取同源 `/api/v1/portfolio`，账户来源未接入时显示断开状态 |
+| `/market/radar` | [市场雷达](../src/features/radar/README.md) 展示盘前候选、IBKR 扫描排名、3 分钟异动、实时线路、0DTE、期权异动、信号、复盘和两日 OI。 | `restricted_market_data` 管理员私有读取，依赖 finance 显式启用；独立合成回放无需账户 |
+| `/market/coverage` | [分钟覆盖与空洞图](../src/features/minute-coverage/README.md) 按标的或完整期权合约查看交易日分钟覆盖、明确零成交和连续缺口段。 | 要求 `restricted_market_data` 管理员权限，缺源按实情展示不填零；`?market=replay` 使用合成数据 |
+| `/options/heatmap` | [期权热力图](../src/features/options/README.md#期权热力图) 按实际期权根与纽约交易日展示行权价与到期矩阵、0DTE、异常逐笔和采集对账。 | 禁缓存管理员同源读取，401/403 撤下私有视图；`?market=replay` 按需加载合成模块 |
+| `/options/interest` | 管理员按标的和到期日比较两个美东观察日的持仓量，查看 0DTE 和合约分布。[口径](../src/features/options/README.md#持仓量与-0dte) | 数据仅驻留在获授权采集进程，观察日缺报保留空值 |
 | `/options/flow` | 管理员读取 W8 合约链与 W9 观察、核验及证据，可订阅 W16 实时观察及续传。显式回放提供合成流水。 | 覆盖依赖授权数据源、所选合约及历史区间 |
 | `/options/exposure` | 管理员读取 W8 期权链、场所深度及 OI、GEX、0DTE 和情景。 | 实际覆盖依赖授权行情所有者 |
-| `/portfolio/risk` | 管理员只读组合风险。显示期权净 Delta、Gamma、Vega、Theta、持仓集中度提示与最大回撤。 | 读取同源 `/api/v1/portfolio`，账户来源未接入时显示断开状态。 |
-| `/strategies?library=studies` | 日线与事件计划的预览、差异、本人确认、控制、进度、报告和无评分诊断。 | 复用管理员研究权限和 [Web 适配层](../src/api/studiesWeb.ts)。无本地回放写入，浏览器不持有同步权限。 |
-| `/strategies`、`/strategies/:id` | W2b 管理员研究目录、不可变版本、YAML 校验、行列诊断和登记。 | 编译资源由 finance 生产 |
-| `/factors` | W2b 因子定义、阶段、训练、验证、样本外覆盖、IC 衰减和费前费后报告。 | 评价报告依赖已发布的研究快照 |
-| `/backtests` | 历史工作台通过 `?job=` 查看均线作业，公开列表支持续页。配置工作台使用 `?view=strategy` 查看作业及按键找回，用 `?run=` 读运行清单和模拟成交。 | 配置作业依赖 W2b 与 finance 固定的回放输入 |
-| `/review-journal` | 通过研究管理员权限访问浏览器内的复盘日志，可关联行情快照引用、回测 Run ID 或模拟成交引用。 | 记录按浏览器和站点保存，回测关联打开现有配置回测详情。 |
-| `/research-library` | 研究与战绩按策略研究和 KOL 战绩分组，支持分节阅读、原表定位、逐行核验、单序列走势和同版研究卡回链。 | 管理员通过同源 Web 读取私有快照，`?view=` 指向文章或原表标识。 |
-| `/settings/integrations` | 通过 W4 目录和版本接口管理草稿、凭据、候选测试、启用和回滚。另展示受管生产机的采集、覆盖与归档进度。 | 实际探测以生产者可用性、权限与证据为准 |
+| `/strategies?library=studies` | 日线与事件计划的预览、差异、本人确认、控制、进度、报告和无评分诊断。 | 复用管理员研究权限和 [Web 适配层](../src/api/studiesWeb.ts)。无本地回放写入，浏览器不持有同步权限 |
+| `/strategies?library=paper` | [Paper 分钟策略库](../src/features/research/README.md#paper-分钟策略库) 校验与登记只读 v1/v2 版本，核对风控摘要、云盘回执并下载绑定草稿。 | 经 [paperStrategiesWeb](../src/api/paperStrategiesWeb.ts) 访问同源 Web；登记版本不自动授予执行或委托权限 |
+| `/strategies`、`/strategies/:id` | W2b 管理员研究目录、不可变版本、YAML 校验、行列诊断和登记。 | 编译资源由 finance 生产，`?research=replay` 按需加载合成工作流 |
+| `/factors` | W2b 因子定义、阶段、训练、验证、样本外覆盖、IC 衰减和费前费后报告；`?view=screener` 提供因子筛选与排行入口。 | 评价报告依赖已发布的研究快照；正式实时排行在上游未发布时提示不可用，`?research=replay` 提供合成排行 |
+| `/backtests` | 历史工作台通过 `?job=` 查看均线作业，公开列表支持续页。配置工作台使用 `?view=strategy` 查看作业及按键找回，用 `?run=` 读运行清单、复盘和模拟成交。 | 配置作业依赖 W2b 与 finance 固定的回放输入，提交与原键确认使用幂等键 |
+| `/review-journal` | 通过研究管理员权限访问浏览器内的复盘日志，可关联行情快照引用、回测 Run ID 或模拟成交引用。 | 记录按浏览器和站点保存，回测关联打开现有配置回测详情 |
+| `/research-library` | 研究与战绩按策略研究和 KOL 战绩分组，支持分节阅读、原表定位、逐行核验、单序列走势和同版研究卡回链。 | 管理员通过同源 Web 读取私有快照，`?view=` 指向文章或原表标识 |
+| `/settings/integrations` | 通过 W4 目录和版本接口管理草稿、凭据、候选测试、启用和回滚；另经 [`integrationsWeb`](../src/api/integrationsWeb.ts) 展示受管生产机的采集、覆盖与归档进度。 | 生产机摘要读取 `GET /api/v1/system/production`；账户、许可、存储和恢复向导只跳转到本机回环服务 `http://127.0.0.1:8091/` |
 | `/alerts` | 区分业务与运维告警，支持按类别、未确认持续状态筛选。保留投递审计、确认与主动静默。 | Drive 持续告警由 W4 恢复水位核验 |
-| `/calendar` | 私有行情权限内展示规则日历与外部候选事件时间表。Next Up 在仪表盘按现有自选和可读持仓筛出高冲击事件。 | 规则日历和外部事件由 web 独立提供，账户未接通时仅使用自选。 |
+| `/calendar` | 私有行情权限内展示规则日历与外部候选事件时间表。Next Up 在仪表盘按现有自选和可读持仓筛出高冲击事件。 | 规则日历和外部事件由 web 独立提供，账户未接通时仅使用自选；`?calendar=replay` 支持合成回放 |
 | `/settings/notifications` | 通过 W3 读取和更新规则并测试邮件，通过 W5 设置或解除通知规则的静默。 | 收件地址与 SMTP 配置由 web 部署管理 |
-| `/system` | 保留系统、行情采集状态及示例回测，显示 W3 通知健康。管理员可通过 W4 查看 Drive 恢复点、采集水位与缺口。 | 备份与 F3 质量数据由部署发布 |
-| `/blog`、`/blog/:slug` | 公开阅读已发布文章，支持列表分页、详情直达、空态及读取失败重试。 | 可见性由 web 的发布时间与发布状态决定 |
+| `/system` | 保留系统、行情采集状态及示例回测，显示 W3 通知健康与外部依赖连通耗时。管理员可通过 W4 查看 Drive 恢复点、采集水位与缺口。 | 备份、依赖探测与 F3 质量数据均经同源 Web 只读获取 |
+| `/blog`、`/blog/:slug` | 公开阅读已发布文章，支持列表分页、详情直达、空态及读取失败重试。 | 可见性由 web 的发布时间与发布状态决定，与私有研究资料库隔离 |
+| `*` | 未知路径回落展示「页面不存在」与返回仪表盘入口。 | 生产环境由 web 提供 SPA 首页回退，保留当前显式回放查询参数 |
 
-表中的 API 路径以 `/api/v1` 为前缀。后续列记录 v1 方案 §E2 中各页面依赖的能力和草案路径，实际接入以合入并锁定的 web 契约为准。现有页面继续调用系统和回测接口。
+浏览器只访问同源 `web` 的 `/api/v1` 和 `/healthz`。全局仅在 [`src/api/index.ts`](../src/api/index.ts) 配置唯一 API client，frontend 只调用 web。[`src/api/generated`](../src/api/generated/README.md) 只能根据 [`openapi/web.commit`](../openapi/web.commit) 锁定的 [`openapi/web.openapi.json`](../openapi/web.openapi.json) 通过 Hey API（加 TanStack Query 插件）生成与核对（`pnpm generate:client` / `pnpm check:client`），禁止手改。
 
 业务类别展示 web 返回的回测结果、行情变化、期权权利金信号与 Gamma 关键价位事件。权利金信号的来源可能是累计放量估算或已有的逐笔核验。告警页展示信号类别，两类告警共用既有的确认、主动静默和投递审计。事件是否产生取决于规则配置、上游数据与许可证。[业务告警来源和配置](https://github.com/viramoon/web/blob/main/docs/business-alerts.md)
 
 页面在 app 层组合各 feature。路由注册表定义路径、导航分组、回放参数传递和系统状态条的显示范围。应用层为各注册项绑定页面和权限边界。[路由结构](../src/app/routes/README.md)
 
-页面通过生成客户端配合 TanStack Query 访问 web。系统状态和示例回测各有加载提示。系统状态的请求失败（含 404）显示错误提示。示例回测的 404 显示「暂无示例回测」，其余请求失败显示错误提示。盈亏直接显示接口返回的十进制文本。[请求入口](../src/api/README.md)
+页面通过生成客户端配合 TanStack Query 访问 web。系统状态和示例回测各有加载提示。系统状态的请求失败（含 404）显示错误提示。示例回测的 404 显示「暂无示例回测」，其余请求失败显示错误提示。盈亏、价格与数量直接保留并处理接口返回的十进制精确文本。[请求入口](../src/api/README.md)
 
 ## 层间依赖
 
-领域层统一保存行情、研究和运维契约及纯计算。API 适配器依赖生成客户端和领域模型。共享组件使用领域模型展示读数及状态。各功能通过自身适配器或公共 API 读写数据，并由 app 组合。ESLint 检查层间与功能间的导入方向，`scripts/verify-boundaries.mjs` 覆盖别名、相对路径、类型导入、重导出和字面量动态导入。生成文件参与依赖检查，格式仍以生成器输出为准。[领域目录](../src/domain/README.md) · [依赖规则](../scripts/module-boundaries.mjs)
+领域层（`src/domain`）统一保存行情、研究和运维契约及纯十进制/定点计算，禁止依赖 React、`@tanstack/react-query` 或导入 `src/domain` 以外的本地模块。API 适配器（`src/api`）依赖生成客户端和领域模型，禁止导入 `src/components`、`src/features` 或 `src/app`。共享组件（`src/components`）使用领域模型展示读数及状态，禁止导入 `src/api` 或 `src/features`。各功能模块（`src/features/*`）通过自身适配器或公共 API 读写数据，功能之间严禁互相引用，统一由 `src/app` 组合。ESLint 规则 `architecture/module-boundaries` 检查层间与功能间的导入方向，[`scripts/verify-boundaries.mjs`](../scripts/verify-boundaries.mjs) 在 `pnpm lint` 中对 `@/` 别名、相对路径、类型导入、重导出、`require` 和无插值动态导入执行正反向回归校验。生成文件同样参与依赖检查，格式以生成器输出为准。[领域目录](../src/domain/README.md) · [依赖规则](../scripts/module-boundaries.mjs)
 
-主导航按行情交易、量化研究和系统运维分组。视口宽度至少 1080px 时，可从 56px 高的粘性顶栏悬停或点击展开分组。较窄视口的顶栏高 52px，点击「菜单」打开侧滑导航。导航提供跳至主要内容、当前页标记，并在主导航和品牌链接中保留显式的 `?market=replay` 与 `?research=replay`。
+主导航按行情交易、量化研究和系统运维分组。视口宽度至少 1080px 时，可从 56px 高的粘性顶栏悬停或点击展开分组。较窄视口的顶栏高 52px，点击「菜单」打开侧滑导航。导航提供跳至主要内容、当前页标记，并在主导航和品牌链接中保留显式的 `?market=replay`、`?research=replay` 与 `?calendar=replay`。
 
 非首屏页面按路由加载，加载时主内容区显示暗色骨架。合成数据随对应的回放视图按需加载。旧研究示例和合成作业链接仍可打开，必要时会补上 `research=replay`，保留原路径、版本及作业参数。[页面路由](../src/app/routes/README.md) · [构建](build.md)
 
@@ -65,7 +69,7 @@ web 行情和合成回放都保留十进制源字符串。图表仅在传入 Lig
 
 ## 请求、状态与刷新
 
-src/api 配置唯一的同源 web client。Hey API 与 TanStack Query 插件从 `openapi/web.commit` 锁定的 OpenAPI 生成客户端。U4 通过同一客户端接入 W3 通知与 W4 集成和恢复状态，U9 使用该客户端接入 W5 主动静默。U4 合成适配器仅用于显式注入的离线用例。[U4 适配层](../src/api/README.md#u4-适配层) · [W5 主动静默](../src/api/README.md#w5-主动静默)
+[`src/api/index.ts`](../src/api/index.ts) 配置全局唯一的同源 web client。Hey API 与 TanStack Query 插件从 `openapi/web.commit` 锁定的 `openapi/web.openapi.json` 生成 [`src/api/generated`](../src/api/generated/README.md)。U4 通过同一客户端接入 W3 通知与 W4 集成和恢复状态，U9 使用该客户端接入 W5 主动静默。U4 合成适配器仅用于显式注入的离线用例。[U4 适配层](../src/api/README.md#u4-适配层) · [W5 主动静默](../src/api/README.md#w5-主动静默)
 
 查询结果默认在 15 秒内视为新鲜。系统状态每 30 秒刷新，作业列表每 5 秒刷新，排队或运行中的详情每 2 秒刷新。行情新鲜度由 web 根据采集器的时间和阈值报告。
 
@@ -89,7 +93,7 @@ src/api 配置唯一的同源 web client。Hey API 与 TanStack Query 插件从 
 
 ## 管理员连接检查
 
-`/settings/integrations` 在管理员鉴权成功后每 30 秒通过同源 `GET /api/v1/system/production` 读取生产机摘要。非受管环境隐藏面板。未初始化、读失败、格式非法和过期分开展示，不把上次记录当成在线信号。历史区间仅为已见日期的边界，完整性还要看待处理、缺口和授权限制。页面不请求本机配置服务，只提供固定回环地址的跳转。生产机、市场雷达和研究计划沿用各自的权限检查。
+`/settings/integrations` 在管理员鉴权成功后经 [`integrationsWeb`](../src/api/integrationsWeb.ts) 每 30 秒通过同源 `GET /api/v1/system/production` 读取生产机摘要。非受管环境隐藏面板。未初始化、读失败、格式非法和过期分开展示，不把上次记录当成在线信号。历史区间仅为已见日期的边界，完整性还要看待处理、缺口和授权限制。页面不请求本机配置服务，账户、数据许可、历史存储与恢复向导只允许跳转到固定本机回环地址（`http://127.0.0.1:8091/`，远程管理需先建立 SSH 本机端口转发）。生产机、市场雷达和研究计划沿用各自的权限检查。
 
 系统页 `/system` 通过现有 `integrations` 管理员权限展示行情 API、券商 API、Google Drive、IBKR 和 ThetaData。前端只使用生成的 web 客户端读取 `GET /api/v1/system/dependencies`。服务端选择目标、测量时间并处理超时。页面不保存外部地址与凭据。
 
