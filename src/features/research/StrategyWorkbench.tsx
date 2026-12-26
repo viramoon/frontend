@@ -170,7 +170,7 @@ export function StrategyWorkbench({
                 to={libraryHref(search, 'studies')}
                 aria-current={studies ? 'page' : undefined}
               >
-                研究计划
+                研究任务
               </Link>
             )}
           </nav>

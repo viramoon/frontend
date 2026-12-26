@@ -531,10 +531,6 @@
   text-align: left;
   overflow-wrap: anywhere;
 }
-.library .lib-primary {
-  color: var(--accent-ink);
-  background: var(--accent);
-}
 .library .lib-links [aria-current] {
   border-color: var(--color-up);
 }

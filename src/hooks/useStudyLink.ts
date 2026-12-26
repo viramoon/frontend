@@ -6,7 +6,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import type { CardRef } from '../api/studyCards';
 export type ResearchTarget =
   | { page: 'library'; card: CardRef; entry: string }
-  | { page: 'plan'; card: CardRef; mode: 'open' | 'simulation' | 'snapshot' }
+  | { page: 'plan'; card: CardRef }
   | { page: 'report'; report: string }
   | { page: 'factor'; report: string; factor: string };
 export const ResearchLinks = createContext<Map<string, ResearchTarget> | null>(

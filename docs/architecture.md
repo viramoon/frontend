@@ -19,7 +19,7 @@
 | `/options/interest` | 管理员按标的和到期日比较两个美东观察日的持仓量，查看 0DTE 和合约分布。[口径](../src/features/options/README.md#持仓量与-0dte) | 数据仅驻留在获授权采集进程，观察日缺报保留空值 |
 | `/options/flow` | 管理员读取 W8 合约链与 W9 观察、核验及证据，可订阅 W16 实时观察及续传。显式回放提供合成流水。 | 覆盖依赖授权数据源、所选合约及历史区间 |
 | `/options/exposure` | 管理员读取 W8 期权链、场所深度及 OI、GEX、0DTE 和情景。 | 实际覆盖依赖授权行情所有者 |
-| `/strategies?library=studies` | 日线与事件计划的预览、差异、本人确认、控制、进度、报告和无评分诊断。 | 复用管理员研究权限和 [Web 适配层](../src/api/studiesWeb.ts)。无本地回放写入，浏览器不持有同步权限 |
+| `/strategies?library=studies` | [只读研究任务](../src/features/research/README.md#研究任务与历史证据) 展示 Google Drive 任务的 IBKR 与 ThetaData 补数、云端核验和 Colab 进度，保留日线、事件和矩阵证据及研究节点容量。 | 管理员通过 [Web 适配层](../src/api/studiesWeb.ts) 只读任务列表。浏览器不提交、预览或控制研究任务，不接触云盘凭据 |
 | `/strategies?library=paper` | [Paper 分钟策略库](../src/features/research/README.md#paper-分钟策略库) 校验与登记只读 v1/v2 版本，核对风控摘要、云盘回执并下载绑定草稿。 | 经 [paperStrategiesWeb](../src/api/paperStrategiesWeb.ts) 访问同源 Web；登记版本不自动授予执行或委托权限 |
 | `/strategies`、`/strategies/:id` | W2b 管理员研究目录、不可变版本、YAML 校验、行列诊断和登记。 | 编译资源由 finance 生产，`?research=replay` 按需加载合成工作流 |
 | `/factors` | W2b 因子定义、阶段、训练、验证、样本外覆盖、IC 衰减和费前费后报告；`?view=screener` 提供因子筛选与排行入口。 | 评价报告依赖已发布的研究快照；正式实时排行在上游未发布时提示不可用，`?research=replay` 提供合成排行 |
@@ -95,7 +95,7 @@ web 行情和合成回放都保留十进制源字符串。图表仅在传入 Lig
 
 ## 管理员连接检查
 
-`/settings/integrations` 在管理员鉴权成功后经 [`integrationsWeb`](../src/api/integrationsWeb.ts) 每 30 秒通过同源 `GET /api/v1/system/production` 读取生产机摘要。非受管环境隐藏面板。未初始化、读失败、格式非法和过期分开展示，不把上次记录当成在线信号。历史区间仅为已见日期的边界，完整性还要看待处理、缺口和授权限制。页面不请求本机配置服务，账户、数据许可、历史存储与恢复向导只允许跳转到固定本机回环地址（`http://127.0.0.1:8091/`，远程管理需先建立 SSH 本机端口转发）。生产机、市场雷达和研究计划沿用各自的权限检查。
+`/settings/integrations` 在管理员鉴权成功后经 [`integrationsWeb`](../src/api/integrationsWeb.ts) 每 30 秒通过同源 `GET /api/v1/system/production` 读取生产机摘要。非受管环境隐藏面板。未初始化、读失败、格式非法和过期分开展示，不把上次记录当成在线信号。历史区间仅为已见日期的边界，完整性还要看待处理、缺口和授权限制。页面不请求本机配置服务，账户、数据许可、历史存储与恢复向导只允许跳转到固定本机回环地址（`http://127.0.0.1:8091/`，远程管理需先建立 SSH 本机端口转发）。生产机、市场雷达和研究任务沿用各自的权限检查。
 
 系统页 `/system` 通过现有 `integrations` 管理员权限展示行情 API、券商 API、Google Drive、IBKR 和 ThetaData。前端只使用生成的 web 客户端读取 `GET /api/v1/system/dependencies`。服务端选择目标、测量时间并处理超时。页面不保存外部地址与凭据。
 

@@ -2,6 +2,8 @@
 
 已采纳于 2026-12-22。关联 [#146](https://github.com/viramoon/frontend/issues/146)、[Web 设计](https://github.com/viramoon/web/blob/main/docs/adr/ADR-0005-study-evidence.md)与[Finance 设计](https://github.com/viramoon/finance/blob/main/docs/adr/ADR-0203-study-evidence.md)。延续 [ADR-0002](ADR-0002-study-registration.md) 对旧日线版本、修订和未知回执的处理。
 
+计划预填、写入和控制部分已由 [ADR-0004](ADR-0004-drive-research.md) 取代。其余阅读、报告与会话规则继续适用。
+
 ## 背景
 
 同一标题可能对应多份资料。同一研究代号也可能先后修改来源、费用或样本切分。标题或最新版本会把报告关联到错误证据。文档内公式没有执行授权。资料库不可读时，运维者仍须能撤回既有任务。

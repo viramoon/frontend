@@ -375,7 +375,7 @@ export function ProductionPanel({
               打开本机配置
             </a>
             <Link to="/market/radar">查看市场雷达</Link>
-            <Link to="/strategies?library=studies">研究计划与结果</Link>
+            <Link to="/strategies?library=studies">研究任务与结果</Link>
           </div>
           <p className="operations-source">
             账户、存储和恢复由生产机管理。远程访问请先通过 SSH 将本机 8091

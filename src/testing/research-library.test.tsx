@@ -1,4 +1,6 @@
 import '@testing-library/jest-dom/vitest';
+import { webcrypto } from 'node:crypto';
+import { driveEntry, driveSpec, reading } from './studyFixture';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   act,
@@ -78,6 +80,7 @@ const demo: ResearchLibrary = {
 function mount(
   path: string,
   reply: () => Response = () => Response.json(demo),
+  tasks: unknown[] = [],
 ) {
   granted = true;
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -91,6 +94,8 @@ function mount(
           : { subject: 'anonymous', products: [] },
       );
     if (url.pathname === endpoint && url.search === '') return reply();
+    if (url.pathname === '/api/v1/research/plans' && request.method === 'GET')
+      return Response.json({ items: tasks });
     return new Response(null, { status: 404 });
   });
   vi.stubGlobal('fetch', fetch);
@@ -104,7 +109,12 @@ function mount(
   return fetch;
 }
 beforeAll(async () => {
-  await import('../features/library/ResearchLibraryPage');
+  // The card backlink exercises both lazy routes. Compile them before
+  // timing the DOM queries, keeping all reads and navigation in the test.
+  await Promise.all([
+    import('../features/library/ResearchLibraryPage'),
+    import('../app/routes/ResearchRoutes'),
+  ]);
 });
 afterEach(() => {
   cleanup();
@@ -210,3 +220,41 @@ it('distinguishes unconfigured, empty and malformed snapshots and retries withou
   await screen.findByText(/暂时无法读取研究资料/);
   expect(screen.queryByText('合成研究')).toBeNull();
 });
+
+it.each([true, false])(
+  'keeps cards read-only for study_ready=%s and never aliases a Drive task to an event report',
+  async (ready) => {
+    vi.stubGlobal('crypto', webcrypto);
+    const data = reading();
+    data.cards[0].study_ready = ready;
+    const task = driveEntry('DISCOVERED', 'none', '0/0/0', {
+      ...driveSpec,
+      task_id: data.cards[0].research_id,
+    });
+    const fetch = mount('/research-library', () => Response.json(data), [task]);
+    const card = await screen.findByRole('region', {
+      name: '研究卡 ' + data.cards[0].research_id,
+    });
+    const link = screen.getByRole('button', {
+      name: '查看关联计划与报告',
+    });
+    expect(card).toContainElement(link);
+    expect(link).toBeVisible();
+    expect(screen.queryByText(/预填|登记此版本/)).toBeNull();
+    fireEvent.click(link);
+    expect(
+      await screen.findByText('此研究卡尚无同版计划或报告。'),
+    ).toBeVisible();
+    expect(screen.queryByLabelText('任务详情')).toBeNull();
+    expect(screen.queryByLabelText('计划编辑')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '查看全部任务' }));
+    expect(screen.getByRole('article', { name: '任务详情' })).toBeVisible();
+    const requests = fetch.mock.calls.map(([r]) => r);
+    expect(requests.filter((r) => r.method !== 'GET')).toHaveLength(0);
+    expect(
+      requests.filter((r) => r.url.endsWith('/api/v1/research/plans')),
+    ).toHaveLength(1);
+    expect(requests.every((r) => !new URL(r.url).search)).toBe(true);
+    expect(sessionStorage.length + localStorage.length).toBe(0);
+  },
+);

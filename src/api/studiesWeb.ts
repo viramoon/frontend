@@ -1,20 +1,25 @@
-import { WebRequestError } from './index';
-import {
-  adminMutationHeaders,
-  adminWriteSignal,
-  privateOptions,
-} from './adminWeb';
-import {
-  listStudies,
-  previewStudy,
-  registerStudy,
-  controlStudy,
-} from './generated/sdk.gen';
+import { privateOptions } from './adminWeb';
+import { listStudies } from './generated/sdk.gen';
 import type {
-  StudyPreview,
   StudyEntry,
   StudyProgress as RawProgress,
 } from './generated/types.gen';
+import { driveTask } from './driveTasks';
+import {
+  checkMatrixIdentity,
+  matrixBytes,
+  rejectMatrixFields,
+} from './matrixNotice';
+import type { DriveSpec } from '../domain/research/driveTasks';
+import {
+  check,
+  choice,
+  count,
+  digest,
+  timestamp,
+  InvalidStudyResponse,
+} from './studyChecks';
+export { InvalidStudyResponse } from './studyChecks';
 import { sha256 } from './paperResearch';
 import {
   cost,
@@ -31,8 +36,6 @@ import {
   computeModes,
   budgetModes,
   studyBytes,
-  studyV4Bytes,
-  studyV4EnvelopeBytes,
   actionNames,
   phaseNames,
   reasons,
@@ -48,46 +51,16 @@ import {
   v4ComputeDtypes,
   v4VerificationModes,
   canonicalJson,
-  isV4CandidateText,
   isV4Synthetic,
-  specBatchSize,
-  specPriority,
-  specTrials,
-  acknowledged,
-  checkExpiry,
   type MatrixStudy,
   type AnyStudySpec,
+  type StudyIndexEntry,
+  type StudySpec,
   type StudyPlan,
   type StudyLibrary,
   type StudyProgress,
   type StudyRow,
 } from '../domain/research/studies';
-
-export class InvalidStudyResponse extends Error {}
-function check(value: unknown): asserts value {
-  if (!value) throw new InvalidStudyResponse();
-}
-
-function choice<T extends object>(labels: T, value: unknown): value is keyof T {
-  return typeof value === 'string' && Object.hasOwn(labels, value);
-}
-
-function count(value: unknown, max = 4294967295, min = 0): value is number {
-  return (
-    typeof value === 'number' &&
-    Number.isSafeInteger(value) &&
-    value >= min &&
-    value <= max
-  );
-}
-
-function digest(value: unknown) {
-  return (
-    typeof value === 'string' &&
-    value.length === 64 &&
-    /^[0-9a-f]{64}$/.test(value)
-  );
-}
 
 function prefixedDigest(value: unknown) {
   return (
@@ -143,10 +116,6 @@ function compare(a: ReturnType<typeof exact>, b: ReturnType<typeof exact>) {
   return a.sign * diff;
 }
 
-function timestamp(value: unknown) {
-  return count(value, 2 ** 40, 1);
-}
-
 function decodeV4(v: MatrixStudy, canonical: string): MatrixStudy {
   check(
     canonicalJson(v) === canonical &&
@@ -173,8 +142,8 @@ function decodeV4(v: MatrixStudy, canonical: string): MatrixStudy {
       count(v.search_space.batch_size, v.search_space.trials, 1) &&
       count(v.search_space.seed, 2147483647) &&
       v.budget &&
-      count(v.budget.max_attempts, 65535, v.search_space.trials) &&
-      count(v.budget.max_wall_seconds, 86400 * 7, 1) &&
+      count(v.budget.max_attempts, 128, 1) &&
+      count(v.budget.max_wall_seconds, 86400, 30) &&
       count(v.budget.priority, 9) &&
       timestamp(v.budget.expires_at) &&
       v.matrix_mode &&
@@ -187,10 +156,20 @@ function decodeV4(v: MatrixStudy, canonical: string): MatrixStudy {
       count(v.matrix_mode.max_parallel_shards, 256, 1) &&
       v.matrix_mode.verification_policy &&
       choice(v4VerificationModes, v.matrix_mode.verification_policy.mode) &&
+      (v.matrix_mode.verification_policy.mode !== 'exact_decimal' ||
+        (v.matrix_mode.compute_dtype === 'decimal_exact' &&
+          exact(v.matrix_mode.verification_policy.abs_tol).sign === 0 &&
+          exact(v.matrix_mode.verification_policy.rel_tol).sign === 0 &&
+          compare(
+            exact(v.matrix_mode.verification_policy.spotcheck_fraction),
+            exact('1'),
+          ) === 0)) &&
       choice(computeModes, v.compute) &&
       typeof v.cpu_fallback === 'boolean' &&
       v.gpu_policy &&
-      count(v.gpu_policy.estimated_vram_mb, 1024 * 1024, 1) &&
+      (v.compute === 'cpu' || v.compute === 'data_local'
+        ? v.gpu_policy.estimated_vram_mb === 0
+        : count(v.gpu_policy.estimated_vram_mb, 655360, 128)) &&
       Array.isArray(v.gpu_policy.preferred_tiers) &&
       typeof v.gpu_policy.allow_chunk_downsize === 'boolean' &&
       Array.isArray(v.gpu_policy.min_block_shape) &&
@@ -199,118 +178,8 @@ function decodeV4(v: MatrixStudy, canonical: string): MatrixStudy {
   return v;
 }
 
-// Strict recursive JSON scanner rejecting duplicate keys (including escaped keys)
-// and any floating-point JSON number literals at all nesting levels.
-function checkStrictJsonNoDuplicatesOrFloats(text: string) {
-  let i = 0;
-  const n = text.length;
-  function skipWs() {
-    while (
-      i < n &&
-      (text[i] === ' ' ||
-        text[i] === '\n' ||
-        text[i] === '\r' ||
-        text[i] === '\t')
-    ) {
-      i++;
-    }
-  }
-  function readString(): string {
-    check(text[i] === '"');
-    const start = i;
-    i++;
-    while (i < n) {
-      const ch = text[i];
-      if (ch === '\\') {
-        i += 2;
-        continue;
-      }
-      if (ch === '"') {
-        i++;
-        return JSON.parse(text.slice(start, i)) as string;
-      }
-      check(ch.charCodeAt(0) >= 0x20);
-      i++;
-    }
-    throw new InvalidStudyResponse();
-  }
-  function readValue() {
-    skipWs();
-    check(i < n);
-    const ch = text[i];
-    if (ch === '"') {
-      readString();
-      return;
-    }
-    if (ch === '{') {
-      i++;
-      skipWs();
-      const seen = new Set<string>();
-      if (text[i] === '}') {
-        i++;
-        return;
-      }
-      while (i < n) {
-        skipWs();
-        const key = readString();
-        check(!seen.has(key));
-        seen.add(key);
-        skipWs();
-        check(text[i] === ':');
-        i++;
-        readValue();
-        skipWs();
-        if (text[i] === '}') {
-          i++;
-          return;
-        }
-        check(text[i] === ',');
-        i++;
-      }
-      throw new InvalidStudyResponse();
-    }
-    if (ch === '[') {
-      i++;
-      skipWs();
-      if (text[i] === ']') {
-        i++;
-        return;
-      }
-      while (i < n) {
-        readValue();
-        skipWs();
-        if (text[i] === ']') {
-          i++;
-          return;
-        }
-        check(text[i] === ',');
-        i++;
-      }
-      throw new InvalidStudyResponse();
-    }
-    const tokenMatch = /^[^\s[\]{}:,]+/.exec(text.slice(i));
-    check(tokenMatch);
-    const tok = tokenMatch[0];
-    i += tok.length;
-    check(
-      tok === 'true' ||
-        tok === 'false' ||
-        tok === 'null' ||
-        (/^-?(?:0|[1-9]\d*)$/.test(tok) && Number.isSafeInteger(Number(tok))),
-    );
-  }
-  readValue();
-  skipWs();
-  check(i === n);
-}
-
-// Only inspect a plan once the one upstream compiler has accepted it.
-// Everything displayed or reused as a new draft must be a declared value.
-function decode(canonical: string): AnyStudySpec {
-  const v: AnyStudySpec = JSON.parse(canonical);
-  if (v?.schema === 'research.v4') {
-    return decodeV4(v, canonical);
-  }
+// Keep the closed historical schema independent of the Drive projection.
+function decode(canonical: string, v: StudySpec): StudySpec {
   const keys = Object.keys(
     v?.schema === 'research.v3' ? allFields : studyFields,
   ).sort();
@@ -361,28 +230,18 @@ function decode(canonical: string): AnyStudySpec {
   return v;
 }
 
-async function plan(input: StudyPreview): Promise<StudyPlan> {
-  check(
-    input &&
-      digest(input.digest) &&
-      typeof input.canonical === 'string' &&
-      input.canonical.length <= studyV4Bytes,
-  );
+function historicalPlan(
+  input: StudyEntry['plan'],
+  source: StudySpec,
+): StudyPlan {
   const { canonical, max_attempts, rounds } = input;
-  const spec = decode(canonical);
-  const expectedMaxAttempts =
-    spec.schema === 'research.v4'
-      ? spec.budget.max_attempts
-      : spec.trials + spec.retries + 1;
-  const maxBytes = spec.schema === 'research.v4' ? studyV4Bytes : studyBytes;
+  const spec = decode(canonical, source);
   check(
-    canonical.length <= maxBytes &&
-      input.research_id === spec.research_id &&
+    input.research_id === spec.research_id &&
       input.version === spec.version &&
-      max_attempts === expectedMaxAttempts &&
-      rounds === Math.ceil(specTrials(spec) / specBatchSize(spec)),
+      max_attempts === spec.trials + spec.retries + 1 &&
+      rounds === Math.ceil(spec.trials / spec.batch_size),
   );
-  check((await sha256(new TextEncoder().encode(canonical))) === input.digest);
   return { canonical, max_attempts, rounds, spec, digest: input.digest };
 }
 
@@ -424,7 +283,7 @@ function hits(value: unknown, evaluated: number) {
   return Number(count);
 }
 
-function checkEvent(view: RawProgress, spec: AnyStudySpec) {
+function checkEvent(view: RawProgress, spec: StudySpec) {
   const f = view.event_finding,
     gaps = view.event_gaps;
   const event = spec.schema === 'research.v3';
@@ -434,7 +293,7 @@ function checkEvent(view: RawProgress, spec: AnyStudySpec) {
     (gaps != null) === noScore &&
       (f != null) === (event && view.status === 'complete'),
   );
-  if (gaps && event) {
+  if (gaps) {
     checkExclusions(gaps);
     check(
       Object.keys(gaps).length === 4 &&
@@ -497,7 +356,6 @@ function checkEvent(view: RawProgress, spec: AnyStudySpec) {
           : 'inconclusive'),
   );
 }
-
 function checkV4Progress(
   view: RawProgress,
   spec: MatrixStudy,
@@ -719,18 +577,77 @@ function currentProgress(
   return p;
 }
 
-async function entry(input: StudyEntry): Promise<StudyRow> {
+async function entry(input: StudyEntry): Promise<StudyIndexEntry> {
   check(
     input &&
       Array.isArray(input.actions) &&
       count(input.revision, 128) &&
       input.actions.length === input.revision,
   );
-  const preview = await plan(input.plan);
+  const raw = input.plan;
+  check(
+    raw &&
+      digest(raw.digest) &&
+      typeof raw.canonical === 'string' &&
+      raw.canonical.length <= matrixBytes,
+  );
+  const bytes = new TextEncoder().encode(raw.canonical);
+  check(bytes.length <= matrixBytes && (await sha256(bytes)) === raw.digest);
+  const spec: AnyStudySpec | DriveSpec = JSON.parse(raw.canonical);
+  if (spec?.schema === 'research.v4') {
+    checkMatrixIdentity(input, spec);
+    const audit = journal(input, spec.budget.priority);
+    // Deep links require string versions. An integer version anywhere in
+    // the inputs or outputs would lose its type in the URL. Keep only the
+    // verified envelope notice for such records.
+    const groups = [
+      [spec.universe_ref],
+      spec.dataset_refs,
+      spec.factor_refs,
+      spec.corr_matrix_refs,
+      spec.model_refs,
+      input.progress?.matrix_finding?.emitted_refs ?? [],
+    ];
+    check(groups.every(Array.isArray));
+    if (
+      groups.some((group) =>
+        group.some((ref) => count(ref?.version, 2147483647, 1)),
+      )
+    )
+      return { kind: 'matrix' };
+    const { canonical, max_attempts, rounds, digest: expectedDigest } = raw;
+    const verified = decodeV4(spec, canonical);
+    return {
+      kind: 'history',
+      plan: {
+        canonical,
+        max_attempts,
+        rounds,
+        digest: expectedDigest,
+        spec: verified,
+      },
+      ...audit,
+      progress: currentProgress(input, verified, audit.state, expectedDigest),
+    };
+  }
+  check(bytes.length <= studyBytes);
+  rejectMatrixFields(input);
+  if (spec?.schema === 'colab-task.v1') return driveTask(input, spec);
+  const preview = historicalPlan(raw, spec);
+  const audit = journal(input, spec.priority);
+  return {
+    kind: 'history',
+    plan: preview,
+    ...audit,
+    progress: currentProgress(input, preview.spec, audit.state, preview.digest),
+  };
+}
+
+function journal(input: StudyEntry, initialPriority: number) {
   let last = 0;
   let state: StudyRow['state'] = 'active';
-  let limit = preview.max_attempts;
-  let priority = specPriority(preview.spec);
+  let limit = input.plan.max_attempts;
+  let priority = initialPriority;
   const actions: StudyRow['actions'] = [];
   for (const c of input.actions) {
     check(
@@ -774,121 +691,42 @@ async function entry(input: StudyEntry): Promise<StudyRow> {
       (input.revision < 128 || state === 'cancelled'),
   );
   return {
-    plan: preview,
     revision: input.revision,
     state,
     attempt_limit: limit,
     priority,
     actions,
-    progress: currentProgress(input, preview.spec, state, preview.digest),
   };
-}
-
-function read(signal: AbortSignal) {
-  return {
-    ...privateOptions,
-    signal: AbortSignal.any([
-      signal,
-      adminWriteSignal(),
-      AbortSignal.timeout(15000),
-    ]),
-  };
-}
-
-async function write(signal: AbortSignal) {
-  const options = read(signal);
-  const headers = await adminMutationHeaders(
-    'strategy_research',
-    options.signal,
-  );
-  options.signal.throwIfAborted();
-  return { ...options, headers };
-}
-
-// A timeout, a lost response and even an unreadable success may all follow
-// a committed write. Only an explicit refusal is safe to report as rejected.
-async function receipt(
-  signal: AbortSignal,
-  request: () => Promise<StudyEntry>,
-  target: Parameters<typeof acknowledged>[1],
-) {
-  try {
-    const row = await entry(await request());
-    check(acknowledged([row], target));
-    return row;
-  } catch (error) {
-    signal.throwIfAborted();
-    if (
-      error instanceof WebRequestError &&
-      error.status &&
-      error.status >= 400 &&
-      error.status < 500 &&
-      ![408, 409].includes(error.status)
-    )
-      throw error;
-    return null;
-  }
 }
 
 export const studiesWeb: StudyLibrary = {
   async list(signal) {
-    const { data } = await listStudies(read(signal));
+    const lifetime = AbortSignal.any([signal, AbortSignal.timeout(15000)]);
+    const { data } = await listStudies({
+      ...privateOptions,
+      signal: lifetime,
+      fetch: async (request, init) => {
+        const response = await privateOptions.fetch(request, init);
+        if (response.ok) return response;
+        // Never await a delayed denial body or cache private diagnostics.
+        void response.body?.cancel().catch(() => {});
+        return new Response(null, { status: response.status });
+      },
+    });
+    lifetime.throwIfAborted();
     check(data && Array.isArray(data.items) && data.items.length <= 64);
     const rows = await Promise.all(data.items.map(entry));
-    check(
-      new Set(
-        rows.map(({ plan: { spec } }) => spec.research_id + '@' + spec.version),
-      ).size === rows.length,
+    lifetime.throwIfAborted();
+    // A name collision is a reportable Drive conflict, not a duplicate plan.
+    const keys = rows.map((row, i) =>
+      row.kind === 'drive'
+        ? 'drive:' + row.plan.spec.manifest_sha256
+        : 'history:' +
+          data.items[i].plan.research_id +
+          '@' +
+          data.items[i].plan.version,
     );
+    check(new Set(keys).size === rows.length);
     return rows;
-  },
-  async preview(content, signal) {
-    const maxEnvelope = isV4CandidateText(content)
-      ? studyV4EnvelopeBytes
-      : studyBytes;
-    if (
-      new TextEncoder().encode(JSON.stringify({ content })).length > maxEnvelope
-    )
-      throw new WebRequestError(413, 'body_too_large');
-    const { data } = await previewStudy({
-      ...(await write(signal)),
-      body: { content },
-    });
-    const verified = await plan(data);
-    checkStrictJsonNoDuplicatesOrFloats(content);
-    const input = JSON.parse(content);
-    check(canonicalJson(input) === verified.canonical);
-    return verified.spec.schema === 'research.v3' ||
-      verified.spec.schema === 'research.v4'
-      ? { ...verified, original: content }
-      : verified;
-  },
-  async register(approved, signal) {
-    const options = await write(signal);
-    checkExpiry(
-      approved.spec.schema === 'research.v4'
-        ? approved.spec.budget.expires_at
-        : approved.spec.expires_at,
-    );
-    return receipt(
-      signal,
-      async () =>
-        (
-          await registerStudy({
-            ...options,
-            body: { content: approved.original ?? approved.canonical },
-          })
-        ).data,
-      approved,
-    );
-  },
-  async control(change, signal, expiresAt) {
-    const options = await write(signal);
-    checkExpiry(expiresAt, change.action);
-    return receipt(
-      signal,
-      async () => (await controlStudy({ ...options, body: change })).data,
-      change,
-    );
   },
 };
