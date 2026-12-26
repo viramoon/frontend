@@ -37,20 +37,20 @@ export default function PortfolioPlot({
       autoSize: true,
       layout: {
         attributionLogo: false,
-        textColor: '#beb5d2',
-        background: { type: ColorType.Solid, color: '#111022' },
+        textColor: '#94a7c4',
+        background: { type: ColorType.Solid, color: '#0b111e' },
       },
       grid: {
-        horzLines: { color: '#302c46' },
-        vertLines: { color: '#302c46' },
+        horzLines: { color: '#142036' },
+        vertLines: { color: '#142036' },
       },
       rightPriceScale: { visible: false },
-      timeScale: { borderColor: '#44405b' },
+      timeScale: { borderColor: '#2a3b58' },
       handleScroll: false,
       handleScale: false,
     });
     const series = chart.addSeries(LineSeries, {
-      color: '#e9bcdf',
+      color: '#8ad4e6',
       lineWidth: 2,
       pointMarkersVisible: true,
       priceLineVisible: false,

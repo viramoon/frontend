@@ -49,7 +49,7 @@ function indicatorSamples(bars: readonly ChartBar[]): ChartIndicator[] {
       label: 'SMA (5)',
       pane: 0,
       warmup: 4,
-      lines: [{ label: 'SMA', color: '#edcb87' }],
+      lines: [{ label: 'SMA', color: '#d6b56e' }],
       sample: ({ close }) => [
         formatFixed((fixedPrice(close) * 899n) / 900n, 6),
       ],
@@ -69,7 +69,7 @@ function indicatorSamples(bars: readonly ChartBar[]): ChartIndicator[] {
       label: 'Wilder RSI (7)',
       pane: 2,
       warmup: 7,
-      lines: [{ label: 'RSI', color: '#edcb87' }],
+      lines: [{ label: 'RSI', color: '#d6b56e' }],
       sample: (_, index) => [formatFixed(50_000n + wave(index) * 1300n, 3)],
     },
     {
@@ -78,9 +78,9 @@ function indicatorSamples(bars: readonly ChartBar[]): ChartIndicator[] {
       pane: 0,
       warmup: 7,
       lines: [
-        { label: '中轨', color: '#c6a5ed' },
-        { label: '上轨', color: '#a78bcc' },
-        { label: '下轨', color: '#a78bcc' },
+        { label: '中轨', color: '#5b7fa6' },
+        { label: '上轨', color: '#7fb4d8' },
+        { label: '下轨', color: '#7fb4d8' },
       ],
       sample: ({ close }) => {
         const value = fixedPrice(close);
@@ -98,8 +98,8 @@ function indicatorSamples(bars: readonly ChartBar[]): ChartIndicator[] {
       warmup: 7,
       lines: [
         { label: 'MACD', color: '--chart-line-primary' },
-        { label: '信号', color: '#edcb87' },
-        { label: '柱值', color: '#ba9de1', histogram: true },
+        { label: '信号', color: '#d6b56e' },
+        { label: '柱值', color: '#6fa8c8', histogram: true },
       ],
       sample: (_, index) =>
         [137n, 103n, 34n].map((coefficient) =>
@@ -111,7 +111,7 @@ function indicatorSamples(bars: readonly ChartBar[]): ChartIndicator[] {
       label: 'VWAP',
       pane: 0,
       warmup: 0,
-      lines: [{ label: 'VWAP', color: '#e9bcdf' }],
+      lines: [{ label: 'VWAP', color: '#8ad4e6' }],
       sample: (bar) => {
         const day = bar.time.slice(0, 10);
         if (day !== vwapDay) {

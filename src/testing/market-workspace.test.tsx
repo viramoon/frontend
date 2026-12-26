@@ -69,7 +69,7 @@ it('composes the four replay panels and carries explicit replay through the mark
     await screen.findByRole('heading', { name: '多面板工作台', level: 1 }),
   ).toBeVisible();
   await screen.findByRole('region', { name: '行情图表' });
-  const navigation = await openNavigationGroup(userEvent.setup(), '行情交易');
+  const navigation = await openNavigationGroup(userEvent.setup(), '态势与看盘');
   expect(layoutOrder()).toEqual(initial);
   expect(navigation.getByRole('link', { name: '多面板' })).toHaveAttribute(
     'aria-current',
@@ -79,7 +79,8 @@ it('composes the four replay panels and carries explicit replay through the mark
     'href',
     '/trading?market=replay',
   );
-  expect(navigation.getByRole('link', { name: '期权敞口' })).toHaveAttribute(
+  const risk = await openNavigationGroup(userEvent.setup(), '期权与组合风控');
+  expect(risk.getByRole('link', { name: '期权敞口' })).toHaveAttribute(
     'href',
     '/options/exposure?market=replay',
   );

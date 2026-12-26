@@ -15,6 +15,6 @@ export async function visitOperationsPage(
   user: ReturnType<typeof userEvent.setup>,
   name: string,
 ) {
-  const navigation = await openNavigationGroup(user, '系统运维');
+  const navigation = await openNavigationGroup(user, '数据链路与运维');
   await user.click(navigation.getByRole('link', { name }));
 }

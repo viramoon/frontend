@@ -22,6 +22,14 @@ type Choose = (
   instrument?: string,
 ) => void;
 const product = 'restricted_market_data';
+/** Text commands surfaced as chips; a trailing space invites a symbol. */
+const quickCommands = [
+  { command: 'screen', label: '因子排行' },
+  { command: 'radar ', label: '市场雷达' },
+  { command: 'gaps ', label: '分钟覆盖' },
+  { command: 'heatmap ', label: '期权热力图' },
+  { command: 'oi ', label: '0DTE 持仓量' },
+] as const;
 
 export function InstrumentSearch({ replay }: { replay: boolean }) {
   const [open, setOpen] = useState(false);
@@ -284,6 +292,28 @@ function SearchItems({ replay, choose }: { replay: boolean; choose: Choose }) {
           }
         }}
       />
+      <div
+        className="instrument-quick-commands"
+        role="group"
+        aria-label="快捷命令"
+      >
+        {quickCommands.map(({ command, label }) => (
+          <button
+            key={command}
+            type="button"
+            aria-label={`快捷命令 ${label}`}
+            aria-pressed={normalized.split(/\s/u)[0] === command.trim()}
+            onClick={() => {
+              setQuery(command);
+              setActive(0);
+              input.current?.focus();
+            }}
+          >
+            <code aria-hidden="true">{command.trim()}</code>
+            <span aria-hidden="true">{label}</span>
+          </button>
+        ))}
+      </div>
       <p className="instrument-command-hint">
         输入 <kbd>oi SPY</kbd> 查看 0DTE 持仓量，<kbd>flow SPY</kbd>{' '}
         查看期权流水，<kbd>heatmap SPY</kbd> 查看期权热力图，

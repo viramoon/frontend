@@ -10,9 +10,14 @@
   border: 1px solid var(--line);
   border-radius: 0.35rem;
   color: var(--ink);
-  background: var(--paper);
+  background: var(--surface-recessed);
   white-space: nowrap;
   cursor: pointer;
+}
+
+.instrument-search-trigger:hover {
+  border-color: var(--line-moon);
+  background: var(--surface-raised);
 }
 
 .instrument-search-icon {
@@ -45,7 +50,17 @@
   border: 1px solid var(--line);
   border-radius: 0.55rem;
   color: var(--ink);
-  background: var(--paper);
+  background: var(--surface-raised);
+  box-shadow: 0 1.2rem 2.6rem var(--navigation-shadow);
+}
+
+.instrument-search[open] {
+  animation: lunar-rise var(--progressive-transition);
+}
+
+.instrument-search h2 {
+  font-family: var(--font-display);
+  letter-spacing: 0.04em;
 }
 
 .instrument-search::backdrop {
@@ -78,8 +93,39 @@
   border: 1px solid var(--line);
   border-radius: 0.25rem;
   color: var(--ink);
-  background: var(--bg-canvas);
+  background: var(--surface-input);
   font: inherit;
+}
+
+.instrument-quick-commands {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.instrument-search .instrument-quick-commands button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 36px;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  background: var(--surface-recessed);
+  color: var(--muted);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.instrument-quick-commands code {
+  color: var(--gold-primordial);
+  font-size: 0.76rem;
+}
+
+.instrument-search .instrument-quick-commands button:hover,
+.instrument-search .instrument-quick-commands button[aria-pressed='true'] {
+  border-color: rgb(138 212 230 / 50%);
+  color: var(--ink);
+  background: var(--accent-glow);
 }
 
 .instrument-search ul {
@@ -110,6 +156,18 @@
   color: var(--muted);
 }
 
+@media (1080px <= width < 1320px) {
+  .instrument-search-label {
+    display: none;
+  }
+}
+
+@media (width < 1080px), (pointer: coarse) {
+  .instrument-search .instrument-quick-commands button {
+    min-height: 44px;
+  }
+}
+
 @media (width < 1080px) {
   .instrument-search-trigger {
     margin-inline-start: auto;
@@ -119,7 +177,7 @@
   }
 }
 
-@media (width < 420px) {
+@media (width < 560px) {
   .masthead-inner:has(.instrument-search-trigger) {
     column-gap: 0.4rem;
   }

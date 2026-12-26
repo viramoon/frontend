@@ -1,71 +1,103 @@
+/*
+ * 月夜黄金时代：深穹月夜为体、澄澈月华为神、始源淡金为枢。
+ * 淡金只用于品牌铭牌、核心枢纽、1px 分割细线、授权与血缘锚点，不作大面积铺底。
+ */
 :root {
-  --bg-canvas: #111022;
-  --paper: #1b1931;
-  --surface-raised: #28233f;
-  --surface-recessed: #161428;
-  --surface-record: #18162a;
-  --surface-input: #151327;
-  --ink: #f0edf9;
-  --muted: #beb5d2;
-  --line: #44405b;
-  --accent: #e9bcdf;
-  --accent-ink: #21162f;
-  --accent-soft: #d7bde8;
-  --warning: #ffc09b;
-  --focus-ring: #f4d5ed;
-  --masthead-surface: rgb(24 21 41 / 94%);
-  --navigation-shadow: rgb(12 10 25 / 30%);
-  --table-edge-shadow: #080714c0;
+  /* 深穹夜空基底 */
+  --bg-canvas: #070b14;
+  --surface-recessed: #0a101d;
+  --surface-input: #090f1b;
+  --paper: #0f1726;
+  --surface-record: #111b2d;
+  --surface-raised: #162238;
+  --masthead-surface: rgb(9 14 26 / 86%);
+  --navigation-shadow: rgb(2 5 12 / 55%);
+  --table-edge-shadow: #02050cc0;
 
-  --color-up: #83d8bd;
-  --color-down: #f3a2bd;
-  --color-live-glow: rgb(131 216 189 / 20%);
-  --color-positive-soft: #a9e5d6;
-  --verified-ink: #a5e6c4;
-  --alert-ink: #ffc0b9;
-  --success-surface: #24423f;
-  --gain-heat-ink: #aaf1de;
-  --loss-heat-ink: #ffd2d5;
-  --loss-heat-fill: #ff8b94;
+  /* 月华文字与冰青主交互光 */
+  --ink: #eaf1fb;
+  --muted: #94a7c4;
+  --line: #22324d;
+  --line-moon: rgb(184 210 236 / 16%);
+  --accent: #8ad4e6;
+  --accent-soft: #b8e3ef;
+  --accent-ink: #06131f;
+  --accent-glow: rgb(138 212 230 / 18%);
+  --focus-ring: #a8e4f2;
 
-  --state-border: #48415d;
-  --state-surface: #211d32;
-  --state-ink: #f1e9f8;
-  --state-muted: #c0b4ce;
-  --state-stale-ink: #f0c696;
-  --state-denied-ink: #f2b2c7;
-  --badge-border: #58486c;
-  --badge-surface: #2a223c;
-  --badge-ink: #e4ccef;
-  --badge-stale-border: #785b4f;
-  --badge-stale-surface: #362b35;
-  --badge-current-border: #45665f;
-  --badge-current-surface: #202f37;
+  /* 文明始源黄金时代点睛 */
+  --gold-primordial: #d6b56e;
+  --gold-bright: #ebd298;
+  --gold-subtle: rgb(214 181 110 / 16%);
+  --gold-hairline: linear-gradient(
+    90deg,
+    transparent,
+    rgb(214 181 110 / 42%),
+    rgb(138 212 230 / 32%),
+    transparent
+  );
 
-  --market-panel-border: #31314e;
-  --market-control-highlight: #282440;
-  --market-muted-ink: #bbb5cd;
-  --market-sell-ink: #f2aaa6;
-  --market-warning-ink: #f4d18d;
-  --market-input-surface: #141323;
-  --market-selected-border: #75648e;
+  /* 金融精确语义色 */
+  --warning: #e7bc74;
+  --color-up: #5fd4b3;
+  --color-down: #e87d88;
+  --color-live-glow: rgb(95 212 179 / 20%);
+  --color-positive-soft: #9fe6d1;
+  --verified-ink: #9bf0d6;
+  --alert-ink: #f2a7ae;
+  --success-surface: #12352f;
+  --gain-heat-ink: #9bf0d6;
+  --loss-heat-ink: #f8ccd0;
+  --loss-heat-fill: #e06c78;
 
-  --chart-ink: #eceafa;
-  --chart-border: #3e3b58;
-  --chart-tooltip-surface: #1b1c32;
-  --chart-muted-ink: #ccc9e0;
-  --chart-gain-ink: #70d6ba;
-  --chart-canvas-surface: #15172a;
-  --chart-focus-ring: #ebc7f1;
-  --chart-attribution-ink: #d9cde7;
-  --chart-line-benchmark: #edcb87;
-  --chart-line-primary: #91b8f6;
+  --state-border: #263957;
+  --state-surface: #101a2b;
+  --state-ink: #e4edf9;
+  --state-muted: #9fb1cc;
+  --state-stale-ink: #e5be7d;
+  --state-denied-ink: #f0a3ab;
+  --badge-border: #2c4262;
+  --badge-surface: #13203a;
+  --badge-ink: #cfe3f3;
+  --badge-stale-border: #6b5530;
+  --badge-stale-surface: #2a2416;
+  --badge-current-border: #2d6157;
+  --badge-current-surface: #0f2a2a;
+
+  --market-panel-border: #1d2c45;
+  --market-control-highlight: #15233b;
+  --market-muted-ink: #a2b3cc;
+  --market-sell-ink: #f09aa3;
+  --market-warning-ink: #ecc985;
+  --market-input-surface: #080e19;
+  --market-selected-border: #4f86a3;
+
+  --chart-ink: #e6eef9;
+  --chart-border: #22324d;
+  --chart-grid: #142036;
+  --chart-scale-border: #2a3b58;
+  --chart-tooltip-surface: #0f1829;
+  --chart-muted-ink: #b4c3d9;
+  --chart-gain-ink: #5fd4b3;
+  --chart-flat-ink: #9aaac2;
+  --chart-canvas-surface: #0b111e;
+  --chart-focus-ring: #a8e4f2;
+  --chart-attribution-ink: #b8c8dd;
+  --chart-line-benchmark: #d6b56e;
+  --chart-line-primary: #8ad4e6;
+
+  /* 字体排印与动效 */
+  --font-display:
+    'Cinzel', 'Cormorant Garamond', 'Noto Serif SC', 'Songti SC', Georgia, serif;
+  --ease-lunar: cubic-bezier(0.16, 1, 0.3, 1);
+  --progressive-transition: 180ms var(--ease-lunar);
+  --lunar-breath: 2.8s ease-in-out infinite;
 }
 
 /* Keep scrims available where the backdrop does not inherit from the dialog. */
 :root,
 ::backdrop {
-  --search-scrim: #111022b8;
-  --navigation-scrim: rgb(10 9 23 / 64%);
-  --market-scrim: rgb(12 10 23 / 64%);
+  --search-scrim: #070b14b8;
+  --navigation-scrim: rgb(3 6 13 / 66%);
+  --market-scrim: rgb(3 6 13 / 66%);
 }

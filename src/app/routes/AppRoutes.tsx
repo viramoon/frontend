@@ -37,8 +37,10 @@ import { InstrumentSearch } from './InstrumentSearch';
 import { MarketRoute } from './MarketRoutes';
 import { MarketSession } from './MarketSession';
 import { PortfolioRoute } from './PortfolioRoute';
+import { ContextSubBar } from './ContextSubBar';
 import { ResearchReplayRedirect } from './ResearchReplayRedirect';
 import { RouteSkeleton } from './RouteSkeleton';
+import { SessionCapsule } from './SessionCapsule';
 import { SymbolSession } from './SymbolSession';
 import { TerminalNavigation } from './TerminalNavigation';
 import {
@@ -203,11 +205,23 @@ export function AppRoutes({
         </a>
         <TerminalNavigation
           actions={
-            publicBlog ? undefined : <InstrumentSearch replay={actionReplay} />
+            <>
+              {!publicBlog && <InstrumentSearch replay={actionReplay} />}
+              <SessionCapsule
+                replay={
+                  actionReplay ||
+                  search.get('portfolio') === 'replay' ||
+                  search.get('calendar') === 'replay'
+                }
+              />
+            </>
           }
         />
         {showsSystemStatus(pathname) && <SystemStatusStrip />}
         <main id="workspace" className="workspace" tabIndex={-1}>
+          <ContextSubBar
+            researchReplay={replayResearch || research?.source === 'fixture'}
+          />
           <Suspense
             key={replayResearch ? 'replay' : 'live'}
             fallback={<RouteSkeleton />}

@@ -199,10 +199,10 @@ describe('仪表盘', () => {
     const user = userEvent.setup();
     mount('/trading');
     for (const [group, name, path] of [
-      ['行情交易', '交易', '/trading'],
-      ['量化研究', '回测', '/backtests'],
-      ['行情交易', '仪表盘', '/dashboard'],
-      ['系统运维', '博客', '/blog'],
+      ['态势与看盘', '交易', '/trading'],
+      ['量化研究与回测', '回测', '/backtests'],
+      ['态势与看盘', '仪表盘', '/dashboard'],
+      ['数据链路与运维', '博客', '/blog'],
     ]) {
       const nav = await openNavigationGroup(user, group);
       const link = nav.getByRole('link', { name });

@@ -24,13 +24,13 @@ import type {
 use([LineChart, GridComponent, LegendComponent, TooltipComponent, SVGRenderer]);
 
 const colors = {
-  accent: '#e9bcdf',
-  warning: '#f1c588',
-  positive: '#a9e5d6',
+  accent: '#8ad4e6',
+  warning: '#e7bc74',
+  positive: '#5fd4b3',
 };
-const overlayColors = ['#a9e5d6', '#a9caff', '#f1c588', '#f6aeb1', '#c6b5ff'];
-const muted = '#beb5d2';
-const line = '#44405b';
+const overlayColors = ['#5fd4b3', '#8ad4e6', '#d6b56e', '#e87d88', '#a9b8f0'];
+const muted = '#94a7c4';
+const line = '#22324d';
 const mono = 'IBM Plex Mono, ui-monospace, monospace';
 type AnalysisOption = ComposeOption<
   | LineSeriesOption
@@ -139,9 +139,9 @@ export function renderAnalysisChart(
       trigger: 'axis',
       renderMode: 'richText',
       confine: true,
-      backgroundColor: '#111022',
+      backgroundColor: '#0f1829',
       borderColor: colors[tone],
-      textStyle: { color: '#f0edf9', fontFamily: mono },
+      textStyle: { color: '#eaf1fb', fontFamily: mono },
       formatter: (params) => {
         const index = (Array.isArray(params) ? params[0] : params)?.dataIndex;
         if (index === undefined || labels[index] === undefined) return '';

@@ -113,7 +113,7 @@
 .portfolio-risk button.risk-stop-global {
   background: var(--color-down);
   border-color: var(--color-down);
-  color: #fff;
+  color: var(--accent-ink);
   font-weight: 600;
 }
 

@@ -116,7 +116,7 @@ it('shows signed net Greeks and partial coverage, significant short concentratio
     await screen.findByRole('region', { name: '净希腊值' }),
   );
   const nav = within(screen.getByRole('navigation', { name: '主导航' }));
-  fireEvent.click(nav.getByRole('button', { name: '行情交易' }));
+  fireEvent.click(nav.getByRole('button', { name: '期权与组合风控' }));
   expect(nav.getByRole('link', { name: '组合风险' })).toHaveAttribute(
     'aria-current',
     'page',

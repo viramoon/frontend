@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import type { PortfolioSnapshot } from '../../api/generated/types.gen';
@@ -187,13 +186,13 @@ export function PortfolioRisk() {
   const account = search.get('account') || undefined;
   const urlPreorder =
     search.get('view') === 'preorder' || search.get('subaccounts') === '1';
-  const [mode, setMode] = useState<'snapshot' | 'preorder'>(
-    urlPreorder ? 'preorder' : 'snapshot',
-  );
-  const activeMode = urlPreorder ? 'preorder' : mode;
+  // The URL is the single source of truth: the in-page toggle writes it and
+  // the page context bar links to it.
+  const activeMode: 'snapshot' | 'preorder' = urlPreorder
+    ? 'preorder'
+    : 'snapshot';
 
   const switchMode = (next: 'snapshot' | 'preorder') => {
-    setMode(next);
     const params: Record<string, string> = {};
     if (account) params.account = account;
     if (next === 'preorder') params.view = 'preorder';

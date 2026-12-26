@@ -237,10 +237,10 @@ it('loads W3 alerts, follows the exact cursor, and acknowledges through the gene
   });
   const user = userEvent.setup();
   mount('/unmatched-start');
-  const nav = await openNavigationGroup(user, '系统运维');
+  const nav = await openNavigationGroup(user, '数据链路与运维');
   nav.getByRole('link', { name: '事件' }).focus();
   await user.keyboard('{Enter}');
-  await openNavigationGroup(user, '系统运维');
+  await openNavigationGroup(user, '数据链路与运维');
   expect(nav.getByRole('link', { name: '事件' })).toHaveAttribute(
     'aria-current',
     'page',
@@ -298,10 +298,10 @@ it('updates a W3 rule with the quoted revision and keeps reminder and condition 
   });
   const user = userEvent.setup();
   mount('/unmatched-start');
-  const nav = await openNavigationGroup(user, '系统运维');
+  const nav = await openNavigationGroup(user, '数据链路与运维');
   nav.getByRole('link', { name: '通知设置' }).focus();
   await user.keyboard('{Enter}');
-  await openNavigationGroup(user, '系统运维');
+  await openNavigationGroup(user, '数据链路与运维');
   expect(nav.getByRole('link', { name: '通知设置' })).toHaveAttribute(
     'aria-current',
     'page',
@@ -876,10 +876,10 @@ it('uses live W4 catalogue and status routes while reading W3 mail health', asyn
   });
   const user = userEvent.setup();
   mount('/unmatched-start');
-  const nav = await openNavigationGroup(user, '系统运维');
+  const nav = await openNavigationGroup(user, '数据链路与运维');
   nav.getByRole('link', { name: '接口设置' }).focus();
   await user.keyboard('{Enter}');
-  await openNavigationGroup(user, '系统运维');
+  await openNavigationGroup(user, '数据链路与运维');
   expect(nav.getByRole('link', { name: '接口设置' })).toHaveAttribute(
     'aria-current',
     'page',

@@ -29,7 +29,7 @@
   margin-block: 0.75rem;
 }
 .lineage-card {
-  border: 1px solid var(--line, rgba(148, 163, 184, 0.25));
+  border: 1px solid var(--line);
   border-radius: 0.5rem;
   padding: 0.75rem;
   min-width: 0;
@@ -51,7 +51,7 @@
 }
 .lineage-dl dt {
   font-size: 0.8rem;
-  color: var(--muted, #94a3b8);
+  color: var(--muted);
 }
 .lineage-dl dd {
   margin: 0.15rem 0 0;
@@ -70,7 +70,7 @@
   gap: 0.5rem;
 }
 .lineage-neighbors li {
-  border: 1px solid var(--line, rgba(148, 163, 184, 0.22));
+  border: 1px solid var(--line);
   border-radius: 0.4rem;
   padding: 0.55rem 0.65rem;
   display: flex;
@@ -101,7 +101,7 @@
   max-width: 100%;
 }
 .lineage-warn {
-  color: var(--warning, #f59e0b);
+  color: var(--warning);
 }
 .lineage-candle {
   display: inline-flex;

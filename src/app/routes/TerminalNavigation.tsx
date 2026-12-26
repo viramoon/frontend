@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, matchPath, useLocation } from 'react-router-dom';
 
 import { navigationGroups, routeRegistry, terminalHref } from './registry';
@@ -14,6 +14,7 @@ export function TerminalNavigation({ actions }: { actions?: ReactNode }) {
   const drawer = useRef<HTMLDialogElement>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const active = open?.locationKey === location.key ? open : null;
+  const hintPrefix = useId();
 
   useEffect(() => {
     // History navigation can change the page without clicking any menu link.
@@ -55,22 +56,30 @@ export function TerminalNavigation({ actions }: { actions?: ReactNode }) {
     links: (typeof navigationGroups)[number]['links'],
     mobile = false,
   ) {
-    return links.map(({ path, label, end }) => (
-      <NavLink
-        key={path}
-        to={terminalHref(path, location.search)}
-        end={end}
-        className={({ isActive }) =>
-          isActive ? 'nav-link current' : 'nav-link'
-        }
-        onClick={() => {
-          if (mobile) drawer.current?.close();
-          setOpen(null);
-        }}
-      >
-        {label}
-      </NavLink>
-    ));
+    return links.map(({ path, label, hint, end }) => {
+      const hintId = `${hintPrefix}${mobile ? 'drawer' : 'panel'}${path}`;
+      return (
+        <NavLink
+          key={path}
+          to={terminalHref(path, location.search)}
+          end={end}
+          aria-label={label}
+          aria-describedby={hintId}
+          className={({ isActive }) =>
+            isActive ? 'nav-link current' : 'nav-link'
+          }
+          onClick={() => {
+            if (mobile) drawer.current?.close();
+            setOpen(null);
+          }}
+        >
+          <span className="nav-link-label">{label}</span>
+          <span className="nav-link-hint" id={hintId} aria-hidden="true">
+            {hint}
+          </span>
+        </NavLink>
+      );
+    });
   }
 
   return (
@@ -82,14 +91,24 @@ export function TerminalNavigation({ actions }: { actions?: ReactNode }) {
           aria-label="Fertile 工作台首页"
         >
           <span className="brand-mark" aria-hidden="true">
-            <i />
-            <i />
-            <i />
+            <svg viewBox="0 0 32 32" focusable="false">
+              <circle className="brand-orbit" cx="16" cy="16" r="13.5" />
+              <path
+                className="brand-moon"
+                d="M19.6 7.2a9 9 0 1 0 5.2 12.6 7.2 7.2 0 1 1-5.2-12.6Z"
+              />
+              <path
+                className="brand-axis"
+                d="M16 2.5v4M16 25.5v4M2.5 16h4M25.5 16h4"
+              />
+            </svg>
           </span>
-          <span lang="en">Fertile</span>
+          <span className="brand-word" lang="en">
+            Fertile
+          </span>
         </Link>
         <nav aria-label="主导航" className="navigation" ref={nav}>
-          {navigationGroups.map(({ id, label, links }) => {
+          {navigationGroups.map(({ id, label, links, columns }) => {
             const expanded = active?.id === id;
             const current = links.some(({ path, end = false }) =>
               matchPath({ path, end }, location.pathname),
@@ -145,11 +164,27 @@ export function TerminalNavigation({ actions }: { actions?: ReactNode }) {
                   <span className="nav-arrow" aria-hidden="true" />
                 </button>
                 <div
-                  className="nav-group-links"
+                  className="nav-group-links nav-panel"
                   id={`navigation-${id}`}
                   hidden={!expanded}
                 >
-                  {expanded && renderLinks(links)}
+                  {expanded &&
+                    columns.map((column) => (
+                      <div
+                        className="nav-column"
+                        role="group"
+                        key={column.id}
+                        aria-labelledby={`navigation-${id}-${column.id}`}
+                      >
+                        <p
+                          className="nav-column-title"
+                          id={`navigation-${id}-${column.id}`}
+                        >
+                          {column.label}
+                        </p>
+                        {renderLinks(column.links)}
+                      </div>
+                    ))}
                 </div>
               </div>
             );
@@ -168,7 +203,7 @@ export function TerminalNavigation({ actions }: { actions?: ReactNode }) {
           }}
         >
           <span className="nav-menu-icon" aria-hidden="true" />
-          菜单
+          <span className="nav-menu-text">菜单</span>
         </button>
       </div>
       <dialog
@@ -192,14 +227,29 @@ export function TerminalNavigation({ actions }: { actions?: ReactNode }) {
           </div>
           <nav aria-label="主导航">
             {drawerOpen &&
-              navigationGroups.map(({ id, label, links }) => (
+              navigationGroups.map(({ id, label, columns }) => (
                 <section
                   className="nav-drawer-group"
                   key={id}
                   aria-labelledby={`drawer-${id}`}
                 >
                   <h3 id={`drawer-${id}`}>{label}</h3>
-                  {renderLinks(links, true)}
+                  {columns.map((column) => (
+                    <div
+                      className="nav-drawer-column"
+                      role="group"
+                      key={column.id}
+                      aria-labelledby={`drawer-${id}-${column.id}`}
+                    >
+                      <p
+                        className="nav-column-title"
+                        id={`drawer-${id}-${column.id}`}
+                      >
+                        {column.label}
+                      </p>
+                      {renderLinks(column.links, true)}
+                    </div>
+                  ))}
                 </section>
               ))}
           </nav>
