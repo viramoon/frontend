@@ -1,0 +1,1907 @@
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import type {
+  EntityAccountDetail,
+  EntityAccountView,
+  StrategySwitchView,
+  SubAccountBindingResponse,
+} from '../../api/generated/types.gen';
+import {
+  createSubaccountIdempotencyKey,
+  normalizeSubaccountError,
+  readSubaccountEntityDetail,
+  readSubaccountOverview,
+  submitSubaccountAllocation,
+  submitSubaccountBinding,
+  submitSubaccountExecutionMode,
+  submitSubaccountStrategySwitch,
+  type SubaccountControlError,
+} from '../../api/subaccountsWeb';
+import { DataState } from '../../components/TerminalStates';
+import { OperationError } from '../../domain/operations';
+import {
+  ENVIRONMENT_LABELS,
+  aggregateEntityCohorts,
+  computeRiskMeters,
+  evaluateParentChildDominance,
+  executionModeLabel,
+  previewAllocationDraft,
+  summarizeEntityCapitalTree,
+} from '../../domain/subaccountAttribution';
+import { Amount, Indicator, Stamp } from './AccountUI';
+import { PortfolioStopBar } from './PortfolioStopBar';
+import { SubaccountAttributionPanel } from './SubaccountAttributionPanel';
+import {
+  syntheticSubaccountDetails,
+  syntheticSubaccountOverview,
+} from './subaccountSyntheticData';
+
+const DEFAULT_STRATEGY_DIGEST =
+  'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc';
+
+type AdminTab = 'allocate' | 'bind' | 'mode' | 'switch';
+
+type PendingMutation = {
+  label: string;
+  targetAccountId: string;
+  idempotencyKey: string;
+  error: SubaccountControlError;
+  readVerified: boolean;
+  retry: (sameKey: string) => Promise<void>;
+};
+
+function EntityCard({
+  entity,
+  detail,
+  isAdminSelected,
+  onSelectAdminTarget,
+}: {
+  entity: EntityAccountView;
+  detail?: EntityAccountDetail;
+  isAdminSelected: boolean;
+  onSelectAdminTarget: (entityId: string, subId: string) => void;
+}) {
+  const tree = summarizeEntityCapitalTree(entity);
+  const meters = computeRiskMeters(
+    entity.risk_profile,
+    entity.risk_utilization,
+    entity.currency,
+  );
+  const extPositions = Object.entries(
+    entity.reconciliation.external_unassigned_positions,
+  );
+
+  return (
+    <article
+      className="ac-panel ac-entity-card"
+      data-env={entity.environment}
+      data-selected={isAdminSelected}
+      aria-label={`实体账户 ${entity.account_id}`}
+    >
+      <div className="ac-row">
+        <div className="ac-row">
+          <h3>{entity.account_id}</h3>
+          <span className="ac-unit">
+            {ENVIRONMENT_LABELS[entity.environment] ?? entity.environment}
+          </span>
+          <span className="ac-unit">{entity.currency}</span>
+          <span
+            className="ac-badge"
+            data-state={
+              entity.connection.state === 'connected' ? 'ready' : 'stale'
+            }
+          >
+            {entity.connection.venue.toUpperCase()} ·{' '}
+            {entity.connection.state === 'connected'
+              ? '已连接'
+              : entity.connection.state}
+            {entity.connection.preflight_passed ? ' · 预检通过' : ' · 预检未过'}
+          </span>
+        </div>
+        <div className="ac-row">
+          <span className="ac-unit">
+            执行状态：
+            {executionModeLabel(
+              entity.execution_mode,
+              entity.execution_enabled,
+            )}
+          </span>
+          <Link
+            to={`/portfolio/risk?view=preorder&account=${encodeURIComponent(entity.account_id)}`}
+          >
+            父子事前风控 ↗
+          </Link>
+        </div>
+      </div>
+
+      <dl className="ac-strip">
+        <Indicator
+          name="已核验本金"
+          caption="父级唯一总本金（不与子账户重复相加）"
+        >
+          <Amount
+            value={entity.verified_capital}
+            unit={entity.currency}
+            exact
+          />
+        </Indicator>
+        <Indicator name="实体可用现金">
+          <Amount value={entity.entity_cash} unit={entity.currency} exact />
+        </Indicator>
+        <Indicator
+          name="已分配子账户合计"
+          caption={`${entity.sub_accounts.length} 个虚拟子账户`}
+        >
+          <Amount
+            value={entity.allocated_capital}
+            unit={entity.currency}
+            exact
+          />
+        </Indicator>
+        <Indicator name="未分配留存现金">
+          <Amount
+            value={entity.unallocated_cash}
+            unit={entity.currency}
+            exact
+          />
+        </Indicator>
+        <Indicator name="在途预留现金">
+          <Amount value={entity.reserved_cash} unit={entity.currency} exact />
+        </Indicator>
+        <Indicator name="已实现 / 未实现盈亏">
+          <Amount value={entity.realized_pnl} tone exact /> /{' '}
+          <Amount value={entity.unrealized_pnl} tone exact />
+        </Indicator>
+      </dl>
+
+      <div className="ac-row ac-muted">
+        <span>
+          父级风控：
+          {entity.risk_profile
+            ? `${entity.risk_profile.risk_profile_id}@v${entity.risk_profile.version} (${entity.risk_profile.digest.slice(0, 12)})`
+            : '未绑定'}
+        </span>
+        <span>
+          资金树核验：
+          {tree.capitalPartitionBalanced
+            ? '逐分对齐（子账户分配 + 未分配留存 + 外部未归属 = 实体核验本金）'
+            : `子账户分配合计 ${tree.childrenAllocatedSum} ${entity.currency}`}
+        </span>
+        {entity.environment === 'live' && (
+          <span>
+            Live 临时授权：
+            {entity.live_authorized
+              ? `有效（到期 ${
+                  entity.live_grant_expires_ns
+                    ? new Date(
+                        Number(
+                          BigInt(entity.live_grant_expires_ns) / 1_000_000n,
+                        ),
+                      ).toISOString()
+                    : '短期'
+                }）`
+              : '未启用（只读行情网关隔离）'}
+          </span>
+        )}
+      </div>
+
+      {entity.block_reasons.length > 0 && (
+        <p className="ac-muted">
+          实体级阻断原因：{entity.block_reasons.join('、')}
+        </p>
+      )}
+
+      {entity.active_fences.length > 0 && (
+        <div className="ac-alert" role="status">
+          生效停单围栏：
+          {entity.active_fences
+            .map(
+              (f) =>
+                `${f.scope} (${f.account_id}/${f.sub_account_id} · ${f.reason})`,
+            )
+            .join('；')}
+        </div>
+      )}
+
+      <div className="ac-meter-grid">
+        {meters.slice(0, 4).map((m) => (
+          <div key={m.key} className="ac-meter-chip">
+            <span>{m.label}</span>
+            <strong className="ac-amount">
+              已用 {m.usedText} / 限额 {m.limitText}
+            </strong>
+            <small>
+              剩余 {m.remainingText}
+              {m.utilizationPct !== null ? `（占用 ${m.utilizationPct}%）` : ''}
+            </small>
+          </div>
+        ))}
+      </div>
+
+      <div
+        className="ac-external-box"
+        role="region"
+        aria-label={`${entity.account_id} 外部手工交易及未归属余额`}
+      >
+        <div className="ac-row">
+          <strong>
+            external_unassigned（外部手工交易及未归属余额 · 单列隔离）
+          </strong>
+          <span className="ac-unit">
+            对账状态：
+            {entity.reconciliation.clean &&
+            entity.reconciliation.invariant_holds
+              ? '逐分闭合'
+              : `待核查 (${entity.reconciliation.reason ?? '存在差异'})`}
+          </span>
+        </div>
+        <p className="ac-muted">
+          未归属现金：{entity.reconciliation.external_unassigned_cash}{' '}
+          {entity.currency} · 未归属持仓成本：
+          {entity.reconciliation.external_unassigned_cost_basis}{' '}
+          {entity.currency} · 外部单列合计：{tree.externalUnassignedTotal}{' '}
+          {entity.currency}
+          {entity.reconciliation.external_quarantined &&
+            ` · 隔离标的：${entity.reconciliation.quarantined_symbols.join(', ') || '有'}`}
+        </p>
+        {extPositions.length > 0 && (
+          <p className="ac-muted">
+            外部手工持仓：
+            {extPositions.map(([sym, qty]) => `${sym}: ${qty}`).join(' · ')}
+          </p>
+        )}
+      </div>
+
+      <div
+        className="ac-scroll"
+        role="region"
+        aria-label={`${entity.account_id} 虚拟子账户列表`}
+        tabIndex={0}
+      >
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">虚拟子账户</th>
+              <th scope="col">分配本金</th>
+              <th scope="col">可用 / 预留</th>
+              <th scope="col">策略版本</th>
+              <th scope="col">子级风控</th>
+              <th scope="col">最新信号</th>
+              <th scope="col">敞口 / 日内笔数</th>
+              <th scope="col">执行与切换状态</th>
+              <th scope="col">阻断原因</th>
+              <th scope="col">管理选择</th>
+            </tr>
+          </thead>
+          <tbody>
+            {entity.sub_accounts.length === 0 ? (
+              <tr>
+                <td colSpan={10} className="ac-muted">
+                  暂无虚拟子账户，可在下方管理面板按定额或比例创建。
+                </td>
+              </tr>
+            ) : (
+              entity.sub_accounts.map((sub) => (
+                <tr key={sub.sub_account_id}>
+                  <th scope="row">{sub.sub_account_id}</th>
+                  <td className="ac-amount">
+                    {sub.allocated_capital} {entity.currency}
+                  </td>
+                  <td className="ac-amount">
+                    {sub.available_cash} / {sub.reserved_cash}
+                  </td>
+                  <td>
+                    {sub.strategy_version_ref
+                      ? `${sub.strategy_version_ref} (rev ${sub.binding_revision})`
+                      : '未绑定'}
+                  </td>
+                  <td>
+                    {sub.risk_profile
+                      ? `${sub.risk_profile.risk_profile_id}@v${sub.risk_profile.version}`
+                      : '继承父级'}
+                  </td>
+                  <td>
+                    {sub.latest_signal
+                      ? `${sub.latest_signal.symbol} Δ${sub.latest_signal.delta_shares} @ ${sub.latest_signal.reference_price ?? '市价'}`
+                      : '无信号'}
+                  </td>
+                  <td className="ac-amount">
+                    {sub.risk_utilization.gross_exposure} /{' '}
+                    {sub.risk_utilization.daily_orders_used}笔
+                  </td>
+                  <td>
+                    {executionModeLabel(
+                      sub.execution_mode,
+                      sub.execution_enabled,
+                    )}{' '}
+                    · {sub.switch_state}
+                  </td>
+                  <td>
+                    {sub.block_reasons.length
+                      ? sub.block_reasons.join('、')
+                      : '无'}
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onSelectAdminTarget(
+                          entity.account_id,
+                          sub.sub_account_id,
+                        )
+                      }
+                    >
+                      设为管理目标
+                    </button>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {detail && (
+        <div className="ac-row ac-muted">
+          <span>在途母单：{detail.open_orders.length} 笔</span>
+          <span>在途资金预留：{detail.active_reservations.length} 笔</span>
+          <span>最近分摊成交：{detail.recent_fills.length} 笔</span>
+          <span>事前风控拦截记录：{detail.risk_block_history.length} 条</span>
+        </div>
+      )}
+    </article>
+  );
+}
+
+function OrderReconciliationTabs({
+  entities,
+  detailsByEntity,
+}: {
+  entities: readonly EntityAccountView[];
+  detailsByEntity: Readonly<Record<string, EntityAccountDetail | undefined>>;
+}) {
+  const [envTab, setEnvTab] = useState<'paper' | 'live'>('paper');
+  const matchingEntities = entities.filter((e) => e.environment === envTab);
+
+  return (
+    <section className="ac-panel" aria-label="Paper 与 Live 委托对账">
+      <div className="ac-row">
+        <h3>Paper 与 Live 委托及成交分摊对账</h3>
+        <div className="ac-toggle" role="group" aria-label="对账环境页签">
+          <button
+            type="button"
+            aria-pressed={envTab === 'paper'}
+            onClick={() => setEnvTab('paper')}
+          >
+            Paper 委托对账
+          </button>
+          <button
+            type="button"
+            aria-pressed={envTab === 'live'}
+            onClick={() => setEnvTab('live')}
+          >
+            Live 委托对账
+          </button>
+        </div>
+      </div>
+
+      {matchingEntities.length === 0 ? (
+        <p className="ac-note">
+          当前没有已接入的 {envTab === 'paper' ? 'Paper' : 'Live'} 实体账户。
+        </p>
+      ) : (
+        matchingEntities.map((ent) => {
+          const detail = detailsByEntity[ent.account_id];
+          return (
+            <div key={ent.account_id} className="ac-reconcile-block">
+              <div className="ac-row">
+                <strong>
+                  {ent.account_id} ({ent.environment.toUpperCase()} ·{' '}
+                  {ent.currency})
+                </strong>
+                <span className="ac-muted">
+                  不变量核验：
+                  {ent.reconciliation.invariant_holds ? '一致' : '不一致'} ·
+                  账本洁净：{ent.reconciliation.clean ? '是' : '存在待核项'} ·
+                  外部未归属现金 {ent.reconciliation.external_unassigned_cash}{' '}
+                  {ent.currency}
+                </span>
+              </div>
+              {!detail ? (
+                <p className="ac-muted">正在读取该实体账户对账明细…</p>
+              ) : (
+                <div className="ac-strip">
+                  <div>
+                    <h4>在途协调母单与子腿（{detail.open_orders.length}）</h4>
+                    {detail.open_orders.length === 0 ? (
+                      <p className="ac-muted">当前无在途未结委托。</p>
+                    ) : (
+                      <ul>
+                        {detail.open_orders.map((ord) => (
+                          <li key={ord.parent_tracking_id}>
+                            <code>{ord.parent_tracking_id}</code> · {ord.side}{' '}
+                            {ord.filled_quantity}/{ord.total_quantity}{' '}
+                            {ord.symbol} @ {ord.limit_price}（状态 {ord.status}
+                            ，子腿：
+                            {ord.children
+                              .map(
+                                (c) =>
+                                  `${c.sub_account_id}:${c.requested_quantity}股`,
+                              )
+                              .join(', ')}
+                            ）
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                  <div>
+                    <h4>最近成交与费用分摊（{detail.recent_fills.length}）</h4>
+                    {detail.recent_fills.length === 0 ? (
+                      <p className="ac-muted">当前无最近成交记录。</p>
+                    ) : (
+                      <ul>
+                        {detail.recent_fills.map((f) => (
+                          <li key={f.broker_fill_id}>
+                            <code>{f.broker_fill_id}</code> · {f.side}{' '}
+                            {f.filled_quantity} {f.symbol} @ {f.fill_price} ·
+                            佣金{' '}
+                            {f.fee_status === 'complete' && f.broker_fee != null
+                              ? `${f.broker_fee} ${ent.currency}`
+                              : '未知（缺佣金回报）'}{' '}
+                            · 归属{' '}
+                            {f.allocations.length
+                              ? f.allocations
+                                  .map(
+                                    (a) =>
+                                      `${a.sub_account_id}(${a.filled_shares}股, 费${a.apportioned_fee})`,
+                                  )
+                                  .join(', ')
+                              : f.attribution_source}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })
+      )}
+    </section>
+  );
+}
+
+export function SubaccountControlCenter({
+  initialAccount,
+  replay = false,
+}: {
+  initialAccount?: string;
+  replay?: boolean;
+}) {
+  const queryClient = useQueryClient();
+
+  const overviewQuery = useQuery({
+    queryKey: ['portfolio', 'web', 'subaccounts-overview'],
+    queryFn: ({ signal }) => readSubaccountOverview(signal),
+    enabled: !replay,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+    refetchInterval: replay ? false : 30_000,
+  });
+
+  const overview = replay ? syntheticSubaccountOverview : overviewQuery.data;
+  const entities = overview?.entities ?? [];
+
+  const [requestedDetailIds, setRequestedDetailIds] = useState<string[]>([]);
+  const detailIds = Array.from(
+    new Set([
+      ...entities.map((e) => e.account_id),
+      ...requestedDetailIds.filter((id) =>
+        entities.some((e) => e.account_id === id),
+      ),
+    ]),
+  );
+
+  const detailQueries = useQueries({
+    queries: replay
+      ? []
+      : detailIds.map((id) => ({
+          queryKey: ['portfolio', 'web', 'subaccounts-detail', id],
+          queryFn: ({ signal }: { signal: AbortSignal }) =>
+            readSubaccountEntityDetail(id, signal),
+          staleTime: 0,
+          gcTime: 0,
+          retry: false,
+        })),
+  });
+
+  const detailsByEntity: Record<string, EntityAccountDetail | undefined> =
+    replay
+      ? syntheticSubaccountDetails
+      : Object.fromEntries(
+          detailIds.map((id, idx) => [id, detailQueries[idx]?.data]),
+        );
+
+  // Admin execution target state (strictly decoupled from ViewingTargetSpec!)
+  const [selectedAdminEntity, setSelectedAdminEntity] = useState(
+    initialAccount ?? '',
+  );
+  const [selectedAdminSub, setSelectedAdminSub] = useState('');
+  const [adminTab, setAdminTab] = useState<AdminTab>('allocate');
+
+  const adminEntity =
+    entities.find((e) => e.account_id === selectedAdminEntity) ?? entities[0];
+  const adminEntityId = adminEntity?.account_id ?? '';
+  const adminSub =
+    adminEntity?.sub_accounts.find(
+      (s) => s.sub_account_id === selectedAdminSub,
+    ) ?? adminEntity?.sub_accounts[0];
+  const adminSubId = adminSub?.sub_account_id ?? '';
+
+  // Form 1: Virtual Sub-Account Allocation
+  const [allocMode, setAllocMode] = useState<'fixed' | 'ratios'>('fixed');
+  const [allocSubAlias, setAllocSubAlias] = useState('gamma-trend');
+  const [allocValue, setAllocValue] = useState('10000.00');
+  const [allocQuantum, setAllocQuantum] = useState('0.01');
+  const [allocMerge, setAllocMerge] = useState(true);
+
+  // Form 2: Strategy & Parent/Child Risk Profile Binding
+  const [bindTarget, setBindTarget] = useState<'sub_account' | 'entity'>(
+    'sub_account',
+  );
+  const [riskProfileId, setRiskProfileId] = useState('sub-custom-guard');
+  const [riskVersion, setRiskVersion] = useState('2');
+  const [maxOrderNotional, setMaxOrderNotional] = useState('12000.00');
+  const [maxSymbolNotional, setMaxSymbolNotional] = useState('20000.00');
+  const [maxGrossExposure, setMaxGrossExposure] = useState('30000.00');
+  const [maxDailyBuy, setMaxDailyBuy] = useState('25000.00');
+  const [maxDailyOrders, setMaxDailyOrders] = useState('8');
+  const [maxDailyLoss, setMaxDailyLoss] = useState('1000.00');
+  const [maxDrawdownBps, setMaxDrawdownBps] = useState('250');
+  const [maxQuoteAgeSec, setMaxQuoteAgeSec] = useState('3');
+  const [maxSignalAgeSec, setMaxSignalAgeSec] = useState('15');
+  const [bindStrategyId, setBindStrategyId] = useState('momentum_orb');
+  const [bindStrategyVersion, setBindStrategyVersion] = useState('v2');
+  const [bindStrategyDigest, setBindStrategyDigest] = useState(
+    DEFAULT_STRATEGY_DIGEST,
+  );
+  const [bindingReceipt, setBindingReceipt] =
+    useState<SubAccountBindingResponse | null>(null);
+
+  // Form 3: Execution Mode & Live Grant Confirmation
+  const [targetExecMode, setTargetExecMode] = useState<
+    'disabled' | 'signal_only' | 'execution_enabled'
+  >('disabled');
+  const [liveGrantRef, setLiveGrantRef] = useState('');
+  const [liveGrantOperator, setLiveGrantOperator] = useState('local_admin');
+  const [liveGrantTtlMinutes, setLiveGrantTtlMinutes] = useState('60');
+  const [liveGrantExpiresNsText, setLiveGrantExpiresNsText] = useState('');
+
+  // Form 4: Safe Strategy Switch FSM
+  const [switchNewStrategyId, setSwitchNewStrategyId] = useState('breakout_v3');
+  const [switchNewVersion, setSwitchNewVersion] = useState('v3');
+  const [switchNewDigest, setSwitchNewDigest] = useState(
+    DEFAULT_STRATEGY_DIGEST,
+  );
+  const [handoffMode, setHandoffMode] = useState<
+    'retain_legacy' | 'transfer_to_new_binding'
+  >('retain_legacy');
+  const [switchSnapshot, setSwitchSnapshot] =
+    useState<StrategySwitchView | null>(null);
+
+  // Unified mutation feedback & 504 read-before-retry state
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<SubaccountControlError | null>(
+    null,
+  );
+  const [pending504, setPending504] = useState<PendingMutation | null>(null);
+  const [verifying504, setVerifying504] = useState(false);
+
+  async function refreshAll() {
+    if (replay) return;
+    await queryClient.invalidateQueries({
+      queryKey: ['portfolio', 'web', 'subaccounts-overview'],
+    });
+    await queryClient.invalidateQueries({
+      queryKey: ['portfolio', 'web', 'subaccounts-detail'],
+    });
+  }
+
+  async function runGuardedWrite(
+    label: string,
+    targetAccountId: string,
+    prefix: string,
+    fn: (key: string) => Promise<void>,
+    existingKey?: string,
+  ) {
+    if (replay) {
+      setStatusMessage(
+        `合成回放模式仅演示界面交互，未发起真实写请求（${label}）。`,
+      );
+      return;
+    }
+    const key = existingKey ?? createSubaccountIdempotencyKey(prefix);
+    setBusyAction(label);
+    setActionError(null);
+    setStatusMessage(null);
+    try {
+      await fn(key);
+      setPending504(null);
+      await refreshAll();
+    } catch (err) {
+      const norm = normalizeSubaccountError(err, {
+        idempotencyKey: key,
+        targetAccountId,
+      });
+      setActionError(norm);
+      if (norm.isTimeoutReadBeforeRetry) {
+        setPending504({
+          label,
+          targetAccountId,
+          idempotencyKey: key,
+          error: norm,
+          readVerified: false,
+          retry: (sameKey: string) =>
+            runGuardedWrite(label, targetAccountId, prefix, fn, sameKey),
+        });
+      }
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function verify504State() {
+    if (!pending504) return;
+    setVerifying504(true);
+    try {
+      await readSubaccountOverview();
+      if (pending504.targetAccountId) {
+        await readSubaccountEntityDetail(pending504.targetAccountId);
+      }
+      await refreshAll();
+      setPending504({ ...pending504, readVerified: true });
+      setStatusMessage(
+        `已完成账户 ${pending504.targetAccountId} 最新状态回读核实；若变更尚未生效，可点击「以原幂等键对账重试」。`,
+      );
+    } catch (err) {
+      setActionError(normalizeSubaccountError(err));
+    } finally {
+      setVerifying504(false);
+    }
+  }
+
+  // Exact BigInt allocation draft preview
+  const existingOtherAllocated =
+    adminEntity && allocMerge
+      ? (summarizeEntityCapitalTree({
+          ...adminEntity,
+          sub_accounts: adminEntity.sub_accounts.filter(
+            (s) => s.sub_account_id !== allocSubAlias.trim(),
+          ),
+        }).childrenAllocatedSum ?? '0')
+      : '0';
+
+  const allocPreview = adminEntity
+    ? previewAllocationDraft(
+        adminEntity.verified_capital,
+        allocMode,
+        [{ subAccountId: allocSubAlias, value: allocValue }],
+        allocMode === 'fixed' ? existingOtherAllocated : '0',
+      )
+    : null;
+
+  // Exact parent-child dominance precheck
+  const candidateRiskSpec = {
+    risk_profile_id: riskProfileId.trim() || 'sub-custom-guard',
+    version: Math.max(1, Number.parseInt(riskVersion, 10) || 1),
+    max_order_notional: maxOrderNotional.trim(),
+    max_symbol_notional: maxSymbolNotional.trim() || null,
+    max_symbol_weight: null,
+    max_gross_exposure: maxGrossExposure.trim(),
+    max_daily_buy_notional: maxDailyBuy.trim(),
+    max_daily_orders: Math.max(1, Number.parseInt(maxDailyOrders, 10) || 1),
+    max_daily_loss: maxDailyLoss.trim(),
+    max_drawdown_bps: maxDrawdownBps.trim(),
+    max_quote_age_ns:
+      Math.max(1, Number.parseInt(maxQuoteAgeSec, 10) || 3) * 1_000_000_000,
+    max_signal_age_ns:
+      Math.max(1, Number.parseInt(maxSignalAgeSec, 10) || 15) * 1_000_000_000,
+    emergency_disabled: false,
+  };
+
+  const clientDominanceIssues =
+    bindTarget === 'sub_account' && adminEntity
+      ? evaluateParentChildDominance(
+          adminEntity.risk_profile,
+          candidateRiskSpec,
+          adminSub?.allocated_capital,
+        )
+      : [];
+
+  // Precheck values for execution_enabled confirmation card
+  const precheckRiskProfile =
+    adminSub?.risk_profile ?? adminEntity?.risk_profile ?? null;
+  const precheckCapital =
+    adminSub?.allocated_capital ?? adminEntity?.verified_capital ?? '0';
+
+  const denied =
+    overviewQuery.error instanceof OperationError &&
+    overviewQuery.error.code === 'forbidden';
+
+  if (!replay && overviewQuery.isError) {
+    return (
+      <div className="ac-alert" role="alert">
+        <DataState
+          kind={denied ? 'denied' : 'empty'}
+          title={
+            denied
+              ? '当前会话无权读取虚拟子账户与执行状态（401/403）'
+              : '虚拟子账户与执行总览读取失败'
+          }
+        />
+        {!denied && (
+          <button type="button" onClick={() => void overviewQuery.refetch()}>
+            重新读取
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  if (!overview) {
+    return <DataState kind="loading" title="正在读取多账户与虚拟子账户总览" />;
+  }
+
+  const cohorts = aggregateEntityCohorts(entities);
+
+  return (
+    <div className="ac-workspace" aria-label="多账户与虚拟子账户管控工作台">
+      <PortfolioStopBar
+        entities={entities}
+        defaultAccountId={adminEntityId}
+        defaultSubAccountId={adminSubId}
+        replay={replay}
+        onSettled={() => void refreshAll()}
+      />
+
+      {overview.state === 'disconnected' || entities.length === 0 ? (
+        <DataState
+          kind="empty"
+          title="尚未接入可用实体账户或虚拟子账户"
+          detail="启用受管 Paper 或只读核验的实体账户后，可在此分配虚拟子账户资金、配置父子双层事前风控并核对五桶收益归因。"
+        />
+      ) : (
+        <>
+          <section className="ac-panel" aria-label="分环境与币种本金隔离汇总">
+            <div className="ac-row">
+              <div>
+                <h2>Paper 与 Live 资金隔离汇总（父子不重复累加）</h2>
+                <p className="ac-muted">
+                  生成时间 <Stamp at={overview.generated_ms} /> UTC ·
+                  汇总仅计入同环境、同币种顶层实体账户核验本金，绝不重复叠加下属虚拟子账户分配额
+                </p>
+              </div>
+              {!replay && (
+                <button type="button" onClick={() => void refreshAll()}>
+                  刷新子账户与风控状态
+                </button>
+              )}
+            </div>
+            <div className="ac-totals">
+              {cohorts.map((c) => (
+                <section
+                  key={c.key}
+                  className="ac-panel ac-total"
+                  data-mode={c.environment}
+                  aria-label={`${c.environment} ${c.currency} 汇总`}
+                >
+                  <div className="ac-row">
+                    <h3>
+                      {ENVIRONMENT_LABELS[c.environment] ?? c.environment} ·{' '}
+                      {c.currency}
+                    </h3>
+                    <span className="ac-muted">
+                      {c.entityCount} 个实体账户 / {c.subAccountCount}{' '}
+                      个虚拟子账户
+                    </span>
+                  </div>
+                  <strong>
+                    <Amount value={c.verifiedCapital} unit={c.currency} exact />
+                  </strong>
+                  <div className="ac-row">
+                    <span>
+                      已分配{' '}
+                      <Amount
+                        value={c.allocatedCapital}
+                        unit={c.currency}
+                        exact
+                      />
+                    </span>
+                    <span>
+                      未分配{' '}
+                      <Amount
+                        value={c.unallocatedCash}
+                        unit={c.currency}
+                        exact
+                      />
+                    </span>
+                    <span>
+                      外部单列{' '}
+                      <Amount
+                        value={c.externalUnassignedTotal}
+                        unit={c.currency}
+                        exact
+                      />
+                    </span>
+                  </div>
+                </section>
+              ))}
+            </div>
+          </section>
+
+          <div
+            className="ac-entity-grid"
+            role="region"
+            aria-label="Paper 与 Live 实体账户并排总览"
+          >
+            {entities.map((ent) => (
+              <EntityCard
+                key={ent.account_id}
+                entity={ent}
+                detail={detailsByEntity[ent.account_id]}
+                isAdminSelected={ent.account_id === adminEntityId}
+                onSelectAdminTarget={(eId, sId) => {
+                  setSelectedAdminEntity(eId);
+                  setSelectedAdminSub(sId);
+                }}
+              />
+            ))}
+          </div>
+
+          <OrderReconciliationTabs
+            entities={entities}
+            detailsByEntity={detailsByEntity}
+          />
+
+          <section
+            className="ac-panel"
+            aria-label="管理员子账户分配、风控与委托控制"
+          >
+            <div className="ac-row">
+              <div>
+                <h3>管理员虚拟子账户分配、风控绑定与执行控制</h3>
+                <p className="ac-muted">
+                  当前执行管理目标：
+                  <strong data-testid="active-execution-target">
+                    {adminEntityId}
+                    {adminSubId ? ` / ${adminSubId}` : '（实体账户级）'}
+                  </strong>{' '}
+                  · 复用受信任管理员会话与 CSRF 校验，无需上传 JSON 或手工改文件
+                </p>
+              </div>
+              <div className="ac-filters">
+                <label>
+                  管理目标实体账户
+                  <select
+                    aria-label="管理目标实体账户"
+                    value={adminEntityId}
+                    onChange={(e) => {
+                      setSelectedAdminEntity(e.currentTarget.value);
+                      setSelectedAdminSub('');
+                    }}
+                  >
+                    {entities.map((ent) => (
+                      <option key={ent.account_id} value={ent.account_id}>
+                        {ent.account_id} ({ent.environment.toUpperCase()})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  管理目标虚拟子账户
+                  <select
+                    aria-label="管理目标虚拟子账户"
+                    value={adminSubId}
+                    onChange={(e) => setSelectedAdminSub(e.currentTarget.value)}
+                  >
+                    {adminEntity?.sub_accounts.length ? (
+                      adminEntity.sub_accounts.map((sub) => (
+                        <option
+                          key={sub.sub_account_id}
+                          value={sub.sub_account_id}
+                        >
+                          {sub.sub_account_id}
+                        </option>
+                      ))
+                    ) : (
+                      <option value="">尚无子账户</option>
+                    )}
+                  </select>
+                </label>
+              </div>
+            </div>
+
+            {pending504 && (
+              <div className="ac-alert" role="alert">
+                <strong>
+                  504 写请求超时恢复（{pending504.label} ·
+                  先回读核实再原键重试）
+                </strong>
+                <p>{pending504.error.message}</p>
+                <p>
+                  目标账户：<code>{pending504.targetAccountId}</code> ·
+                  保留原幂等键：
+                  <code>{pending504.idempotencyKey}</code>
+                </p>
+                <div className="ac-row">
+                  <button
+                    type="button"
+                    disabled={verifying504}
+                    onClick={() => void verify504State()}
+                  >
+                    {verifying504 ? '正在回读核实…' : '1. 先回读核实当前状态'}
+                  </button>
+                  <button
+                    type="button"
+                    className="ac-primary"
+                    disabled={!pending504.readVerified || busyAction !== null}
+                    onClick={() =>
+                      void pending504.retry(pending504.idempotencyKey)
+                    }
+                  >
+                    2. 以原幂等键对账重试
+                  </button>
+                  <button type="button" onClick={() => setPending504(null)}>
+                    清除挂起提示
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {!pending504 && actionError && (
+              <div className="ac-alert" role="alert">
+                {actionError.message}
+              </div>
+            )}
+
+            {statusMessage && (
+              <p className="ac-note" role="status">
+                {statusMessage}
+              </p>
+            )}
+
+            <div className="ac-toggle" role="group" aria-label="管理工作流切换">
+              {(
+                [
+                  ['allocate', '1. 虚拟子账户创建与资金分配'],
+                  ['bind', '2. 策略与父子风控绑定'],
+                  ['mode', '3. 配置 / 信号 / 委托三分离控制'],
+                  ['switch', '4. 安全策略切换向导'],
+                ] as const
+              ).map(([key, title]) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={adminTab === key}
+                  onClick={() => setAdminTab(key)}
+                >
+                  {title}
+                </button>
+              ))}
+            </div>
+
+            {adminTab === 'allocate' && adminEntity && (
+              <div
+                className="ac-admin-box"
+                role="region"
+                aria-label="虚拟子账户资金分配表单"
+              >
+                <div className="ac-filters">
+                  <label>
+                    分配方式
+                    <select
+                      aria-label="分配方式"
+                      value={allocMode}
+                      onChange={(e) =>
+                        setAllocMode(
+                          e.currentTarget.value as 'fixed' | 'ratios',
+                        )
+                      }
+                    >
+                      <option value="fixed">定额分配（fixed）</option>
+                      <option value="ratios">比例分配（ratios）</option>
+                    </select>
+                  </label>
+                  <label>
+                    虚拟子账户别名
+                    <input
+                      aria-label="虚拟子账户别名"
+                      value={allocSubAlias}
+                      maxLength={64}
+                      onChange={(e) => setAllocSubAlias(e.currentTarget.value)}
+                      placeholder="如 gamma-trend"
+                    />
+                  </label>
+                  <label>
+                    {allocMode === 'fixed'
+                      ? `定额本金（${adminEntity.currency}）`
+                      : '比例值（0 < r ≤ 1，如 0.25）'}
+                    <input
+                      aria-label="分配数值"
+                      value={allocValue}
+                      onChange={(e) => setAllocValue(e.currentTarget.value)}
+                    />
+                  </label>
+                  {allocMode === 'ratios' && (
+                    <label>
+                      最小舍入步进（quantum）
+                      <input
+                        aria-label="最小舍入步进"
+                        value={allocQuantum}
+                        onChange={(e) => setAllocQuantum(e.currentTarget.value)}
+                      />
+                    </label>
+                  )}
+                  <label className="ac-check-inline">
+                    <input
+                      type="checkbox"
+                      checked={allocMerge}
+                      onChange={(e) => setAllocMerge(e.currentTarget.checked)}
+                    />
+                    合并保留其余子账户既有分配（merge）
+                  </label>
+                </div>
+
+                {allocPreview && (
+                  <div
+                    className={allocPreview.valid ? 'ac-note' : 'ac-alert'}
+                    role={allocPreview.valid ? 'status' : 'alert'}
+                  >
+                    {allocPreview.valid ? (
+                      <>
+                        精确分配预检通过：分配后合计{' '}
+                        <strong>
+                          {allocPreview.totalRequested} {adminEntity.currency}
+                        </strong>{' '}
+                        · 预计剩余未分配本金{' '}
+                        <strong>
+                          {allocPreview.remainingUnallocated}{' '}
+                          {adminEntity.currency}
+                        </strong>{' '}
+                        · 新建子账户默认执行状态为「已关闭（execution_enabled =
+                        false）」。
+                      </>
+                    ) : (
+                      allocPreview.errorReason
+                    )}
+                  </div>
+                )}
+
+                <div className="ac-row">
+                  <button
+                    type="button"
+                    className="ac-primary"
+                    disabled={
+                      busyAction !== null ||
+                      !allocSubAlias.trim() ||
+                      !allocValue.trim()
+                    }
+                    onClick={() =>
+                      void runGuardedWrite(
+                        '虚拟子账户资金分配',
+                        adminEntity.account_id,
+                        'alloc',
+                        async (key) => {
+                          const updated = await submitSubaccountAllocation(
+                            adminEntity.account_id,
+                            {
+                              mode: allocMode,
+                              merge: allocMerge,
+                              allocations: {
+                                [allocSubAlias.trim()]: allocValue.trim(),
+                              },
+                              quantum:
+                                allocMode === 'ratios' && allocQuantum.trim()
+                                  ? allocQuantum.trim()
+                                  : null,
+                              operator: 'web_admin',
+                            },
+                            key,
+                          );
+                          setStatusMessage(
+                            `账户 ${updated.account_id} 子账户资金分配已更新（当前已分配合计 ${updated.allocated_capital} ${updated.currency}，新子账户默认关闭委托）。`,
+                          );
+                        },
+                      )
+                    }
+                  >
+                    {busyAction === '虚拟子账户资金分配'
+                      ? '提交分配中…'
+                      : '提交虚拟子账户资金分配'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {adminTab === 'bind' && adminEntity && (
+              <div
+                className="ac-admin-box"
+                role="region"
+                aria-label="策略与版本化风控绑定表单"
+              >
+                <div className="ac-filters">
+                  <label>
+                    绑定层级
+                    <select
+                      aria-label="绑定层级"
+                      value={bindTarget}
+                      onChange={(e) =>
+                        setBindTarget(
+                          e.currentTarget.value as 'sub_account' | 'entity',
+                        )
+                      }
+                    >
+                      <option value="sub_account">
+                        虚拟子账户（策略 + 子级风控）
+                      </option>
+                      <option value="entity">实体账户（父级总风控）</option>
+                    </select>
+                  </label>
+                  <label>
+                    风控配置标识（risk_profile_id）
+                    <input
+                      aria-label="风控配置标识"
+                      value={riskProfileId}
+                      onChange={(e) => setRiskProfileId(e.currentTarget.value)}
+                    />
+                  </label>
+                  <label>
+                    风控版本号
+                    <input
+                      aria-label="风控版本号"
+                      value={riskVersion}
+                      onChange={(e) => setRiskVersion(e.currentTarget.value)}
+                    />
+                  </label>
+                  <label>
+                    单笔上限（{adminEntity.currency}）
+                    <input
+                      aria-label="单笔上限"
+                      value={maxOrderNotional}
+                      onChange={(e) =>
+                        setMaxOrderNotional(e.currentTarget.value)
+                      }
+                    />
+                  </label>
+                  <label>
+                    单标的上限（{adminEntity.currency}）
+                    <input
+                      aria-label="单标的上限"
+                      value={maxSymbolNotional}
+                      onChange={(e) =>
+                        setMaxSymbolNotional(e.currentTarget.value)
+                      }
+                    />
+                  </label>
+                  <label>
+                    总敞口上限（{adminEntity.currency}）
+                    <input
+                      aria-label="总敞口上限"
+                      value={maxGrossExposure}
+                      onChange={(e) =>
+                        setMaxGrossExposure(e.currentTarget.value)
+                      }
+                    />
+                  </label>
+                  <label>
+                    日内买入上限（{adminEntity.currency}）
+                    <input
+                      aria-label="日内买入上限"
+                      value={maxDailyBuy}
+                      onChange={(e) => setMaxDailyBuy(e.currentTarget.value)}
+                    />
+                  </label>
+                  <label>
+                    日内最大委托笔数
+                    <input
+                      aria-label="日内最大委托笔数"
+                      value={maxDailyOrders}
+                      onChange={(e) => setMaxDailyOrders(e.currentTarget.value)}
+                    />
+                  </label>
+                  <label>
+                    日亏损熔断线（{adminEntity.currency}）
+                    <input
+                      aria-label="日亏损熔断线"
+                      value={maxDailyLoss}
+                      onChange={(e) => setMaxDailyLoss(e.currentTarget.value)}
+                    />
+                  </label>
+                  <label>
+                    回撤熔断（bps）
+                    <input
+                      aria-label="回撤熔断"
+                      value={maxDrawdownBps}
+                      onChange={(e) => setMaxDrawdownBps(e.currentTarget.value)}
+                    />
+                  </label>
+                  <label>
+                    行情最大时效（秒）
+                    <input
+                      aria-label="行情最大时效"
+                      value={maxQuoteAgeSec}
+                      onChange={(e) => setMaxQuoteAgeSec(e.currentTarget.value)}
+                    />
+                  </label>
+                  <label>
+                    信号最大时效（秒）
+                    <input
+                      aria-label="信号最大时效"
+                      value={maxSignalAgeSec}
+                      onChange={(e) =>
+                        setMaxSignalAgeSec(e.currentTarget.value)
+                      }
+                    />
+                  </label>
+                </div>
+
+                {bindTarget === 'sub_account' && (
+                  <div className="ac-filters">
+                    <label>
+                      策略标识（strategy_id）
+                      <input
+                        aria-label="策略标识"
+                        value={bindStrategyId}
+                        onChange={(e) =>
+                          setBindStrategyId(e.currentTarget.value)
+                        }
+                      />
+                    </label>
+                    <label>
+                      策略版本（strategy_version）
+                      <input
+                        aria-label="策略版本"
+                        value={bindStrategyVersion}
+                        onChange={(e) =>
+                          setBindStrategyVersion(e.currentTarget.value)
+                        }
+                      />
+                    </label>
+                    <label>
+                      策略内容摘要（64位 SHA-256）
+                      <input
+                        aria-label="策略内容摘要"
+                        value={bindStrategyDigest}
+                        onChange={(e) =>
+                          setBindStrategyDigest(e.currentTarget.value)
+                        }
+                      />
+                    </label>
+                  </div>
+                )}
+
+                {clientDominanceIssues.length > 0 && (
+                  <div className="ac-alert" role="alert">
+                    <strong>检测到父子风控支配约束违规：</strong>
+                    <ul>
+                      {clientDominanceIssues.map((issue) => (
+                        <li key={issue}>{issue}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {bindingReceipt && (
+                  <div
+                    className={bindingReceipt.valid ? 'ac-note' : 'ac-alert'}
+                    role={bindingReceipt.valid ? 'status' : 'alert'}
+                  >
+                    <strong>
+                      绑定{bindingReceipt.applied ? '已生效' : '预检结果'}：
+                      {bindingReceipt.valid ? '支配校验通过' : '存在约束违规'}
+                    </strong>
+                    {bindingReceipt.dominance_violations.length > 0 && (
+                      <p>
+                        父子支配违规：
+                        {bindingReceipt.dominance_violations.join('；')}
+                      </p>
+                    )}
+                    {bindingReceipt.state_breaches.length > 0 && (
+                      <p>
+                        现存仓位越界：{bindingReceipt.state_breaches.join('；')}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                <div className="ac-row">
+                  <button
+                    type="button"
+                    disabled={busyAction !== null}
+                    onClick={() =>
+                      void runGuardedWrite(
+                        '风控与策略预检',
+                        adminEntity.account_id,
+                        'bind-dry',
+                        async (key) => {
+                          const resp = await submitSubaccountBinding(
+                            adminEntity.account_id,
+                            {
+                              target: bindTarget,
+                              sub_account_id:
+                                bindTarget === 'sub_account'
+                                  ? adminSubId
+                                  : null,
+                              dry_run: true,
+                              operator: 'web_admin',
+                              risk_profile: candidateRiskSpec,
+                              strategy:
+                                bindTarget === 'sub_account' &&
+                                bindStrategyId.trim()
+                                  ? {
+                                      strategy_id: bindStrategyId.trim(),
+                                      strategy_version:
+                                        bindStrategyVersion.trim(),
+                                      strategy_digest:
+                                        bindStrategyDigest.trim(),
+                                    }
+                                  : null,
+                            },
+                            key,
+                          );
+                          setBindingReceipt(resp);
+                        },
+                      )
+                    }
+                  >
+                    预检校验（dry_run）
+                  </button>
+                  <button
+                    type="button"
+                    className="ac-primary"
+                    disabled={
+                      busyAction !== null ||
+                      (bindTarget === 'sub_account' && !adminSubId)
+                    }
+                    onClick={() =>
+                      void runGuardedWrite(
+                        '确认绑定风控与策略',
+                        adminEntity.account_id,
+                        'bind',
+                        async (key) => {
+                          const resp = await submitSubaccountBinding(
+                            adminEntity.account_id,
+                            {
+                              target: bindTarget,
+                              sub_account_id:
+                                bindTarget === 'sub_account'
+                                  ? adminSubId
+                                  : null,
+                              dry_run: false,
+                              operator: 'web_admin',
+                              risk_profile: candidateRiskSpec,
+                              strategy:
+                                bindTarget === 'sub_account' &&
+                                bindStrategyId.trim()
+                                  ? {
+                                      strategy_id: bindStrategyId.trim(),
+                                      strategy_version:
+                                        bindStrategyVersion.trim(),
+                                      strategy_digest:
+                                        bindStrategyDigest.trim(),
+                                    }
+                                  : null,
+                            },
+                            key,
+                          );
+                          setBindingReceipt(resp);
+                          if (resp.applied) {
+                            setStatusMessage(
+                              `已应用 ${resp.target} 绑定（首次绑定自动保持信号态，不自动开启实盘或模拟委托）。`,
+                            );
+                          }
+                        },
+                      )
+                    }
+                  >
+                    确认保存绑定
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {adminTab === 'mode' && adminEntity && (
+              <div
+                className="ac-admin-box"
+                role="region"
+                aria-label="配置、信号与委托三分离控制"
+              >
+                <p className="ac-muted">
+                  配置登记与策略绑定默认关闭委托（disabled /
+                  signal_only）。开启委托（execution_enabled）必须核对下方自动生成的预检摘要并单次明确确认；Live
+                  实盘额外核验本机预授权短期临时授权引用，严禁输入券商密码，重启绝不自动开启。
+                </p>
+                <div
+                  className="ac-toggle"
+                  role="group"
+                  aria-label="目标执行模式"
+                >
+                  {(
+                    [
+                      ['disabled', '已关闭（disabled）'],
+                      ['signal_only', '仅运行信号（signal_only）'],
+                      ['execution_enabled', '开启委托（需核对预检摘要）'],
+                    ] as const
+                  ).map(([m, label]) => (
+                    <button
+                      key={m}
+                      type="button"
+                      aria-pressed={targetExecMode === m}
+                      onClick={() => setTargetExecMode(m)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                {targetExecMode !== 'execution_enabled' ? (
+                  <div className="ac-row">
+                    <button
+                      type="button"
+                      className="ac-primary"
+                      disabled={busyAction !== null}
+                      onClick={() =>
+                        void runGuardedWrite(
+                          `切换至${EXECUTION_MODE_LABELS_LOCAL[targetExecMode]}`,
+                          adminEntity.account_id,
+                          'mode',
+                          async (key) => {
+                            await submitSubaccountExecutionMode(
+                              adminEntity.account_id,
+                              {
+                                mode: targetExecMode,
+                                sub_account_id: adminSubId || null,
+                                operator: 'web_admin',
+                                confirmation: null,
+                                live_grant: null,
+                              },
+                              key,
+                            );
+                            setStatusMessage(
+                              `已将 ${adminEntity.account_id}${adminSubId ? ` / ${adminSubId}` : ''} 切换为 ${executionModeLabel(targetExecMode)}。`,
+                            );
+                          },
+                        )
+                      }
+                    >
+                      确认切换为{executionModeLabel(targetExecMode)}
+                    </button>
+                  </div>
+                ) : (
+                  <div
+                    className="ac-precheck-card"
+                    role="region"
+                    aria-label="开启委托预检确认摘要卡"
+                  >
+                    <h4>开启委托前预检摘要确认卡</h4>
+                    {!precheckRiskProfile ? (
+                      <p className="ac-alert" role="alert">
+                        当前目标尚未绑定版本化风控配置，无法开启委托；请先在「2.
+                        策略与父子风控绑定」完成绑定。
+                      </p>
+                    ) : (
+                      <>
+                        <dl className="ac-detail-grid">
+                          <Indicator name="目标交易环境">
+                            {ENVIRONMENT_LABELS[adminEntity.environment] ??
+                              adminEntity.environment}
+                          </Indicator>
+                          <Indicator name="脱敏实体账户别名">
+                            {adminEntity.account_id}
+                          </Indicator>
+                          <Indicator name="目标虚拟子账户">
+                            {adminSubId || '实体账户级'}
+                          </Indicator>
+                          <Indicator name="绑定策略版本">
+                            {adminSub?.strategy_version_ref ?? '未绑定'}
+                          </Indicator>
+                          <Indicator name="核验/分配本金">
+                            {precheckCapital} {adminEntity.currency}
+                          </Indicator>
+                          <Indicator name="生效风控版本与摘要">
+                            {precheckRiskProfile.risk_profile_id}@v
+                            {precheckRiskProfile.version} (
+                            {precheckRiskProfile.digest.slice(0, 12)})
+                          </Indicator>
+                          <Indicator name="单笔 / 总敞口上限">
+                            {precheckRiskProfile.max_order_notional} /{' '}
+                            {precheckRiskProfile.max_gross_exposure}{' '}
+                            {adminEntity.currency}
+                          </Indicator>
+                          <Indicator name="日亏损 / 回撤熔断">
+                            {precheckRiskProfile.max_daily_loss}{' '}
+                            {adminEntity.currency} /{' '}
+                            {precheckRiskProfile.max_drawdown_bps} bps
+                          </Indicator>
+                        </dl>
+
+                        {adminEntity.environment === 'live' && (
+                          <div className="ac-filters">
+                            <label>
+                              本机临时实盘授权引用（live_grant_ref）
+                              <input
+                                aria-label="本机临时实盘授权引用"
+                                value={liveGrantRef}
+                                maxLength={79}
+                                onChange={(e) =>
+                                  setLiveGrantRef(e.currentTarget.value)
+                                }
+                                placeholder="如 grant-20261226-01（非券商密码）"
+                              />
+                            </label>
+                            <label>
+                              授权签发人（operator）
+                              <input
+                                aria-label="授权签发人"
+                                value={liveGrantOperator}
+                                maxLength={64}
+                                onChange={(e) =>
+                                  setLiveGrantOperator(e.currentTarget.value)
+                                }
+                              />
+                            </label>
+                            <label>
+                              授权有效时长（分钟，≤ 480）
+                              <input
+                                aria-label="授权有效时长"
+                                value={liveGrantTtlMinutes}
+                                onChange={(e) =>
+                                  setLiveGrantTtlMinutes(e.currentTarget.value)
+                                }
+                              />
+                            </label>
+                            <label>
+                              上游签发到期纳秒（expires_ns，留空则按当前有效授权或时长核算）
+                              <input
+                                aria-label="上游签发到期纳秒"
+                                value={liveGrantExpiresNsText}
+                                onChange={(e) =>
+                                  setLiveGrantExpiresNsText(
+                                    e.currentTarget.value,
+                                  )
+                                }
+                                placeholder={
+                                  adminEntity.live_grant_expires_ns
+                                    ? String(adminEntity.live_grant_expires_ns)
+                                    : '如 1798290000000000000'
+                                }
+                              />
+                            </label>
+                          </div>
+                        )}
+
+                        <div className="ac-row">
+                          <button
+                            type="button"
+                            className="ac-primary"
+                            disabled={
+                              busyAction !== null ||
+                              (adminEntity.environment === 'live' &&
+                                !liveGrantRef.trim())
+                            }
+                            onClick={() =>
+                              void runGuardedWrite(
+                                '核对预检摘要开启委托',
+                                adminEntity.account_id,
+                                'arm',
+                                async (key) => {
+                                  const ttlMin = Math.min(
+                                    480,
+                                    Math.max(
+                                      1,
+                                      Number.parseInt(
+                                        liveGrantTtlMinutes,
+                                        10,
+                                      ) || 60,
+                                    ),
+                                  );
+                                  const ttlNs = ttlMin * 60 * 1_000_000_000;
+                                  const explicitExpires =
+                                    liveGrantExpiresNsText.trim()
+                                      ? Number(liveGrantExpiresNsText.trim())
+                                      : adminEntity.live_grant_expires_ns;
+                                  const nowNs = Date.now() * 1_000_000;
+                                  const expiresNs =
+                                    adminEntity.environment === 'live'
+                                      ? (explicitExpires ?? nowNs + ttlNs)
+                                      : null;
+                                  const issuedNs =
+                                    expiresNs !== null
+                                      ? expiresNs - ttlNs
+                                      : nowNs;
+
+                                  await submitSubaccountExecutionMode(
+                                    adminEntity.account_id,
+                                    {
+                                      mode: 'execution_enabled',
+                                      sub_account_id: adminSubId || null,
+                                      operator: 'web_admin',
+                                      confirmation: {
+                                        environment: adminEntity.environment,
+                                        masked_account_id:
+                                          adminEntity.account_id,
+                                        sub_account_id: adminSubId || null,
+                                        strategy_version_ref:
+                                          adminSub?.strategy_version_ref ??
+                                          null,
+                                        capital: precheckCapital,
+                                        risk_limits_digest:
+                                          precheckRiskProfile.digest,
+                                        max_order_notional:
+                                          precheckRiskProfile.max_order_notional,
+                                        max_gross_exposure:
+                                          precheckRiskProfile.max_gross_exposure,
+                                        max_daily_loss:
+                                          precheckRiskProfile.max_daily_loss,
+                                        max_drawdown_bps:
+                                          precheckRiskProfile.max_drawdown_bps,
+                                        live_grant_ref:
+                                          adminEntity.environment === 'live'
+                                            ? liveGrantRef.trim()
+                                            : null,
+                                        expires_ns: expiresNs,
+                                      },
+                                      live_grant:
+                                        adminEntity.environment === 'live'
+                                          ? {
+                                              operator:
+                                                liveGrantOperator.trim() ||
+                                                'local_admin',
+                                              issued_ns: issuedNs,
+                                              ttl_ns: ttlNs,
+                                            }
+                                          : null,
+                                    },
+                                    key,
+                                  );
+                                  setStatusMessage(
+                                    `已核对预检摘要并开启 ${adminEntity.account_id}${adminSubId ? ` / ${adminSubId}` : ''} 委托模式。`,
+                                  );
+                                },
+                              )
+                            }
+                          >
+                            核对预检摘要并确认开启委托
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {adminTab === 'switch' && adminEntity && (
+              <div
+                className="ac-admin-box"
+                role="region"
+                aria-label="安全策略切换向导"
+              >
+                <p className="ac-muted">
+                  安全切换顺序：第一步先暂停旧绑定新单（begin），核查在途未结委托、残余持仓与保留中的当日风控占用（不静默平仓、不重置当日风控配额）；在途单结清后，显式选择旧仓处理方式完成交接（complete），交接后自动落入「仅运行信号」。
+                </p>
+                <div className="ac-filters">
+                  <label>
+                    新策略标识
+                    <input
+                      aria-label="新策略标识"
+                      value={switchNewStrategyId}
+                      onChange={(e) =>
+                        setSwitchNewStrategyId(e.currentTarget.value)
+                      }
+                    />
+                  </label>
+                  <label>
+                    新策略版本
+                    <input
+                      aria-label="新策略版本"
+                      value={switchNewVersion}
+                      onChange={(e) =>
+                        setSwitchNewVersion(e.currentTarget.value)
+                      }
+                    />
+                  </label>
+                  <label>
+                    新策略摘要（64位 SHA-256）
+                    <input
+                      aria-label="新策略摘要"
+                      value={switchNewDigest}
+                      onChange={(e) =>
+                        setSwitchNewDigest(e.currentTarget.value)
+                      }
+                    />
+                  </label>
+                </div>
+
+                <div
+                  className="ac-filters"
+                  role="radiogroup"
+                  aria-label="残余持仓交接方式"
+                >
+                  <label className="ac-check-inline">
+                    <input
+                      type="radio"
+                      name="handoff_mode"
+                      checked={handoffMode === 'retain_legacy'}
+                      onChange={() => setHandoffMode('retain_legacy')}
+                    />
+                    保留原归属（retain_legacy：旧仓隔离保留，不混入新策略开仓）
+                  </label>
+                  <label className="ac-check-inline">
+                    <input
+                      type="radio"
+                      name="handoff_mode"
+                      checked={handoffMode === 'transfer_to_new_binding'}
+                      onChange={() => setHandoffMode('transfer_to_new_binding')}
+                    />
+                    显式交接转移（transfer_to_new_binding：移交新策略统一管理）
+                  </label>
+                </div>
+
+                {switchSnapshot && (
+                  <div
+                    className="ac-precheck-card"
+                    role="region"
+                    aria-label="策略切换在途与残余仓位检查摘要"
+                  >
+                    <strong>
+                      切换状态：{switchSnapshot.switch_state} · 执行状态：
+                      {executionModeLabel(
+                        switchSnapshot.execution_mode,
+                        switchSnapshot.execution_enabled,
+                      )}{' '}
+                      · 绑定修订号 rev {switchSnapshot.binding_revision}
+                    </strong>
+                    <p className="ac-muted">
+                      在途未结订单：{switchSnapshot.in_flight_orders.length} 笔
+                      · 残余持仓：
+                      {Object.entries(switchSnapshot.residual_positions)
+                        .map(([s, q]) => `${s}:${q}`)
+                        .join(', ') || '无'}{' '}
+                      · 当日已用风控预算（保留不重置）：
+                      {switchSnapshot.daily_orders_used} 笔 /{' '}
+                      {switchSnapshot.daily_buy_notional_used}{' '}
+                      {adminEntity.currency}
+                    </p>
+                  </div>
+                )}
+
+                <div className="ac-row">
+                  <button
+                    type="button"
+                    disabled={busyAction !== null || !adminSubId}
+                    onClick={() =>
+                      void runGuardedWrite(
+                        '暂停旧绑定新单',
+                        adminEntity.account_id,
+                        'sw-begin',
+                        async (key) => {
+                          const snap = await submitSubaccountStrategySwitch(
+                            adminEntity.account_id,
+                            {
+                              sub_account_id: adminSubId,
+                              action: 'begin',
+                              operator: 'web_admin',
+                              new_strategy: {
+                                strategy_id: switchNewStrategyId.trim(),
+                                strategy_version: switchNewVersion.trim(),
+                                strategy_digest: switchNewDigest.trim(),
+                              },
+                              handoff_mode: null,
+                            },
+                            key,
+                          );
+                          setSwitchSnapshot(snap);
+                          setStatusMessage(
+                            `已暂停 ${adminSubId} 旧策略新增委托，请核对在途单与残余持仓后确认交接。`,
+                          );
+                        },
+                      )
+                    }
+                  >
+                    1. 暂停旧绑定新单并检查仓位（begin）
+                  </button>
+                  <button
+                    type="button"
+                    className="ac-primary"
+                    disabled={busyAction !== null || !adminSubId}
+                    onClick={() =>
+                      void runGuardedWrite(
+                        '完成策略交接',
+                        adminEntity.account_id,
+                        'sw-complete',
+                        async (key) => {
+                          const snap = await submitSubaccountStrategySwitch(
+                            adminEntity.account_id,
+                            {
+                              sub_account_id: adminSubId,
+                              action: 'complete',
+                              operator: 'web_admin',
+                              handoff_mode: handoffMode,
+                              new_strategy: {
+                                strategy_id: switchNewStrategyId.trim(),
+                                strategy_version: switchNewVersion.trim(),
+                                strategy_digest: switchNewDigest.trim(),
+                              },
+                            },
+                            key,
+                          );
+                          setSwitchSnapshot(snap);
+                          setStatusMessage(
+                            `已完成 ${adminSubId} 策略交接（${handoffMode}），当前处于仅运行信号模式。`,
+                          );
+                        },
+                      )
+                    }
+                  >
+                    2. 确认交接并切入仅运行信号（complete）
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyAction !== null || !adminSubId}
+                    onClick={() =>
+                      void runGuardedWrite(
+                        '中止策略切换',
+                        adminEntity.account_id,
+                        'sw-abort',
+                        async (key) => {
+                          const snap = await submitSubaccountStrategySwitch(
+                            adminEntity.account_id,
+                            {
+                              sub_account_id: adminSubId,
+                              action: 'abort',
+                              operator: 'web_admin',
+                              handoff_mode: null,
+                              new_strategy: null,
+                            },
+                            key,
+                          );
+                          setSwitchSnapshot(snap);
+                          setStatusMessage(`已中止 ${adminSubId} 策略切换。`);
+                        },
+                      )
+                    }
+                  >
+                    中止切换（abort）
+                  </button>
+                </div>
+              </div>
+            )}
+          </section>
+
+          <SubaccountAttributionPanel
+            entities={entities}
+            detailsByEntity={detailsByEntity}
+            onEnsureEntityDetail={(id) => {
+              if (!requestedDetailIds.includes(id)) {
+                setRequestedDetailIds([...requestedDetailIds, id]);
+              }
+            }}
+            executionTargetBadge={`当前执行管理目标：${adminEntityId}${adminSubId ? ` / ${adminSubId}` : ''}`}
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
+const EXECUTION_MODE_LABELS_LOCAL: Record<string, string> = {
+  disabled: '已关闭',
+  signal_only: '仅运行信号',
+  execution_enabled: '已开启委托',
+};

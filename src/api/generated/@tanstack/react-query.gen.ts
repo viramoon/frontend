@@ -3,8 +3,8 @@
 import { type DefaultError, type InfiniteData, infiniteQueryOptions, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { accountActivity, accountOverview, ackAlert, activate, backtestReview, backtestReviewBars, backtestReviewBlocked, backtestReviewFills, backupStatus, byKey, capabilities, catalog, controlStudy, create, createSession, datasets, deleteAlertSilence, deleteCredential, deleteRuleSilence, deleteSession, dependencyHealth, detail, externalCalendar, factorEvaluation, factorEvaluations, factorList, getAlert, getAlertSilence, getBlogPost, getChannelTest, getIntegration, getMarketDepthFocus, getPortfolio, getRule, getRuleSilence, getScopedTest, getTest, getWatchlist, list, list2, listAlerts, listBlogPosts, listRules, listStudies, live, marketBars, marketBook, marketCalendar, marketChart, marketChartIndicators, marketDerivatives, marketFinanceGaps, marketIndicators, marketIndicatorValues, marketInstruments, marketMinuteCoverage, marketPartitionList, marketPartitionRecords, marketProducts, marketProjectedEvent, marketQuotes, marketRadar, marketRadarAlerts, marketRadarHeatmap, marketRadarInterest, marketRadarPrints, marketRadarReconciliation, marketStatus, marketStream, marketSubscriptionBudget, marketSubscriptionCoverage, marketSubscriptions, marketTrades, marketVenueDepth, marketWal, marketWatermarks, type Options, optionsChain, optionsExposure, optionsFlow, optionsFlowObservations, optionsFlowSnapshot, optionsFlowVerification, optionsHistory, optionsOpenInterest, paperStrategyVersion, paperStrategyVersions, previewStudy, productionStatus, putAlertSilence, putCredential, putRule, putRuleSilence, putWatchlist, qualityGaps, ready, register, registerPaperStrategy, registerStudy, researchLibrary, rollback, sample, setMarketDepthFocus, startChannelTest, startTest, status, strategyVersion, strategyVersions, submit, update, validatePaperStrategy, validateStrategy } from '../sdk.gen';
-import type { AccountActivityData, AccountActivityError, AccountActivityResponse, AccountOverviewData, AccountOverviewError, AccountOverviewResponse, AckAlertData, AckAlertError, AckAlertResponse, ActivateData, ActivateError, ActivateResponse, BacktestReviewBarsData, BacktestReviewBarsError, BacktestReviewBarsResponse, BacktestReviewBlockedData, BacktestReviewBlockedError, BacktestReviewBlockedResponse, BacktestReviewData, BacktestReviewError, BacktestReviewFillsData, BacktestReviewFillsError, BacktestReviewFillsResponse, BacktestReviewResponse, BackupStatusData, BackupStatusError, BackupStatusResponse, ByKeyData, ByKeyError, ByKeyResponse, CapabilitiesData, CapabilitiesResponse, CatalogData, CatalogError, CatalogResponse, ControlStudyData, ControlStudyError, ControlStudyResponse, CreateData, CreateError, CreateResponse, CreateSessionData, CreateSessionError, CreateSessionResponse, DatasetsData, DatasetsError, DatasetsResponse, DeleteAlertSilenceData, DeleteAlertSilenceError, DeleteAlertSilenceResponse, DeleteCredentialData, DeleteCredentialError, DeleteCredentialResponse, DeleteRuleSilenceData, DeleteRuleSilenceError, DeleteRuleSilenceResponse, DeleteSessionData, DeleteSessionError, DeleteSessionResponse, DependencyHealthData, DependencyHealthError, DependencyHealthResponse, DetailData, DetailError, DetailResponse, ExternalCalendarData, ExternalCalendarError, ExternalCalendarResponse, FactorEvaluationData, FactorEvaluationError, FactorEvaluationResponse, FactorEvaluationsData, FactorEvaluationsError, FactorEvaluationsResponse, FactorListData, FactorListError, FactorListResponse, GetAlertData, GetAlertError, GetAlertResponse, GetAlertSilenceData, GetAlertSilenceError, GetAlertSilenceResponse, GetBlogPostData, GetBlogPostError, GetBlogPostResponse, GetChannelTestData, GetChannelTestError, GetChannelTestResponse, GetIntegrationData, GetIntegrationError, GetIntegrationResponse, GetMarketDepthFocusData, GetMarketDepthFocusError, GetMarketDepthFocusResponse, GetPortfolioData, GetPortfolioError, GetPortfolioResponse, GetRuleData, GetRuleError, GetRuleResponse, GetRuleSilenceData, GetRuleSilenceError, GetRuleSilenceResponse, GetScopedTestData, GetScopedTestError, GetScopedTestResponse, GetTestData, GetTestError, GetTestResponse, GetWatchlistData, GetWatchlistError, GetWatchlistResponse, List2Data, List2Error, List2Response, ListAlertsData, ListAlertsError, ListAlertsResponse, ListBlogPostsData, ListBlogPostsError, ListBlogPostsResponse, ListData, ListError, ListResponse, ListRulesData, ListRulesError, ListRulesResponse, ListStudiesData, ListStudiesError, ListStudiesResponse, LiveData, LiveResponse, MarketBarsData, MarketBarsError, MarketBarsResponse, MarketBookData, MarketBookError, MarketBookResponse, MarketCalendarData, MarketCalendarError, MarketCalendarResponse, MarketChartData, MarketChartError, MarketChartIndicatorsData, MarketChartIndicatorsError, MarketChartIndicatorsResponse, MarketChartResponse, MarketDerivativesData, MarketDerivativesError, MarketDerivativesResponse, MarketFinanceGapsData, MarketFinanceGapsError, MarketFinanceGapsResponse, MarketIndicatorsData, MarketIndicatorsError, MarketIndicatorsResponse, MarketIndicatorValuesData, MarketIndicatorValuesError, MarketIndicatorValuesResponse, MarketInstrumentsData, MarketInstrumentsError, MarketInstrumentsResponse, MarketMinuteCoverageData, MarketMinuteCoverageError, MarketMinuteCoverageResponse, MarketPartitionListData, MarketPartitionListError, MarketPartitionListResponse, MarketPartitionRecordsData, MarketPartitionRecordsError, MarketPartitionRecordsResponse, MarketProductsData, MarketProductsError, MarketProductsResponse, MarketProjectedEventData, MarketProjectedEventError, MarketProjectedEventResponse, MarketQuotesData, MarketQuotesError, MarketQuotesResponse, MarketRadarAlertsData, MarketRadarAlertsError, MarketRadarAlertsResponse, MarketRadarData, MarketRadarError, MarketRadarHeatmapData, MarketRadarHeatmapError, MarketRadarHeatmapResponse, MarketRadarInterestData, MarketRadarInterestError, MarketRadarInterestResponse, MarketRadarPrintsData, MarketRadarPrintsError, MarketRadarPrintsResponse, MarketRadarReconciliationData, MarketRadarReconciliationError, MarketRadarReconciliationResponse, MarketRadarResponse, MarketStatusData, MarketStatusError, MarketStatusResponse, MarketStreamData, MarketStreamError2, MarketSubscriptionBudgetData, MarketSubscriptionBudgetError, MarketSubscriptionBudgetResponse, MarketSubscriptionCoverageData, MarketSubscriptionCoverageError, MarketSubscriptionCoverageResponse, MarketSubscriptionsData, MarketSubscriptionsError, MarketSubscriptionsResponse, MarketTradesData, MarketTradesError, MarketTradesResponse, MarketVenueDepthData, MarketVenueDepthError, MarketVenueDepthResponse, MarketWalData, MarketWalError, MarketWalResponse, MarketWatermarksData, MarketWatermarksError, MarketWatermarksResponse, OptionsChainData, OptionsChainError, OptionsChainResponse, OptionsExposureData, OptionsExposureError, OptionsExposureResponse, OptionsFlowData, OptionsFlowError, OptionsFlowObservationsData, OptionsFlowObservationsError, OptionsFlowObservationsResponse, OptionsFlowResponse, OptionsFlowSnapshotData, OptionsFlowSnapshotError, OptionsFlowSnapshotResponse, OptionsFlowVerificationData, OptionsFlowVerificationError, OptionsFlowVerificationResponse, OptionsHistoryData, OptionsHistoryError, OptionsHistoryResponse, OptionsOpenInterestData, OptionsOpenInterestError, OptionsOpenInterestResponse, PaperStrategyVersionData, PaperStrategyVersionError, PaperStrategyVersionResponse, PaperStrategyVersionsData, PaperStrategyVersionsError, PaperStrategyVersionsResponse, PreviewStudyData, PreviewStudyError, PreviewStudyResponse, ProductionStatusData, ProductionStatusError, ProductionStatusResponse, PutAlertSilenceData, PutAlertSilenceError, PutAlertSilenceResponse, PutCredentialData, PutCredentialError, PutCredentialResponse, PutRuleData, PutRuleError, PutRuleResponse, PutRuleSilenceData, PutRuleSilenceError, PutRuleSilenceResponse, PutWatchlistData, PutWatchlistError, PutWatchlistResponse, QualityGapsData, QualityGapsError, QualityGapsResponse, ReadyData, ReadyError, ReadyResponse, RegisterData, RegisterError, RegisterPaperStrategyData, RegisterPaperStrategyError, RegisterPaperStrategyResponse, RegisterResponse, RegisterStudyData, RegisterStudyError, RegisterStudyResponse, ResearchLibraryData, ResearchLibraryError, ResearchLibraryResponse, RollbackData, RollbackError, RollbackResponse, SampleData, SampleError, SampleResponse, SetMarketDepthFocusData, SetMarketDepthFocusError, SetMarketDepthFocusResponse, StartChannelTestData, StartChannelTestError, StartChannelTestResponse, StartTestData, StartTestError, StartTestResponse, StatusData, StatusResponse, StrategyVersionData, StrategyVersionError, StrategyVersionResponse, StrategyVersionsData, StrategyVersionsError, StrategyVersionsResponse, SubmitData, SubmitError, SubmitResponse, Time, U32, U64Text, UpdateData, UpdateError, UpdateResponse, ValidatePaperStrategyData, ValidatePaperStrategyError, ValidatePaperStrategyResponse, ValidateStrategyData, ValidateStrategyError, ValidateStrategyResponse } from '../types.gen';
+import { accountActivity, accountOverview, ackAlert, activate, backtestReview, backtestReviewBars, backtestReviewBlocked, backtestReviewFills, backupStatus, byKey, capabilities, catalog, controlStudy, create, createSession, datasets, deleteAlertSilence, deleteCredential, deleteRuleSilence, deleteSession, dependencyHealth, detail, executionStopNewOrders, externalCalendar, factorEvaluation, factorEvaluations, factorList, factorScreener, getAlert, getAlertSilence, getBlogPost, getChannelTest, getIntegration, getMarketDepthFocus, getPortfolio, getRule, getRuleSilence, getScopedTest, getTest, getWatchlist, list, list2, listAlerts, listBlogPosts, listRules, listStudies, live, marketBars, marketBook, marketCalendar, marketChart, marketChartIndicators, marketDerivatives, marketFinanceGaps, marketIndicators, marketIndicatorValues, marketInstruments, marketMinuteCoverage, marketPartitionList, marketPartitionRecords, marketProducts, marketProjectedEvent, marketQuotes, marketRadar, marketRadarAlerts, marketRadarHeatmap, marketRadarInterest, marketRadarOptionOverlay, marketRadarPrints, marketRadarReconciliation, marketRadarWatermarks, marketStatus, marketStream, marketSubscriptionBudget, marketSubscriptionCoverage, marketSubscriptions, marketTrades, marketVenueDepth, marketWal, marketWatermarks, type Options, optionsChain, optionsExposure, optionsFlow, optionsFlowObservations, optionsFlowSnapshot, optionsFlowVerification, optionsHistory, optionsOpenInterest, paperStrategyVersion, paperStrategyVersions, previewStudy, productionStatus, putAlertSilence, putCredential, putRule, putRuleSilence, putWatchlist, qualityGaps, ready, register, registerPaperStrategy, registerStudy, researchCapacity, researchCatalog, researchLibrary, researchLibrarySummary, researchLineage, rollback, sample, setMarketDepthFocus, startChannelTest, startTest, status, strategyVersion, strategyVersions, subaccountAllocate, subaccountBindProfileOrStrategy, subaccountEntityDetail, subaccountOverview, subaccountSetExecutionMode, subaccountStrategySwitch, submit, update, validatePaperStrategy, validateStrategy } from '../sdk.gen';
+import type { AccountActivityData, AccountActivityError, AccountActivityResponse, AccountOverviewData, AccountOverviewError, AccountOverviewResponse, AckAlertData, AckAlertError, AckAlertResponse, ActivateData, ActivateError, ActivateResponse, BacktestReviewBarsData, BacktestReviewBarsError, BacktestReviewBarsResponse, BacktestReviewBlockedData, BacktestReviewBlockedError, BacktestReviewBlockedResponse, BacktestReviewData, BacktestReviewError, BacktestReviewFillsData, BacktestReviewFillsError, BacktestReviewFillsResponse, BacktestReviewResponse, BackupStatusData, BackupStatusError, BackupStatusResponse, ByKeyData, ByKeyError, ByKeyResponse, CapabilitiesData, CapabilitiesResponse, CatalogData, CatalogError, CatalogResponse, ControlStudyData, ControlStudyError, ControlStudyResponse, CreateData, CreateError, CreateResponse, CreateSessionData, CreateSessionError, CreateSessionResponse, DatasetsData, DatasetsError, DatasetsResponse, DeleteAlertSilenceData, DeleteAlertSilenceError, DeleteAlertSilenceResponse, DeleteCredentialData, DeleteCredentialError, DeleteCredentialResponse, DeleteRuleSilenceData, DeleteRuleSilenceError, DeleteRuleSilenceResponse, DeleteSessionData, DeleteSessionError, DeleteSessionResponse, DependencyHealthData, DependencyHealthError, DependencyHealthResponse, DetailData, DetailError, DetailResponse, ExecutionStopNewOrdersData, ExecutionStopNewOrdersError, ExecutionStopNewOrdersResponse, ExternalCalendarData, ExternalCalendarError, ExternalCalendarResponse, FactorEvaluationData, FactorEvaluationError, FactorEvaluationResponse, FactorEvaluationsData, FactorEvaluationsError, FactorEvaluationsResponse, FactorListData, FactorListError, FactorListResponse, FactorScreenerData, FactorScreenerError, FactorScreenerResponse2, GetAlertData, GetAlertError, GetAlertResponse, GetAlertSilenceData, GetAlertSilenceError, GetAlertSilenceResponse, GetBlogPostData, GetBlogPostError, GetBlogPostResponse, GetChannelTestData, GetChannelTestError, GetChannelTestResponse, GetIntegrationData, GetIntegrationError, GetIntegrationResponse, GetMarketDepthFocusData, GetMarketDepthFocusError, GetMarketDepthFocusResponse, GetPortfolioData, GetPortfolioError, GetPortfolioResponse, GetRuleData, GetRuleError, GetRuleResponse, GetRuleSilenceData, GetRuleSilenceError, GetRuleSilenceResponse, GetScopedTestData, GetScopedTestError, GetScopedTestResponse, GetTestData, GetTestError, GetTestResponse, GetWatchlistData, GetWatchlistError, GetWatchlistResponse, List2Data, List2Error, List2Response, ListAlertsData, ListAlertsError, ListAlertsResponse, ListBlogPostsData, ListBlogPostsError, ListBlogPostsResponse, ListData, ListError, ListResponse, ListRulesData, ListRulesError, ListRulesResponse, ListStudiesData, ListStudiesError, ListStudiesResponse, LiveData, LiveResponse, MarketBarsData, MarketBarsError, MarketBarsResponse, MarketBookData, MarketBookError, MarketBookResponse, MarketCalendarData, MarketCalendarError, MarketCalendarResponse, MarketChartData, MarketChartError, MarketChartIndicatorsData, MarketChartIndicatorsError, MarketChartIndicatorsResponse, MarketChartResponse, MarketDerivativesData, MarketDerivativesError, MarketDerivativesResponse, MarketFinanceGapsData, MarketFinanceGapsError, MarketFinanceGapsResponse, MarketIndicatorsData, MarketIndicatorsError, MarketIndicatorsResponse, MarketIndicatorValuesData, MarketIndicatorValuesError, MarketIndicatorValuesResponse, MarketInstrumentsData, MarketInstrumentsError, MarketInstrumentsResponse, MarketMinuteCoverageData, MarketMinuteCoverageError, MarketMinuteCoverageResponse, MarketPartitionListData, MarketPartitionListError, MarketPartitionListResponse, MarketPartitionRecordsData, MarketPartitionRecordsError, MarketPartitionRecordsResponse, MarketProductsData, MarketProductsError, MarketProductsResponse, MarketProjectedEventData, MarketProjectedEventError, MarketProjectedEventResponse, MarketQuotesData, MarketQuotesError, MarketQuotesResponse, MarketRadarAlertsData, MarketRadarAlertsError, MarketRadarAlertsResponse, MarketRadarData, MarketRadarError, MarketRadarHeatmapData, MarketRadarHeatmapError, MarketRadarHeatmapResponse, MarketRadarInterestData, MarketRadarInterestError, MarketRadarInterestResponse, MarketRadarOptionOverlayData, MarketRadarOptionOverlayError, MarketRadarOptionOverlayResponse, MarketRadarPrintsData, MarketRadarPrintsError, MarketRadarPrintsResponse, MarketRadarReconciliationData, MarketRadarReconciliationError, MarketRadarReconciliationResponse, MarketRadarResponse, MarketRadarWatermarksData, MarketRadarWatermarksError, MarketRadarWatermarksResponse, MarketStatusData, MarketStatusError, MarketStatusResponse, MarketStreamData, MarketStreamError2, MarketSubscriptionBudgetData, MarketSubscriptionBudgetError, MarketSubscriptionBudgetResponse, MarketSubscriptionCoverageData, MarketSubscriptionCoverageError, MarketSubscriptionCoverageResponse, MarketSubscriptionsData, MarketSubscriptionsError, MarketSubscriptionsResponse, MarketTradesData, MarketTradesError, MarketTradesResponse, MarketVenueDepthData, MarketVenueDepthError, MarketVenueDepthResponse, MarketWalData, MarketWalError, MarketWalResponse, MarketWatermarksData, MarketWatermarksError, MarketWatermarksResponse, OptionsChainData, OptionsChainError, OptionsChainResponse, OptionsExposureData, OptionsExposureError, OptionsExposureResponse, OptionsFlowData, OptionsFlowError, OptionsFlowObservationsData, OptionsFlowObservationsError, OptionsFlowObservationsResponse, OptionsFlowResponse, OptionsFlowSnapshotData, OptionsFlowSnapshotError, OptionsFlowSnapshotResponse, OptionsFlowVerificationData, OptionsFlowVerificationError, OptionsFlowVerificationResponse, OptionsHistoryData, OptionsHistoryError, OptionsHistoryResponse, OptionsOpenInterestData, OptionsOpenInterestError, OptionsOpenInterestResponse, PaperStrategyVersionData, PaperStrategyVersionError, PaperStrategyVersionResponse, PaperStrategyVersionsData, PaperStrategyVersionsError, PaperStrategyVersionsResponse, PreviewStudyData, PreviewStudyError, PreviewStudyResponse, ProductionStatusData, ProductionStatusError, ProductionStatusResponse, PutAlertSilenceData, PutAlertSilenceError, PutAlertSilenceResponse, PutCredentialData, PutCredentialError, PutCredentialResponse, PutRuleData, PutRuleError, PutRuleResponse, PutRuleSilenceData, PutRuleSilenceError, PutRuleSilenceResponse, PutWatchlistData, PutWatchlistError, PutWatchlistResponse, QualityGapsData, QualityGapsError, QualityGapsResponse, ReadyData, ReadyError, ReadyResponse, RegisterData, RegisterError, RegisterPaperStrategyData, RegisterPaperStrategyError, RegisterPaperStrategyResponse, RegisterResponse, RegisterStudyData, RegisterStudyError, RegisterStudyResponse, ResearchCapacityData, ResearchCapacityError, ResearchCapacityResponse2, ResearchCatalogData, ResearchCatalogError, ResearchCatalogResponse, ResearchLibraryData, ResearchLibraryError, ResearchLibraryResponse, ResearchLibrarySummaryData, ResearchLibrarySummaryError, ResearchLibrarySummaryResponse, ResearchLineageData, ResearchLineageError, ResearchLineageResponse2, RollbackData, RollbackError, RollbackResponse, SampleData, SampleError, SampleResponse, SetMarketDepthFocusData, SetMarketDepthFocusError, SetMarketDepthFocusResponse, StartChannelTestData, StartChannelTestError, StartChannelTestResponse, StartTestData, StartTestError, StartTestResponse, StatusData, StatusResponse, StrategyVersionData, StrategyVersionError, StrategyVersionResponse, StrategyVersionsData, StrategyVersionsError, StrategyVersionsResponse, SubaccountAllocateData, SubaccountAllocateError, SubaccountAllocateResponse, SubaccountBindProfileOrStrategyData, SubaccountBindProfileOrStrategyError, SubaccountBindProfileOrStrategyResponse, SubaccountEntityDetailData, SubaccountEntityDetailError, SubaccountEntityDetailResponse, SubaccountOverviewData, SubaccountOverviewError, SubaccountOverviewResponse, SubaccountSetExecutionModeData, SubaccountSetExecutionModeError, SubaccountSetExecutionModeResponse, SubaccountStrategySwitchData, SubaccountStrategySwitchError, SubaccountStrategySwitchResponse, SubmitData, SubmitError, SubmitResponse, Time, U32, U64Text, UpdateData, UpdateError, UpdateResponse, ValidatePaperStrategyData, ValidatePaperStrategyError, ValidatePaperStrategyResponse, ValidateStrategyData, ValidateStrategyError, ValidateStrategyResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -123,6 +123,64 @@ export const accountActivityInfiniteOptions = (options: Options<AccountActivityD
         queryKey: accountActivityInfiniteQueryKey(options)
     });
     return opts as Omit<typeof opts, 'initialData'>;
+};
+
+export const subaccountOverviewQueryKey = (options?: Options<SubaccountOverviewData>) => createQueryKey('subaccountOverview', options);
+
+export const subaccountOverviewOptions = (options?: Options<SubaccountOverviewData>) => queryOptions<SubaccountOverviewResponse, SubaccountOverviewError, SubaccountOverviewResponse, ReturnType<typeof subaccountOverviewQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await subaccountOverview({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: subaccountOverviewQueryKey(options)
+});
+
+export const subaccountEntityDetailQueryKey = (options: Options<SubaccountEntityDetailData>) => createQueryKey('subaccountEntityDetail', options);
+
+export const subaccountEntityDetailOptions = (options: Options<SubaccountEntityDetailData>) => queryOptions<SubaccountEntityDetailResponse, SubaccountEntityDetailError, SubaccountEntityDetailResponse, ReturnType<typeof subaccountEntityDetailQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await subaccountEntityDetail({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: subaccountEntityDetailQueryKey(options)
+});
+
+export const subaccountAllocateMutation = (options?: Partial<Options<SubaccountAllocateData>>): UseMutationOptions<SubaccountAllocateResponse, SubaccountAllocateError, Options<SubaccountAllocateData>> => {
+    const mutationOptions: UseMutationOptions<SubaccountAllocateResponse, SubaccountAllocateError, Options<SubaccountAllocateData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await subaccountAllocate({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const subaccountBindProfileOrStrategyMutation = (options?: Partial<Options<SubaccountBindProfileOrStrategyData>>): UseMutationOptions<SubaccountBindProfileOrStrategyResponse, SubaccountBindProfileOrStrategyError, Options<SubaccountBindProfileOrStrategyData>> => {
+    const mutationOptions: UseMutationOptions<SubaccountBindProfileOrStrategyResponse, SubaccountBindProfileOrStrategyError, Options<SubaccountBindProfileOrStrategyData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await subaccountBindProfileOrStrategy({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
 };
 
 export const deleteSessionMutation = (options?: Partial<Options<DeleteSessionData>>): UseMutationOptions<DeleteSessionResponse, DeleteSessionError, Options<DeleteSessionData>> => {
@@ -614,6 +672,48 @@ export const getBlogPostOptions = (options: Options<GetBlogPostData>) => queryOp
     queryKey: getBlogPostQueryKey(options)
 });
 
+export const executionStopNewOrdersMutation = (options?: Partial<Options<ExecutionStopNewOrdersData>>): UseMutationOptions<ExecutionStopNewOrdersResponse, ExecutionStopNewOrdersError, Options<ExecutionStopNewOrdersData>> => {
+    const mutationOptions: UseMutationOptions<ExecutionStopNewOrdersResponse, ExecutionStopNewOrdersError, Options<ExecutionStopNewOrdersData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await executionStopNewOrders({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const subaccountSetExecutionModeMutation = (options?: Partial<Options<SubaccountSetExecutionModeData>>): UseMutationOptions<SubaccountSetExecutionModeResponse, SubaccountSetExecutionModeError, Options<SubaccountSetExecutionModeData>> => {
+    const mutationOptions: UseMutationOptions<SubaccountSetExecutionModeResponse, SubaccountSetExecutionModeError, Options<SubaccountSetExecutionModeData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await subaccountSetExecutionMode({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const subaccountStrategySwitchMutation = (options?: Partial<Options<SubaccountStrategySwitchData>>): UseMutationOptions<SubaccountStrategySwitchResponse, SubaccountStrategySwitchError, Options<SubaccountStrategySwitchData>> => {
+    const mutationOptions: UseMutationOptions<SubaccountStrategySwitchResponse, SubaccountStrategySwitchError, Options<SubaccountStrategySwitchData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await subaccountStrategySwitch({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
 export const factorListQueryKey = (options?: Options<FactorListData>) => createQueryKey('factorList', options);
 
 export const factorListOptions = (options?: Options<FactorListData>) => queryOptions<FactorListResponse, FactorListError, FactorListResponse, ReturnType<typeof factorListQueryKey>>({
@@ -652,6 +752,48 @@ export const factorListInfiniteOptions = (options?: Options<FactorListData>) => 
             return data;
         },
         queryKey: factorListInfiniteQueryKey(options)
+    });
+    return opts as Omit<typeof opts, 'initialData'>;
+};
+
+export const factorScreenerQueryKey = (options?: Options<FactorScreenerData>) => createQueryKey('factorScreener', options);
+
+export const factorScreenerOptions = (options?: Options<FactorScreenerData>) => queryOptions<FactorScreenerResponse2, FactorScreenerError, FactorScreenerResponse2, ReturnType<typeof factorScreenerQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await factorScreener({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: factorScreenerQueryKey(options)
+});
+
+export const factorScreenerInfiniteQueryKey = (options?: Options<FactorScreenerData>): QueryKey<Options<FactorScreenerData>> => createQueryKey('factorScreener', options, true);
+
+export const factorScreenerInfiniteOptions = (options?: Options<FactorScreenerData>) => {
+    const opts = infiniteQueryOptions<FactorScreenerResponse2, FactorScreenerError, InfiniteData<FactorScreenerResponse2>, QueryKey<Options<FactorScreenerData>>, string | Pick<QueryKey<Options<FactorScreenerData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+    // @ts-ignore
+    {
+        queryFn: async ({ pageParam, queryKey, signal }) => {
+            // @ts-ignore
+            const page: Pick<QueryKey<Options<FactorScreenerData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
+                query: {
+                    after: pageParam
+                }
+            };
+            const params = createInfiniteParams(queryKey, page);
+            const { data } = await factorScreener({
+                ...options,
+                ...params,
+                signal,
+                throwOnError: true
+            });
+            return data;
+        },
+        queryKey: factorScreenerInfiniteQueryKey(options)
     });
     return opts as Omit<typeof opts, 'initialData'>;
 };
@@ -1566,6 +1708,21 @@ export const marketRadarInterestOptions = (options: Options<MarketRadarInterestD
     queryKey: marketRadarInterestQueryKey(options)
 });
 
+export const marketRadarOptionOverlayQueryKey = (options: Options<MarketRadarOptionOverlayData>) => createQueryKey('marketRadarOptionOverlay', options);
+
+export const marketRadarOptionOverlayOptions = (options: Options<MarketRadarOptionOverlayData>) => queryOptions<MarketRadarOptionOverlayResponse, MarketRadarOptionOverlayError, MarketRadarOptionOverlayResponse, ReturnType<typeof marketRadarOptionOverlayQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await marketRadarOptionOverlay({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: marketRadarOptionOverlayQueryKey(options)
+});
+
 export const marketRadarPrintsQueryKey = (options: Options<MarketRadarPrintsData>) => createQueryKey('marketRadarPrints', options);
 
 export const marketRadarPrintsOptions = (options: Options<MarketRadarPrintsData>) => queryOptions<MarketRadarPrintsResponse, MarketRadarPrintsError, MarketRadarPrintsResponse, ReturnType<typeof marketRadarPrintsQueryKey>>({
@@ -1646,6 +1803,48 @@ export const marketRadarReconciliationInfiniteOptions = (options: Options<Market
             return data;
         },
         queryKey: marketRadarReconciliationInfiniteQueryKey(options)
+    });
+    return opts as Omit<typeof opts, 'initialData'>;
+};
+
+export const marketRadarWatermarksQueryKey = (options?: Options<MarketRadarWatermarksData>) => createQueryKey('marketRadarWatermarks', options);
+
+export const marketRadarWatermarksOptions = (options?: Options<MarketRadarWatermarksData>) => queryOptions<MarketRadarWatermarksResponse, MarketRadarWatermarksError, MarketRadarWatermarksResponse, ReturnType<typeof marketRadarWatermarksQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await marketRadarWatermarks({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: marketRadarWatermarksQueryKey(options)
+});
+
+export const marketRadarWatermarksInfiniteQueryKey = (options?: Options<MarketRadarWatermarksData>): QueryKey<Options<MarketRadarWatermarksData>> => createQueryKey('marketRadarWatermarks', options, true);
+
+export const marketRadarWatermarksInfiniteOptions = (options?: Options<MarketRadarWatermarksData>) => {
+    const opts = infiniteQueryOptions<MarketRadarWatermarksResponse, MarketRadarWatermarksError, InfiniteData<MarketRadarWatermarksResponse>, QueryKey<Options<MarketRadarWatermarksData>>, string | Pick<QueryKey<Options<MarketRadarWatermarksData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+    // @ts-ignore
+    {
+        queryFn: async ({ pageParam, queryKey, signal }) => {
+            // @ts-ignore
+            const page: Pick<QueryKey<Options<MarketRadarWatermarksData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
+                query: {
+                    start: pageParam
+                }
+            };
+            const params = createInfiniteParams(queryKey, page);
+            const { data } = await marketRadarWatermarks({
+                ...options,
+                ...params,
+                signal,
+                throwOnError: true
+            });
+            return data;
+        },
+        queryKey: marketRadarWatermarksInfiniteQueryKey(options)
     });
     return opts as Omit<typeof opts, 'initialData'>;
 };
@@ -2466,6 +2665,63 @@ export const qualityGapsInfiniteOptions = (options?: Options<QualityGapsData>) =
     return opts as Omit<typeof opts, 'initialData'>;
 };
 
+export const researchCapacityQueryKey = (options?: Options<ResearchCapacityData>) => createQueryKey('researchCapacity', options);
+
+export const researchCapacityOptions = (options?: Options<ResearchCapacityData>) => queryOptions<ResearchCapacityResponse2, ResearchCapacityError, ResearchCapacityResponse2, ReturnType<typeof researchCapacityQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await researchCapacity({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: researchCapacityQueryKey(options)
+});
+
+export const researchCatalogQueryKey = (options?: Options<ResearchCatalogData>) => createQueryKey('researchCatalog', options);
+
+export const researchCatalogOptions = (options?: Options<ResearchCatalogData>) => queryOptions<ResearchCatalogResponse, ResearchCatalogError, ResearchCatalogResponse, ReturnType<typeof researchCatalogQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await researchCatalog({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: researchCatalogQueryKey(options)
+});
+
+export const researchCatalogInfiniteQueryKey = (options?: Options<ResearchCatalogData>): QueryKey<Options<ResearchCatalogData>> => createQueryKey('researchCatalog', options, true);
+
+export const researchCatalogInfiniteOptions = (options?: Options<ResearchCatalogData>) => {
+    const opts = infiniteQueryOptions<ResearchCatalogResponse, ResearchCatalogError, InfiniteData<ResearchCatalogResponse>, QueryKey<Options<ResearchCatalogData>>, string | Pick<QueryKey<Options<ResearchCatalogData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+    // @ts-ignore
+    {
+        queryFn: async ({ pageParam, queryKey, signal }) => {
+            // @ts-ignore
+            const page: Pick<QueryKey<Options<ResearchCatalogData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
+                query: {
+                    cursor: pageParam
+                }
+            };
+            const params = createInfiniteParams(queryKey, page);
+            const { data } = await researchCatalog({
+                ...options,
+                ...params,
+                signal,
+                throwOnError: true
+            });
+            return data;
+        },
+        queryKey: researchCatalogInfiniteQueryKey(options)
+    });
+    return opts as Omit<typeof opts, 'initialData'>;
+};
+
 export const researchLibraryQueryKey = (options?: Options<ResearchLibraryData>) => createQueryKey('researchLibrary', options);
 
 export const researchLibraryOptions = (options?: Options<ResearchLibraryData>) => queryOptions<ResearchLibraryResponse, ResearchLibraryError, ResearchLibraryResponse, ReturnType<typeof researchLibraryQueryKey>>({
@@ -2480,6 +2736,63 @@ export const researchLibraryOptions = (options?: Options<ResearchLibraryData>) =
     },
     queryKey: researchLibraryQueryKey(options)
 });
+
+export const researchLibrarySummaryQueryKey = (options?: Options<ResearchLibrarySummaryData>) => createQueryKey('researchLibrarySummary', options);
+
+export const researchLibrarySummaryOptions = (options?: Options<ResearchLibrarySummaryData>) => queryOptions<ResearchLibrarySummaryResponse, ResearchLibrarySummaryError, ResearchLibrarySummaryResponse, ReturnType<typeof researchLibrarySummaryQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await researchLibrarySummary({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: researchLibrarySummaryQueryKey(options)
+});
+
+export const researchLineageQueryKey = (options: Options<ResearchLineageData>) => createQueryKey('researchLineage', options);
+
+export const researchLineageOptions = (options: Options<ResearchLineageData>) => queryOptions<ResearchLineageResponse2, ResearchLineageError, ResearchLineageResponse2, ReturnType<typeof researchLineageQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await researchLineage({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: researchLineageQueryKey(options)
+});
+
+export const researchLineageInfiniteQueryKey = (options: Options<ResearchLineageData>): QueryKey<Options<ResearchLineageData>> => createQueryKey('researchLineage', options, true);
+
+export const researchLineageInfiniteOptions = (options: Options<ResearchLineageData>) => {
+    const opts = infiniteQueryOptions<ResearchLineageResponse2, ResearchLineageError, InfiniteData<ResearchLineageResponse2>, QueryKey<Options<ResearchLineageData>>, string | Pick<QueryKey<Options<ResearchLineageData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+    // @ts-ignore
+    {
+        queryFn: async ({ pageParam, queryKey, signal }) => {
+            // @ts-ignore
+            const page: Pick<QueryKey<Options<ResearchLineageData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
+                query: {
+                    cursor: pageParam
+                }
+            };
+            const params = createInfiniteParams(queryKey, page);
+            const { data } = await researchLineage({
+                ...options,
+                ...params,
+                signal,
+                throwOnError: true
+            });
+            return data;
+        },
+        queryKey: researchLineageInfiniteQueryKey(options)
+    });
+    return opts as Omit<typeof opts, 'initialData'>;
+};
 
 export const listStudiesQueryKey = (options?: Options<ListStudiesData>) => createQueryKey('listStudies', options);
 

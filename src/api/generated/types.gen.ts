@@ -216,9 +216,45 @@ export type AlertUpdate = {
     severity: Severity;
 };
 
+export type ApportionedFillView = {
+    allocations: Array<FillChildAllocationView>;
+    at_ms: number;
+    attribution_source: string;
+    broker_fee?: MaybeMoney;
+    broker_fill_id: string;
+    fee_quantum?: MaybeMoney;
+    fee_status: string;
+    fill_price: MoneyText;
+    filled_quantity: number;
+    parent_tracking_id?: string | null;
+    side: string;
+    symbol: string;
+};
+
 export type AssetKind = 'stock' | 'etf' | 'index' | 'spot' | 'perpetual' | 'option' | 'future';
 
 export type AttemptOutcome = 'sending' | 'accepted' | 'timeout' | 'transient' | 'rejected' | 'configuration_error' | 'interrupted';
+
+export type AttributionBreakdownView = {
+    backtest: AttributionBucketView;
+    live: AttributionBucketView;
+    paper: AttributionBucketView;
+    signal_hypothetical: AttributionBucketView;
+    simulation: AttributionBucketView;
+};
+
+export type AttributionBucketView = {
+    completeness_status: string;
+    counts_toward_realized_pnl: boolean;
+    event_count: U64;
+    filled_event_count: U64;
+    known_fees?: null | MoneyText;
+    net_realized_pnl?: null | MoneyText;
+    total_filled_shares_abs: U64;
+    unknown_reasons: Array<string>;
+    unrealized_pnl?: MaybeMoney;
+    venue_bucket: string;
+};
 
 export type AuthKind = 'none' | 'api_token';
 
@@ -430,6 +466,23 @@ export type BookUpdate = {
     side: BookSide;
 };
 
+export type BoundRiskProfileView = {
+    digest: string;
+    emergency_disabled: boolean;
+    max_daily_buy_notional: MoneyText;
+    max_daily_loss: MoneyText;
+    max_daily_orders: U32;
+    max_drawdown_bps: MoneyText;
+    max_gross_exposure: MoneyText;
+    max_order_notional: MoneyText;
+    max_quote_age_ns: number;
+    max_signal_age_ns: number;
+    max_symbol_notional?: MaybeMoney;
+    max_symbol_weight?: MaybeMoney;
+    risk_profile_id: string;
+    version: U32;
+};
+
 export type BudgetStatus = {
     account_lines: number;
     as_of: Time;
@@ -466,11 +519,20 @@ export type CalendarFeedStatus = 'disconnected' | 'empty' | 'ready' | 'stale';
 
 export type CalendarId = string;
 
+export type CanonicalObjectRef = {
+    digest: string;
+    id: string;
+    kind: string;
+    version: PinnedVersion;
+};
+
 export type Capabilities = {
     csrf_token?: string | null;
     products: Array<Product>;
     subject: Subject;
 };
+
+export type CapacitySnapshotState = 'unconfigured' | 'current' | 'stale';
 
 export type CatalogEntry = {
     auth_kind: AuthKind;
@@ -569,6 +631,18 @@ export type ClosedBar = {
     open: DecimalText;
     open_ts: U64Text;
     volume: DecimalText;
+};
+
+export type ColabDispatcherCapacityView = {
+    active_colab_sessions: U32;
+    available_tiers: Array<GpuTierName>;
+    last_orphan_reap_at?: OptTime;
+    low_cu_alert: boolean;
+    max_colab_sessions: U32;
+    online_research_nodes: U32;
+    reaped_orphans: U64;
+    remaining_daily_cu?: null | ResearchDecimalText;
+    status: DispatcherStatus;
 };
 
 export type ColumnKind = 'text' | 'identifier' | 'decimal' | 'percent' | 'date';
@@ -685,10 +759,45 @@ export type ContractVolatility = {
     instrument_id: InstrumentId;
 };
 
+export type CoordinatedChildLegView = {
+    apportioned_fee: MoneyText;
+    child_tracking_id: string;
+    filled_quantity: number;
+    priority: number;
+    requested_quantity: number;
+    strategy_version_ref?: string | null;
+    sub_account_id: string;
+};
+
+export type CoordinatedOrderView = {
+    broker_order_id?: string | null;
+    children: Array<CoordinatedChildLegView>;
+    created_ns: number;
+    cycle_id: string;
+    filled_quantity: number;
+    limit_price: MoneyText;
+    parent_tracking_id: string;
+    side: string;
+    status: string;
+    symbol: string;
+    total_broker_fee: MoneyText;
+    total_quantity: number;
+    updated_ns: number;
+};
+
 export type Correction = {
     replacement: MarketMessage;
     target_epoch: U64Text;
     target_seq: U64Text;
+};
+
+export type CorrelationMatrixSummary = {
+    factor_count: U32;
+    max_abs_corr?: null | ResearchDecimalText;
+    mean_abs_corr?: null | ResearchDecimalText;
+    method: string;
+    populated_tiles: U32;
+    tile_size: U32;
 };
 
 export type Coverage = 'full' | 'insufficient';
@@ -706,6 +815,7 @@ export type CoverageBar = {
 export type CoverageDay = {
     minutes: string;
     reason?: string | null;
+    receipt?: null | DayPartitionReceipt;
     session_date: string;
     start_minute: U32;
     state: string;
@@ -746,6 +856,13 @@ export type DailyScreen = {
     rsi?: string | null;
 };
 
+export type DataGapSummary = {
+    affected_instruments?: Array<string>;
+    count: U64;
+    gap_class: string;
+    note?: string | null;
+};
+
 export type Dataset = {
     asset_type: string;
     calendar: string;
@@ -762,6 +879,18 @@ export type Dataset = {
 
 export type DatasetList = {
     items: Array<Dataset>;
+};
+
+export type DayPartitionReceipt = {
+    archive_replicas_verified: boolean;
+    attempt_count: U32;
+    due_ms?: number | null;
+    failure_cause?: string | null;
+    partition_key?: string | null;
+    receipt_sha256?: string | null;
+    research_snapshot_published: boolean;
+    settled_sparse: boolean;
+    settled_sparse_detail?: null | SettledSparseDrilldown;
 };
 
 export type DbStatus = {
@@ -886,11 +1015,73 @@ export type DepthPermissions = {
 
 export type DepthSymbol = 'QQQ' | 'AAPL' | 'MSFT' | 'NVDA' | 'AMZN' | 'GOOGL' | 'META' | 'TSLA';
 
+export type DispatcherStatus = 'unconfigured' | 'waiting' | 'starting' | 'running' | 'recovering' | 'attention' | 'retrying' | 'disabled';
+
 export type DisplayPolicy = 'authorized_display';
 
 export type Disposition = 'observed' | 'pending' | 'in_app' | 'ignored';
 
 export type DriveMode = 'local_test';
+
+export type EntityAccountDetail = {
+    active_reservations: Array<OpenReservationView>;
+    attribution: AttributionBreakdownView;
+    entity: EntityAccountView;
+    open_orders: Array<CoordinatedOrderView>;
+    recent_fills: Array<ApportionedFillView>;
+    risk_block_history: Array<RiskBlockHistoryEntry>;
+};
+
+export type EntityAccountView = {
+    account_id: string;
+    active_fences: Array<StopFenceView>;
+    allocated_capital: MoneyText;
+    block_reasons: Array<string>;
+    connection: EntityConnectionView;
+    cost_basis: MoneyText;
+    currency: string;
+    entity_cash: MoneyText;
+    environment: string;
+    equity?: MaybeMoney;
+    equity_peak: MoneyText;
+    execution_enabled: boolean;
+    execution_mode: string;
+    fees_paid: MoneyText;
+    live_authorized: boolean;
+    live_grant_expires_ns?: number | null;
+    portfolio_mode: string;
+    realized_pnl: MoneyText;
+    reconciliation: EntityReconciliationView;
+    reserved_cash: MoneyText;
+    risk_profile?: null | BoundRiskProfileView;
+    risk_utilization: RiskUtilizationView;
+    sub_accounts: Array<VirtualSubAccountView>;
+    unallocated_cash: MoneyText;
+    unrealized_pnl?: MaybeMoney;
+    verified_capital: MoneyText;
+};
+
+export type EntityConnectionView = {
+    last_heartbeat_ns?: number | null;
+    preflight_digest?: string | null;
+    preflight_passed: boolean;
+    read_only_market_gateway: boolean;
+    state: string;
+    venue: string;
+};
+
+export type EntityReconciliationView = {
+    clean: boolean;
+    external_quarantined: boolean;
+    external_unassigned_cash: MoneyText;
+    external_unassigned_cost_basis: MoneyText;
+    external_unassigned_positions: {
+        [key: string]: MoneyText;
+    };
+    invariant_holds: boolean;
+    quarantined_symbols: Array<string>;
+    reason?: string | null;
+};
 
 export type ErrorBody = {
     error: ErrorDetail;
@@ -1045,6 +1236,61 @@ export type ExecutionAudit = {
     zero_volume_bars: U32;
 };
 
+/**
+ * Explicit precheck confirmation required before arming `execution_enabled`.
+ * Web never accepts or stores raw IBKR credentials and never auto-enables Live.
+ */
+export type ExecutionModeConfirmation = {
+    /**
+     * Confirmed verified capital (entity) or allocated capital (sub-account) as exact decimal text.
+     */
+    capital: PortfolioDecimal;
+    /**
+     * Confirmed account environment: "simulate", "paper", or "live".
+     */
+    environment: string;
+    /**
+     * Confirmed UTC nanosecond expiry of the temporary Live grant (required for "live").
+     */
+    expires_ns?: number | null;
+    /**
+     * Pre-authorized temporary Live grant reference identifier (required for "live"; never a password).
+     */
+    live_grant_ref?: string | null;
+    /**
+     * Confirmed neutral / masked entity account alias.
+     */
+    masked_account_id: string;
+    /**
+     * Confirmed max_daily_loss limit from the bound risk profile.
+     */
+    max_daily_loss: PortfolioDecimal;
+    /**
+     * Confirmed max_drawdown_bps limit from the bound risk profile.
+     */
+    max_drawdown_bps: PortfolioDecimal;
+    /**
+     * Confirmed max_gross_exposure limit from the bound risk profile.
+     */
+    max_gross_exposure: PortfolioDecimal;
+    /**
+     * Confirmed max_order_notional limit from the bound risk profile.
+     */
+    max_order_notional: PortfolioDecimal;
+    /**
+     * Confirmed SHA-256 digest of the active risk profile on the target.
+     */
+    risk_limits_digest: string;
+    /**
+     * Confirmed bound strategy version reference (required when arming a sub-account).
+     */
+    strategy_version_ref?: string | null;
+    /**
+     * Confirmed sub-account alias when arming a virtual sub-account; omit for entity arming.
+     */
+    sub_account_id?: string | null;
+};
+
 export type ExecutionModel = 'execution.next_close_cash_equity@1.0.0';
 
 export type ExpiryExposure = {
@@ -1166,6 +1412,17 @@ export type FactorEvaluationPage = {
     schema_version: number;
 };
 
+export type FactorInstrumentRankRow = {
+    freshness: ScreenerFreshness;
+    instrument: string;
+    percentile?: null | ResearchDecimalText;
+    rank: U32;
+    return_20d_percent?: null | ResearchDecimalText;
+    return_5d_percent?: null | ResearchDecimalText;
+    traded_value?: null | ResearchDecimalText;
+    value?: null | ResearchDecimalText;
+};
+
 /**
  * Signed integer in canonical decimal text.
  */
@@ -1216,7 +1473,42 @@ export type FactorReadPage = {
     schema_version: number;
 };
 
+export type FactorScreenerItem = {
+    access: ResearchLicenseSummary;
+    applicability_bounds: ScreenerApplicabilityBounds;
+    coverage_ratio?: null | ResearchDecimalText;
+    dataset_window: ScreenerDatasetWindow;
+    gross_return?: null | ResearchDecimalText;
+    icir: ResearchDecimalText;
+    max_pairwise_corr?: null | ResearchDecimalText;
+    net_return: ResearchDecimalText;
+    object_ref: ResearchObjectRef;
+    rank: U32;
+    rank_ic: ResearchDecimalText;
+    review_state: ResearchReviewState;
+    study_digest: string;
+    title: string;
+    tradable: boolean;
+    turnover: ResearchDecimalText;
+    universes?: Array<FactorUniverseScreener>;
+};
+
+export type FactorScreenerResponse = {
+    as_of?: OptTime;
+    freshness: ScreenerFreshness;
+    items: Array<FactorScreenerItem>;
+    next_cursor?: string | null;
+    schema_version: number;
+};
+
 export type FactorState = 'research' | 'out_of_sample_validation' | 'observe_only' | 'backtest_selectable' | 'research_only';
+
+export type FactorUniverseScreener = {
+    id: string;
+    label: string;
+    rows: Array<FactorInstrumentRankRow>;
+    traded_value_currency?: string | null;
+};
 
 export type FactorWindowBounds = {
     /**
@@ -1280,6 +1572,14 @@ export type Fill = {
     signal_session: string;
 };
 
+export type FillChildAllocationView = {
+    apportioned_fee: MoneyText;
+    child_tracking_id: string;
+    filled_shares: number;
+    received_fee_remainder_units: number;
+    sub_account_id: string;
+};
+
 export type FinanceLineState = 'finance_contract_pending';
 
 export type FinanceStatus = {
@@ -1316,6 +1616,14 @@ export type FlowObservation = {
 
 export type FocusSelection = {
     instrument_id: null | InstrumentId;
+};
+
+export type FormulaDagSummary = {
+    dag_digest?: string | null;
+    expression: string;
+    lookback_bars: U32;
+    node_count: U32;
+    operators?: Array<string>;
 };
 
 export type FundingRate = {
@@ -1357,6 +1665,118 @@ export type Gap = {
 export type GapCause = 'license_skip' | 'rotation' | 'source_rate_limit' | 'disconnected' | 'source_gap' | 'storage_unavailable';
 
 export type GapRecovery = 'tick_backfilled' | 'bar_backfilled' | 'book_restored_from_snapshot' | 'history_unrecoverable';
+
+export type GatewayAllocationRequest = {
+    /**
+     * Virtual sub-account alias to exact decimal amount or ratio mapping.
+     */
+    allocations: {
+        [key: string]: PortfolioDecimal;
+    };
+    /**
+     * Whether to merge into existing sub-account allocations instead of zeroing omitted ones.
+     */
+    merge?: boolean;
+    /**
+     * Allocation mode: "fixed" or "ratios".
+     */
+    mode: string;
+    /**
+     * Optional operator identifier recorded in the append-only audit log.
+     */
+    operator?: string | null;
+    quantum?: null | PortfolioDecimal;
+};
+
+export type GatewayBindingRequest = {
+    dry_run?: boolean;
+    operator?: string | null;
+    risk_profile?: null | GatewayRiskProfileSpec;
+    strategy?: null | GatewayStrategyBindingSpec;
+    sub_account_id?: string | null;
+    /**
+     * Binding target: "entity" or "sub_account".
+     */
+    target: string;
+};
+
+export type GatewayLiveGrantSpec = {
+    issued_ns: number;
+    operator: string;
+    ttl_ns: number;
+};
+
+export type GatewayRiskProfileSpec = {
+    digest?: string | null;
+    emergency_disabled?: boolean;
+    max_daily_buy_notional: PortfolioDecimal;
+    max_daily_loss: PortfolioDecimal;
+    max_daily_orders: U32;
+    max_drawdown_bps: PortfolioDecimal;
+    max_gross_exposure: PortfolioDecimal;
+    max_order_notional: PortfolioDecimal;
+    max_quote_age_ns: number;
+    max_signal_age_ns: number;
+    max_symbol_notional?: MaybePortfolio;
+    max_symbol_weight?: MaybePortfolio;
+    risk_profile_id: string;
+    version: U32;
+};
+
+export type GatewaySetExecutionModeRequest = {
+    confirmation?: null | ExecutionModeConfirmation;
+    live_grant?: null | GatewayLiveGrantSpec;
+    /**
+     * Target mode: "disabled", "signal_only", or "execution_enabled".
+     */
+    mode: string;
+    /**
+     * Optional operator identifier recorded in the append-only audit log.
+     */
+    operator?: string | null;
+    /**
+     * Optional sub_account_id; omit to switch entity-level execution mode.
+     */
+    sub_account_id?: string | null;
+};
+
+export type GatewayStopNewOrdersRequest = {
+    account_id?: string | null;
+    /**
+     * Fence action: "trigger" (default) or "clear".
+     */
+    action?: string;
+    allow_close_only?: boolean;
+    operator: string;
+    reason: string;
+    /**
+     * Fence tier: "sub_account", "entity", or "global".
+     */
+    scope: string;
+    sub_account_id?: string | null;
+};
+
+export type GatewayStrategyBindingSpec = {
+    strategy_digest: string;
+    strategy_id: string;
+    strategy_version: string;
+};
+
+export type GatewayStrategySwitchRequest = {
+    /**
+     * FSM action: "begin", "complete", or "abort".
+     */
+    action: string;
+    /**
+     * Required for "complete": "retain_legacy" or "transfer_to_new_binding".
+     */
+    handoff_mode?: string | null;
+    new_strategy?: null | GatewayStrategyBindingSpec;
+    operator: string;
+    sub_account_id: string;
+};
+
+export type GpuTierName = 'T4' | 'L4' | 'A100' | 'H100';
 
 export type Health = {
     checks: Array<Check>;
@@ -1700,6 +2120,14 @@ export type LibraryDocument = {
     title: string;
 };
 
+export type LibraryDocumentSummary = {
+    id: string;
+    kind: LibraryKind;
+    section_count: number;
+    source_url: string;
+    title: string;
+};
+
 export type LibraryKind = 'strategy' | 'kol';
 
 export type LibrarySection = {
@@ -1728,6 +2156,18 @@ export type LibraryTable = {
     id: string;
     kind: LibraryKind;
     rows: Array<Array<string>>;
+    source_url: string;
+    title: string;
+};
+
+export type LibraryTableSummary = {
+    category_column?: string | null;
+    columns: Array<string>;
+    date_column?: string | null;
+    description: string;
+    id: string;
+    kind: LibraryKind;
+    row_count: number;
     source_url: string;
     title: string;
 };
@@ -2030,6 +2470,31 @@ export type MarketWatermarks = {
     watermarks: Watermarks;
 };
 
+export type MatrixFinding = {
+    allocated_tier: string;
+    completed_shards: U32;
+    compute_units_charged: string;
+    degradation_reason: string;
+    emitted_refs: Array<CanonicalObjectRef>;
+    estimated_vram_mb: U32;
+    execution_verification: string;
+    max_abs_error: string;
+    max_rel_error: string;
+    net_return?: string | null;
+    peak_vram_mb: U32;
+    primary_metric_name: string;
+    primary_metric_value: string;
+    rank_ic?: string | null;
+    request_digest: string;
+    schema: string;
+    task_type: string;
+    total_shards: U32;
+    turnover?: string | null;
+    verification_mode: string;
+    verification_passed: boolean;
+    wall_seconds: U32;
+};
+
 export type MaybeDecimal = null | DecimalText;
 
 export type MaybeFactor = null | FactorDecimal;
@@ -2105,6 +2570,7 @@ export type MinuteCoverage = {
     right?: string | null;
     strike?: string | null;
     symbol: string;
+    watermarks?: null | RadarSourceWatermark;
 };
 
 export type MinuteFlow = {
@@ -2126,6 +2592,8 @@ export type MinuteGreeks = {
 };
 
 export type MoneyText = string;
+
+export type NodeVerificationMode = 'hardware_verified' | 'simulated_verification';
 
 export type NonEmptyText = string;
 
@@ -2189,6 +2657,19 @@ export type ObservedAt = string;
 
 export type OpenInterest = {
     quantity: DecimalText;
+};
+
+export type OpenReservationView = {
+    account_id: string;
+    filled_quantity: number;
+    limit_price: MoneyText;
+    quantity: number;
+    reserved_cash: MoneyText;
+    side: string;
+    status: string;
+    sub_account_id: string;
+    symbol: string;
+    tracking_id: string;
 };
 
 export type OptTime = string | null;
@@ -2343,6 +2824,62 @@ export type OptionMinuteBar = {
     data: ClosedBar;
 };
 
+export type OptionOverlayActivitySummary = {
+    call_premium: RadarDecimalText;
+    call_volume: RadarDecimalText;
+    excluded_future_oi: U64;
+    excluded_future_quotes: U64;
+    net_signed_volume: RadarDecimalText;
+    put_call_oi_ratio?: null | RadarDecimalText;
+    put_call_volume_ratio?: null | RadarDecimalText;
+    put_premium: RadarDecimalText;
+    put_volume: RadarDecimalText;
+    total_visible_oi: RadarDecimalText;
+    total_volume: RadarDecimalText;
+    visible_call_oi: RadarDecimalText;
+    visible_contracts: U32;
+    visible_put_oi: RadarDecimalText;
+};
+
+export type OptionOverlayContractRow = {
+    ask?: null | RadarDecimalText;
+    bid?: null | RadarDecimalText;
+    cumulative_volume: RadarDecimalText;
+    expiry: string;
+    gamma?: null | RadarDecimalText;
+    iv?: null | RadarDecimalText;
+    last_trade_price?: null | RadarDecimalText;
+    mid?: null | RadarDecimalText;
+    oi_available_ts_ns?: number | null;
+    quote_ts_ns?: number | null;
+    right: string;
+    strike: RadarDecimalText;
+    trade_count: U64;
+    visible_oi?: null | RadarDecimalText;
+};
+
+export type OptionOverlayResponse = {
+    activity_summary: OptionOverlayActivitySummary;
+    bar_close_ns: number;
+    bar_minute: U32;
+    bar_open_ns: number;
+    chain: Array<OptionOverlayContractRow>;
+    options_access: ProductPolicy;
+    session_date: string;
+    skew_summary: OptionOverlaySkewSummary;
+    symbol: string;
+    underlying_access: ProductPolicy;
+    underlying_bar?: null | UnderlyingOverlayBar;
+};
+
+export type OptionOverlaySkewSummary = {
+    atm_iv?: null | RadarDecimalText;
+    call_25d_proxy_iv?: null | RadarDecimalText;
+    put_25d_proxy_iv?: null | RadarDecimalText;
+    put_call_iv_skew?: null | RadarDecimalText;
+    reference_spot?: null | RadarDecimalText;
+};
+
 export type OptionPrint = {
     cluster?: string | null;
     condition: U32;
@@ -2434,6 +2971,15 @@ export type OptionTaskCount = {
     paused: U32;
     ready: U32;
     total: U32;
+};
+
+export type OriginalSourceReference = {
+    cell_range?: string | null;
+    revision?: string | null;
+    section?: string | null;
+    source_kind: string;
+    source_ref: string;
+    tab?: string | null;
 };
 
 export type Page = {
@@ -2552,6 +3098,29 @@ export type ParameterRule = {
 
 export type ParticipantIdentity = 'unknown';
 
+export type PartitionReceiptDrilldown = {
+    archive_replicas_verified: boolean;
+    attempt_count: U32;
+    due_ms?: number | null;
+    failure_cause?: string | null;
+    gap_class: string;
+    partition_key?: string | null;
+    receipt_sha256?: string | null;
+    research_snapshot_published: boolean;
+    session_date: string;
+    settled_sparse: boolean;
+    settled_sparse_detail?: null | SettledSparseDrilldown;
+    source: WatermarkSource;
+    state: string;
+    symbol: string;
+};
+
+export type PendingBackfillWindow = {
+    end_day: string;
+    pending_sessions: U64;
+    start_day: string;
+};
+
 export type PermissionsState = 'authorized' | 'revoked';
 
 export type PerpetualContext = {
@@ -2561,6 +3130,8 @@ export type PerpetualContext = {
 };
 
 export type Phase = 'triggered' | 'recovered';
+
+export type PinnedVersion = number | string;
 
 export type PlanVersion = 'fertile.finance/strategy-plan/v1';
 
@@ -2689,23 +3260,41 @@ export type ProductionComponent = 'gateway' | 'terminal' | 'drive' | 'universe' 
 
 export type ProductionCoverage = {
     archived: U64;
+    backlog_by_cause?: {
+        [key: string]: number;
+    } | null;
     blocked: U64;
     completed: U64;
     first_day?: string | null;
     gaps: U64;
     last_day?: string | null;
+    latest_data_at?: OptTime;
+    next_retry_at?: OptTime;
     pending: U64;
     product: ProductionProduct;
+    research_snapshot_at?: OptTime;
+    sample_gap_symbols?: Array<string> | null;
+    verified_archive_at?: OptTime;
 };
 
 export type ProductionDetail = {
     coverage: Array<ProductionCoverage>;
+    research_dispatcher?: null | ProductionResearchDispatcher;
     services: Array<ProductionService>;
     storage: ProductionStorage;
     symbols: U32;
 };
 
 export type ProductionProduct = 'ibkr' | 'theta' | 'flow' | 'macro';
+
+export type ProductionResearchDispatcher = {
+    active_colab_sessions: U32;
+    last_orphan_reap_at?: OptTime;
+    max_colab_sessions: U32;
+    online_research_nodes: U32;
+    reaped_orphans: U64;
+    status: ProductionServiceState;
+};
 
 export type ProductionService = {
     component: ProductionComponent;
@@ -2913,6 +3502,11 @@ export type RadarBudget = {
     scanner?: number | null;
 };
 
+/**
+ * Exact fixed-point Decimal string for market prices, strikes, volumes, OI, IV, and skew.
+ */
+export type RadarDecimalText = string;
+
 export type RadarExpiry = {
     expiry: string;
     root: string;
@@ -3077,6 +3671,28 @@ export type RadarSignal = {
     symbol: string;
 };
 
+export type RadarSourceWatermark = {
+    access?: null | ProductPolicy;
+    archived: U64;
+    backlog_by_cause: {
+        [key: string]: number;
+    };
+    blocked: U64;
+    completed: U64;
+    first_day?: string | null;
+    gaps: U64;
+    last_day?: string | null;
+    latest_data_at?: OptTime;
+    next_retry_at?: OptTime;
+    next_retry_due_ms?: number | null;
+    pending: U64;
+    pending_backfill_window?: null | PendingBackfillWindow;
+    research_snapshot_at?: OptTime;
+    sample_gap_symbols: Array<string>;
+    source: WatermarkSource;
+    verified_archive_at?: OptTime;
+};
+
 export type RadarTotals = {
     alerts: U32;
     backfill_errors: number;
@@ -3098,6 +3714,12 @@ export type RadarTotals = {
     universe: number;
 };
 
+export type RadarWatermarksResponse = {
+    as_of: Time;
+    partitions: Array<PartitionReceiptDrilldown>;
+    sources: Array<RadarSourceWatermark>;
+};
+
 export type RecoveryOutcome = 'tick_backfilled' | 'bar_backfilled' | 'book_restored_from_snapshot' | 'history_unrecoverable';
 
 export type RefreshFailure = 'source_changed' | 'source_unavailable' | 'invalid_export' | 'revision_conflict' | 'overlapping_ranges' | 'duplicate_source' | 'history_corrupt' | 'publication_failed' | 'limit_exceeded' | 'version_missing' | 'use_rollback';
@@ -3109,6 +3731,74 @@ export type RegisteredStrategy = {
     content_sha256: string;
     id: string;
     version: string;
+};
+
+export type ResearchArtifactMetadata = {
+    applicability_limits?: Array<string>;
+    combination_weights?: {
+        [key: string]: ResearchDecimalText;
+    };
+    correlation_blocks?: null | CorrelationMatrixSummary;
+    data_gaps?: Array<DataGapSummary>;
+    formula_dag_summary?: null | FormulaDagSummary;
+    hypothesis?: string | null;
+    parameters?: {
+        [key: string]: string;
+    };
+    sample_interval?: null | SampleIntervalSummary;
+    source_reference?: null | OriginalSourceReference;
+    title?: string | null;
+    validation_and_holdout?: null | ValidationHoldoutSummary;
+};
+
+export type ResearchCapacityResponse = {
+    dispatcher: ColabDispatcherCapacityView;
+    nodes: Array<ResearchNodeCapacityView>;
+    observed_at?: OptTime;
+    state: CapacitySnapshotState;
+};
+
+export type ResearchCatalogItem = {
+    consumers: Array<ResearchObjectRef>;
+    dependencies: Array<ResearchObjectRef>;
+    envelope: ResearchEnvelopeView;
+    legacy_aliases: Array<string>;
+    metadata?: null | ResearchArtifactMetadata;
+    outputs: Array<ResearchObjectRef>;
+};
+
+export type ResearchCatalogPage = {
+    active_release_id?: string | null;
+    items: Array<ResearchCatalogItem>;
+    lineage_digest?: string | null;
+    manifest_digest?: string | null;
+    next_cursor?: string | null;
+    schema_version: string;
+    total: U64;
+};
+
+/**
+ * Exact fixed-point Decimal string for research IC, returns, turnovers, weights, correlations, and CU budgets.
+ */
+export type ResearchDecimalText = string;
+
+export type ResearchEnvelopeView = {
+    as_of_ns: number;
+    canonical_uri: string;
+    category: ResearchLogicalCategory;
+    created_at_ns: number;
+    instruments: Array<string>;
+    license: ResearchLicenseSummary;
+    object_ref: ResearchObjectRef;
+    quality_status: string;
+    review_state: string;
+    schema_version: string;
+    source: string;
+    storage_relpath?: string | null;
+    topics: Array<string>;
+    visibility_partition: string;
+    window_end_ns?: number | null;
+    window_start_ns?: number | null;
 };
 
 export type ResearchLibrary = {
@@ -3123,7 +3813,92 @@ export type ResearchLibrary = {
     version: U32;
 };
 
+export type ResearchLibrarySummary = {
+    as_of: string;
+    card_count: number;
+    cards?: Array<LibraryCard> | null;
+    document_count: number;
+    documents: Array<LibraryDocumentSummary>;
+    published_at: Time;
+    source_count: number;
+    sources?: Array<LibrarySource> | null;
+    stale_reason?: null | RefreshFailure;
+    table_count: number;
+    tables: Array<LibraryTableSummary>;
+    valid_until?: OptTime;
+    version: U32;
+};
+
 export type ResearchLicense = 'synthetic' | 'private_research';
+
+export type ResearchLicenseSummary = {
+    cross_device: boolean;
+    derive_allowed: boolean;
+    display_allowed: boolean;
+    expires_at_ns?: number | null;
+    hosted_colab: boolean;
+    license_id: string;
+    revoked?: boolean;
+    revoked_reason?: string | null;
+};
+
+export type ResearchLineageEdge = {
+    edge_type: string;
+    from: ResearchObjectRef;
+    to: ResearchObjectRef;
+};
+
+export type ResearchLineageIntegrity = {
+    dangling_refs_count: U32;
+    has_cycles: boolean;
+    holdout_leak_detected: boolean;
+    license_tainted: boolean;
+};
+
+export type ResearchLineageNeighbor = {
+    distance: U32;
+    envelope?: null | ResearchEnvelopeView;
+    metadata?: null | ResearchArtifactMetadata;
+    object_ref: ResearchObjectRef;
+    relation: string;
+    tainted_license: boolean;
+};
+
+export type ResearchLineageResponse = {
+    edges: Array<ResearchLineageEdge>;
+    forward_dependencies: Array<ResearchLineageNeighbor>;
+    integrity: ResearchLineageIntegrity;
+    lineage_digest?: string | null;
+    next_cursor?: string | null;
+    reverse_consumers: Array<ResearchLineageNeighbor>;
+    root: ResearchCatalogItem;
+    schema_version: string;
+    total_edges: U64;
+};
+
+export type ResearchLogicalCategory = 'bars' | 'options' | 'macro' | 'library' | 'factors' | 'studies' | 'strategies';
+
+export type ResearchNodeCapacityView = {
+    cuda_version?: string | null;
+    expires_at?: OptTime;
+    free_vram_mb?: number | null;
+    gpu_model?: string | null;
+    gpu_tier: string;
+    node_id: string;
+    state: ResearchNodeState;
+    verification_mode: NodeVerificationMode;
+    verified_at: Time;
+    vram_mb: U64;
+};
+
+export type ResearchNodeState = 'offline' | 'waiting_grant' | 'ready_idle' | 'running' | 'degraded' | 'error';
+
+export type ResearchObjectRef = {
+    digest: string;
+    id: string;
+    kind: string;
+    version: string;
+};
 
 export type ResearchPreview = {
     calendar: Calendar;
@@ -3154,6 +3929,8 @@ export type ResearchReport = {
     warmup_sessions: U32;
     windows: Array<Window>;
 };
+
+export type ResearchReviewState = 'draft' | 'awaiting_data' | 'research_only' | 'candidate' | 'approved' | 'rejected' | 'archived' | 'revoked';
 
 export type Reset = {
     reason: NonEmptyText;
@@ -3261,6 +4038,29 @@ export type ReviewState = 'available' | 'unavailable';
 
 export type ReviewUnavailable = 'legacy_job' | 'job_not_succeeded' | 'source_not_allowed' | 'no_bars';
 
+export type RiskBlockHistoryEntry = {
+    at_ns: number;
+    decision: string;
+    quantity: number;
+    reason: string;
+    side: string;
+    source: string;
+    sub_account_id: string;
+    symbol: string;
+    tracking_id?: string | null;
+};
+
+export type RiskUtilizationView = {
+    current_drawdown_bps?: MaybeMoney;
+    daily_buy_notional_used: MoneyText;
+    daily_orders_used: U32;
+    gross_exposure: MoneyText;
+    max_daily_buy_notional?: MaybeMoney;
+    max_daily_orders?: OptU32;
+    max_drawdown_bps?: MaybeMoney;
+    max_gross_exposure?: MaybeMoney;
+};
+
 export type Rollback = {
     version: number;
 };
@@ -3299,11 +4099,38 @@ export type RulePage = {
     next_cursor?: string | null;
 };
 
+export type SampleIntervalSummary = {
+    bar_count?: number | null;
+    calendar?: string | null;
+    end_ns: number;
+    frequency: string;
+    start_ns: number;
+};
+
 export type ScannerCode = 'TOP_PERC_GAIN' | 'TOP_PERC_LOSE' | 'HOT_BY_VOLUME' | 'MOST_ACTIVE' | 'TOP_OPEN_PERC_GAIN' | 'TOP_OPEN_PERC_LOSE' | 'TOP_TRADE_RATE' | 'TOP_VOLUME_RATE' | 'HOT_BY_OPT_VOLUME' | 'TOP_OPT_IMP_VOLAT_GAIN' | 'MOST_ACTIVE_USD' | 'HIGH_OPEN_GAP' | 'LOW_OPEN_GAP' | 'HIGH_VS_13W_HL' | 'LOW_VS_13W_HL' | 'HIGH_VS_26W_HL' | 'LOW_VS_26W_HL' | 'HIGH_VS_52W_HL' | 'LOW_VS_52W_HL' | 'TOP_OPT_IMP_VOLAT_LOSE' | 'HIGH_OPT_IMP_VOLAT_OVER_HIST' | 'HIGH_OPT_VOLUME_PUT_CALL_RATIO' | 'LOW_OPT_VOLUME_PUT_CALL_RATIO' | 'HIGH_STVOLUME_5MIN';
 
 export type SchedulerPhase = 'starting' | 'online' | 'reconnecting' | 'stopped';
 
 export type SchemaVersion = '1.0' | '2.0';
+
+export type ScreenerApplicabilityBounds = {
+    asset_scope: Array<string>;
+    horizon_bars: U32;
+    max_capacity_notional?: null | ResearchDecimalText;
+    min_liquidity_notional?: null | ResearchDecimalText;
+    regime_notes?: Array<string>;
+    universe_id: string;
+};
+
+export type ScreenerDatasetWindow = {
+    as_of: Time;
+    bar_frequency: string;
+    dataset_ref?: null | ResearchObjectRef;
+    end: string;
+    start: string;
+};
+
+export type ScreenerFreshness = 'fresh' | 'stale' | 'unknown';
 
 export type SessionCreated = {
     csrf_token: string;
@@ -3316,6 +4143,12 @@ export type SessionCreated = {
 export type Settings = {
     profile?: null | Profile;
     symbol?: null | Symbol;
+};
+
+export type SettledSparseDrilldown = {
+    confirmations: U32;
+    expected_minutes: U32;
+    observed_minutes: U32;
 };
 
 export type Severity = 'informational' | 'important' | 'urgent';
@@ -3385,6 +4218,27 @@ export type Status = {
     state: ConnectionState;
 };
 
+export type StopFenceView = {
+    account_id: string;
+    active: boolean;
+    allow_close_only: boolean;
+    operator: string;
+    reason: string;
+    scope: string;
+    sub_account_id: string;
+    triggered_at_ns: number;
+};
+
+export type StopNewOrdersResponse = {
+    fence: StopFenceView;
+    in_flight_open_orders: Array<OpenReservationView>;
+    remaining_positions: {
+        [key: string]: {
+            [key: string]: MoneyText;
+        };
+    };
+};
+
 export type StrategyBundlePreview = {
     plan: CompiledPlan;
     strategy: RegisteredStrategy;
@@ -3429,6 +4283,31 @@ export type StrategySource = {
     version: string;
 };
 
+export type StrategySwitchView = {
+    account_id: string;
+    active_strategy_ref?: string | null;
+    binding_revision: U32;
+    daily_buy_notional_used: MoneyText;
+    daily_orders_used: U32;
+    day_start_equity: MoneyText;
+    equity_peak: MoneyText;
+    execution_enabled: boolean;
+    execution_mode: string;
+    handoff_options: Array<string>;
+    in_flight_orders: Array<OpenReservationView>;
+    legacy_positions: {
+        [key: string]: MoneyText;
+    };
+    legacy_strategy_ref?: string | null;
+    pending_strategy_digest?: string | null;
+    pending_strategy_ref?: string | null;
+    residual_positions: {
+        [key: string]: MoneyText;
+    };
+    sub_account_id: string;
+    switch_state: string;
+};
+
 export type StrategyVersionPage = {
     items: Array<RegisteredStrategy>;
     next_cursor?: string | null;
@@ -3469,6 +4348,7 @@ export type StudyDocument = {
 export type StudyEntry = {
     actions: Array<StudyAction>;
     attempt_limit: U32;
+    lifecycle_stage?: string | null;
     plan: StudyPreview;
     priority: U32;
     progress?: null | StudyProgress;
@@ -3497,9 +4377,13 @@ export type StudyIndex = {
 export type StudyPreview = {
     canonical: string;
     digest: string;
+    lifecycle_stage?: string | null;
     max_attempts: U32;
+    request_id?: string | null;
     research_id: string;
     rounds: U32;
+    schema_version?: string | null;
+    task_type?: string | null;
     version: U32;
 };
 
@@ -3513,6 +4397,7 @@ export type StudyProgress = {
     event_gaps?: null | EventGaps;
     failures: U32;
     finding?: null | StudyFinding;
+    matrix_finding?: null | MatrixFinding;
     paper: string;
     pending: Array<number>;
     permission: string;
@@ -3546,6 +4431,46 @@ export type StudySession = {
     availability: string;
     capability: string;
     session: string;
+};
+
+export type SubAccountBindingResponse = {
+    account_id: string;
+    applied: boolean;
+    dominance_violations: Array<string>;
+    risk_profile_digest?: string | null;
+    state_breaches: Array<string>;
+    strategy_version_ref?: string | null;
+    sub_account_id?: string | null;
+    target: string;
+    valid: boolean;
+};
+
+export type SubAccountHoldingView = {
+    asset: string;
+    cost_basis: MoneyText;
+    currency: string;
+    mark_price?: MaybeMoney;
+    market_value?: MaybeMoney;
+    quantity: MoneyText;
+    symbol: string;
+    unrealized_pnl?: MaybeMoney;
+};
+
+export type SubAccountOverview = {
+    entities: Array<EntityAccountView>;
+    generated_ms: number;
+    global_fence?: null | StopFenceView;
+    state: string;
+};
+
+export type SubAccountSignalView = {
+    active_held_shares: number;
+    cycle_id: string;
+    delta_shares: number;
+    reference_price?: MaybeMoney;
+    signal_ts_ns: number;
+    symbol: string;
+    target_shares: number;
 };
 
 export type Subject = 'anonymous' | 'admin';
@@ -3707,6 +4632,16 @@ export type U64 = number;
 
 export type U64Text = string;
 
+export type UnderlyingOverlayBar = {
+    close: RadarDecimalText;
+    gap_class: string;
+    high: RadarDecimalText;
+    low: RadarDecimalText;
+    minute: U32;
+    open: RadarDecimalText;
+    volume?: null | RadarDecimalText;
+};
+
 export type Universe = {
     asset: string;
     available_at: Availability;
@@ -3731,6 +4666,18 @@ export type UpdateWatchlist = {
     revision: U64;
 };
 
+export type ValidationHoldoutSummary = {
+    holdout_reveal_count: U32;
+    holdout_revealed: boolean;
+    holdout_revealed_at?: OptTime;
+    holdout_score?: null | ResearchDecimalText;
+    multiple_testing_deflated_score?: null | ResearchDecimalText;
+    primary_metric?: string | null;
+    validation_passed: boolean;
+    validation_score?: null | ResearchDecimalText;
+    verification_mode: string;
+};
+
 export type ValueStatus = 'warmup' | 'ready' | 'undefined';
 
 export type Venue = string;
@@ -3753,6 +4700,35 @@ export type VersionView = {
     settings: Settings;
     state: VersionState;
     version: number;
+};
+
+export type VirtualSubAccountView = {
+    allocated_capital: MoneyText;
+    available_cash: MoneyText;
+    binding_revision: U32;
+    block_reasons: Array<string>;
+    cost_basis: MoneyText;
+    equity?: MaybeMoney;
+    equity_peak: MoneyText;
+    execution_enabled: boolean;
+    execution_mode: string;
+    fees_paid: MoneyText;
+    latest_signal?: null | SubAccountSignalView;
+    legacy_positions: {
+        [key: string]: MoneyText;
+    };
+    legacy_strategy_ref?: string | null;
+    pending_strategy_ref?: string | null;
+    positions: Array<SubAccountHoldingView>;
+    realized_pnl: MoneyText;
+    reserved_cash: MoneyText;
+    risk_profile?: null | BoundRiskProfileView;
+    risk_utilization: RiskUtilizationView;
+    strategy_digest?: string | null;
+    strategy_version_ref?: string | null;
+    sub_account_id: string;
+    switch_state: string;
+    unrealized_pnl?: MaybeMoney;
 };
 
 export type VolumeComparison = {
@@ -3812,6 +4788,8 @@ export type Watchlist = {
      */
     unsupported_instrument_ids?: Array<InstrumentId>;
 };
+
+export type WatermarkSource = 'ib' | 'options' | 'tape' | 'events';
 
 export type Watermarks = {
     local_durable: U64Text;
@@ -3883,11 +4861,14 @@ export type MaybeReviewWritable = null | ReviewDecimal;
 
 export type MaybeU64Writable = null | U64Text;
 
-export type A = number;
+export type A = string;
 
-export type B = number;
+/**
+ * Required except for depth book reads with an active focus.
+ */
+export type B = InstrumentId;
 
-export type C = number;
+export type C = string;
 
 export type D = number;
 
@@ -3897,106 +4878,35 @@ export type F = number;
 
 export type G = number;
 
-export type H = ProductToken;
+export type H = number;
 
-export type I = string;
+export type I = number;
 
-export type J = string;
+export type J = number;
 
-export type K = string;
+export type K = number;
 
-export type L = ProductToken;
+export type L = number;
 
-export type M = string;
+export type M = ProductToken;
 
 export type N = string;
 
-/**
- * Inclusive WAL cutoff. Preserve it when following next_after.
- */
 export type O = string;
 
 export type P = string;
 
-/**
- * Quoted integration revision
- */
-export type A2 = string;
+export type Q = ProductToken;
 
-/**
- * Configured HTTPS origin, or http://127.0.0.1:<port> or http://localhost:<port> matching Host when unset
- */
-export type B2 = string;
+export type R = string;
 
-/**
- * Required with the session cookie: configured HTTPS origin or matching HTTP loopback origin. With a bearer, if sent, must match the configured HTTPS origin
- */
-export type C2 = string | null;
+export type S = string;
 
-/**
- * Configured HTTPS origin with the session cookie
- */
-export type D2 = string;
-
-/**
- * Required with the session cookie
- */
-export type E2 = string | null;
-
-/**
- * Required for browser sessions
- */
-export type F2 = string | null;
-
-/**
- * Required with the session cookie
- */
-export type G2 = string;
-
-export type H2 = string;
-
-export type I2 = number;
-
-export type J2 = string;
-
-/**
- * Email channel ID: email
- */
-export type K2 = string;
-
-export type L2 = string;
-
-/**
- * The exclusive WAL position preceding this page. Defaults to the recent committed window.
- */
-export type M2 = string;
-
-export type N2 = string;
-
-/**
- * Required for quotes and book, to avoid mixing channels.
- */
-export type O2 = ProductToken;
-
-/**
- * Required for quotes and book, to avoid mixing channels.
- */
-export type P2 = ProductToken;
-
-export type Q = string;
-
-export type R = number;
-
-/**
- * Confirmed broker option contract.
- */
-export type S = number;
-
-/**
- * Opaque cursor from the same contract's stream or recovery snapshot.
- */
 export type T = string;
 
+/**
+ * Inclusive WAL cutoff. Preserve it when following next_after.
+ */
 export type U = string;
 
 export type V = string;
@@ -4004,13 +4914,104 @@ export type V = string;
 export type W = string;
 
 /**
- * Required except for depth book reads with an active focus.
+ * Stable idempotency key (1..128 visible ASCII characters)
  */
-export type X = InstrumentId;
+export type A2 = string;
+
+/**
+ * Quoted integration revision
+ */
+export type B2 = string;
+
+/**
+ * Required with the session cookie
+ */
+export type C2 = string | null;
+
+/**
+ * Configured HTTPS origin, or http://127.0.0.1:<port> or http://localhost:<port> matching Host when unset
+ */
+export type D2 = string;
+
+/**
+ * Required with the session cookie: configured HTTPS origin or matching HTTP loopback origin. With a bearer, if sent, must match the configured HTTPS origin
+ */
+export type E2 = string | null;
+
+/**
+ * Configured HTTPS origin with the session cookie
+ */
+export type F2 = string;
+
+/**
+ * Required with the session cookie
+ */
+export type G2 = string | null;
+
+/**
+ * Required for browser sessions
+ */
+export type H2 = string | null;
+
+/**
+ * Required with the session cookie
+ */
+export type I2 = string;
+
+/**
+ * Neutral entity account alias
+ */
+export type J2 = string;
+
+export type K2 = string;
+
+export type L2 = number;
+
+export type M2 = string;
+
+/**
+ * Email channel ID: email
+ */
+export type N2 = string;
+
+export type O2 = string;
+
+/**
+ * The exclusive WAL position preceding this page. Defaults to the recent committed window.
+ */
+export type P2 = string;
+
+export type Q2 = string;
+
+/**
+ * Required for quotes and book, to avoid mixing channels.
+ */
+export type R2 = ProductToken;
+
+/**
+ * Required for quotes and book, to avoid mixing channels.
+ */
+export type S2 = ProductToken;
+
+export type T2 = string;
+
+export type U2 = number;
+
+/**
+ * Confirmed broker option contract.
+ */
+export type V2 = number;
+
+/**
+ * Opaque cursor from the same contract's stream or recovery snapshot.
+ */
+export type W2 = string;
+
+export type X = string;
 
 export type Y = string;
 
-export type Z = number;
+export type Z = string;
 
 export type AccountOverviewData = {
     body?: never;
@@ -4128,6 +5129,193 @@ export type AccountActivityResponses = {
 };
 
 export type AccountActivityResponse = AccountActivityResponses[keyof AccountActivityResponses];
+
+export type SubaccountOverviewData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Optional neutral entity account alias (never a raw brokerage account number).
+         */
+        account?: string;
+        /**
+         * Optional environment filter: simulate, paper, or live.
+         */
+        environment?: string;
+    };
+    url: '/api/v1/accounts/subaccounts';
+};
+
+export type SubaccountOverviewErrors = {
+    400: ErrorBody;
+    /**
+     * Authentication required
+     */
+    401: ErrorBody;
+    /**
+     * Product access denied
+     */
+    403: ErrorBody;
+    /**
+     * Finance response error
+     */
+    502: ErrorBody;
+    /**
+     * Finance unavailable
+     */
+    503: ErrorBody;
+    /**
+     * Finance read timed out
+     */
+    504: ErrorBody;
+};
+
+export type SubaccountOverviewError = SubaccountOverviewErrors[keyof SubaccountOverviewErrors];
+
+export type SubaccountOverviewResponses = {
+    200: SubAccountOverview;
+};
+
+export type SubaccountOverviewResponse = SubaccountOverviewResponses[keyof SubaccountOverviewResponses];
+
+export type SubaccountEntityDetailData = {
+    body?: never;
+    path: {
+        /**
+         * Neutral entity account alias
+         */
+        account_id: string;
+    };
+    query?: never;
+    url: '/api/v1/accounts/subaccounts/{account_id}';
+};
+
+export type SubaccountEntityDetailErrors = {
+    400: ErrorBody;
+    /**
+     * Authentication required
+     */
+    401: ErrorBody;
+    /**
+     * Product access denied
+     */
+    403: ErrorBody;
+    404: ErrorBody;
+    /**
+     * Finance response error
+     */
+    502: ErrorBody;
+    /**
+     * Finance unavailable
+     */
+    503: ErrorBody;
+    /**
+     * Finance read timed out
+     */
+    504: ErrorBody;
+};
+
+export type SubaccountEntityDetailError = SubaccountEntityDetailErrors[keyof SubaccountEntityDetailErrors];
+
+export type SubaccountEntityDetailResponses = {
+    200: EntityAccountDetail;
+};
+
+export type SubaccountEntityDetailResponse = SubaccountEntityDetailResponses[keyof SubaccountEntityDetailResponses];
+
+export type SubaccountAllocateData = {
+    body: GatewayAllocationRequest;
+    headers: {
+        /**
+         * Stable idempotency key (1..128 visible ASCII characters)
+         */
+        'Idempotency-Key': string;
+        /**
+         * Required with the session cookie
+         */
+        Origin?: string | null;
+        /**
+         * Required with the session cookie
+         */
+        'X-CSRF-Token'?: string | null;
+    };
+    path: {
+        /**
+         * Neutral entity account alias
+         */
+        account_id: string;
+    };
+    query?: never;
+    url: '/api/v1/accounts/subaccounts/{account_id}/allocations';
+};
+
+export type SubaccountAllocateErrors = {
+    400: ErrorBody;
+    401: ErrorBody;
+    403: ErrorBody;
+    404: ErrorBody;
+    409: ErrorBody;
+    413: ErrorBody;
+    429: ErrorBody;
+    502: ErrorBody;
+    503: ErrorBody;
+    504: ErrorBody;
+};
+
+export type SubaccountAllocateError = SubaccountAllocateErrors[keyof SubaccountAllocateErrors];
+
+export type SubaccountAllocateResponses = {
+    200: EntityAccountView;
+};
+
+export type SubaccountAllocateResponse = SubaccountAllocateResponses[keyof SubaccountAllocateResponses];
+
+export type SubaccountBindProfileOrStrategyData = {
+    body: GatewayBindingRequest;
+    headers: {
+        /**
+         * Stable idempotency key (1..128 visible ASCII characters)
+         */
+        'Idempotency-Key': string;
+        /**
+         * Required with the session cookie
+         */
+        Origin?: string | null;
+        /**
+         * Required with the session cookie
+         */
+        'X-CSRF-Token'?: string | null;
+    };
+    path: {
+        /**
+         * Neutral entity account alias
+         */
+        account_id: string;
+    };
+    query?: never;
+    url: '/api/v1/accounts/subaccounts/{account_id}/bindings';
+};
+
+export type SubaccountBindProfileOrStrategyErrors = {
+    400: ErrorBody;
+    401: ErrorBody;
+    403: ErrorBody;
+    404: ErrorBody;
+    409: ErrorBody;
+    413: ErrorBody;
+    429: ErrorBody;
+    502: ErrorBody;
+    503: ErrorBody;
+    504: ErrorBody;
+};
+
+export type SubaccountBindProfileOrStrategyError = SubaccountBindProfileOrStrategyErrors[keyof SubaccountBindProfileOrStrategyErrors];
+
+export type SubaccountBindProfileOrStrategyResponses = {
+    200: SubAccountBindingResponse;
+};
+
+export type SubaccountBindProfileOrStrategyResponse = SubaccountBindProfileOrStrategyResponses[keyof SubaccountBindProfileOrStrategyResponses];
 
 export type DeleteSessionData = {
     body?: never;
@@ -4844,6 +6032,142 @@ export type HeadEventsResponses = {
     200: unknown;
 };
 
+export type ExecutionStopNewOrdersData = {
+    body: GatewayStopNewOrdersRequest;
+    headers?: {
+        /**
+         * Optional idempotency key (1..128 visible ASCII characters); auto-generated if omitted during emergency trigger
+         */
+        'Idempotency-Key'?: string | null;
+        /**
+         * Required with the session cookie
+         */
+        Origin?: string | null;
+        /**
+         * Required with the session cookie
+         */
+        'X-CSRF-Token'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/execution/stop-new-orders';
+};
+
+export type ExecutionStopNewOrdersErrors = {
+    400: ErrorBody;
+    401: ErrorBody;
+    403: ErrorBody;
+    404: ErrorBody;
+    409: ErrorBody;
+    413: ErrorBody;
+    429: ErrorBody;
+    502: ErrorBody;
+    503: ErrorBody;
+    504: ErrorBody;
+};
+
+export type ExecutionStopNewOrdersError = ExecutionStopNewOrdersErrors[keyof ExecutionStopNewOrdersErrors];
+
+export type ExecutionStopNewOrdersResponses = {
+    200: StopNewOrdersResponse;
+};
+
+export type ExecutionStopNewOrdersResponse = ExecutionStopNewOrdersResponses[keyof ExecutionStopNewOrdersResponses];
+
+export type SubaccountSetExecutionModeData = {
+    body: GatewaySetExecutionModeRequest;
+    headers: {
+        /**
+         * Stable idempotency key (1..128 visible ASCII characters)
+         */
+        'Idempotency-Key': string;
+        /**
+         * Required with the session cookie
+         */
+        Origin?: string | null;
+        /**
+         * Required with the session cookie
+         */
+        'X-CSRF-Token'?: string | null;
+    };
+    path: {
+        /**
+         * Neutral entity account alias
+         */
+        account_id: string;
+    };
+    query?: never;
+    url: '/api/v1/execution/subaccounts/{account_id}/mode';
+};
+
+export type SubaccountSetExecutionModeErrors = {
+    400: ErrorBody;
+    401: ErrorBody;
+    403: ErrorBody;
+    404: ErrorBody;
+    409: ErrorBody;
+    413: ErrorBody;
+    429: ErrorBody;
+    502: ErrorBody;
+    503: ErrorBody;
+    504: ErrorBody;
+};
+
+export type SubaccountSetExecutionModeError = SubaccountSetExecutionModeErrors[keyof SubaccountSetExecutionModeErrors];
+
+export type SubaccountSetExecutionModeResponses = {
+    200: EntityAccountView;
+};
+
+export type SubaccountSetExecutionModeResponse = SubaccountSetExecutionModeResponses[keyof SubaccountSetExecutionModeResponses];
+
+export type SubaccountStrategySwitchData = {
+    body: GatewayStrategySwitchRequest;
+    headers: {
+        /**
+         * Stable idempotency key (1..128 visible ASCII characters)
+         */
+        'Idempotency-Key': string;
+        /**
+         * Required with the session cookie
+         */
+        Origin?: string | null;
+        /**
+         * Required with the session cookie
+         */
+        'X-CSRF-Token'?: string | null;
+    };
+    path: {
+        /**
+         * Neutral entity account alias
+         */
+        account_id: string;
+    };
+    query?: never;
+    url: '/api/v1/execution/subaccounts/{account_id}/strategy-switch';
+};
+
+export type SubaccountStrategySwitchErrors = {
+    400: ErrorBody;
+    401: ErrorBody;
+    403: ErrorBody;
+    404: ErrorBody;
+    409: ErrorBody;
+    413: ErrorBody;
+    429: ErrorBody;
+    502: ErrorBody;
+    503: ErrorBody;
+    504: ErrorBody;
+};
+
+export type SubaccountStrategySwitchError = SubaccountStrategySwitchErrors[keyof SubaccountStrategySwitchErrors];
+
+export type SubaccountStrategySwitchResponses = {
+    200: StrategySwitchView;
+};
+
+export type SubaccountStrategySwitchResponse = SubaccountStrategySwitchResponses[keyof SubaccountStrategySwitchResponses];
+
 export type FactorListData = {
     body?: never;
     path?: never;
@@ -4890,6 +6214,52 @@ export type FactorListResponses = {
 };
 
 export type FactorListResponse = FactorListResponses[keyof FactorListResponses];
+
+export type FactorScreenerData = {
+    body?: never;
+    path?: never;
+    query?: {
+        factor_id?: string;
+        version?: string;
+        review_state?: ResearchReviewState;
+        universe?: string;
+        after?: string;
+        limit?: number;
+    };
+    url: '/api/v1/factors/screener';
+};
+
+export type FactorScreenerErrors = {
+    400: ErrorBody;
+    /**
+     * Authentication required
+     */
+    401: ErrorBody;
+    /**
+     * Access denied
+     */
+    403: ErrorBody;
+    /**
+     * Finance response error
+     */
+    502: ErrorBody;
+    /**
+     * Finance unavailable
+     */
+    503: ErrorBody;
+    /**
+     * Finance request timed out
+     */
+    504: ErrorBody;
+};
+
+export type FactorScreenerError = FactorScreenerErrors[keyof FactorScreenerErrors];
+
+export type FactorScreenerResponses = {
+    200: FactorScreenerResponse;
+};
+
+export type FactorScreenerResponse2 = FactorScreenerResponses[keyof FactorScreenerResponses];
 
 export type FactorEvaluationsData = {
     body?: never;
@@ -6449,6 +7819,62 @@ export type MarketRadarInterestResponses = {
 
 export type MarketRadarInterestResponse = MarketRadarInterestResponses[keyof MarketRadarInterestResponses];
 
+export type MarketRadarOptionOverlayData = {
+    body?: never;
+    path?: never;
+    query: {
+        symbol: string;
+        session_date: string;
+        /**
+         * Start minute of the underlying bar in ET (e.g. 570 for 09:30). Defaults to last closed minute.
+         */
+        minute?: U32;
+        /**
+         * Optional explicit point-in-time cutoff in UTC nanoseconds within the requested bar window.
+         */
+        bar_close_ns?: number;
+        expiry?: string;
+        max_contracts?: number;
+    };
+    url: '/api/v1/market/radar/option-overlay';
+};
+
+export type MarketRadarOptionOverlayErrors = {
+    400: ErrorBody;
+    /**
+     * Authentication required
+     */
+    401: ErrorBody;
+    /**
+     * Product access denied
+     */
+    403: ErrorBody;
+    /**
+     * Read rate limit exceeded
+     */
+    429: ErrorBody;
+    /**
+     * Finance response error
+     */
+    502: ErrorBody;
+    /**
+     * Finance unavailable
+     */
+    503: ErrorBody;
+    /**
+     * Finance read timed out
+     */
+    504: ErrorBody;
+};
+
+export type MarketRadarOptionOverlayError = MarketRadarOptionOverlayErrors[keyof MarketRadarOptionOverlayErrors];
+
+export type MarketRadarOptionOverlayResponses = {
+    200: OptionOverlayResponse;
+};
+
+export type MarketRadarOptionOverlayResponse = MarketRadarOptionOverlayResponses[keyof MarketRadarOptionOverlayResponses];
+
 export type MarketRadarPrintsData = {
     body?: never;
     path?: never;
@@ -6546,6 +7972,55 @@ export type MarketRadarReconciliationResponses = {
 };
 
 export type MarketRadarReconciliationResponse = MarketRadarReconciliationResponses[keyof MarketRadarReconciliationResponses];
+
+export type MarketRadarWatermarksData = {
+    body?: never;
+    path?: never;
+    query?: {
+        source?: WatermarkSource;
+        symbol?: string;
+        start?: string;
+        end?: string;
+        limit?: number;
+    };
+    url: '/api/v1/market/radar/watermarks';
+};
+
+export type MarketRadarWatermarksErrors = {
+    400: ErrorBody;
+    /**
+     * Authentication required
+     */
+    401: ErrorBody;
+    /**
+     * Product access denied
+     */
+    403: ErrorBody;
+    /**
+     * Read rate limit exceeded
+     */
+    429: ErrorBody;
+    /**
+     * Finance response error
+     */
+    502: ErrorBody;
+    /**
+     * Finance unavailable
+     */
+    503: ErrorBody;
+    /**
+     * Finance read timed out
+     */
+    504: ErrorBody;
+};
+
+export type MarketRadarWatermarksError = MarketRadarWatermarksErrors[keyof MarketRadarWatermarksErrors];
+
+export type MarketRadarWatermarksResponses = {
+    200: RadarWatermarksResponse;
+};
+
+export type MarketRadarWatermarksResponse = MarketRadarWatermarksResponses[keyof MarketRadarWatermarksResponses];
 
 export type MarketStatusData = {
     body?: never;
@@ -7942,6 +9417,97 @@ export type QualityGapsResponses = {
 
 export type QualityGapsResponse = QualityGapsResponses[keyof QualityGapsResponses];
 
+export type ResearchCapacityData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/research/capacity';
+};
+
+export type ResearchCapacityErrors = {
+    400: ErrorBody;
+    /**
+     * Authentication required
+     */
+    401: ErrorBody;
+    /**
+     * Access denied
+     */
+    403: ErrorBody;
+    /**
+     * Finance response error
+     */
+    502: ErrorBody;
+    /**
+     * Finance unavailable
+     */
+    503: ErrorBody;
+    /**
+     * Finance request timed out
+     */
+    504: ErrorBody;
+};
+
+export type ResearchCapacityError = ResearchCapacityErrors[keyof ResearchCapacityErrors];
+
+export type ResearchCapacityResponses = {
+    200: ResearchCapacityResponse;
+};
+
+export type ResearchCapacityResponse2 = ResearchCapacityResponses[keyof ResearchCapacityResponses];
+
+export type ResearchCatalogData = {
+    body?: never;
+    path?: never;
+    query?: {
+        kind?: string;
+        category?: ResearchLogicalCategory;
+        id?: string;
+        instrument?: string;
+        topic?: string;
+        quality_status?: string;
+        review_state?: string;
+        visibility_partition?: string;
+        start_ns?: number;
+        end_ns?: number;
+        cursor?: string;
+        limit?: number;
+    };
+    url: '/api/v1/research/catalog';
+};
+
+export type ResearchCatalogErrors = {
+    400: ErrorBody;
+    /**
+     * Authentication required
+     */
+    401: ErrorBody;
+    /**
+     * Access denied
+     */
+    403: ErrorBody;
+    /**
+     * Finance response error
+     */
+    502: ErrorBody;
+    /**
+     * Finance unavailable
+     */
+    503: ErrorBody;
+    /**
+     * Finance request timed out
+     */
+    504: ErrorBody;
+};
+
+export type ResearchCatalogError = ResearchCatalogErrors[keyof ResearchCatalogErrors];
+
+export type ResearchCatalogResponses = {
+    200: ResearchCatalogPage;
+};
+
+export type ResearchCatalogResponse = ResearchCatalogResponses[keyof ResearchCatalogResponses];
+
 export type ResearchLibraryData = {
     body?: never;
     path?: never;
@@ -7964,6 +9530,87 @@ export type ResearchLibraryResponses = {
 };
 
 export type ResearchLibraryResponse = ResearchLibraryResponses[keyof ResearchLibraryResponses];
+
+export type ResearchLibrarySummaryData = {
+    body?: never;
+    path?: never;
+    query?: {
+        kind?: LibraryKind;
+        research_id?: string;
+        template?: string;
+        status?: string;
+        study_ready?: boolean;
+        entry_id?: string;
+        q?: string;
+        limit?: number;
+    };
+    url: '/api/v1/research/library/summary';
+};
+
+export type ResearchLibrarySummaryErrors = {
+    400: ErrorBody;
+    401: ErrorBody;
+    403: ErrorBody;
+    503: ErrorBody;
+    504: ErrorBody;
+};
+
+export type ResearchLibrarySummaryError = ResearchLibrarySummaryErrors[keyof ResearchLibrarySummaryErrors];
+
+export type ResearchLibrarySummaryResponses = {
+    200: ResearchLibrarySummary;
+};
+
+export type ResearchLibrarySummaryResponse = ResearchLibrarySummaryResponses[keyof ResearchLibrarySummaryResponses];
+
+export type ResearchLineageData = {
+    body?: never;
+    path?: never;
+    query: {
+        kind: string;
+        id: string;
+        version: string;
+        digest?: string;
+        transitive?: boolean;
+        cursor?: string;
+        limit?: number;
+    };
+    url: '/api/v1/research/lineage';
+};
+
+export type ResearchLineageErrors = {
+    400: ErrorBody;
+    /**
+     * Authentication required
+     */
+    401: ErrorBody;
+    /**
+     * Access denied
+     */
+    403: ErrorBody;
+    404: ErrorBody;
+    409: ErrorBody;
+    /**
+     * Finance response error
+     */
+    502: ErrorBody;
+    /**
+     * Finance unavailable
+     */
+    503: ErrorBody;
+    /**
+     * Finance request timed out
+     */
+    504: ErrorBody;
+};
+
+export type ResearchLineageError = ResearchLineageErrors[keyof ResearchLineageErrors];
+
+export type ResearchLineageResponses = {
+    200: ResearchLineageResponse;
+};
+
+export type ResearchLineageResponse2 = ResearchLineageResponses[keyof ResearchLineageResponses];
 
 export type ListStudiesData = {
     body?: never;

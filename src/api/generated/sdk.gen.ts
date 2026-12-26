@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, ServerSentEventsResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AccountActivityData, AccountActivityErrors, AccountActivityResponses, AccountOverviewData, AccountOverviewErrors, AccountOverviewResponses, AckAlertData, AckAlertErrors, AckAlertResponses, ActivateData, ActivateErrors, ActivateResponses, BacktestReviewBarsData, BacktestReviewBarsErrors, BacktestReviewBarsResponses, BacktestReviewBlockedData, BacktestReviewBlockedErrors, BacktestReviewBlockedResponses, BacktestReviewData, BacktestReviewErrors, BacktestReviewFillsData, BacktestReviewFillsErrors, BacktestReviewFillsResponses, BacktestReviewResponses, BackupStatusData, BackupStatusErrors, BackupStatusResponses, ByKeyData, ByKeyErrors, ByKeyResponses, CapabilitiesData, CapabilitiesResponses, CatalogData, CatalogErrors, CatalogResponses, ControlStudyData, ControlStudyErrors, ControlStudyResponses, CreateData, CreateErrors, CreateResponses, CreateSessionData, CreateSessionErrors, CreateSessionResponses, DatasetsData, DatasetsErrors, DatasetsResponses, DeleteAlertSilenceData, DeleteAlertSilenceErrors, DeleteAlertSilenceResponses, DeleteCredentialData, DeleteCredentialErrors, DeleteCredentialResponses, DeleteRuleSilenceData, DeleteRuleSilenceErrors, DeleteRuleSilenceResponses, DeleteSessionData, DeleteSessionErrors, DeleteSessionResponses, DependencyHealthData, DependencyHealthErrors, DependencyHealthResponses, DetailData, DetailErrors, DetailResponses, ExternalCalendarData, ExternalCalendarErrors, ExternalCalendarResponses, FactorEvaluationData, FactorEvaluationErrors, FactorEvaluationResponses, FactorEvaluationsData, FactorEvaluationsErrors, FactorEvaluationsResponses, FactorListData, FactorListErrors, FactorListResponses, GetAlertData, GetAlertErrors, GetAlertResponses, GetAlertSilenceData, GetAlertSilenceErrors, GetAlertSilenceResponses, GetBlogPostData, GetBlogPostErrors, GetBlogPostResponses, GetChannelTestData, GetChannelTestErrors, GetChannelTestResponses, GetIntegrationData, GetIntegrationErrors, GetIntegrationResponses, GetMarketDepthFocusData, GetMarketDepthFocusErrors, GetMarketDepthFocusResponses, GetPortfolioData, GetPortfolioErrors, GetPortfolioResponses, GetRuleData, GetRuleErrors, GetRuleResponses, GetRuleSilenceData, GetRuleSilenceErrors, GetRuleSilenceResponses, GetScopedTestData, GetScopedTestErrors, GetScopedTestResponses, GetTestData, GetTestErrors, GetTestResponses, GetWatchlistData, GetWatchlistErrors, GetWatchlistResponses, HeadEventsData, HeadEventsErrors, HeadEventsResponses, List2Data, List2Errors, List2Responses, ListAlertsData, ListAlertsErrors, ListAlertsResponses, ListBlogPostsData, ListBlogPostsErrors, ListBlogPostsResponses, ListData, ListErrors, ListResponses, ListRulesData, ListRulesErrors, ListRulesResponses, ListStudiesData, ListStudiesErrors, ListStudiesResponses, LiveData, LiveResponses, MarketBarsData, MarketBarsErrors, MarketBarsResponses, MarketBookData, MarketBookErrors, MarketBookResponses, MarketCalendarData, MarketCalendarErrors, MarketCalendarResponses, MarketChartData, MarketChartErrors, MarketChartIndicatorsData, MarketChartIndicatorsErrors, MarketChartIndicatorsResponses, MarketChartResponses, MarketDerivativesData, MarketDerivativesErrors, MarketDerivativesResponses, MarketFinanceGapsData, MarketFinanceGapsErrors, MarketFinanceGapsResponses, MarketIndicatorsData, MarketIndicatorsErrors, MarketIndicatorsResponses, MarketIndicatorValuesData, MarketIndicatorValuesErrors, MarketIndicatorValuesResponses, MarketInstrumentsData, MarketInstrumentsErrors, MarketInstrumentsResponses, MarketMinuteCoverageData, MarketMinuteCoverageErrors, MarketMinuteCoverageResponses, MarketPartitionListData, MarketPartitionListErrors, MarketPartitionListResponses, MarketPartitionRecordsData, MarketPartitionRecordsErrors, MarketPartitionRecordsResponses, MarketProductsData, MarketProductsErrors, MarketProductsResponses, MarketProjectedEventData, MarketProjectedEventErrors, MarketProjectedEventResponses, MarketQuotesData, MarketQuotesErrors, MarketQuotesResponses, MarketRadarAlertsData, MarketRadarAlertsErrors, MarketRadarAlertsResponses, MarketRadarData, MarketRadarErrors, MarketRadarHeatmapData, MarketRadarHeatmapErrors, MarketRadarHeatmapResponses, MarketRadarInterestData, MarketRadarInterestErrors, MarketRadarInterestResponses, MarketRadarPrintsData, MarketRadarPrintsErrors, MarketRadarPrintsResponses, MarketRadarReconciliationData, MarketRadarReconciliationErrors, MarketRadarReconciliationResponses, MarketRadarResponses, MarketStatusData, MarketStatusErrors, MarketStatusResponses, MarketStreamData, MarketStreamErrors, MarketSubscriptionBudgetData, MarketSubscriptionBudgetErrors, MarketSubscriptionBudgetResponses, MarketSubscriptionCoverageData, MarketSubscriptionCoverageErrors, MarketSubscriptionCoverageResponses, MarketSubscriptionsData, MarketSubscriptionsErrors, MarketSubscriptionsResponses, MarketTradesData, MarketTradesErrors, MarketTradesResponses, MarketVenueDepthData, MarketVenueDepthErrors, MarketVenueDepthResponses, MarketWalData, MarketWalErrors, MarketWalResponses, MarketWatermarksData, MarketWatermarksErrors, MarketWatermarksResponses, OptionsChainData, OptionsChainErrors, OptionsChainResponses, OptionsExposureData, OptionsExposureErrors, OptionsExposureResponses, OptionsFlowData, OptionsFlowErrors, OptionsFlowObservationsData, OptionsFlowObservationsErrors, OptionsFlowObservationsResponses, OptionsFlowResponses, OptionsFlowSnapshotData, OptionsFlowSnapshotErrors, OptionsFlowSnapshotResponses, OptionsFlowSseData, OptionsFlowSseErrors, OptionsFlowSseResponse, OptionsFlowSseResponses, OptionsFlowVerificationData, OptionsFlowVerificationErrors, OptionsFlowVerificationResponses, OptionsFlowWsData, OptionsFlowWsErrors, OptionsHistoryData, OptionsHistoryErrors, OptionsHistoryResponses, OptionsOpenInterestData, OptionsOpenInterestErrors, OptionsOpenInterestResponses, PaperStrategyVersionData, PaperStrategyVersionErrors, PaperStrategyVersionResponses, PaperStrategyVersionsData, PaperStrategyVersionsErrors, PaperStrategyVersionsResponses, PreviewStudyData, PreviewStudyErrors, PreviewStudyResponses, ProductionStatusData, ProductionStatusErrors, ProductionStatusResponses, PutAlertSilenceData, PutAlertSilenceErrors, PutAlertSilenceResponses, PutCredentialData, PutCredentialErrors, PutCredentialResponses, PutRuleData, PutRuleErrors, PutRuleResponses, PutRuleSilenceData, PutRuleSilenceErrors, PutRuleSilenceResponses, PutWatchlistData, PutWatchlistErrors, PutWatchlistResponses, QualityGapsData, QualityGapsErrors, QualityGapsResponses, ReadEventsData, ReadEventsErrors, ReadEventsResponse, ReadEventsResponses, ReadyData, ReadyErrors, ReadyResponses, RegisterData, RegisterErrors, RegisterPaperStrategyData, RegisterPaperStrategyErrors, RegisterPaperStrategyResponses, RegisterResponses, RegisterStudyData, RegisterStudyErrors, RegisterStudyResponses, ResearchLibraryData, ResearchLibraryErrors, ResearchLibraryResponses, RollbackData, RollbackErrors, RollbackResponses, SampleData, SampleErrors, SampleResponses, SetMarketDepthFocusData, SetMarketDepthFocusErrors, SetMarketDepthFocusResponses, StartChannelTestData, StartChannelTestErrors, StartChannelTestResponses, StartTestData, StartTestErrors, StartTestResponses, StatusData, StatusResponses, StrategyVersionData, StrategyVersionErrors, StrategyVersionResponses, StrategyVersionsData, StrategyVersionsErrors, StrategyVersionsResponses, SubmitData, SubmitErrors, SubmitResponses, UpdateData, UpdateErrors, UpdateResponses, ValidatePaperStrategyData, ValidatePaperStrategyErrors, ValidatePaperStrategyResponses, ValidateStrategyData, ValidateStrategyErrors, ValidateStrategyResponses } from './types.gen';
+import type { AccountActivityData, AccountActivityErrors, AccountActivityResponses, AccountOverviewData, AccountOverviewErrors, AccountOverviewResponses, AckAlertData, AckAlertErrors, AckAlertResponses, ActivateData, ActivateErrors, ActivateResponses, BacktestReviewBarsData, BacktestReviewBarsErrors, BacktestReviewBarsResponses, BacktestReviewBlockedData, BacktestReviewBlockedErrors, BacktestReviewBlockedResponses, BacktestReviewData, BacktestReviewErrors, BacktestReviewFillsData, BacktestReviewFillsErrors, BacktestReviewFillsResponses, BacktestReviewResponses, BackupStatusData, BackupStatusErrors, BackupStatusResponses, ByKeyData, ByKeyErrors, ByKeyResponses, CapabilitiesData, CapabilitiesResponses, CatalogData, CatalogErrors, CatalogResponses, ControlStudyData, ControlStudyErrors, ControlStudyResponses, CreateData, CreateErrors, CreateResponses, CreateSessionData, CreateSessionErrors, CreateSessionResponses, DatasetsData, DatasetsErrors, DatasetsResponses, DeleteAlertSilenceData, DeleteAlertSilenceErrors, DeleteAlertSilenceResponses, DeleteCredentialData, DeleteCredentialErrors, DeleteCredentialResponses, DeleteRuleSilenceData, DeleteRuleSilenceErrors, DeleteRuleSilenceResponses, DeleteSessionData, DeleteSessionErrors, DeleteSessionResponses, DependencyHealthData, DependencyHealthErrors, DependencyHealthResponses, DetailData, DetailErrors, DetailResponses, ExecutionStopNewOrdersData, ExecutionStopNewOrdersErrors, ExecutionStopNewOrdersResponses, ExternalCalendarData, ExternalCalendarErrors, ExternalCalendarResponses, FactorEvaluationData, FactorEvaluationErrors, FactorEvaluationResponses, FactorEvaluationsData, FactorEvaluationsErrors, FactorEvaluationsResponses, FactorListData, FactorListErrors, FactorListResponses, FactorScreenerData, FactorScreenerErrors, FactorScreenerResponses, GetAlertData, GetAlertErrors, GetAlertResponses, GetAlertSilenceData, GetAlertSilenceErrors, GetAlertSilenceResponses, GetBlogPostData, GetBlogPostErrors, GetBlogPostResponses, GetChannelTestData, GetChannelTestErrors, GetChannelTestResponses, GetIntegrationData, GetIntegrationErrors, GetIntegrationResponses, GetMarketDepthFocusData, GetMarketDepthFocusErrors, GetMarketDepthFocusResponses, GetPortfolioData, GetPortfolioErrors, GetPortfolioResponses, GetRuleData, GetRuleErrors, GetRuleResponses, GetRuleSilenceData, GetRuleSilenceErrors, GetRuleSilenceResponses, GetScopedTestData, GetScopedTestErrors, GetScopedTestResponses, GetTestData, GetTestErrors, GetTestResponses, GetWatchlistData, GetWatchlistErrors, GetWatchlistResponses, HeadEventsData, HeadEventsErrors, HeadEventsResponses, List2Data, List2Errors, List2Responses, ListAlertsData, ListAlertsErrors, ListAlertsResponses, ListBlogPostsData, ListBlogPostsErrors, ListBlogPostsResponses, ListData, ListErrors, ListResponses, ListRulesData, ListRulesErrors, ListRulesResponses, ListStudiesData, ListStudiesErrors, ListStudiesResponses, LiveData, LiveResponses, MarketBarsData, MarketBarsErrors, MarketBarsResponses, MarketBookData, MarketBookErrors, MarketBookResponses, MarketCalendarData, MarketCalendarErrors, MarketCalendarResponses, MarketChartData, MarketChartErrors, MarketChartIndicatorsData, MarketChartIndicatorsErrors, MarketChartIndicatorsResponses, MarketChartResponses, MarketDerivativesData, MarketDerivativesErrors, MarketDerivativesResponses, MarketFinanceGapsData, MarketFinanceGapsErrors, MarketFinanceGapsResponses, MarketIndicatorsData, MarketIndicatorsErrors, MarketIndicatorsResponses, MarketIndicatorValuesData, MarketIndicatorValuesErrors, MarketIndicatorValuesResponses, MarketInstrumentsData, MarketInstrumentsErrors, MarketInstrumentsResponses, MarketMinuteCoverageData, MarketMinuteCoverageErrors, MarketMinuteCoverageResponses, MarketPartitionListData, MarketPartitionListErrors, MarketPartitionListResponses, MarketPartitionRecordsData, MarketPartitionRecordsErrors, MarketPartitionRecordsResponses, MarketProductsData, MarketProductsErrors, MarketProductsResponses, MarketProjectedEventData, MarketProjectedEventErrors, MarketProjectedEventResponses, MarketQuotesData, MarketQuotesErrors, MarketQuotesResponses, MarketRadarAlertsData, MarketRadarAlertsErrors, MarketRadarAlertsResponses, MarketRadarData, MarketRadarErrors, MarketRadarHeatmapData, MarketRadarHeatmapErrors, MarketRadarHeatmapResponses, MarketRadarInterestData, MarketRadarInterestErrors, MarketRadarInterestResponses, MarketRadarOptionOverlayData, MarketRadarOptionOverlayErrors, MarketRadarOptionOverlayResponses, MarketRadarPrintsData, MarketRadarPrintsErrors, MarketRadarPrintsResponses, MarketRadarReconciliationData, MarketRadarReconciliationErrors, MarketRadarReconciliationResponses, MarketRadarResponses, MarketRadarWatermarksData, MarketRadarWatermarksErrors, MarketRadarWatermarksResponses, MarketStatusData, MarketStatusErrors, MarketStatusResponses, MarketStreamData, MarketStreamErrors, MarketSubscriptionBudgetData, MarketSubscriptionBudgetErrors, MarketSubscriptionBudgetResponses, MarketSubscriptionCoverageData, MarketSubscriptionCoverageErrors, MarketSubscriptionCoverageResponses, MarketSubscriptionsData, MarketSubscriptionsErrors, MarketSubscriptionsResponses, MarketTradesData, MarketTradesErrors, MarketTradesResponses, MarketVenueDepthData, MarketVenueDepthErrors, MarketVenueDepthResponses, MarketWalData, MarketWalErrors, MarketWalResponses, MarketWatermarksData, MarketWatermarksErrors, MarketWatermarksResponses, OptionsChainData, OptionsChainErrors, OptionsChainResponses, OptionsExposureData, OptionsExposureErrors, OptionsExposureResponses, OptionsFlowData, OptionsFlowErrors, OptionsFlowObservationsData, OptionsFlowObservationsErrors, OptionsFlowObservationsResponses, OptionsFlowResponses, OptionsFlowSnapshotData, OptionsFlowSnapshotErrors, OptionsFlowSnapshotResponses, OptionsFlowSseData, OptionsFlowSseErrors, OptionsFlowSseResponse, OptionsFlowSseResponses, OptionsFlowVerificationData, OptionsFlowVerificationErrors, OptionsFlowVerificationResponses, OptionsFlowWsData, OptionsFlowWsErrors, OptionsHistoryData, OptionsHistoryErrors, OptionsHistoryResponses, OptionsOpenInterestData, OptionsOpenInterestErrors, OptionsOpenInterestResponses, PaperStrategyVersionData, PaperStrategyVersionErrors, PaperStrategyVersionResponses, PaperStrategyVersionsData, PaperStrategyVersionsErrors, PaperStrategyVersionsResponses, PreviewStudyData, PreviewStudyErrors, PreviewStudyResponses, ProductionStatusData, ProductionStatusErrors, ProductionStatusResponses, PutAlertSilenceData, PutAlertSilenceErrors, PutAlertSilenceResponses, PutCredentialData, PutCredentialErrors, PutCredentialResponses, PutRuleData, PutRuleErrors, PutRuleResponses, PutRuleSilenceData, PutRuleSilenceErrors, PutRuleSilenceResponses, PutWatchlistData, PutWatchlistErrors, PutWatchlistResponses, QualityGapsData, QualityGapsErrors, QualityGapsResponses, ReadEventsData, ReadEventsErrors, ReadEventsResponse, ReadEventsResponses, ReadyData, ReadyErrors, ReadyResponses, RegisterData, RegisterErrors, RegisterPaperStrategyData, RegisterPaperStrategyErrors, RegisterPaperStrategyResponses, RegisterResponses, RegisterStudyData, RegisterStudyErrors, RegisterStudyResponses, ResearchCapacityData, ResearchCapacityErrors, ResearchCapacityResponses, ResearchCatalogData, ResearchCatalogErrors, ResearchCatalogResponses, ResearchLibraryData, ResearchLibraryErrors, ResearchLibraryResponses, ResearchLibrarySummaryData, ResearchLibrarySummaryErrors, ResearchLibrarySummaryResponses, ResearchLineageData, ResearchLineageErrors, ResearchLineageResponses, RollbackData, RollbackErrors, RollbackResponses, SampleData, SampleErrors, SampleResponses, SetMarketDepthFocusData, SetMarketDepthFocusErrors, SetMarketDepthFocusResponses, StartChannelTestData, StartChannelTestErrors, StartChannelTestResponses, StartTestData, StartTestErrors, StartTestResponses, StatusData, StatusResponses, StrategyVersionData, StrategyVersionErrors, StrategyVersionResponses, StrategyVersionsData, StrategyVersionsErrors, StrategyVersionsResponses, SubaccountAllocateData, SubaccountAllocateErrors, SubaccountAllocateResponses, SubaccountBindProfileOrStrategyData, SubaccountBindProfileOrStrategyErrors, SubaccountBindProfileOrStrategyResponses, SubaccountEntityDetailData, SubaccountEntityDetailErrors, SubaccountEntityDetailResponses, SubaccountOverviewData, SubaccountOverviewErrors, SubaccountOverviewResponses, SubaccountSetExecutionModeData, SubaccountSetExecutionModeErrors, SubaccountSetExecutionModeResponses, SubaccountStrategySwitchData, SubaccountStrategySwitchErrors, SubaccountStrategySwitchResponses, SubmitData, SubmitErrors, SubmitResponses, UpdateData, UpdateErrors, UpdateResponses, ValidatePaperStrategyData, ValidatePaperStrategyErrors, ValidatePaperStrategyResponses, ValidateStrategyData, ValidateStrategyErrors, ValidateStrategyResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -36,6 +36,54 @@ export const accountActivity = <ThrowOnError extends boolean = false>(options: O
         }],
     url: '/api/v1/accounts/activity',
     ...options
+});
+
+export const subaccountOverview = <ThrowOnError extends boolean = false>(options?: Options<SubaccountOverviewData, ThrowOnError>): RequestResult<SubaccountOverviewResponses, SubaccountOverviewErrors, ThrowOnError> => (options?.client ?? client).get<SubaccountOverviewResponses, SubaccountOverviewErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }, {
+            in: 'cookie',
+            name: '__Host-web_admin_session',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/accounts/subaccounts',
+    ...options
+});
+
+export const subaccountEntityDetail = <ThrowOnError extends boolean = false>(options: Options<SubaccountEntityDetailData, ThrowOnError>): RequestResult<SubaccountEntityDetailResponses, SubaccountEntityDetailErrors, ThrowOnError> => (options.client ?? client).get<SubaccountEntityDetailResponses, SubaccountEntityDetailErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }, {
+            in: 'cookie',
+            name: '__Host-web_admin_session',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/accounts/subaccounts/{account_id}',
+    ...options
+});
+
+export const subaccountAllocate = <ThrowOnError extends boolean = false>(options: Options<SubaccountAllocateData, ThrowOnError>): RequestResult<SubaccountAllocateResponses, SubaccountAllocateErrors, ThrowOnError> => (options.client ?? client).post<SubaccountAllocateResponses, SubaccountAllocateErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }, {
+            in: 'cookie',
+            name: '__Host-web_admin_session',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/accounts/subaccounts/{account_id}/allocations',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+export const subaccountBindProfileOrStrategy = <ThrowOnError extends boolean = false>(options: Options<SubaccountBindProfileOrStrategyData, ThrowOnError>): RequestResult<SubaccountBindProfileOrStrategyResponses, SubaccountBindProfileOrStrategyErrors, ThrowOnError> => (options.client ?? client).post<SubaccountBindProfileOrStrategyResponses, SubaccountBindProfileOrStrategyErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }, {
+            in: 'cookie',
+            name: '__Host-web_admin_session',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/accounts/subaccounts/{account_id}/bindings',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
 });
 
 export const deleteSession = <ThrowOnError extends boolean = false>(options: Options<DeleteSessionData, ThrowOnError>): RequestResult<DeleteSessionResponses, DeleteSessionErrors, ThrowOnError> => (options.client ?? client).delete<DeleteSessionResponses, DeleteSessionErrors, ThrowOnError>({
@@ -258,6 +306,48 @@ export const headEvents = <ThrowOnError extends boolean = false>(options?: Optio
     ...options
 });
 
+export const executionStopNewOrders = <ThrowOnError extends boolean = false>(options: Options<ExecutionStopNewOrdersData, ThrowOnError>): RequestResult<ExecutionStopNewOrdersResponses, ExecutionStopNewOrdersErrors, ThrowOnError> => (options.client ?? client).post<ExecutionStopNewOrdersResponses, ExecutionStopNewOrdersErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }, {
+            in: 'cookie',
+            name: '__Host-web_admin_session',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/execution/stop-new-orders',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+export const subaccountSetExecutionMode = <ThrowOnError extends boolean = false>(options: Options<SubaccountSetExecutionModeData, ThrowOnError>): RequestResult<SubaccountSetExecutionModeResponses, SubaccountSetExecutionModeErrors, ThrowOnError> => (options.client ?? client).post<SubaccountSetExecutionModeResponses, SubaccountSetExecutionModeErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }, {
+            in: 'cookie',
+            name: '__Host-web_admin_session',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/execution/subaccounts/{account_id}/mode',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+export const subaccountStrategySwitch = <ThrowOnError extends boolean = false>(options: Options<SubaccountStrategySwitchData, ThrowOnError>): RequestResult<SubaccountStrategySwitchResponses, SubaccountStrategySwitchErrors, ThrowOnError> => (options.client ?? client).post<SubaccountStrategySwitchResponses, SubaccountStrategySwitchErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }, {
+            in: 'cookie',
+            name: '__Host-web_admin_session',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/execution/subaccounts/{account_id}/strategy-switch',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
 export const factorList = <ThrowOnError extends boolean = false>(options?: Options<FactorListData, ThrowOnError>): RequestResult<FactorListResponses, FactorListErrors, ThrowOnError> => (options?.client ?? client).get<FactorListResponses, FactorListErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }, {
             in: 'cookie',
@@ -265,6 +355,16 @@ export const factorList = <ThrowOnError extends boolean = false>(options?: Optio
             type: 'apiKey'
         }],
     url: '/api/v1/factors',
+    ...options
+});
+
+export const factorScreener = <ThrowOnError extends boolean = false>(options?: Options<FactorScreenerData, ThrowOnError>): RequestResult<FactorScreenerResponses, FactorScreenerErrors, ThrowOnError> => (options?.client ?? client).get<FactorScreenerResponses, FactorScreenerErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }, {
+            in: 'cookie',
+            name: '__Host-web_admin_session',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/factors/screener',
     ...options
 });
 
@@ -671,6 +771,16 @@ export const marketRadarInterest = <ThrowOnError extends boolean = false>(option
     ...options
 });
 
+export const marketRadarOptionOverlay = <ThrowOnError extends boolean = false>(options: Options<MarketRadarOptionOverlayData, ThrowOnError>): RequestResult<MarketRadarOptionOverlayResponses, MarketRadarOptionOverlayErrors, ThrowOnError> => (options.client ?? client).get<MarketRadarOptionOverlayResponses, MarketRadarOptionOverlayErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }, {
+            in: 'cookie',
+            name: '__Host-web_admin_session',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/market/radar/option-overlay',
+    ...options
+});
+
 export const marketRadarPrints = <ThrowOnError extends boolean = false>(options: Options<MarketRadarPrintsData, ThrowOnError>): RequestResult<MarketRadarPrintsResponses, MarketRadarPrintsErrors, ThrowOnError> => (options.client ?? client).get<MarketRadarPrintsResponses, MarketRadarPrintsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }, {
             in: 'cookie',
@@ -688,6 +798,16 @@ export const marketRadarReconciliation = <ThrowOnError extends boolean = false>(
             type: 'apiKey'
         }],
     url: '/api/v1/market/radar/reconciliation',
+    ...options
+});
+
+export const marketRadarWatermarks = <ThrowOnError extends boolean = false>(options?: Options<MarketRadarWatermarksData, ThrowOnError>): RequestResult<MarketRadarWatermarksResponses, MarketRadarWatermarksErrors, ThrowOnError> => (options?.client ?? client).get<MarketRadarWatermarksResponses, MarketRadarWatermarksErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }, {
+            in: 'cookie',
+            name: '__Host-web_admin_session',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/market/radar/watermarks',
     ...options
 });
 
@@ -1059,6 +1179,26 @@ export const qualityGaps = <ThrowOnError extends boolean = false>(options?: Opti
     ...options
 });
 
+export const researchCapacity = <ThrowOnError extends boolean = false>(options?: Options<ResearchCapacityData, ThrowOnError>): RequestResult<ResearchCapacityResponses, ResearchCapacityErrors, ThrowOnError> => (options?.client ?? client).get<ResearchCapacityResponses, ResearchCapacityErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }, {
+            in: 'cookie',
+            name: '__Host-web_admin_session',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/research/capacity',
+    ...options
+});
+
+export const researchCatalog = <ThrowOnError extends boolean = false>(options?: Options<ResearchCatalogData, ThrowOnError>): RequestResult<ResearchCatalogResponses, ResearchCatalogErrors, ThrowOnError> => (options?.client ?? client).get<ResearchCatalogResponses, ResearchCatalogErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }, {
+            in: 'cookie',
+            name: '__Host-web_admin_session',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/research/catalog',
+    ...options
+});
+
 export const researchLibrary = <ThrowOnError extends boolean = false>(options?: Options<ResearchLibraryData, ThrowOnError>): RequestResult<ResearchLibraryResponses, ResearchLibraryErrors, ThrowOnError> => (options?.client ?? client).get<ResearchLibraryResponses, ResearchLibraryErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }, {
             in: 'cookie',
@@ -1066,6 +1206,26 @@ export const researchLibrary = <ThrowOnError extends boolean = false>(options?: 
             type: 'apiKey'
         }],
     url: '/api/v1/research/library',
+    ...options
+});
+
+export const researchLibrarySummary = <ThrowOnError extends boolean = false>(options?: Options<ResearchLibrarySummaryData, ThrowOnError>): RequestResult<ResearchLibrarySummaryResponses, ResearchLibrarySummaryErrors, ThrowOnError> => (options?.client ?? client).get<ResearchLibrarySummaryResponses, ResearchLibrarySummaryErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }, {
+            in: 'cookie',
+            name: '__Host-web_admin_session',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/research/library/summary',
+    ...options
+});
+
+export const researchLineage = <ThrowOnError extends boolean = false>(options: Options<ResearchLineageData, ThrowOnError>): RequestResult<ResearchLineageResponses, ResearchLineageErrors, ThrowOnError> => (options.client ?? client).get<ResearchLineageResponses, ResearchLineageErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }, {
+            in: 'cookie',
+            name: '__Host-web_admin_session',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/research/lineage',
     ...options
 });
 

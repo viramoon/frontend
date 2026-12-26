@@ -646,4 +646,137 @@
   .ac-cohorts > span {
     padding-top: 0.25rem;
   }
+  .ac-stop-actions {
+    width: 100%;
+  }
+  .ac-stop-actions button {
+    flex: 1 1 100%;
+  }
+}
+
+.ac-stop-bar {
+  border-color: var(--warning);
+  border-left-width: 3px;
+}
+.ac-stop-actions {
+  gap: 0.45rem;
+}
+.ac-workspace button.ac-stop-btn {
+  border-color: var(--warning);
+  font-weight: 600;
+}
+.ac-workspace button.ac-stop-global {
+  background: var(--color-down);
+  border-color: var(--color-down);
+  color: #fff;
+}
+.ac-stop-receipt,
+.ac-external-box,
+.ac-admin-box,
+.ac-precheck-card,
+.ac-trace-drawer,
+.ac-reconcile-block {
+  display: grid;
+  gap: 0.7rem;
+  padding: 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--surface-recessed);
+  min-width: 0;
+}
+.ac-stop-receipt ul,
+.ac-reconcile-block ul {
+  margin: 0.25rem 0 0;
+  padding-left: 1.2rem;
+  overflow-wrap: anywhere;
+}
+.ac-entity-grid,
+.ac-compare-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+  gap: 1rem;
+  min-width: 0;
+}
+.ac-entity-card[data-env='live'] {
+  border-top: 2px solid var(--color-up);
+}
+.ac-entity-card[data-env='paper'] {
+  border-top: 2px solid var(--warning);
+}
+.ac-meter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 0.6rem;
+  min-width: 0;
+}
+.ac-meter-chip {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.55rem 0.65rem;
+  border-radius: 0.45rem;
+  background: var(--surface-raised);
+  font-size: 0.79rem;
+  min-width: 0;
+}
+.ac-check-inline {
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+.ac-check-inline input {
+  min-height: 1.1rem !important;
+  width: 1.1rem;
+  padding: 0 !important;
+}
+.ac-preset-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  max-width: 100%;
+}
+.ac-trace-chart-wrap {
+  position: relative;
+  min-height: 9.5rem;
+  padding: 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--surface-recessed);
+  overflow: hidden;
+  min-width: 0;
+}
+.ac-trace-svg {
+  width: 100%;
+  height: 5.5rem;
+  display: block;
+  color: var(--accent);
+}
+.ac-trace-markers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+  min-width: 0;
+}
+.ac-workspace button.ac-trace-pin {
+  position: static !important;
+  font-size: 0.75rem;
+  min-height: 1.85rem;
+  padding: 0.25rem 0.55rem;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.ac-workspace button.ac-trace-pin[data-kind='risk_block'] {
+  border-color: var(--color-down);
+  color: var(--color-down);
+}
+.ac-workspace button.ac-trace-pin[data-kind='fill'] {
+  border-color: var(--color-up);
+}
+.ac-workspace button.ac-trace-pin[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
 }

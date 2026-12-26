@@ -1,0 +1,1439 @@
+import {
+  compareDecimals,
+  decimalAdd,
+  decimalDivide,
+  decimalMultiply,
+  decimalSubtract,
+  fixedDecimal,
+  fixedText,
+  zeroDecimal,
+  type FixedDecimal,
+} from './decimal';
+
+export type DomainRiskProfile = {
+  risk_profile_id: string;
+  version: number;
+  digest: string;
+  max_order_notional: string;
+  max_symbol_notional?: string | null;
+  max_symbol_weight?: string | null;
+  max_gross_exposure: string;
+  max_daily_buy_notional: string;
+  max_daily_orders: number;
+  max_daily_loss: string;
+  max_drawdown_bps: string;
+  max_quote_age_ns: number;
+  max_signal_age_ns: number;
+  emergency_disabled: boolean;
+};
+
+export type DomainRiskUtilization = {
+  daily_orders_used: number;
+  max_daily_orders?: number | null;
+  daily_buy_notional_used: string;
+  max_daily_buy_notional?: string | null;
+  gross_exposure: string;
+  max_gross_exposure?: string | null;
+  current_drawdown_bps?: string | null;
+  max_drawdown_bps?: string | null;
+};
+
+export type DomainHolding = {
+  symbol: string;
+  asset: string;
+  currency: string;
+  quantity: string;
+  cost_basis: string;
+  mark_price?: string | null;
+  market_value?: string | null;
+  unrealized_pnl?: string | null;
+};
+
+export type DomainSignal = {
+  cycle_id: string;
+  symbol: string;
+  signal_ts_ns: number;
+  target_shares: number;
+  active_held_shares: number;
+  delta_shares: number;
+  reference_price?: string | null;
+};
+
+export type DomainVirtualSubAccount = {
+  sub_account_id: string;
+  allocated_capital: string;
+  available_cash: string;
+  reserved_cash: string;
+  cost_basis: string;
+  equity?: string | null;
+  equity_peak: string;
+  realized_pnl: string;
+  unrealized_pnl?: string | null;
+  fees_paid: string;
+  execution_mode: string;
+  execution_enabled: boolean;
+  switch_state: string;
+  binding_revision: number;
+  strategy_version_ref?: string | null;
+  strategy_digest?: string | null;
+  pending_strategy_ref?: string | null;
+  legacy_strategy_ref?: string | null;
+  legacy_positions: Record<string, string>;
+  risk_profile?: DomainRiskProfile | null;
+  risk_utilization: DomainRiskUtilization;
+  block_reasons: string[];
+  latest_signal?: DomainSignal | null;
+  positions: DomainHolding[];
+};
+
+export type DomainReconciliation = {
+  clean: boolean;
+  invariant_holds: boolean;
+  external_quarantined: boolean;
+  quarantined_symbols: string[];
+  external_unassigned_cash: string;
+  external_unassigned_cost_basis: string;
+  external_unassigned_positions: Record<string, string>;
+  reason?: string | null;
+};
+
+export type DomainStopFence = {
+  scope: string;
+  account_id: string;
+  sub_account_id: string;
+  active: boolean;
+  allow_close_only: boolean;
+  operator: string;
+  reason: string;
+  triggered_at_ns: number;
+};
+
+export type DomainEntityConnection = {
+  venue: string;
+  state: string;
+  read_only_market_gateway: boolean;
+  preflight_passed: boolean;
+  preflight_digest?: string | null;
+  last_heartbeat_ns?: number | null;
+};
+
+export type DomainEntityAccount = {
+  account_id: string;
+  environment: string;
+  currency: string;
+  portfolio_mode: string;
+  connection: DomainEntityConnection;
+  verified_capital: string;
+  allocated_capital: string;
+  unallocated_cash: string;
+  entity_cash: string;
+  reserved_cash: string;
+  cost_basis: string;
+  equity?: string | null;
+  equity_peak: string;
+  realized_pnl: string;
+  unrealized_pnl?: string | null;
+  fees_paid: string;
+  execution_mode: string;
+  execution_enabled: boolean;
+  live_authorized: boolean;
+  live_grant_expires_ns?: number | null;
+  block_reasons: string[];
+  risk_profile?: DomainRiskProfile | null;
+  risk_utilization: DomainRiskUtilization;
+  reconciliation: DomainReconciliation;
+  active_fences: DomainStopFence[];
+  sub_accounts: DomainVirtualSubAccount[];
+};
+
+export type DomainAttributionBucket = {
+  venue_bucket: string;
+  counts_toward_realized_pnl: boolean;
+  completeness_status: string;
+  unknown_reasons: string[];
+  event_count: number;
+  filled_event_count: number;
+  total_filled_shares_abs: number;
+  net_realized_pnl?: string | null;
+  unrealized_pnl?: string | null;
+  known_fees?: string | null;
+};
+
+export type DomainAttributionBreakdown = {
+  signal_hypothetical: DomainAttributionBucket;
+  backtest: DomainAttributionBucket;
+  simulation: DomainAttributionBucket;
+  paper: DomainAttributionBucket;
+  live: DomainAttributionBucket;
+};
+
+export type DomainCoordinatedChildLeg = {
+  sub_account_id: string;
+  child_tracking_id: string;
+  requested_quantity: number;
+  filled_quantity: number;
+  apportioned_fee: string;
+  priority: number;
+  strategy_version_ref?: string | null;
+};
+
+export type DomainCoordinatedOrder = {
+  parent_tracking_id: string;
+  broker_order_id?: string | null;
+  cycle_id: string;
+  symbol: string;
+  side: string;
+  total_quantity: number;
+  filled_quantity: number;
+  limit_price: string;
+  status: string;
+  total_broker_fee: string;
+  children: DomainCoordinatedChildLeg[];
+  created_ns: number;
+  updated_ns: number;
+};
+
+export type DomainOpenReservation = {
+  tracking_id: string;
+  account_id: string;
+  sub_account_id: string;
+  symbol: string;
+  side: string;
+  quantity: number;
+  filled_quantity: number;
+  limit_price: string;
+  reserved_cash: string;
+  status: string;
+};
+
+export type DomainFillChildAllocation = {
+  sub_account_id: string;
+  child_tracking_id: string;
+  filled_shares: number;
+  apportioned_fee: string;
+  received_fee_remainder_units: number;
+};
+
+export type DomainApportionedFill = {
+  broker_fill_id: string;
+  parent_tracking_id?: string | null;
+  symbol: string;
+  side: string;
+  filled_quantity: number;
+  fill_price: string;
+  broker_fee?: string | null;
+  fee_quantum?: string | null;
+  fee_status: string;
+  at_ms: number;
+  attribution_source: string;
+  allocations: DomainFillChildAllocation[];
+};
+
+export type DomainRiskBlockEntry = {
+  source: string;
+  sub_account_id: string;
+  symbol: string;
+  side: string;
+  quantity: number;
+  decision: string;
+  reason: string;
+  tracking_id?: string | null;
+  at_ns: number;
+};
+
+export type DomainEntityDetail = {
+  entity: DomainEntityAccount;
+  open_orders: DomainCoordinatedOrder[];
+  active_reservations: DomainOpenReservation[];
+  recent_fills: DomainApportionedFill[];
+  risk_block_history: DomainRiskBlockEntry[];
+  attribution: DomainAttributionBreakdown;
+};
+
+export const EXTERNAL_UNASSIGNED_KEY = '__external_unassigned__';
+
+export const EXECUTION_MODE_LABELS: Record<string, string> = {
+  disabled: '已关闭',
+  signal_only: '仅运行信号',
+  execution_enabled: '已开启委托',
+};
+
+export const ENVIRONMENT_LABELS: Record<string, string> = {
+  paper: 'Paper 模拟盘',
+  live: 'Live 实盘',
+  simulate: '内部模拟',
+};
+
+export const BUCKET_ORDER = [
+  'signal_hypothetical',
+  'backtest',
+  'simulation',
+  'paper',
+  'live',
+] as const;
+
+export type AttributionBucketKey = (typeof BUCKET_ORDER)[number];
+
+export const BUCKET_LABELS: Record<AttributionBucketKey, string> = {
+  signal_hypothetical: '信号假设收益',
+  backtest: '离线回测',
+  simulation: '内部模拟',
+  paper: 'Paper',
+  live: 'Live',
+};
+
+export const UNKNOWN_REASON_LABELS: Record<string, string> = {
+  fee_missing: '缺手续费回报',
+  missing_fee: '缺手续费回报',
+  quote_missing: '缺估值行情',
+  missing_quote: '缺估值行情',
+  mark_missing: '缺估值行情',
+  reconciliation_incomplete: '对账未完备',
+  incomplete_reconciliation: '对账未完备',
+  external_quarantined: '含外部未归属隔离仓位',
+  unfilled_signal: '未成交信号不计已实现收益',
+};
+
+export function executionModeLabel(mode: string, enabled?: boolean): string {
+  if (mode === 'execution_enabled' && enabled === false) {
+    return '仅运行信号（委托未激活）';
+  }
+  return EXECUTION_MODE_LABELS[mode] ?? mode;
+}
+
+export function sumExactDecimals(
+  values: ReadonlyArray<string | null | undefined>,
+): string | null {
+  let acc: FixedDecimal = zeroDecimal;
+  for (const raw of values) {
+    if (raw == null) return null;
+    const parsed = fixedDecimal(raw);
+    if (!parsed) return null;
+    acc = decimalAdd(acc, parsed);
+  }
+  return fixedText(acc, true);
+}
+
+export function subtractExactDecimals(
+  left: string | null | undefined,
+  right: string | null | undefined,
+): string | null {
+  if (left == null || right == null) return null;
+  const a = fixedDecimal(left);
+  const b = fixedDecimal(right);
+  if (!a || !b) return null;
+  return fixedText(decimalSubtract(a, b), true);
+}
+
+export function ratioPercentExact(
+  usedRaw: string | number | null | undefined,
+  limitRaw: string | number | null | undefined,
+): string | null {
+  if (usedRaw == null || limitRaw == null) return null;
+  const used = fixedDecimal(String(usedRaw));
+  const limit = fixedDecimal(String(limitRaw));
+  if (!used || !limit || limit.units <= 0n) return null;
+  const pct = decimalDivide(used, limit, 2, 2);
+  return pct ? fixedText(pct, true) : null;
+}
+
+export type EntityCapitalTreeSummary = {
+  /** Top-level canonical capital — never adds child sub_accounts on top of entity! */
+  canonicalVerifiedCapital: string;
+  entityAllocatedCapital: string;
+  childrenAllocatedSum: string;
+  unallocatedCash: string;
+  externalUnassignedCash: string;
+  externalUnassignedCostBasis: string;
+  externalUnassignedTotal: string;
+  childrenAvailableCashSum: string;
+  childrenReservedCashSum: string;
+  childrenCostBasisSum: string;
+  childrenRealizedPnlSum: string;
+  childrenFeesPaidSum: string;
+  childAllocationMatchesEntity: boolean;
+  capitalPartitionBalanced: boolean;
+  overAllocatedAmount: string | null;
+};
+
+/**
+ * Verifies penny-for-penny capital tree reconciliation on an entity account
+ * without ever double-counting parent entity + child virtual sub-accounts.
+ */
+export function summarizeEntityCapitalTree(
+  entity: DomainEntityAccount,
+): EntityCapitalTreeSummary {
+  const childrenAllocatedSum =
+    sumExactDecimals(entity.sub_accounts.map((s) => s.allocated_capital)) ??
+    '0';
+  const childrenAvailableCashSum =
+    sumExactDecimals(entity.sub_accounts.map((s) => s.available_cash)) ?? '0';
+  const childrenReservedCashSum =
+    sumExactDecimals(entity.sub_accounts.map((s) => s.reserved_cash)) ?? '0';
+  const childrenCostBasisSum =
+    sumExactDecimals(entity.sub_accounts.map((s) => s.cost_basis)) ?? '0';
+  const childrenRealizedPnlSum =
+    sumExactDecimals(entity.sub_accounts.map((s) => s.realized_pnl)) ?? '0';
+  const childrenFeesPaidSum =
+    sumExactDecimals(entity.sub_accounts.map((s) => s.fees_paid)) ?? '0';
+
+  const externalCash = entity.reconciliation.external_unassigned_cash;
+  const externalBasis = entity.reconciliation.external_unassigned_cost_basis;
+  const externalUnassignedTotal =
+    sumExactDecimals([externalCash, externalBasis]) ?? '0';
+
+  const childAllocationMatchesEntity =
+    compareDecimals(childrenAllocatedSum, entity.allocated_capital) === 0;
+
+  const partitionDirect = sumExactDecimals([
+    childrenAllocatedSum,
+    entity.unallocated_cash,
+  ]);
+  const partitionWithExternal = sumExactDecimals([
+    childrenAllocatedSum,
+    entity.unallocated_cash,
+    externalUnassignedTotal,
+  ]);
+  const capitalPartitionBalanced =
+    childAllocationMatchesEntity &&
+    ((partitionDirect !== null &&
+      compareDecimals(partitionDirect, entity.verified_capital) === 0) ||
+      (partitionWithExternal !== null &&
+        compareDecimals(partitionWithExternal, entity.verified_capital) === 0));
+
+  const diff = subtractExactDecimals(
+    childrenAllocatedSum,
+    entity.verified_capital,
+  );
+  const overAllocatedAmount =
+    diff !== null && compareDecimals(diff, '0') === 1 ? diff : null;
+
+  return {
+    canonicalVerifiedCapital: entity.verified_capital,
+    entityAllocatedCapital: entity.allocated_capital,
+    childrenAllocatedSum,
+    unallocatedCash: entity.unallocated_cash,
+    externalUnassignedCash: externalCash,
+    externalUnassignedCostBasis: externalBasis,
+    externalUnassignedTotal,
+    childrenAvailableCashSum,
+    childrenReservedCashSum,
+    childrenCostBasisSum,
+    childrenRealizedPnlSum,
+    childrenFeesPaidSum,
+    childAllocationMatchesEntity,
+    capitalPartitionBalanced,
+    overAllocatedAmount,
+  };
+}
+
+export type EntityCohortSummary = {
+  key: string;
+  environment: string;
+  currency: string;
+  entityCount: number;
+  subAccountCount: number;
+  verifiedCapital: string | null;
+  allocatedCapital: string | null;
+  unallocatedCash: string | null;
+  externalUnassignedTotal: string | null;
+  realizedPnl: string | null;
+  unrealizedPnl: string | null;
+};
+
+/**
+ * Aggregates ONLY top-level entity accounts within the exact same
+ * (environment, currency) cohort. Never mixes Paper and Live, never mixes
+ * currencies, and never double-counts child virtual sub-accounts.
+ */
+export function aggregateEntityCohorts(
+  entities: readonly DomainEntityAccount[],
+): EntityCohortSummary[] {
+  const groups = new Map<string, DomainEntityAccount[]>();
+  for (const entity of entities) {
+    const key = `${entity.environment}/${entity.currency}`;
+    const bucket = groups.get(key) ?? [];
+    bucket.push(entity);
+    groups.set(key, bucket);
+  }
+  return Array.from(groups.entries(), ([key, rows]) => {
+    const ready = rows.filter(
+      (r) => r.connection.state !== 'error' && r.connection.state !== 'stale',
+    );
+    return {
+      key,
+      environment: rows[0].environment,
+      currency: rows[0].currency,
+      entityCount: rows.length,
+      subAccountCount: rows.reduce((n, r) => n + r.sub_accounts.length, 0),
+      verifiedCapital: ready.length
+        ? sumExactDecimals(ready.map((r) => r.verified_capital))
+        : null,
+      allocatedCapital: ready.length
+        ? sumExactDecimals(ready.map((r) => r.allocated_capital))
+        : null,
+      unallocatedCash: ready.length
+        ? sumExactDecimals(ready.map((r) => r.unallocated_cash))
+        : null,
+      externalUnassignedTotal: ready.length
+        ? sumExactDecimals(
+            ready.map(
+              (r) => summarizeEntityCapitalTree(r).externalUnassignedTotal,
+            ),
+          )
+        : null,
+      realizedPnl: ready.length
+        ? sumExactDecimals(ready.map((r) => r.realized_pnl))
+        : null,
+      unrealizedPnl: ready.length
+        ? sumExactDecimals(ready.map((r) => r.unrealized_pnl))
+        : null,
+    };
+  });
+}
+
+/**
+ * Previews fixed or ratio allocations using exact BigInt fixed-point math
+ * without converting any balance or ratio to JS Number floats.
+ */
+export function previewAllocationDraft(
+  verifiedCapital: string,
+  mode: 'fixed' | 'ratios',
+  rows: ReadonlyArray<{ subAccountId: string; value: string }>,
+  existingAllocatedOther = '0',
+): {
+  valid: boolean;
+  totalRequested: string | null;
+  remainingUnallocated: string | null;
+  overAllocatedBy: string | null;
+  perSubAccount: Array<{
+    subAccountId: string;
+    estimatedAmount: string | null;
+  }>;
+  errorReason: string | null;
+} {
+  const cap = fixedDecimal(verifiedCapital);
+  const other = fixedDecimal(existingAllocatedOther) ?? zeroDecimal;
+  if (!cap || cap.units < 0n) {
+    return {
+      valid: false,
+      totalRequested: null,
+      remainingUnallocated: null,
+      overAllocatedBy: null,
+      perSubAccount: [],
+      errorReason: '实体账户核验本金无效',
+    };
+  }
+  const cleanRows = rows.filter((r) => r.subAccountId.trim().length > 0);
+  if (cleanRows.length === 0) {
+    return {
+      valid: false,
+      totalRequested: null,
+      remainingUnallocated: null,
+      overAllocatedBy: null,
+      perSubAccount: [],
+      errorReason: '请至少填写一个虚拟子账户别名与分配值',
+    };
+  }
+
+  let sum = other;
+  const perSubAccount: Array<{
+    subAccountId: string;
+    estimatedAmount: string | null;
+  }> = [];
+
+  if (mode === 'fixed') {
+    for (const row of cleanRows) {
+      const amt = fixedDecimal(row.value.trim());
+      if (!amt || amt.units < 0n) {
+        return {
+          valid: false,
+          totalRequested: null,
+          remainingUnallocated: null,
+          overAllocatedBy: null,
+          perSubAccount,
+          errorReason: `子账户 ${row.subAccountId} 的定额必须是精确非负十进制数`,
+        };
+      }
+      sum = decimalAdd(sum, amt);
+      perSubAccount.push({
+        subAccountId: row.subAccountId.trim(),
+        estimatedAmount: fixedText(amt, true),
+      });
+    }
+  } else {
+    let ratioSum = zeroDecimal;
+    for (const row of cleanRows) {
+      const ratio = fixedDecimal(row.value.trim());
+      if (!ratio || ratio.units <= 0n) {
+        return {
+          valid: false,
+          totalRequested: null,
+          remainingUnallocated: null,
+          overAllocatedBy: null,
+          perSubAccount,
+          errorReason: `子账户 ${row.subAccountId} 的比例必须是精确正十进制数（0 < r ≤ 1）`,
+        };
+      }
+      ratioSum = decimalAdd(ratioSum, ratio);
+      const est = decimalMultiply(cap, ratio);
+      sum = decimalAdd(sum, est);
+      perSubAccount.push({
+        subAccountId: row.subAccountId.trim(),
+        estimatedAmount: fixedText(est, true),
+      });
+    }
+    const one = fixedDecimal('1')!;
+    if (decimalSubtract(ratioSum, one).units > 0n) {
+      return {
+        valid: false,
+        totalRequested: fixedText(sum, true),
+        remainingUnallocated: null,
+        overAllocatedBy: fixedText(decimalSubtract(sum, cap), true),
+        perSubAccount,
+        errorReason: `分配比例之和（${fixedText(ratioSum, true)}）超过 1（100%）`,
+      };
+    }
+  }
+
+  const remaining = decimalSubtract(cap, sum);
+  if (remaining.units < 0n) {
+    const over = fixedText(
+      { units: -remaining.units, places: remaining.places },
+      true,
+    );
+    return {
+      valid: false,
+      totalRequested: fixedText(sum, true),
+      remainingUnallocated: null,
+      overAllocatedBy: over,
+      perSubAccount,
+      errorReason: `超额分配 ${over}：请求分配总额（${fixedText(sum, true)}）超过实体核验本金（${verifiedCapital}）`,
+    };
+  }
+
+  return {
+    valid: true,
+    totalRequested: fixedText(sum, true),
+    remainingUnallocated: fixedText(remaining, true),
+    overAllocatedBy: null,
+    perSubAccount,
+    errorReason: null,
+  };
+}
+
+export type RiskMeterRow = {
+  key: string;
+  label: string;
+  limitText: string;
+  usedText: string;
+  remainingText: string;
+  utilizationPct: string | null;
+  breached: boolean;
+};
+
+export function formatNsDuration(ns: number): string {
+  const big = BigInt(Math.max(0, Math.trunc(ns)));
+  if (big % 1_000_000_000n === 0n) {
+    return `${(big / 1_000_000_000n).toString()} 秒`;
+  }
+  return `${(big / 1_000_000n).toString()} 毫秒`;
+}
+
+/**
+ * Computes exact remaining budgets and utilization percentages for a bound
+ * Parent (Entity) or Child (Virtual Sub-Account) pre-order risk profile.
+ */
+export function computeRiskMeters(
+  profile: DomainRiskProfile | null | undefined,
+  utilization: DomainRiskUtilization,
+  currency: string,
+): RiskMeterRow[] {
+  const rows: RiskMeterRow[] = [];
+
+  const grossLimit =
+    profile?.max_gross_exposure ?? utilization.max_gross_exposure ?? null;
+  const grossRemaining = subtractExactDecimals(
+    grossLimit,
+    utilization.gross_exposure,
+  );
+  rows.push({
+    key: 'gross_exposure',
+    label: '总敞口限额',
+    limitText: grossLimit ? `${grossLimit} ${currency}` : '未配置',
+    usedText: `${utilization.gross_exposure} ${currency}`,
+    remainingText:
+      grossRemaining !== null ? `${grossRemaining} ${currency}` : '—',
+    utilizationPct: ratioPercentExact(utilization.gross_exposure, grossLimit),
+    breached:
+      grossRemaining !== null && compareDecimals(grossRemaining, '0') === -1,
+  });
+
+  const buyLimit =
+    profile?.max_daily_buy_notional ??
+    utilization.max_daily_buy_notional ??
+    null;
+  const buyRemaining = subtractExactDecimals(
+    buyLimit,
+    utilization.daily_buy_notional_used,
+  );
+  rows.push({
+    key: 'daily_buy_notional',
+    label: '日内买入配额',
+    limitText: buyLimit ? `${buyLimit} ${currency}` : '未配置',
+    usedText: `${utilization.daily_buy_notional_used} ${currency}`,
+    remainingText: buyRemaining !== null ? `${buyRemaining} ${currency}` : '—',
+    utilizationPct: ratioPercentExact(
+      utilization.daily_buy_notional_used,
+      buyLimit,
+    ),
+    breached:
+      buyRemaining !== null && compareDecimals(buyRemaining, '0') === -1,
+  });
+
+  const ordersLimit =
+    profile?.max_daily_orders ?? utilization.max_daily_orders ?? null;
+  const ordersRem =
+    ordersLimit != null
+      ? BigInt(ordersLimit) - BigInt(utilization.daily_orders_used)
+      : null;
+  rows.push({
+    key: 'daily_orders',
+    label: '日内委托笔数',
+    limitText: ordersLimit != null ? `${ordersLimit} 笔` : '未配置',
+    usedText: `${utilization.daily_orders_used} 笔`,
+    remainingText: ordersRem !== null ? `${ordersRem.toString()} 笔` : '—',
+    utilizationPct: ratioPercentExact(
+      utilization.daily_orders_used,
+      ordersLimit,
+    ),
+    breached: ordersRem !== null && ordersRem < 0n,
+  });
+
+  const ddLimit =
+    profile?.max_drawdown_bps ?? utilization.max_drawdown_bps ?? null;
+  const ddUsed = utilization.current_drawdown_bps ?? '0';
+  const ddRem = subtractExactDecimals(ddLimit, ddUsed);
+  rows.push({
+    key: 'drawdown_bps',
+    label: '回撤熔断阈值',
+    limitText: ddLimit ? `${ddLimit} bps` : '未配置',
+    usedText: `${ddUsed} bps`,
+    remainingText: ddRem !== null ? `${ddRem} bps` : '—',
+    utilizationPct: ratioPercentExact(ddUsed, ddLimit),
+    breached: ddRem !== null && compareDecimals(ddRem, '0') === -1,
+  });
+
+  if (profile) {
+    rows.push({
+      key: 'single_order',
+      label: '单笔最大委托额',
+      limitText: `${profile.max_order_notional} ${currency}`,
+      usedText: '事前单笔校验',
+      remainingText: `${profile.max_order_notional} ${currency}`,
+      utilizationPct: null,
+      breached: false,
+    });
+    rows.push({
+      key: 'single_symbol',
+      label: '单标的限额 / 权重',
+      limitText:
+        [
+          profile.max_symbol_notional
+            ? `${profile.max_symbol_notional} ${currency}`
+            : null,
+          profile.max_symbol_weight
+            ? `权重 ≤ ${profile.max_symbol_weight}`
+            : null,
+        ]
+          .filter(Boolean)
+          .join(' · ') || '继承总敞口',
+      usedText: '事前单标的校验',
+      remainingText: profile.max_symbol_notional
+        ? `${profile.max_symbol_notional} ${currency}`
+        : '按总敞口约束',
+      utilizationPct: null,
+      breached: false,
+    });
+    rows.push({
+      key: 'daily_loss',
+      label: '日亏损熔断线',
+      limitText: `${profile.max_daily_loss} ${currency}`,
+      usedText: '实时净值监控',
+      remainingText: `${profile.max_daily_loss} ${currency}`,
+      utilizationPct: null,
+      breached: false,
+    });
+    rows.push({
+      key: 'freshness',
+      label: '行情 / 信号新鲜度上限',
+      limitText: `行情 ≤ ${formatNsDuration(profile.max_quote_age_ns)} · 信号 ≤ ${formatNsDuration(profile.max_signal_age_ns)}`,
+      usedText: '送单前逐笔核验',
+      remainingText: profile.emergency_disabled ? '紧急停用已触发' : '正常生效',
+      utilizationPct: null,
+      breached: profile.emergency_disabled,
+    });
+  }
+
+  return rows;
+}
+
+/**
+ * Checks whether a child virtual sub-account risk profile strictly respects
+ * parent entity risk profile dominance and child allocated capital.
+ */
+export function evaluateParentChildDominance(
+  parent: DomainRiskProfile | null | undefined,
+  child: Omit<DomainRiskProfile, 'digest'> & { digest?: string | null },
+  childAllocatedCapital?: string | null,
+): string[] {
+  const violations: string[] = [];
+  if (childAllocatedCapital) {
+    if (
+      compareDecimals(child.max_gross_exposure, childAllocatedCapital) === 1
+    ) {
+      violations.push(
+        `子账户总敞口上限（${child.max_gross_exposure}）超出子账户已分配本金（${childAllocatedCapital}）`,
+      );
+    }
+    if (
+      compareDecimals(child.max_order_notional, childAllocatedCapital) === 1
+    ) {
+      violations.push(
+        `子账户单笔上限（${child.max_order_notional}）超出子账户已分配本金（${childAllocatedCapital}）`,
+      );
+    }
+  }
+  if (!parent) return violations;
+
+  const decimalChecks: Array<[string, string, string]> = [
+    ['单笔委托上限', child.max_order_notional, parent.max_order_notional],
+    ['总敞口上限', child.max_gross_exposure, parent.max_gross_exposure],
+    [
+      '日内买入额度',
+      child.max_daily_buy_notional,
+      parent.max_daily_buy_notional,
+    ],
+    ['日亏损熔断线', child.max_daily_loss, parent.max_daily_loss],
+    ['回撤熔断阈值(bps)', child.max_drawdown_bps, parent.max_drawdown_bps],
+  ];
+  for (const [label, childVal, parentVal] of decimalChecks) {
+    if (compareDecimals(childVal, parentVal) === 1) {
+      violations.push(
+        `子级${label}（${childVal}）不得放宽父级实体限额（${parentVal}）`,
+      );
+    }
+  }
+  if (
+    parent.max_symbol_notional &&
+    (!child.max_symbol_notional ||
+      compareDecimals(child.max_symbol_notional, parent.max_symbol_notional) ===
+        1)
+  ) {
+    violations.push(
+      `子级单标的限额（${child.max_symbol_notional ?? '未设'}）不得放宽父级单标的限额（${parent.max_symbol_notional}）`,
+    );
+  }
+  if (BigInt(child.max_daily_orders) > BigInt(parent.max_daily_orders)) {
+    violations.push(
+      `子级日内委托笔数（${child.max_daily_orders}）不得超过父级限额（${parent.max_daily_orders}）`,
+    );
+  }
+  if (BigInt(child.max_quote_age_ns) > BigInt(parent.max_quote_age_ns)) {
+    violations.push(
+      `子级行情时效上限（${formatNsDuration(child.max_quote_age_ns)}）不得放宽父级时效（${formatNsDuration(parent.max_quote_age_ns)}）`,
+    );
+  }
+  if (BigInt(child.max_signal_age_ns) > BigInt(parent.max_signal_age_ns)) {
+    violations.push(
+      `子级信号时效上限（${formatNsDuration(child.max_signal_age_ns)}）不得放宽父级时效（${formatNsDuration(parent.max_signal_age_ns)}）`,
+    );
+  }
+  return violations;
+}
+
+export type FormattedBucketRow = {
+  key: AttributionBucketKey;
+  label: string;
+  countsTowardRealizedPnl: boolean;
+  isComplete: boolean;
+  completenessBadge: string;
+  unknownReasonsText: string[];
+  eventCount: number;
+  filledEventCount: number;
+  totalFilledSharesAbs: number;
+  realizedDisplay: string;
+  unrealizedDisplay: string;
+  feesDisplay: string;
+};
+
+/**
+ * Formats the 5 attribution buckets strictly isolating:
+ * 1) signal_hypothetical (never counted as realized return!)
+ * 2) backtest
+ * 3) simulation
+ * 4) paper
+ * 5) live
+ * Marks any missing fee, missing quote, or incomplete reconciliation as '未知'.
+ */
+export function formatFiveBucketAttribution(
+  attribution: DomainAttributionBreakdown,
+  currency: string,
+): FormattedBucketRow[] {
+  return BUCKET_ORDER.map((key) => {
+    const b = attribution[key];
+    const isHypothetical =
+      key === 'signal_hypothetical' || b.completeness_status === 'hypothetical';
+    const isUnknown =
+      !isHypothetical &&
+      (b.completeness_status !== 'complete' || b.unknown_reasons.length > 0);
+    const reasons = b.unknown_reasons.map((r) => UNKNOWN_REASON_LABELS[r] ?? r);
+
+    let realizedDisplay: string;
+    if (isHypothetical) {
+      realizedDisplay = '不计入已实现（仅假设信号）';
+    } else if (isUnknown || b.net_realized_pnl == null) {
+      realizedDisplay = '未知';
+    } else {
+      realizedDisplay = `${b.net_realized_pnl} ${currency}`;
+    }
+
+    const unrealizedDisplay = isHypothetical
+      ? '不适用'
+      : b.unrealized_pnl != null && !isUnknown
+        ? `${b.unrealized_pnl} ${currency}`
+        : b.unrealized_pnl != null
+          ? `${b.unrealized_pnl} ${currency}（待核）`
+          : '未知';
+
+    const feesDisplay = isHypothetical
+      ? '不适用'
+      : isUnknown || b.known_fees == null
+        ? '未知'
+        : `${b.known_fees} ${currency}`;
+
+    return {
+      key,
+      label: BUCKET_LABELS[key],
+      countsTowardRealizedPnl: !isHypothetical && b.counts_toward_realized_pnl,
+      isComplete: !isUnknown,
+      completenessBadge: isHypothetical
+        ? '假设信号隔离'
+        : isUnknown
+          ? '未知'
+          : '已核验完备',
+      unknownReasonsText: reasons,
+      eventCount: b.event_count,
+      filledEventCount: b.filled_event_count,
+      totalFilledSharesAbs: b.total_filled_shares_abs,
+      realizedDisplay,
+      unrealizedDisplay,
+      feesDisplay,
+    };
+  });
+}
+
+export type ViewingTargetSpec = {
+  entityId: string;
+  subAccountId: string;
+  strategyVersion: string;
+  symbol: string;
+  fromDate: string;
+  toDate: string;
+};
+
+export type SavedViewingPreset = {
+  id: string;
+  name: string;
+  target: ViewingTargetSpec;
+};
+
+export const VIEWING_PRESETS_STORAGE_KEY =
+  'fertile.subaccount.viewing-presets.v1';
+
+export type TimelineAnnotationKind =
+  | 'signal_open'
+  | 'signal_close'
+  | 'risk_block'
+  | 'open_order'
+  | 'fill';
+
+export type TimelineAnnotation = {
+  id: string;
+  kind: TimelineAnnotationKind;
+  kindLabel: string;
+  atMs: number;
+  isoTime: string;
+  entityId: string;
+  environment: string;
+  currency: string;
+  subAccountId: string;
+  strategyVersion: string | null;
+  symbol: string;
+  side: string;
+  quantityText: string;
+  priceText: string | null;
+  feeText: string;
+  slippageText: string;
+  pnlText: string;
+  riskRuleVersion: string;
+  blockReason: string | null;
+  trackingId: string;
+  inputSummary: string;
+  chartX: number;
+  chartY: number;
+};
+
+function nsToMs(ns: number): number {
+  return Number(BigInt(Math.max(0, Math.trunc(ns))) / 1_000_000n);
+}
+
+function inDateRange(atMs: number, fromDate: string, toDate: string): boolean {
+  if (fromDate) {
+    const startMs = Date.parse(`${fromDate}T00:00:00Z`);
+    if (!Number.isNaN(startMs) && atMs < startMs) return false;
+  }
+  if (toDate) {
+    const endMs = Date.parse(`${toDate}T23:59:59.999Z`);
+    if (!Number.isNaN(endMs) && atMs > endMs) return false;
+  }
+  return true;
+}
+
+export type ProjectedViewingSummary = {
+  target: ViewingTargetSpec;
+  entityId: string;
+  environment: string;
+  currency: string;
+  scopeLabel: string;
+  navText: string;
+  allocatedOrVerifiedText: string;
+  availableCashText: string;
+  reservedCashText: string;
+  realizedPnlText: string;
+  unrealizedPnlText: string;
+  feesPaidText: string;
+  drawdownBpsText: string;
+  capitalTransferNote: string;
+  buckets: FormattedBucketRow[];
+  annotations: TimelineAnnotation[];
+  availableSubAccounts: string[];
+  availableStrategies: string[];
+  availableSymbols: string[];
+};
+
+/**
+ * Pure read-only projection of an EntityAccountDetail for an independently
+ * selected ViewingTargetSpec. Never mutates or couples with execution targets!
+ */
+export function projectDetailForViewingTarget(
+  detail: DomainEntityDetail,
+  target: ViewingTargetSpec,
+): ProjectedViewingSummary {
+  const { entity } = detail;
+  const currency = entity.currency;
+  const parentRuleLabel = entity.risk_profile
+    ? `${entity.risk_profile.risk_profile_id}@v${entity.risk_profile.version} (${entity.risk_profile.digest.slice(0, 12)})`
+    : '父级未绑定';
+
+  const subMap = new Map(entity.sub_accounts.map((s) => [s.sub_account_id, s]));
+
+  const availableSubAccounts = entity.sub_accounts.map((s) => s.sub_account_id);
+  const strategySet = new Set<string>();
+  const symbolSet = new Set<string>();
+  for (const s of entity.sub_accounts) {
+    if (s.strategy_version_ref) strategySet.add(s.strategy_version_ref);
+    if (s.latest_signal?.symbol) symbolSet.add(s.latest_signal.symbol);
+    for (const p of s.positions) symbolSet.add(p.symbol);
+  }
+  for (const o of detail.open_orders) {
+    symbolSet.add(o.symbol);
+    for (const c of o.children) {
+      if (c.strategy_version_ref) strategySet.add(c.strategy_version_ref);
+    }
+  }
+  for (const f of detail.recent_fills) symbolSet.add(f.symbol);
+  for (const b of detail.risk_block_history) symbolSet.add(b.symbol);
+  for (const sym of Object.keys(
+    entity.reconciliation.external_unassigned_positions,
+  )) {
+    symbolSet.add(sym);
+  }
+
+  const chosenSub =
+    target.subAccountId && target.subAccountId !== EXTERNAL_UNASSIGNED_KEY
+      ? subMap.get(target.subAccountId)
+      : undefined;
+  const isExternal = target.subAccountId === EXTERNAL_UNASSIGNED_KEY;
+
+  const matchesScope = (
+    subId: string | null | undefined,
+    strat: string | null | undefined,
+    sym: string,
+    atMs: number,
+  ) => {
+    if (isExternal) {
+      if (subId && subId !== 'external_unassigned') return false;
+    } else if (target.subAccountId && subId !== target.subAccountId) {
+      return false;
+    }
+    if (target.strategyVersion && strat !== target.strategyVersion) {
+      return false;
+    }
+    if (target.symbol && sym !== target.symbol) {
+      return false;
+    }
+    return inDateRange(atMs, target.fromDate, target.toDate);
+  };
+
+  const rawEvents: Omit<TimelineAnnotation, 'chartX' | 'chartY'>[] = [];
+
+  // 1) Open/close signals (hypothetical — never counted as realized PnL!)
+  for (const sub of entity.sub_accounts) {
+    const sig = sub.latest_signal;
+    if (!sig) continue;
+    const atMs = nsToMs(sig.signal_ts_ns);
+    if (
+      !matchesScope(
+        sub.sub_account_id,
+        sub.strategy_version_ref,
+        sig.symbol,
+        atMs,
+      )
+    ) {
+      continue;
+    }
+    const isOpen =
+      (sig.delta_shares >= 0 && sig.target_shares >= sig.active_held_shares) ||
+      (sig.active_held_shares === 0 && sig.target_shares !== 0);
+    const kind: TimelineAnnotationKind = isOpen
+      ? 'signal_open'
+      : 'signal_close';
+    const childRule = sub.risk_profile
+      ? `${sub.risk_profile.risk_profile_id}@v${sub.risk_profile.version} (${sub.risk_profile.digest.slice(0, 12)})`
+      : parentRuleLabel;
+    rawEvents.push({
+      id: `sig-${sub.sub_account_id}-${sig.cycle_id}`,
+      kind,
+      kindLabel: isOpen ? '开仓/调增信号' : '平仓/调减信号',
+      atMs,
+      isoTime: new Date(atMs).toISOString(),
+      entityId: entity.account_id,
+      environment: entity.environment,
+      currency,
+      subAccountId: sub.sub_account_id,
+      strategyVersion: sub.strategy_version_ref ?? null,
+      symbol: sig.symbol,
+      side: sig.delta_shares >= 0 ? 'BUY' : 'SELL',
+      quantityText: `${sig.delta_shares >= 0 ? '+' : ''}${sig.delta_shares} 股（目标 ${sig.target_shares} / 现持 ${sig.active_held_shares}）`,
+      priceText: sig.reference_price ?? null,
+      feeText: '未成交（0 计入已实现）',
+      slippageText: '不适用',
+      pnlText: '信号假设桶（不计入已实现收益）',
+      riskRuleVersion: childRule,
+      blockReason: null,
+      trackingId: sig.cycle_id,
+      inputSummary: `周期 ${sig.cycle_id} · 目标仓位 ${sig.target_shares} · 变动 ${sig.delta_shares}`,
+    });
+  }
+
+  // 2) Pre-order risk interceptions
+  detail.risk_block_history.forEach((blk, idx) => {
+    const atMs = nsToMs(blk.at_ns);
+    const sub = subMap.get(blk.sub_account_id);
+    const strat = sub?.strategy_version_ref ?? null;
+    if (!matchesScope(blk.sub_account_id, strat, blk.symbol, atMs)) return;
+    const ruleLabel =
+      blk.source === 'entity' || blk.source === 'parent'
+        ? parentRuleLabel
+        : sub?.risk_profile
+          ? `${sub.risk_profile.risk_profile_id}@v${sub.risk_profile.version} (${sub.risk_profile.digest.slice(0, 12)})`
+          : parentRuleLabel;
+    const latestRefPrice =
+      sub?.latest_signal?.symbol === blk.symbol
+        ? (sub.latest_signal.reference_price ?? null)
+        : null;
+    rawEvents.push({
+      id: `blk-${blk.tracking_id ?? idx}-${blk.at_ns}`,
+      kind: 'risk_block',
+      kindLabel: '事前风控拦截',
+      atMs,
+      isoTime: new Date(atMs).toISOString(),
+      entityId: entity.account_id,
+      environment: entity.environment,
+      currency,
+      subAccountId: blk.sub_account_id,
+      strategyVersion: strat,
+      symbol: blk.symbol,
+      side: blk.side,
+      quantityText: `${blk.quantity}`,
+      priceText: latestRefPrice,
+      feeText: '已拦截未送单',
+      slippageText: '未送单',
+      pnlText: '未成交（不计入已实现收益）',
+      riskRuleVersion: `${blk.source} · ${ruleLabel}`,
+      blockReason: blk.reason,
+      trackingId: blk.tracking_id ?? `block-${idx}`,
+      inputSummary: `${blk.side} ${blk.quantity} ${blk.symbol} · 决策 ${blk.decision}`,
+    });
+  });
+
+  // 3) In-flight coordinated orders
+  for (const ord of detail.open_orders) {
+    const atMs = nsToMs(ord.updated_ns || ord.created_ns);
+    const matchingLegs = ord.children.filter((leg) =>
+      matchesScope(
+        leg.sub_account_id,
+        leg.strategy_version_ref ??
+          subMap.get(leg.sub_account_id)?.strategy_version_ref,
+        ord.symbol,
+        atMs,
+      ),
+    );
+    if (
+      matchingLegs.length === 0 &&
+      (target.subAccountId || target.strategyVersion)
+    ) {
+      continue;
+    }
+    if (!inDateRange(atMs, target.fromDate, target.toDate)) continue;
+    if (target.symbol && ord.symbol !== target.symbol) continue;
+
+    const subLabel =
+      matchingLegs.length === 1
+        ? matchingLegs[0].sub_account_id
+        : ord.children.map((c) => c.sub_account_id).join(', ') ||
+          entity.account_id;
+    const stratLabel =
+      matchingLegs[0]?.strategy_version_ref ??
+      subMap.get(matchingLegs[0]?.sub_account_id ?? '')?.strategy_version_ref ??
+      null;
+    rawEvents.push({
+      id: `ord-${ord.parent_tracking_id}`,
+      kind: 'open_order',
+      kindLabel: '在途委托',
+      atMs,
+      isoTime: new Date(atMs).toISOString(),
+      entityId: entity.account_id,
+      environment: entity.environment,
+      currency,
+      subAccountId: subLabel,
+      strategyVersion: stratLabel,
+      symbol: ord.symbol,
+      side: ord.side,
+      quantityText: `已成 ${ord.filled_quantity} / 委托 ${ord.total_quantity}`,
+      priceText: ord.limit_price,
+      feeText: `${ord.total_broker_fee} ${currency}`,
+      slippageText: '在途待结',
+      pnlText: '在途未平仓',
+      riskRuleVersion: parentRuleLabel,
+      blockReason: null,
+      trackingId: ord.parent_tracking_id,
+      inputSummary: `母单 ${ord.parent_tracking_id} · 状态 ${ord.status} · 限价 ${ord.limit_price}`,
+    });
+  }
+
+  // 4) Actual apportioned fills & slippage / fee / PnL provenance
+  for (const fill of detail.recent_fills) {
+    const atMs = fill.at_ms;
+    if (!inDateRange(atMs, target.fromDate, target.toDate)) continue;
+    if (target.symbol && fill.symbol !== target.symbol) continue;
+
+    if (isExternal) {
+      if (fill.attribution_source !== 'external_unassigned') continue;
+    } else if (target.subAccountId) {
+      if (
+        !fill.allocations.some((a) => a.sub_account_id === target.subAccountId)
+      ) {
+        continue;
+      }
+    }
+    const matchingAllocs = target.subAccountId
+      ? fill.allocations.filter((a) => a.sub_account_id === target.subAccountId)
+      : fill.allocations;
+
+    const firstSub = matchingAllocs[0]
+      ? subMap.get(matchingAllocs[0].sub_account_id)
+      : undefined;
+    const strat = firstSub?.strategy_version_ref ?? null;
+    if (target.strategyVersion && strat !== target.strategyVersion) continue;
+
+    const feeKnown =
+      fill.fee_status === 'complete' || fill.fee_status === 'known';
+    const apportionedSum = matchingAllocs.length
+      ? sumExactDecimals(matchingAllocs.map((a) => a.apportioned_fee))
+      : fill.broker_fee;
+    const feeText =
+      feeKnown && apportionedSum != null
+        ? `${apportionedSum} ${currency}`
+        : fill.broker_fee != null && fill.fee_status !== 'missing'
+          ? `${apportionedSum ?? fill.broker_fee} ${currency}`
+          : '未知（缺佣金回报）';
+
+    // Exact slippage against latest signal reference price if same symbol
+    const refPrice =
+      firstSub?.latest_signal?.symbol === fill.symbol
+        ? firstSub.latest_signal.reference_price
+        : null;
+    let slippageText = '未知（缺基准参考价）';
+    if (refPrice) {
+      const diff =
+        fill.side.toUpperCase() === 'BUY'
+          ? subtractExactDecimals(fill.fill_price, refPrice)
+          : subtractExactDecimals(refPrice, fill.fill_price);
+      if (diff !== null) {
+        slippageText = `${diff} ${currency}/股`;
+      }
+    }
+
+    const posMatch = firstSub?.positions.find((p) => p.symbol === fill.symbol);
+    const pnlText = isExternal
+      ? '外部未归属手工成交（隔离不混入策略归因）'
+      : !feeKnown && fill.fee_status === 'missing'
+        ? '未知（手续费未完备）'
+        : posMatch?.unrealized_pnl != null
+          ? `子账户已实现 ${firstSub?.realized_pnl ?? '0'} ${currency} · 当前标的浮盈亏 ${posMatch.unrealized_pnl} ${currency}`
+          : `子账户累计已实现 ${firstSub?.realized_pnl ?? entity.realized_pnl} ${currency}`;
+
+    const ruleLabel = firstSub?.risk_profile
+      ? `${firstSub.risk_profile.risk_profile_id}@v${firstSub.risk_profile.version} (${firstSub.risk_profile.digest.slice(0, 12)})`
+      : parentRuleLabel;
+
+    const trackingId =
+      matchingAllocs[0]?.child_tracking_id ??
+      fill.parent_tracking_id ??
+      fill.broker_fill_id;
+
+    const sharesCount = matchingAllocs.length
+      ? matchingAllocs.reduce((acc, a) => acc + a.filled_shares, 0)
+      : fill.filled_quantity;
+
+    rawEvents.push({
+      id: `fill-${fill.broker_fill_id}-${target.subAccountId || 'all'}`,
+      kind: 'fill',
+      kindLabel:
+        fill.attribution_source === 'external_unassigned'
+          ? '外部手工成交'
+          : '实际成交',
+      atMs,
+      isoTime: new Date(atMs).toISOString(),
+      entityId: entity.account_id,
+      environment: entity.environment,
+      currency,
+      subAccountId:
+        matchingAllocs.map((a) => a.sub_account_id).join(', ') ||
+        fill.attribution_source,
+      strategyVersion: strat,
+      symbol: fill.symbol,
+      side: fill.side,
+      quantityText: `${sharesCount}`,
+      priceText: fill.fill_price,
+      feeText,
+      slippageText,
+      pnlText,
+      riskRuleVersion: ruleLabel,
+      blockReason: null,
+      trackingId,
+      inputSummary: `成交号 ${fill.broker_fill_id} · ${fill.side} ${sharesCount} @ ${fill.fill_price} · 归属 ${fill.attribution_source}`,
+    });
+  }
+
+  rawEvents.sort((a, b) => a.atMs - b.atMs || a.id.localeCompare(b.id));
+
+  // Compute exact BigInt price range for chart Y coordinates
+  const parsedPrices = rawEvents.map((e) =>
+    e.priceText ? fixedDecimal(e.priceText) : null,
+  );
+  let minPrice: FixedDecimal | null = null;
+  let maxPrice: FixedDecimal | null = null;
+  for (const p of parsedPrices) {
+    if (!p) continue;
+    if (!minPrice || decimalSubtract(p, minPrice).units < 0n) minPrice = p;
+    if (!maxPrice || decimalSubtract(p, maxPrice).units > 0n) maxPrice = p;
+  }
+  const span =
+    minPrice && maxPrice ? decimalSubtract(maxPrice, minPrice) : null;
+
+  const annotations: TimelineAnnotation[] = rawEvents.map((ev, index) => {
+    const x =
+      rawEvents.length <= 1
+        ? 500
+        : Math.round((index / (rawEvents.length - 1)) * 920) + 40;
+    const p = parsedPrices[index];
+    let y = ev.kind === 'risk_block' ? 18 : 50;
+    if (p && minPrice && span && span.units > 0n) {
+      const ratio = decimalDivide(decimalSubtract(p, minPrice), span, 4);
+      // Sole numeric conversion is the normalized [14..86] SVG drawing coordinate.
+      y = ratio ? 86 - Math.round(Number(ratio.units) * 0.0072) : 50;
+    }
+    return { ...ev, chartX: x, chartY: y };
+  });
+
+  const tree = summarizeEntityCapitalTree(entity);
+  let scopeLabel = `实体账户 ${entity.account_id}（全部归属 + 外部隔离）`;
+  let navText = `${entity.equity ?? entity.verified_capital} ${currency}`;
+  let allocatedOrVerifiedText = `已核验本金 ${entity.verified_capital} ${currency}（已分配 ${entity.allocated_capital} / 未分配 ${entity.unallocated_cash}）`;
+  let availableCashText = `${entity.entity_cash} ${currency}`;
+  let reservedCashText = `${entity.reserved_cash} ${currency}`;
+  let realizedPnlText = !entity.reconciliation.clean
+    ? `未知（对账未完备：${entity.reconciliation.reason ?? '存在偏差'}）`
+    : `${entity.realized_pnl} ${currency}`;
+  let unrealizedPnlText =
+    entity.unrealized_pnl != null
+      ? `${entity.unrealized_pnl} ${currency}`
+      : '未知（缺估值行情）';
+  let feesPaidText = `${entity.fees_paid} ${currency}`;
+  let drawdownBpsText = `${entity.risk_utilization.current_drawdown_bps ?? '0'} bps`;
+  let capitalTransferNote = `未分配留存 ${entity.unallocated_cash} ${currency} · 外部手工及未归属 ${tree.externalUnassignedTotal} ${currency}（资金划转不计入投资收益）`;
+
+  if (isExternal) {
+    scopeLabel = `${entity.account_id} · external_unassigned（外部手工交易及未归属余额）`;
+    navText = `${tree.externalUnassignedTotal} ${currency}`;
+    allocatedOrVerifiedText = `外部未归属总额 ${tree.externalUnassignedTotal} ${currency}`;
+    availableCashText = `${tree.externalUnassignedCash} ${currency}`;
+    reservedCashText = `0 ${currency}`;
+    realizedPnlText = '隔离单列（不混入策略收益）';
+    unrealizedPnlText = '未知';
+    feesPaidText = '外部台账隔离';
+    drawdownBpsText = '—';
+    capitalTransferNote = entity.reconciliation.external_quarantined
+      ? `隔离标的：${entity.reconciliation.quarantined_symbols.join(', ') || '有'}`
+      : '当前无隔离冲突标的';
+  } else if (chosenSub) {
+    scopeLabel = `${entity.account_id} / 虚拟子账户 ${chosenSub.sub_account_id}`;
+    navText = `${chosenSub.equity ?? chosenSub.allocated_capital} ${currency}`;
+    allocatedOrVerifiedText = `分配本金 ${chosenSub.allocated_capital} ${currency}`;
+    availableCashText = `${chosenSub.available_cash} ${currency}`;
+    reservedCashText = `${chosenSub.reserved_cash} ${currency}`;
+    realizedPnlText = `${chosenSub.realized_pnl} ${currency}`;
+    unrealizedPnlText =
+      chosenSub.unrealized_pnl != null
+        ? `${chosenSub.unrealized_pnl} ${currency}`
+        : '未知（缺估值行情）';
+    feesPaidText = `${chosenSub.fees_paid} ${currency}`;
+    drawdownBpsText = `${chosenSub.risk_utilization.current_drawdown_bps ?? '0'} bps`;
+    capitalTransferNote = `分配本金调整计为资金划转，不计入策略已实现收益（持仓成本 ${chosenSub.cost_basis} ${currency}）`;
+  }
+
+  return {
+    target,
+    entityId: entity.account_id,
+    environment: entity.environment,
+    currency,
+    scopeLabel,
+    navText,
+    allocatedOrVerifiedText,
+    availableCashText,
+    reservedCashText,
+    realizedPnlText,
+    unrealizedPnlText,
+    feesPaidText,
+    drawdownBpsText,
+    capitalTransferNote,
+    buckets: formatFiveBucketAttribution(detail.attribution, currency),
+    annotations,
+    availableSubAccounts,
+    availableStrategies: [...strategySet].sort(),
+    availableSymbols: [...symbolSet].sort(),
+  };
+}

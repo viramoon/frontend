@@ -70,6 +70,9 @@ function PortfolioHeader({
         <>
           <p className="terminal-badge replay">合成回放 · 示例数据</p>
           <Link to="/portfolio?portfolio=replay&view=accounts">多账户示例</Link>
+          <Link to="/portfolio?portfolio=replay&view=subaccounts">
+            虚拟子账户示例
+          </Link>
           <Link to="/portfolio">返回账户视图</Link>
         </>
       ) : (
@@ -81,6 +84,14 @@ function PortfolioHeader({
             }
           >
             账户总览
+          </Link>
+          <Link
+            to={
+              '/portfolio?portfolio=subaccounts' +
+              (account ? '&account=' + encodeURIComponent(account) : '')
+            }
+          >
+            虚拟子账户与委托管控
           </Link>
           <Link to="/portfolio?portfolio=replay">查看合成回放</Link>
         </>
@@ -337,7 +348,7 @@ export function WebPortfolio() {
       ? ['portfolio', 'web', 'snapshot', account]
       : ['portfolio', 'web'],
     queryFn: ({ signal }) => readPortfolio(signal, account),
-    enabled: view !== 'accounts',
+    enabled: view !== 'accounts' && view !== 'subaccounts',
     staleTime: 0,
     gcTime: 0,
     refetchInterval: 30_000,
@@ -347,12 +358,19 @@ export function WebPortfolio() {
     (result.data.state === 'available'
       ? !!result.data.snapshot.account_id
       : result.data.reason !== 'account_source_unconfigured');
-  if (view === 'accounts' || (multi && view !== 'detail')) {
+  if (
+    view === 'accounts' ||
+    view === 'subaccounts' ||
+    (multi && view !== 'detail')
+  ) {
     return (
       <Suspense
         fallback={<DataState kind="loading" title="正在读取账户总览" />}
       >
-        <AccountWorkspace initial={account} />
+        <AccountWorkspace
+          initial={account}
+          initialTab={view === 'subaccounts' ? 'subaccounts' : 'accounts'}
+        />
       </Suspense>
     );
   }
