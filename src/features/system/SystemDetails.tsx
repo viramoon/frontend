@@ -6,6 +6,7 @@ import {
   type OperationsAdapter,
   type SystemDetails as Details,
 } from '../../domain/operations';
+import { CausalLineageBar } from '../../components/CausalLineageBar';
 import {
   attemptLabels,
   CheckStatus,
@@ -219,7 +220,41 @@ export function SystemDetails({
   const data = details.data;
   return (
     <section className="operations-section" aria-labelledby="operations-system">
-      <h2 id="operations-system">运行与恢复</h2>
+      <div className="operations-header-row">
+        <h2 id="operations-system">运行与恢复</h2>
+        <nav className="operations-nav-links" aria-label="系统关联页面">
+          <Link to="/settings/integrations" className="operations-nav-link">
+            查看接口与生产机配置 ↗
+          </Link>
+          <Link to="/alerts" className="operations-nav-link">
+            查看告警事件 ↗
+          </Link>
+        </nav>
+      </div>
+      <CausalLineageBar
+        ariaLabel="数据采集供给链"
+        chainName="数据采集供给链"
+        upstream={{
+          stageLabel: '上游输入 / 来源',
+          title: '外部源连接与额度',
+          detail: 'IBKR · ThetaData · Drive',
+          to: '/settings/integrations',
+        }}
+        focus={{
+          stageLabel: '当前聚焦对象',
+          title: '采集器 · WAL · 三级水位与恢复',
+          detail: data ? `${data.sources.length} 个数据源` : '核验中',
+        }}
+        downstream={{
+          stageLabel: '下游消费 / 去向',
+          title: '分钟空洞与告警巡检',
+          to: '/market/coverage',
+          links: [
+            { label: '活动告警 ↗', to: '/alerts' },
+            { label: '市场雷达 ↗', to: '/market/radar' },
+          ],
+        }}
+      />
       {fixture && <FixtureNotice />}
       <button
         type="button"
@@ -270,35 +305,64 @@ export function WebSystemDetails() {
   const health = system.isSuccess ? system.data.notifications : undefined;
 
   return (
-    <section
-      className="operations-card operations-section"
-      aria-labelledby="system-email"
-    >
-      <h2 id="system-email">邮件投递状态</h2>
-      {health ? (
-        <>
-          <p>邮件渠道 · {emailHealth[health.state]}</p>
-          <dl className="operations-fields">
-            <dt>最近尝试</dt>
-            <dd>
-              <UtcTime value={health.last_attempt_at ?? null} />
-            </dd>
-            <dt>最近结果</dt>
-            <dd>
-              {health.last_outcome
-                ? attemptLabels[health.last_outcome]
-                : '未知'}
-            </dd>
-            <dt>最近中继接受</dt>
-            <dd>
-              <UtcTime value={health.last_accepted_at ?? null} />
-            </dd>
-          </dl>
-        </>
-      ) : (
-        <p>{system.isPending ? '正在读取邮件状态…' : '邮件状态不可用'}</p>
-      )}
-      <Link to="/settings/notifications">打开通知设置</Link>
-    </section>
+    <>
+      <CausalLineageBar
+        ariaLabel="数据采集供给链"
+        chainName="数据采集供给链"
+        upstream={{
+          stageLabel: '上游输入 / 来源',
+          title: '外部源连接与生产机配置',
+          detail: 'IBKR · ThetaData · Drive',
+          to: '/settings/integrations',
+        }}
+        focus={{
+          stageLabel: '当前聚焦对象',
+          title: '依赖连通 · WAL · 三级水位与恢复',
+        }}
+        downstream={{
+          stageLabel: '下游消费 / 去向',
+          title: '分钟空洞与告警巡检',
+          to: '/market/coverage',
+          links: [
+            { label: '活动告警 ↗', to: '/alerts' },
+            { label: '市场雷达 ↗', to: '/market/radar' },
+          ],
+        }}
+      />
+      <section
+        className="operations-card operations-section"
+        aria-labelledby="system-email"
+      >
+        <h2 id="system-email">邮件投递状态</h2>
+        {health ? (
+          <>
+            <p>邮件渠道 · {emailHealth[health.state]}</p>
+            <dl className="operations-fields">
+              <dt>最近尝试</dt>
+              <dd>
+                <UtcTime value={health.last_attempt_at ?? null} />
+              </dd>
+              <dt>最近结果</dt>
+              <dd>
+                {health.last_outcome
+                  ? attemptLabels[health.last_outcome]
+                  : '未知'}
+              </dd>
+              <dt>最近中继接受</dt>
+              <dd>
+                <UtcTime value={health.last_accepted_at ?? null} />
+              </dd>
+            </dl>
+          </>
+        ) : (
+          <p>{system.isPending ? '正在读取邮件状态…' : '邮件状态不可用'}</p>
+        )}
+        <div className="operations-inline-actions">
+          <Link to="/settings/notifications">打开通知设置</Link>
+          <Link to="/settings/integrations">查看接口与生产机配置 ↗</Link>
+          <Link to="/alerts">查看活动告警 ↗</Link>
+        </div>
+      </section>
+    </>
   );
 }

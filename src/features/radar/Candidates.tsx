@@ -18,6 +18,7 @@ import {
   type RadarSelection,
   type RadarLink,
 } from './model';
+import { SymbolBadge } from '../../components/SymbolBadge';
 import { Empty, InterestLink, RowDetail, ScrollTable } from './Common';
 
 import { Hits, Move, Rank } from './Scanner';
@@ -135,9 +136,12 @@ function Detail({
           />
         </dl>
         {r.expiring && <Series row={r} link={link} />}
-        <Link to={link({ view: 'tape', symbol: r.symbol })}>
-          查看 {r.symbol} 大单 ›
-        </Link>
+        <div className="rd-symbol-row">
+          <SymbolBadge instrument={r.symbol} />
+          <Link to={link({ view: 'tape', symbol: r.symbol })}>
+            查看 {r.symbol} 大单 ›
+          </Link>
+        </div>
       </section>
       <Hits row={r} link={link} />
     </div>

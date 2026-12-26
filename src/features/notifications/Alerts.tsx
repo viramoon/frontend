@@ -1,11 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import type {
-  Alert,
-  AlertCondition,
-  AlertsAdapter,
+import {
+  alertInvestigationLinks,
+  type Alert,
+  type AlertCondition,
+  type AlertsAdapter,
 } from '../../domain/operations';
+import { CausalLineageBar } from '../../components/CausalLineageBar';
 import {
   conditionLabels,
   DeliveryDetails,
@@ -44,9 +46,21 @@ const oneTimeConditions = new Set<AlertCondition>([
 ]);
 const categories = { operations: '运维告警', business: '业务告警' };
 type Category = keyof typeof categories;
+type AlertViewMode = 'cards' | 'table';
 
 function categoryOf(condition: AlertCondition): Category {
   return businessConditions.has(condition) ? 'business' : 'operations';
+}
+
+function alertPhaseText(alert: Alert): string {
+  const { condition, active, inactiveReason } = alert;
+  if (active === null) {
+    return condition === 'backup_stale' ? '恢复水位当前无法核验' : '未触发';
+  }
+  if (active) {
+    return oneTimeConditions.has(condition) ? '已触发' : '持续中';
+  }
+  return inactiveReason ? inactiveLabels[inactiveReason] : '已恢复';
 }
 
 function AlertCard({
@@ -63,7 +77,6 @@ function AlertCard({
     condition,
     severity,
     active,
-    inactiveReason,
     observedAt,
     acknowledgedAt,
     silencedUntil,
@@ -73,6 +86,7 @@ function AlertCard({
   const title = `alert-${id}`;
   const unverifiedBackup = condition === 'backup_stale' && active === null;
   const silence = adapter.silence;
+  const links = alertInvestigationLinks(condition);
 
   return (
     <section className="operations-card" aria-labelledby={title}>
@@ -86,17 +100,7 @@ function AlertCard({
         <span className="operations-badge" data-status={severity}>
           {severityLabels[severity]}
         </span>{' '}
-        {active === null
-          ? condition === 'backup_stale'
-            ? '恢复水位当前无法核验'
-            : '未触发'
-          : active
-            ? oneTimeConditions.has(condition)
-              ? '已触发'
-              : '持续中'
-            : inactiveReason
-              ? inactiveLabels[inactiveReason]
-              : '已恢复'}
+        {alertPhaseText(alert)}
       </p>
       <dl className="operations-fields">
         <dt>观察时间</dt>
@@ -159,9 +163,11 @@ function AlertCard({
             {silencedUntil ? '解除静默' : '静默一小时'}
           </button>
         )}
-        {condition === 'backup_stale' && (
-          <Link to="/system#drive-backup">查看恢复水位</Link>
-        )}
+        {links.map((item) => (
+          <Link key={`${item.to}:${item.label}`} to={item.to}>
+            {item.label}
+          </Link>
+        ))}
       </div>
       {adapter.manualSilence && (
         <ManualSilence
@@ -182,6 +188,137 @@ function AlertCard({
   );
 }
 
+function AlertTableRow({
+  alert,
+  adapter,
+  refresh,
+}: {
+  alert: Alert;
+  adapter: AlertsAdapter;
+  refresh: () => Promise<unknown>;
+}) {
+  const {
+    id,
+    condition,
+    severity,
+    active,
+    observedAt,
+    acknowledgedAt,
+    silencedUntil,
+  } = alert;
+  const { pending, error, message, run } = useOperation(refresh);
+  const unverifiedBackup = condition === 'backup_stale' && active === null;
+  const silence = adapter.silence;
+  const links = alertInvestigationLinks(condition);
+
+  return (
+    <tr>
+      <th scope="row">
+        <strong>
+          {unverifiedBackup ? 'Drive 恢复水位事件' : conditionLabels[condition]}
+        </strong>
+        <span className="operations-table-sub">
+          {categories[categoryOf(condition)]}
+        </span>
+      </th>
+      <td>
+        <span className="operations-badge" data-status={severity}>
+          {severityLabels[severity]}
+        </span>
+        <span className="operations-table-sub">{alertPhaseText(alert)}</span>
+      </td>
+      <td>
+        <UtcTime value={observedAt} />
+        <span className="operations-table-sub">
+          {acknowledgedAt ? (
+            <>
+              已确认 · <UtcTime value={acknowledgedAt} />
+            </>
+          ) : (
+            '待确认'
+          )}
+        </span>
+      </td>
+      <td>
+        <div>
+          {silence || adapter.manualSilence ? (
+            <SilenceStatus until={silencedUntil} />
+          ) : (
+            '主动静默待 web 接口'
+          )}
+        </div>
+        {silence && (
+          <div className="operations-inline-actions">
+            <button
+              type="button"
+              className="refresh"
+              disabled={pending || !active}
+              onClick={() => {
+                void run(
+                  () => silence(id, silencedUntil ? null : 60),
+                  silencedUntil ? '已解除静默。' : '事件已静默一小时。',
+                );
+              }}
+            >
+              {silencedUntil ? '解除静默' : '静默一小时'}
+            </button>
+          </div>
+        )}
+        {adapter.manualSilence &&
+          (silencedUntil ? (
+            <div className="operations-inline-actions">
+              <ManualSilence
+                actions={adapter.manualSilence}
+                id={id}
+                until={silencedUntil}
+                pending={pending}
+                run={run}
+              />
+            </div>
+          ) : (
+            <details className="operations-silence-popover">
+              <summary>内联静默 ▾</summary>
+              <div className="operations-silence-popover-body">
+                <ManualSilence
+                  actions={adapter.manualSilence}
+                  id={id}
+                  until={silencedUntil}
+                  pending={pending}
+                  run={run}
+                />
+              </div>
+            </details>
+          ))}
+      </td>
+      <td>
+        <div className="operations-inline-actions">
+          <button
+            type="button"
+            className="refresh"
+            disabled={pending || Boolean(acknowledgedAt)}
+            onClick={() =>
+              void run(() => adapter.acknowledge(id), '事件已确认。')
+            }
+          >
+            确认告警
+          </button>
+          {links.map((item) => (
+            <Link key={`${item.to}:${item.label}`} to={item.to}>
+              {item.label}
+            </Link>
+          ))}
+        </div>
+        {error && (
+          <p className="operations-feedback" role="alert">
+            {error}
+          </p>
+        )}
+        <div role="status">{pending ? '正在更新…' : message}</div>
+      </td>
+    </tr>
+  );
+}
+
 export function Alerts({
   adapter,
   fixture = false,
@@ -197,6 +334,7 @@ export function Alerts({
   });
   const [onlyUnacknowledged, setOnlyUnacknowledged] = useState(false);
   const [category, setCategory] = useState<Category | 'all'>('all');
+  const [viewMode, setViewMode] = useState<AlertViewMode>('cards');
   const visible = alerts.data?.filter(
     (alert) =>
       (category === 'all' || categoryOf(alert.condition) === category) &&
@@ -208,7 +346,42 @@ export function Alerts({
 
   return (
     <section className="operations-page" aria-labelledby="alerts-title">
-      <h1 id="alerts-title">事件</h1>
+      <div className="operations-header-row">
+        <h1 id="alerts-title">事件</h1>
+        <nav className="operations-nav-links" aria-label="事件关联页面">
+          <Link to="/settings/notifications" className="operations-nav-link">
+            配置通知规则与静默 ↗
+          </Link>
+          <Link to="/system" className="operations-nav-link">
+            系统运行与恢复水位 ↗
+          </Link>
+        </nav>
+      </div>
+      <CausalLineageBar
+        ariaLabel="数据采集供给链"
+        chainName="数据采集供给链"
+        upstream={{
+          stageLabel: '上游输入 / 来源',
+          title: '外部源连接与额度',
+          detail: 'IBKR · ThetaData · Drive',
+          to: '/settings/integrations',
+          links: [{ label: '通知规则 ↗', to: '/settings/notifications' }],
+        }}
+        focus={{
+          stageLabel: '当前聚焦对象',
+          title: '告警事件与投递证据',
+          detail: visible ? `${visible.length} 条可见事件` : '读取中',
+        }}
+        downstream={{
+          stageLabel: '下游消费 / 去向',
+          title: '源水位与空洞排查',
+          to: '/system',
+          links: [
+            { label: '分钟空洞图 ↗', to: '/market/coverage' },
+            { label: '市场雷达 ↗', to: '/market/radar' },
+          ],
+        }}
+      />
       {fixture && <FixtureNotice />}
       {visible && !alerts.isError ? (
         <>
@@ -236,18 +409,64 @@ export function Alerts({
               />
               只看尚未确认的持续告警
             </label>
+            <div
+              className="operations-view-switch"
+              role="group"
+              aria-label="事件视图模式"
+            >
+              <button
+                type="button"
+                aria-pressed={viewMode === 'cards'}
+                onClick={() => setViewMode('cards')}
+              >
+                卡片视图
+              </button>
+              <button
+                type="button"
+                aria-pressed={viewMode === 'table'}
+                onClick={() => setViewMode('table')}
+              >
+                紧凑表格
+              </button>
+            </div>
           </div>
           {visible.length ? (
-            <div className="operations-grid">
-              {visible.map((alert) => (
-                <AlertCard
-                  key={alert.id}
-                  alert={alert}
-                  adapter={adapter}
-                  refresh={alerts.refetch}
-                />
-              ))}
-            </div>
+            viewMode === 'table' ? (
+              <div className="operations-table-scroll">
+                <table className="operations-table" aria-label="告警事件列表">
+                  <thead>
+                    <tr>
+                      <th scope="col">事件 / 类别</th>
+                      <th scope="col">级别 / 状态</th>
+                      <th scope="col">观察时间 / 确认</th>
+                      <th scope="col">静默状态与内联操作</th>
+                      <th scope="col">定位与确认</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visible.map((alert) => (
+                      <AlertTableRow
+                        key={alert.id}
+                        alert={alert}
+                        adapter={adapter}
+                        refresh={alerts.refetch}
+                      />
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="operations-grid">
+                {visible.map((alert) => (
+                  <AlertCard
+                    key={alert.id}
+                    alert={alert}
+                    adapter={adapter}
+                    refresh={alerts.refetch}
+                  />
+                ))}
+              </div>
+            )
           ) : (
             <DataState kind="empty" title="没有符合条件的告警" />
           )}

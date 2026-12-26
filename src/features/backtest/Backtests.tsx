@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { datasetsOptions, type Dataset, type JobStatus } from '../../api';
+import { BacktestRunActions } from '../../components/EntityPopover';
 import { ResearchLineageView } from '../../components/ResearchLineageView';
 import { SymbolBadge } from '../../components/SymbolBadge';
 import {
@@ -481,6 +482,8 @@ function BacktestForm({
 }
 
 function JobDetail({ job }: { job: WebJob }) {
+  const instrument =
+    'instrument' in job.request ? job.request.instrument : undefined;
   return (
     <>
       <div className="job-detail-status">
@@ -488,14 +491,16 @@ function JobDetail({ job }: { job: WebJob }) {
           {statuses[job.status]}
         </span>
         <span>
-          {'instrument' in job.request ? (
-            <SymbolBadge instrument={job.request.instrument} />
-          ) : (
-            '策略包'
-          )}{' '}
-          · {job.request.strategy} · 第 {job.attempt} 次执行
+          {instrument ? <SymbolBadge instrument={instrument} /> : '策略包'} ·{' '}
+          {job.request.strategy} · 第 {job.attempt} 次执行
         </span>
       </div>
+      <BacktestRunActions
+        runOrJobId={job.id}
+        instrument={instrument}
+        isHistoricalJob
+        titleHint={`历史回测作业 #${job.id}${instrument ? ` (${instrument})` : ''} 复盘`}
+      />
       {active(job) && <p role="status">页面会自动更新此作业的状态。</p>}
       {(job.status === 'failed' || job.status === 'timed_out') && (
         <p role="alert" className="job-message">

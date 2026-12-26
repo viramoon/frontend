@@ -5,6 +5,7 @@ import {
   AnalysisChart,
   AnalysisChartCredits,
 } from '../../components/AnalysisChart';
+import { ObjectRefCapsule } from '../../components/EntityPopover';
 import { ResearchLineageView } from '../../components/ResearchLineageView';
 import {
   researchNetworkMode,
@@ -12,6 +13,7 @@ import {
   type FactorReport,
   type ResearchAdapter,
 } from '../../domain/research/adapter';
+import { parseObjectRefParams } from '../../domain/research/lineage';
 import { useResearchLineage } from '../../hooks/useResearchLineage';
 import { FixtureNotice, LoadFailure } from './ResearchStates';
 import { FactorScreener, FactorVersion, factorKey } from './FactorScreener';
@@ -38,6 +40,7 @@ export function FactorCatalog({ adapter }: { adapter: ResearchAdapter }) {
   const { state } = useLocation();
   const [choice, setChoice] = useState('');
   const [search] = useSearchParams();
+  const urlObjectRef = parseObjectRefParams(search);
   const lineage = useResearchLineage({
     currentPage: 'factors',
     category: 'factors',
@@ -60,6 +63,13 @@ export function FactorCatalog({ adapter }: { adapter: ResearchAdapter }) {
       : undefined;
   const linkState =
     link || (lost && !choice) ? { researchLink: state?.researchLink } : null;
+  const urlMatchedFactor = urlObjectRef
+    ? (catalog.data?.find(
+        (factor) =>
+          factor.id === urlObjectRef.id &&
+          factor.version === urlObjectRef.version,
+      ) ?? catalog.data?.find((factor) => factor.id === urlObjectRef.id))
+    : undefined;
   const selected = link
     ? catalog.data?.find(
         (f) =>
@@ -69,7 +79,7 @@ export function FactorCatalog({ adapter }: { adapter: ResearchAdapter }) {
       ? catalog.data?.find((factor) => factorKey(factor) === choice)
       : lost
         ? undefined
-        : catalog.data?.[0];
+        : (urlMatchedFactor ?? catalog.data?.[0]);
 
   return (
     <section className="research-page">
@@ -171,8 +181,29 @@ export function FactorCatalog({ adapter }: { adapter: ResearchAdapter }) {
               selected={selected}
               choose={setChoice}
             />
-            <p>
-              <code>{factorKey(selected)}</code>
+            <p className="research-entity-row">
+              <ObjectRefCapsule
+                objectRef={{
+                  kind: 'factor_definition',
+                  id: selected.id,
+                  version: selected.version,
+                  digest:
+                    urlObjectRef?.id === selected.id &&
+                    urlObjectRef.version === selected.version
+                      ? urlObjectRef.digest
+                      : '',
+                }}
+                label={factorKey(selected)}
+                replay={adapter.source === 'fixture'}
+                onInspectLineage={
+                  adapter.source === 'web'
+                    ? (ref) => {
+                        lineage.onSelectRef(ref);
+                        if (!lineage.open) lineage.onToggle(true);
+                      }
+                    : undefined
+                }
+              />
             </p>
             <p>{selected.definition}</p>
             <dl className="research-facts">

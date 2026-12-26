@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { WebRequestError } from '../../api';
 import {
   adminWriteSignal,
@@ -8,6 +9,10 @@ import {
 } from '../../api/adminWeb';
 import { useAdminSession } from '../../hooks/useAdminProduct';
 import { OperationError } from '../../domain/operations';
+import {
+  parseObjectRefParams,
+  subaccountPrepareBindHref,
+} from '../../domain/research/lineage';
 import { bindingJson } from '../../domain/research/paperBinding';
 import { ResearchEvidence, PaperBindingDraft } from './PaperResearch';
 import { validationDiagnostic } from '../../api/researchWeb';
@@ -195,10 +200,21 @@ function Summary({ view }: { view: View }) {
         <h3>{displayTitle(r)}</h3>
         <span className="job-status">{captions[state]}</span>
       </div>
-      <code>
-        {r.id}@{r.version}
-      </code>
-      {state === 'stored' && <SyncStatus stamp={r.verifiedAt} />}
+      <div className="backtest-actions">
+        <code>
+          {r.id}@{r.version}
+        </code>
+        {state === 'stored' && <SyncStatus stamp={r.verifiedAt} />}
+        <Link
+          to={subaccountPrepareBindHref({
+            strategyId: `paper:${r.id}`,
+            version: `v${r.version}`,
+            digest: r.contentSha256,
+          })}
+        >
+          去子账户准备绑定 ↗
+        </Link>
+      </div>
       <dl className="paper-facts">
         {facts.map(([label, value]) => (
           <div key={label}>
@@ -292,6 +308,7 @@ function PaperLibraryView({
   library: PaperLibrary;
   revoke: () => void;
 }) {
+  const [urlSearch] = useSearchParams();
   const [draft, setDraft] = useState('');
   const [fileName, setFileName] = useState('');
   const [format, setFormat] = useState<PaperDocument['format']>('yaml');
@@ -304,6 +321,7 @@ function PaperLibraryView({
   const operation = useRef<AbortController | null>(null);
   const preview = useRef<HTMLElement>(null);
   const catalogRequest = useRef(0);
+  const autoInspectedRef = useRef<string | null>(null);
   const [blockedThrough, setBlockedThrough] = useState(
     () => new Map<string, number>(),
   );
@@ -534,6 +552,39 @@ function PaperLibraryView({
       show({ plan, state: 'stored' }, checkedThrough);
     });
   }
+
+  const parsedUrlRef = parseObjectRefParams(urlSearch);
+  const targetPaperId =
+    urlSearch.get('paper_id')?.trim() || parsedUrlRef?.id || '';
+  const targetPaperVersion =
+    urlSearch.get('paper_version')?.trim() ||
+    parsedUrlRef?.version.replace(/^v/i, '') ||
+    '';
+
+  useEffect(() => {
+    if (
+      !targetPaperId ||
+      !catalog.isSuccess ||
+      view ||
+      busy ||
+      operation.current
+    ) {
+      return;
+    }
+    const candidate =
+      catalog.data.rows.find(
+        (row) =>
+          row.id === targetPaperId &&
+          (!targetPaperVersion ||
+            String(row.version) === targetPaperVersion ||
+            `v${row.version}` === targetPaperVersion),
+      ) ?? catalog.data.rows.find((row) => row.id === targetPaperId);
+    if (!candidate) return;
+    const key = versionKey(candidate);
+    if (autoInspectedRef.current === key) return;
+    autoInspectedRef.current = key;
+    inspect(candidate);
+  });
 
   // Keep the last successfully read catalog even when a later refresh fails.
   // The beginning of each request determines precedence, not completion time.
@@ -945,14 +996,25 @@ function PaperLibraryView({
                 ) : (
                   <SyncStatus stamp={row.verifiedAt} />
                 )}
-                <button
-                  type="button"
-                  disabled={!!busy}
-                  aria-label={'查看 ' + row.id + '@' + row.version}
-                  onClick={() => inspect(row)}
-                >
-                  查看
-                </button>
+                <div className="backtest-actions">
+                  <Link
+                    to={subaccountPrepareBindHref({
+                      strategyId: `paper:${row.id}`,
+                      version: `v${row.version}`,
+                      digest: row.contentSha256,
+                    })}
+                  >
+                    去子账户准备绑定 ↗
+                  </Link>
+                  <button
+                    type="button"
+                    disabled={!!busy}
+                    aria-label={'查看 ' + row.id + '@' + row.version}
+                    onClick={() => inspect(row)}
+                  >
+                    查看
+                  </button>
+                </div>
               </li>
             ))}
           </ul>

@@ -20,6 +20,8 @@ export type MarketView = Pick<
   | 'calendarEvents'
   | 'renderPanels'
   | 'coverage'
+  | 'initialBacktestJob'
+  | 'initialTradingChart'
 >;
 
 // Subscribe as soon as access is granted, in parallel with loading the chart.
@@ -78,6 +80,8 @@ export function MarketRoute({
 }) {
   const [search, setSearch] = useSearchParams();
   const instrument = search.get('instrument') ?? undefined;
+  const initialBacktestJob = search.get('backtest_job')?.trim() || undefined;
+  const initialTradingChart = search.get('chart') === '1';
   function clearInstrument() {
     if (instrument === undefined) return;
     const next = new URLSearchParams(search);
@@ -96,12 +100,14 @@ export function MarketRoute({
       </Link>
     );
   }
-  const props = {
+  const props: MarketView = {
     trading,
     instrument,
     clearInstrument,
     renderPanels,
     coverage,
+    initialBacktestJob,
+    initialTradingChart,
   };
   if (replay)
     return (

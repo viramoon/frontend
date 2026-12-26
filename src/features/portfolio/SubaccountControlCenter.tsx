@@ -1,6 +1,11 @@
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { privateOptions } from '../../api/adminWeb';
+import {
+  paperStrategyVersions,
+  strategyVersions,
+} from '../../api/generated/sdk.gen';
 import type {
   EntityAccountDetail,
   EntityAccountView,
@@ -18,6 +23,9 @@ import {
   submitSubaccountStrategySwitch,
   type SubaccountControlError,
 } from '../../api/subaccountsWeb';
+import { CausalLineageBar } from '../../components/CausalLineageBar';
+import { StrategyRefCapsule } from '../../components/EntityPopover';
+import { SymbolBadge } from '../../components/SymbolBadge';
 import { DataState } from '../../components/TerminalStates';
 import { OperationError } from '../../domain/operations';
 import {
@@ -29,6 +37,7 @@ import {
   previewAllocationDraft,
   summarizeEntityCapitalTree,
 } from '../../domain/subaccountAttribution';
+import { useAdminSession } from '../../hooks/useAdminProduct';
 import { Amount, Indicator, Stamp } from './AccountUI';
 import { PortfolioStopBar } from './PortfolioStopBar';
 import { SubaccountAttributionPanel } from './SubaccountAttributionPanel';
@@ -39,6 +48,42 @@ import {
 
 const DEFAULT_STRATEGY_DIGEST =
   'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc';
+
+type BindableStrategyOption = {
+  key: string;
+  kindLabel: string;
+  strategyId: string;
+  version: string;
+  digest: string;
+  title: string;
+};
+
+const SYNTHETIC_BINDABLE_STRATEGIES: readonly BindableStrategyOption[] = [
+  {
+    key: 'daily:momentum_orb@v2',
+    kindLabel: '日线策略',
+    strategyId: 'momentum_orb',
+    version: 'v2',
+    digest: DEFAULT_STRATEGY_DIGEST,
+    title: '开盘区间动量日线',
+  },
+  {
+    key: 'daily:breakout_v3@v3',
+    kindLabel: '日线策略',
+    strategyId: 'breakout_v3',
+    version: 'v3',
+    digest: 'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd',
+    title: '波动收敛突破 v3',
+  },
+  {
+    key: 'paper:orb_intraday@v1.0.0',
+    kindLabel: 'Paper 分钟',
+    strategyId: 'paper:orb_intraday',
+    version: 'v1.0.0',
+    digest: 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee',
+    title: 'Paper 分钟开盘突破',
+  },
+];
 
 type AdminTab = 'allocate' | 'bind' | 'mode' | 'switch';
 
@@ -54,11 +99,13 @@ type PendingMutation = {
 function EntityCard({
   entity,
   detail,
+  replay = false,
   isAdminSelected,
   onSelectAdminTarget,
 }: {
   entity: EntityAccountView;
   detail?: EntityAccountDetail;
+  replay?: boolean;
   isAdminSelected: boolean;
   onSelectAdminTarget: (entityId: string, subId: string) => void;
 }) {
@@ -242,13 +289,30 @@ function EntityCard({
           {entity.reconciliation.external_unassigned_cost_basis}{' '}
           {entity.currency} · 外部单列合计：{tree.externalUnassignedTotal}{' '}
           {entity.currency}
-          {entity.reconciliation.external_quarantined &&
-            ` · 隔离标的：${entity.reconciliation.quarantined_symbols.join(', ') || '有'}`}
+          {entity.reconciliation.external_quarantined && (
+            <>
+              {' '}
+              · 隔离标的：
+              {entity.reconciliation.quarantined_symbols.length
+                ? entity.reconciliation.quarantined_symbols.map((sym, idx) => (
+                    <span key={sym}>
+                      {idx > 0 && ', '}
+                      <SymbolBadge instrument={sym} replay={replay} />
+                    </span>
+                  ))
+                : '有'}
+            </>
+          )}
         </p>
         {extPositions.length > 0 && (
           <p className="ac-muted">
             外部手工持仓：
-            {extPositions.map(([sym, qty]) => `${sym}: ${qty}`).join(' · ')}
+            {extPositions.map(([sym, qty], idx) => (
+              <span key={sym}>
+                {idx > 0 && ' · '}
+                <SymbolBadge instrument={sym} replay={replay} />: {qty}
+              </span>
+            ))}
           </p>
         )}
       </div>
@@ -292,9 +356,19 @@ function EntityCard({
                     {sub.available_cash} / {sub.reserved_cash}
                   </td>
                   <td>
-                    {sub.strategy_version_ref
-                      ? `${sub.strategy_version_ref} (rev ${sub.binding_revision})`
-                      : '未绑定'}
+                    {sub.strategy_version_ref ? (
+                      <>
+                        <StrategyRefCapsule
+                          strategyRef={sub.strategy_version_ref}
+                          replay={replay}
+                          accountId={entity.account_id}
+                          subAccountId={sub.sub_account_id}
+                        />{' '}
+                        (rev {sub.binding_revision})
+                      </>
+                    ) : (
+                      '未绑定'
+                    )}
                   </td>
                   <td>
                     {sub.risk_profile
@@ -302,9 +376,18 @@ function EntityCard({
                       : '继承父级'}
                   </td>
                   <td>
-                    {sub.latest_signal
-                      ? `${sub.latest_signal.symbol} Δ${sub.latest_signal.delta_shares} @ ${sub.latest_signal.reference_price ?? '市价'}`
-                      : '无信号'}
+                    {sub.latest_signal ? (
+                      <>
+                        <SymbolBadge
+                          instrument={sub.latest_signal.symbol}
+                          replay={replay}
+                        />{' '}
+                        Δ{sub.latest_signal.delta_shares} @{' '}
+                        {sub.latest_signal.reference_price ?? '市价'}
+                      </>
+                    ) : (
+                      '无信号'
+                    )}
                   </td>
                   <td className="ac-amount">
                     {sub.risk_utilization.gross_exposure} /{' '}
@@ -323,17 +406,24 @@ function EntityCard({
                       : '无'}
                   </td>
                   <td>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onSelectAdminTarget(
-                          entity.account_id,
-                          sub.sub_account_id,
-                        )
-                      }
-                    >
-                      设为管理目标
-                    </button>
+                    <div className="ac-row">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onSelectAdminTarget(
+                            entity.account_id,
+                            sub.sub_account_id,
+                          )
+                        }
+                      >
+                        设为管理目标
+                      </button>
+                      <Link
+                        to={`/portfolio/risk?view=preorder&account=${encodeURIComponent(entity.account_id)}&subaccount=${encodeURIComponent(sub.sub_account_id)}`}
+                      >
+                        拦截审计 ↗
+                      </Link>
+                    </div>
                   </td>
                 </tr>
               ))
@@ -357,9 +447,11 @@ function EntityCard({
 function OrderReconciliationTabs({
   entities,
   detailsByEntity,
+  replay = false,
 }: {
   entities: readonly EntityAccountView[];
   detailsByEntity: Readonly<Record<string, EntityAccountDetail | undefined>>;
+  replay?: boolean;
 }) {
   const [envTab, setEnvTab] = useState<'paper' | 'live'>('paper');
   const matchingEntities = entities.filter((e) => e.environment === envTab);
@@ -422,7 +514,11 @@ function OrderReconciliationTabs({
                           <li key={ord.parent_tracking_id}>
                             <code>{ord.parent_tracking_id}</code> · {ord.side}{' '}
                             {ord.filled_quantity}/{ord.total_quantity}{' '}
-                            {ord.symbol} @ {ord.limit_price}（状态 {ord.status}
+                            <SymbolBadge
+                              instrument={ord.symbol}
+                              replay={replay}
+                            />{' '}
+                            @ {ord.limit_price}（状态 {ord.status}
                             ，子腿：
                             {ord.children
                               .map(
@@ -445,8 +541,12 @@ function OrderReconciliationTabs({
                         {detail.recent_fills.map((f) => (
                           <li key={f.broker_fill_id}>
                             <code>{f.broker_fill_id}</code> · {f.side}{' '}
-                            {f.filled_quantity} {f.symbol} @ {f.fill_price} ·
-                            佣金{' '}
+                            {f.filled_quantity}{' '}
+                            <SymbolBadge
+                              instrument={f.symbol}
+                              replay={replay}
+                            />{' '}
+                            @ {f.fill_price} · 佣金{' '}
                             {f.fee_status === 'complete' && f.broker_fee != null
                               ? `${f.broker_fee} ${ent.currency}`
                               : '未知（缺佣金回报）'}{' '}
@@ -481,7 +581,19 @@ export function SubaccountControlCenter({
   initialAccount?: string;
   replay?: boolean;
 }) {
+  const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
+  const session = useAdminSession();
+  const hasStrategyResearch = Boolean(
+    session?.products?.includes('strategy_research'),
+  );
+
+  const urlAccount = searchParams.get('account')?.trim() || '';
+  const urlSubaccount = searchParams.get('subaccount')?.trim() || '';
+  const urlTabRaw = searchParams.get('tab')?.trim() || '';
+  const urlBindStrategy = searchParams.get('bind_strategy')?.trim() || '';
+  const urlBindVersion = searchParams.get('bind_version')?.trim() || '';
+  const urlBindDigest = searchParams.get('bind_digest')?.trim() || '';
 
   const overviewQuery = useQuery({
     queryKey: ['portfolio', 'web', 'subaccounts-overview'],
@@ -528,10 +640,77 @@ export function SubaccountControlCenter({
 
   // Admin execution target state (strictly decoupled from ViewingTargetSpec!)
   const [selectedAdminEntity, setSelectedAdminEntity] = useState(
-    initialAccount ?? '',
+    () => urlAccount || initialAccount || '',
   );
-  const [selectedAdminSub, setSelectedAdminSub] = useState('');
-  const [adminTab, setAdminTab] = useState<AdminTab>('allocate');
+  const [selectedAdminSub, setSelectedAdminSub] = useState(() => urlSubaccount);
+  const [adminTab, setAdminTab] = useState<AdminTab>(() => {
+    if (
+      urlTabRaw === 'allocate' ||
+      urlTabRaw === 'bind' ||
+      urlTabRaw === 'mode' ||
+      urlTabRaw === 'switch'
+    ) {
+      return urlTabRaw;
+    }
+    return urlBindStrategy ? 'bind' : 'allocate';
+  });
+
+  const canQueryStrategyCatalogs =
+    !replay &&
+    hasStrategyResearch &&
+    (adminTab === 'bind' || adminTab === 'switch');
+
+  const dailyStrategiesQuery = useQuery({
+    queryKey: ['portfolio', 'web', 'bindable-daily-strategies'],
+    queryFn: async ({ signal }) => {
+      const { data } = await strategyVersions({
+        ...privateOptions,
+        signal,
+        query: { limit: 100 },
+      });
+      return data.items;
+    },
+    enabled: canQueryStrategyCatalogs,
+    staleTime: 30_000,
+    gcTime: 0,
+    retry: false,
+  });
+
+  const paperStrategiesQuery = useQuery({
+    queryKey: ['portfolio', 'web', 'bindable-paper-strategies'],
+    queryFn: async ({ signal }) => {
+      const { data } = await paperStrategyVersions({
+        ...privateOptions,
+        signal,
+      });
+      return data.items;
+    },
+    enabled: canQueryStrategyCatalogs,
+    staleTime: 30_000,
+    gcTime: 0,
+    retry: false,
+  });
+
+  const bindableStrategies: readonly BindableStrategyOption[] = replay
+    ? SYNTHETIC_BINDABLE_STRATEGIES
+    : [
+        ...(dailyStrategiesQuery.data ?? []).map((item) => ({
+          key: `daily:${item.id}@${item.version}`,
+          kindLabel: '日线策略',
+          strategyId: item.id,
+          version: item.version,
+          digest: item.content_sha256,
+          title: item.id,
+        })),
+        ...(paperStrategiesQuery.data ?? []).map((item) => ({
+          key: `paper:${item.id}@${item.version}`,
+          kindLabel: 'Paper 分钟',
+          strategyId: `paper:${item.id}`,
+          version: `v${item.version}`,
+          digest: item.content_sha256,
+          title: item.title || item.id,
+        })),
+      ];
 
   const adminEntity =
     entities.find((e) => e.account_id === selectedAdminEntity) ?? entities[0];
@@ -564,10 +743,14 @@ export function SubaccountControlCenter({
   const [maxDrawdownBps, setMaxDrawdownBps] = useState('250');
   const [maxQuoteAgeSec, setMaxQuoteAgeSec] = useState('3');
   const [maxSignalAgeSec, setMaxSignalAgeSec] = useState('15');
-  const [bindStrategyId, setBindStrategyId] = useState('momentum_orb');
-  const [bindStrategyVersion, setBindStrategyVersion] = useState('v2');
+  const [bindStrategyId, setBindStrategyId] = useState(
+    () => urlBindStrategy || 'momentum_orb',
+  );
+  const [bindStrategyVersion, setBindStrategyVersion] = useState(
+    () => urlBindVersion || 'v2',
+  );
   const [bindStrategyDigest, setBindStrategyDigest] = useState(
-    DEFAULT_STRATEGY_DIGEST,
+    () => urlBindDigest || DEFAULT_STRATEGY_DIGEST,
   );
   const [bindingReceipt, setBindingReceipt] =
     useState<SubAccountBindingResponse | null>(null);
@@ -729,6 +912,14 @@ export function SubaccountControlCenter({
   const precheckCapital =
     adminSub?.allocated_capital ?? adminEntity?.verified_capital ?? '0';
 
+  const safetyStep = pending504
+    ? 4
+    : statusMessage
+      ? 3
+      : clientDominanceIssues.length > 0 || bindingReceipt
+        ? 2
+        : 1;
+
   const denied =
     overviewQuery.error instanceof OperationError &&
     overviewQuery.error.code === 'forbidden';
@@ -769,12 +960,72 @@ export function SubaccountControlCenter({
         onSettled={() => void refreshAll()}
       />
 
+      <CausalLineageBar
+        ariaLabel="资金风控与五桶归因脉络"
+        chainName="资金风控与五桶归因链"
+        upstream={{
+          stageLabel: '上游输入 / 来源',
+          title: '实体本金不重复累加 & external_unassigned 隔离',
+          detail: `${entities.length} 个实体账户 · 账本逐分核验`,
+          to: replay
+            ? '/portfolio?portfolio=replay&view=accounts'
+            : '/portfolio?portfolio=accounts',
+        }}
+        focus={{
+          stageLabel: '当前聚焦对象',
+          title: '虚拟子账户分配与锁定策略版本绑定',
+          detail: adminEntityId
+            ? `${adminEntityId}${adminSubId ? ` / ${adminSubId}` : ''}`
+            : '待接入实体账户',
+        }}
+        downstream={{
+          stageLabel: '下游消费 / 去向',
+          title: '父子双层事前风控拦截审计 & 五桶收益归因',
+          detail: '信号/回测/仿真/Paper/Live 五桶严格分离',
+          to:
+            '/portfolio/risk?view=preorder' +
+            (adminEntityId
+              ? '&account=' + encodeURIComponent(adminEntityId)
+              : ''),
+          links: [
+            { label: '已登记策略库 ↗', to: '/strategies' },
+            { label: '交易页执行状态栏 ↗', to: '/trading' },
+          ],
+        }}
+        expandLabel="展开资金分区与五桶隔离准则"
+        collapseLabel="收起资金与五桶准则"
+      >
+        <p className="ac-muted">
+          1. <strong>父子资金不重复累加</strong>
+          ：同环境、同币种总本金仅统计顶层实体账户核验本金（子账户分配额 +
+          未分配留存现金 + <code>external_unassigned</code> 单列隔离 =
+          实体核验本金）。
+          <br />
+          2. <strong>配置、信号与委托三分离</strong>
+          ：策略预填与绑定默认落入关闭或仅运行信号，绝不自动开启模拟或实盘下单；Live
+          实盘必须核验本机短期临时授权引用。
+          <br />
+          3. <strong>五桶收益归因隔离</strong>：假设信号（
+          <code>signal_hypothetical</code>
+          ）绝不计入已实现盈亏；缺少佣金回报的仿真/外部成交显式标为「未知」。
+        </p>
+      </CausalLineageBar>
+
       {overview.state === 'disconnected' || entities.length === 0 ? (
-        <DataState
-          kind="empty"
-          title="尚未接入可用实体账户或虚拟子账户"
-          detail="启用受管 Paper 或只读核验的实体账户后，可在此分配虚拟子账户资金、配置父子双层事前风控并核对五桶收益归因。"
-        />
+        <div className="ac-panel">
+          <DataState
+            kind="empty"
+            title="尚未接入可用实体账户或虚拟子账户"
+            detail="启用受管 Paper 或只读核验的实体账户后，可在此分配虚拟子账户资金、配置父子双层事前风控并核对五桶收益归因。"
+          />
+          <div className="ac-row">
+            <Link to="/settings/integrations">查看接口与数据源配置 ↗</Link>
+            <Link to="/system">查看系统与源水位 ↗</Link>
+            <Link to="/portfolio?portfolio=replay&view=subaccounts">
+              切合成回放预览 ↗
+            </Link>
+          </div>
+        </div>
       ) : (
         <>
           <section className="ac-panel" aria-label="分环境与币种本金隔离汇总">
@@ -854,6 +1105,7 @@ export function SubaccountControlCenter({
                 key={ent.account_id}
                 entity={ent}
                 detail={detailsByEntity[ent.account_id]}
+                replay={replay}
                 isAdminSelected={ent.account_id === adminEntityId}
                 onSelectAdminTarget={(eId, sId) => {
                   setSelectedAdminEntity(eId);
@@ -866,6 +1118,7 @@ export function SubaccountControlCenter({
           <OrderReconciliationTabs
             entities={entities}
             detailsByEntity={detailsByEntity}
+            replay={replay}
           />
 
           <section
@@ -925,6 +1178,34 @@ export function SubaccountControlCenter({
                 </label>
               </div>
             </div>
+
+            <ol
+              className="ac-safety-stepper"
+              aria-label="受控写操作四步安全导引"
+            >
+              <li data-active={safetyStep === 1 || undefined}>
+                <strong>① 预检摘要</strong> · 精确核对资金与限额
+              </li>
+              <li data-active={safetyStep === 2 || undefined}>
+                <strong>② 父子支配核验</strong> · 子级严禁放宽父级约束
+              </li>
+              <li data-active={safetyStep === 3 || undefined}>
+                <strong>③ 幂等确认</strong> · 默认关闭委托 / Live 独立临时授权
+              </li>
+              <li data-active={safetyStep === 4 || undefined}>
+                <strong>④ 504 超时恢复</strong> · 先回读核实再原幂等键重试
+              </li>
+            </ol>
+
+            {urlBindStrategy && (
+              <p className="ac-note" role="status">
+                已从投研策略页预填候选策略{' '}
+                <code>
+                  {bindStrategyId}@{bindStrategyVersion}
+                </code>
+                （仅预填绑定草稿，未修改运行状态、绝不自动开启委托）。
+              </p>
+            )}
 
             {pending504 && (
               <div className="ac-alert" role="alert">
@@ -1251,38 +1532,87 @@ export function SubaccountControlCenter({
                 </div>
 
                 {bindTarget === 'sub_account' && (
-                  <div className="ac-filters">
-                    <label>
-                      策略标识（strategy_id）
-                      <input
-                        aria-label="策略标识"
-                        value={bindStrategyId}
-                        onChange={(e) =>
-                          setBindStrategyId(e.currentTarget.value)
-                        }
-                      />
-                    </label>
-                    <label>
-                      策略版本（strategy_version）
-                      <input
-                        aria-label="策略版本"
-                        value={bindStrategyVersion}
-                        onChange={(e) =>
-                          setBindStrategyVersion(e.currentTarget.value)
-                        }
-                      />
-                    </label>
-                    <label>
-                      策略内容摘要（64位 SHA-256）
-                      <input
-                        aria-label="策略内容摘要"
-                        value={bindStrategyDigest}
-                        onChange={(e) =>
-                          setBindStrategyDigest(e.currentTarget.value)
-                        }
-                      />
-                    </label>
-                  </div>
+                  <>
+                    <div className="ac-filters">
+                      {(replay || hasStrategyResearch) && (
+                        <label>
+                          从已登记策略选择（自动带出版本与 64 位 SHA-256）
+                          <select
+                            aria-label="从已登记策略选择"
+                            value={
+                              bindableStrategies.find(
+                                (item) =>
+                                  item.strategyId === bindStrategyId &&
+                                  item.version === bindStrategyVersion &&
+                                  item.digest === bindStrategyDigest,
+                              )?.key ?? ''
+                            }
+                            onChange={(e) => {
+                              const picked = bindableStrategies.find(
+                                (item) => item.key === e.currentTarget.value,
+                              );
+                              if (!picked) return;
+                              setBindStrategyId(picked.strategyId);
+                              setBindStrategyVersion(picked.version);
+                              setBindStrategyDigest(picked.digest);
+                            }}
+                          >
+                            <option value="">
+                              {bindableStrategies.length > 0
+                                ? '手动填写或选择已登记策略版本…'
+                                : '正在读取或暂无已登记策略…'}
+                            </option>
+                            {bindableStrategies.map((item) => (
+                              <option key={item.key} value={item.key}>
+                                [{item.kindLabel}] {item.title} (
+                                {item.strategyId}@{item.version} ·{' '}
+                                {item.digest.slice(0, 12)})
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+                      <label>
+                        策略标识（strategy_id）
+                        <input
+                          aria-label="策略标识"
+                          value={bindStrategyId}
+                          onChange={(e) =>
+                            setBindStrategyId(e.currentTarget.value)
+                          }
+                        />
+                      </label>
+                      <label>
+                        策略版本（strategy_version）
+                        <input
+                          aria-label="策略版本"
+                          value={bindStrategyVersion}
+                          onChange={(e) =>
+                            setBindStrategyVersion(e.currentTarget.value)
+                          }
+                        />
+                      </label>
+                    </div>
+                    <details className="ac-advanced-digest" open>
+                      <summary className="ac-muted">
+                        锁定 64 位 SHA-256 摘要：
+                        <code>{bindStrategyDigest.slice(0, 16)}…</code>
+                        （高级：核对或覆盖完整摘要）
+                      </summary>
+                      <div className="ac-filters">
+                        <label>
+                          策略内容摘要（64位 SHA-256）
+                          <input
+                            aria-label="策略内容摘要"
+                            value={bindStrategyDigest}
+                            onChange={(e) =>
+                              setBindStrategyDigest(e.currentTarget.value)
+                            }
+                          />
+                        </label>
+                      </div>
+                    </details>
+                  </>
                 )}
 
                 {clientDominanceIssues.length > 0 && (
@@ -1696,6 +2026,43 @@ export function SubaccountControlCenter({
                   安全切换顺序：第一步先暂停旧绑定新单（begin），核查在途未结委托、残余持仓与保留中的当日风控占用（不静默平仓、不重置当日风控配额）；在途单结清后，显式选择旧仓处理方式完成交接（complete），交接后自动落入「仅运行信号」。
                 </p>
                 <div className="ac-filters">
+                  {(replay || hasStrategyResearch) && (
+                    <label>
+                      从已登记新策略选择（自动带出版本与 64 位 SHA-256）
+                      <select
+                        aria-label="从已登记新策略选择"
+                        value={
+                          bindableStrategies.find(
+                            (item) =>
+                              item.strategyId === switchNewStrategyId &&
+                              item.version === switchNewVersion &&
+                              item.digest === switchNewDigest,
+                          )?.key ?? ''
+                        }
+                        onChange={(e) => {
+                          const picked = bindableStrategies.find(
+                            (item) => item.key === e.currentTarget.value,
+                          );
+                          if (!picked) return;
+                          setSwitchNewStrategyId(picked.strategyId);
+                          setSwitchNewVersion(picked.version);
+                          setSwitchNewDigest(picked.digest);
+                        }}
+                      >
+                        <option value="">
+                          {bindableStrategies.length > 0
+                            ? '手动填写或选择已登记策略版本…'
+                            : '正在读取或暂无已登记策略…'}
+                        </option>
+                        {bindableStrategies.map((item) => (
+                          <option key={item.key} value={item.key}>
+                            [{item.kindLabel}] {item.title} ({item.strategyId}@
+                            {item.version} · {item.digest.slice(0, 12)})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                   <label>
                     新策略标识
                     <input
@@ -1716,17 +2083,26 @@ export function SubaccountControlCenter({
                       }
                     />
                   </label>
-                  <label>
-                    新策略摘要（64位 SHA-256）
-                    <input
-                      aria-label="新策略摘要"
-                      value={switchNewDigest}
-                      onChange={(e) =>
-                        setSwitchNewDigest(e.currentTarget.value)
-                      }
-                    />
-                  </label>
                 </div>
+                <details className="ac-advanced-digest" open>
+                  <summary className="ac-muted">
+                    锁定新策略 64 位 SHA-256 摘要：
+                    <code>{switchNewDigest.slice(0, 16)}…</code>
+                    （高级：核对或覆盖完整摘要）
+                  </summary>
+                  <div className="ac-filters">
+                    <label>
+                      新策略摘要（64位 SHA-256）
+                      <input
+                        aria-label="新策略摘要"
+                        value={switchNewDigest}
+                        onChange={(e) =>
+                          setSwitchNewDigest(e.currentTarget.value)
+                        }
+                      />
+                    </label>
+                  </div>
+                </details>
 
                 <div
                   className="ac-filters"

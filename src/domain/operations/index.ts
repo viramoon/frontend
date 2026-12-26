@@ -241,3 +241,54 @@ export class OperationError extends Error {
     super(code);
   }
 }
+
+export type AlertInvestigationLink = {
+  label: string;
+  to: string;
+};
+
+export function alertInvestigationLinks(
+  condition: AlertCondition,
+): readonly AlertInvestigationLink[] {
+  switch (condition) {
+    case 'backup_stale':
+    case 'backup_succeeded':
+    case 'recovery_verification_failed':
+      return [{ label: '查看恢复水位', to: '/system#drive-backup' }];
+    case 'source_unavailable':
+    case 'market_permission_denied':
+    case 'disk_critical':
+      return [
+        { label: '查看源水位与恢复 ↗', to: '/system' },
+        { label: '接口与生产机 ↗', to: '/settings/integrations' },
+      ];
+    case 'backfill_failed':
+    case 'market_data_delayed':
+      return [
+        { label: '查看分钟空洞图 ↗', to: '/market/coverage' },
+        { label: '查看采集水位 ↗', to: '/system' },
+      ];
+    case 'book_out_of_sync':
+      return [{ label: '查看盘口同步状态 ↗', to: '/trading' }];
+    case 'backtest_failed':
+    case 'backtest_completed':
+      return [{ label: '调查回测作业 ↗', to: '/backtests?view=strategy' }];
+    case 'market_anomaly':
+    case 'price_breakout':
+    case 'price_breakdown':
+    case 'rapid_price_move':
+    case 'volume_spike':
+      return [{ label: '打开市场雷达调查 ↗', to: '/market/radar' }];
+    case 'option_premium_spike':
+      return [
+        { label: '调查期权流水 ↗', to: '/options/flow' },
+        { label: '雷达期权大单 ↗', to: '/market/radar?view=tape' },
+      ];
+    case 'gamma_flip_touch':
+    case 'call_wall_touch':
+    case 'put_wall_touch':
+      return [{ label: '调查 GEX 关键位 ↗', to: '/options/exposure' }];
+    case 'smtp_unavailable':
+      return [{ label: '检查邮件投递渠道 ↗', to: '/settings/notifications' }];
+  }
+}

@@ -1,7 +1,8 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { SymbolBadge } from '../../components/SymbolBadge';
 import { InterestLink } from './InterestLink';
-import { Chain } from './web/Chain';
+import { Chain, type SelectedOptionContract } from './web/Chain';
 import { Exposure } from './web/Exposure';
 import { Flow } from './web/Flow';
 import { VenueDepth } from './web/VenueDepth';
@@ -19,10 +20,12 @@ export function WebOptions({
   initialContractId?: string;
 }) {
   const [contractId, setContractId] = useState(initialContractId);
+  const [selectedMeta, setSelectedMeta] = useState<SelectedOptionContract>();
   const [flowFormKey, setFlowFormKey] = useState(0);
 
-  function selectContract(conId: number) {
+  function selectContract(conId: number, meta?: SelectedOptionContract) {
     const next = String(conId);
+    setSelectedMeta(meta);
     if (next === contractId) return;
     setContractId(next);
     // A chain selection starts a fresh flow form for the new contract.
@@ -33,23 +36,61 @@ export function WebOptions({
     <section className="options-terminal">
       {!embedded && <h1>{page === 'flow' ? '期权流水' : '期权敞口'}</h1>}
       {page === 'flow' && <InterestLink instrument={instrument} />}
-      {page === 'flow' && instrument && (
+      {instrument && (
         <p className="option-note">
           关联标的 <SymbolBadge instrument={instrument} />
-          。流水按期权合约 ConId 读取，请输入已核对的合约，或从期权链选取。
+          {page === 'flow'
+            ? '。可直接从下方期权链点选合约行自动带入，无需手填数字 ConId。'
+            : '。点击期权链任意合约行可一键带参核查该合约实时/历史流水。'}
         </p>
       )}
-      <Chain onSelect={page === 'flow' ? selectContract : undefined} />
+      <Chain
+        instrument={instrument}
+        selectedContractId={contractId}
+        onSelect={selectContract}
+      />
+      {page === 'exposure' && contractId && (
+        <div
+          className="option-selected-banner"
+          role="status"
+          aria-label="已选期权合约快捷导航"
+        >
+          <span>
+            已选期权合约：
+            <strong>{selectedMeta?.summary ?? `ConId #${contractId}`}</strong>
+          </span>
+          <Link
+            to={
+              `/options/flow?con_id=${encodeURIComponent(contractId)}` +
+              (instrument
+                ? `&instrument=${encodeURIComponent(instrument)}`
+                : '')
+            }
+          >
+            查看该合约期权流水 ↗
+          </Link>
+        </div>
+      )}
       {page === 'flow' ? (
         <Flow
           key={flowFormKey}
           contractId={contractId}
-          onContractChange={setContractId}
+          contractSummary={
+            selectedMeta && String(selectedMeta.conId) === contractId
+              ? selectedMeta.summary
+              : undefined
+          }
+          onContractChange={(val) => {
+            setContractId(val);
+            if (selectedMeta && String(selectedMeta.conId) !== val) {
+              setSelectedMeta(undefined);
+            }
+          }}
         />
       ) : (
         <>
           <Exposure initialInstrument={instrument} />
-          <VenueDepth />
+          <VenueDepth initialInstrument={instrument} />
         </>
       )}
     </section>

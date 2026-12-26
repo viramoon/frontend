@@ -23,9 +23,11 @@ type FlowPage = { offset: number; snapshot?: string; changed?: boolean };
 
 export function Flow({
   contractId,
+  contractSummary,
   onContractChange,
 }: {
   contractId: string;
+  contractSummary?: string;
   onContractChange: (value: string) => void;
 }) {
   const [subscription, setSubscription] = useState<number>();
@@ -99,6 +101,12 @@ export function Flow({
     >
       <h2 id="live-option-flow">观察与历史核验</h2>
       <DataClassLabel kind="detail" />
+      {validContract && (
+        <p className="option-selected-banner">
+          当前已选流水合约：
+          <strong>{contractSummary ?? `ConId #${contractId}`}</strong>
+        </p>
+      )}
       <FlowPresets filters={filters} onApply={applyPreset} />
       <FlowFilters
         contractId={contractId}

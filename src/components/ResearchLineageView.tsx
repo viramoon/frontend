@@ -10,7 +10,9 @@ import {
   objectRefHref,
   qualityStatusLabels,
   relationLabels,
+  reviewJournalPrefillHref,
   reviewStateLabels,
+  subaccountPrepareBindHref,
   verificationModeLabels,
   type CatalogItemView,
   type LineageSnapshotView,
@@ -18,6 +20,7 @@ import {
   type OptionOverlayView,
   type ResearchPageTarget,
 } from '../domain/research/lineage';
+import './causal-lineage-bar.css';
 import './research-lineage.css';
 
 export type OverlayRequest = {
@@ -79,6 +82,10 @@ function RefLinks({
     ['strategies', '策略与计划'],
     ['backtests', '回测'],
   ];
+  const isBindableStrategy =
+    refValue.kind === 'strategy_template' ||
+    refValue.kind === 'strategy_binding' ||
+    refValue.kind === 'paper_strategy';
   return (
     <div className="lineage-links" aria-label="跨页精确版本链接">
       {targets
@@ -88,6 +95,26 @@ function RefLinks({
             跳至{label} ↗
           </Link>
         ))}
+      <Link
+        to={reviewJournalPrefillHref({
+          kind: 'run',
+          reference: `${refValue.id}@${refValue.version}`,
+          title: `投研对象 ${refValue.id}@${refValue.version} 复盘`,
+        })}
+      >
+        写入复盘日志 ↗
+      </Link>
+      {isBindableStrategy && (
+        <Link
+          to={subaccountPrepareBindHref({
+            strategyId: refValue.id,
+            version: refValue.version,
+            digest: refValue.digest,
+          })}
+        >
+          去子账户准备绑定 ↗
+        </Link>
+      )}
     </div>
   );
 }
@@ -643,6 +670,95 @@ function OptionOverlayPanel({
   );
 }
 
+const researchChainByPage: Record<
+  ResearchPageTarget,
+  {
+    upstream: { title: string; to: string; detail: string };
+    focus: { title: string; detail: string };
+    downstream: {
+      title: string;
+      to: string;
+      detail: string;
+      extra: readonly { label: string; to: string }[];
+    };
+  }
+> = {
+  library: {
+    upstream: {
+      title: '外部权威原件与数据集',
+      to: '/system',
+      detail: '字节摘要与分区水位核验',
+    },
+    focus: {
+      title: '研究资料与受控研究卡',
+      detail: '分节原文 · B5:I22 原表 · v1/v2',
+    },
+    downstream: {
+      title: '研究计划 (v2/v3/v4) 与因子',
+      to: '/strategies?library=studies',
+      detail: '预览登记 · 留出隔离',
+      extra: [{ label: '因子库 ↗', to: '/factors' }],
+    },
+  },
+  factors: {
+    upstream: {
+      title: '研究卡与研究计划 (v2/v3/v4)',
+      to: '/strategies?library=studies',
+      detail: '原件定位与矩阵验收',
+    },
+    focus: {
+      title: '因子定义与横截面排行',
+      detail: 'Rank IC · ICIR · 相关性',
+    },
+    downstream: {
+      title: '日线策略与 Paper 分钟策略',
+      to: '/strategies',
+      detail: '锁定版本依赖',
+      extra: [{ label: '配置回测 ↗', to: '/backtests?view=strategy' }],
+    },
+  },
+  strategies: {
+    upstream: {
+      title: '原件研究卡与获准因子',
+      to: '/factors',
+      detail: '不可变版本与样本外结论',
+    },
+    focus: {
+      title: '日线策略 / 研究计划 / Paper',
+      detail: '64 位 SHA-256 锁定版本',
+    },
+    downstream: {
+      title: '配置回测、复盘与子账户绑定',
+      to: '/backtests?view=strategy',
+      detail: '默认关闭委托',
+      extra: [
+        { label: '复盘日志 ↗', to: '/review-journal' },
+        { label: '子账户准备绑定 ↗', to: '/portfolio?portfolio=subaccounts' },
+      ],
+    },
+  },
+  backtests: {
+    upstream: {
+      title: '锁定策略版本与数据集快照',
+      to: '/strategies',
+      detail: '幂等作业键与精确费用',
+    },
+    focus: {
+      title: '回测作业与运行复盘',
+      detail: '模拟成交 · K 线买卖点',
+    },
+    downstream: {
+      title: 'K 线叠加、复盘日志与子账户绑定',
+      to: '/review-journal',
+      detail: '离线回测桶严格隔离',
+      extra: [
+        { label: '行情主图 ↗', to: '/dashboard#market-chart' },
+        { label: '子账户管控 ↗', to: '/portfolio?portfolio=subaccounts' },
+      ],
+    },
+  },
+};
+
 export function ResearchLineageView({
   open,
   onToggle,
@@ -656,22 +772,70 @@ export function ResearchLineageView({
   onRequestOverlay,
   overlay,
 }: ResearchLineageViewProps) {
+  const stage = researchChainByPage[currentPage];
+  const upstreamCount = lineage.data?.forwardDependencies.length;
+  const downstreamCount = lineage.data?.reverseConsumers.length;
+
   return (
     <section
       className="backtest-panel lineage-shell"
       aria-label="研究对象全血缘与期权叠加"
     >
       <div className="lineage-header">
-        <div>
-          <h3>跨页研究全血缘与点时期权叠加</h3>
-          {selectedRef && (
-            <small className="lineage-code">
-              当前对象：{formatObjectRefShort(selectedRef)}
-            </small>
-          )}
+        <div className="causal-vein-stages">
+          <span className="causal-vein-tag">投研证据链</span>
+          <div className="causal-stage" data-role="upstream">
+            <small>上游输入 / 来源</small>
+            <div className="causal-stage-main">
+              <Link to={stage.upstream.to}>{stage.upstream.title}</Link>
+              <span>
+                {upstreamCount !== undefined
+                  ? `${upstreamCount} 项上游依赖`
+                  : stage.upstream.detail}
+              </span>
+            </div>
+          </div>
+          <span className="causal-arrow" aria-hidden="true">
+            →
+          </span>
+          <div className="causal-stage" data-role="focus">
+            <small>当前聚焦对象</small>
+            <div className="causal-stage-main">
+              <strong>
+                {lineage.data?.root.metadata?.title ?? stage.focus.title}
+              </strong>
+              <span className="lineage-code">
+                {selectedRef
+                  ? formatObjectRefShort(selectedRef)
+                  : stage.focus.detail}
+              </span>
+            </div>
+          </div>
+          <span className="causal-arrow" aria-hidden="true">
+            →
+          </span>
+          <div className="causal-stage" data-role="downstream">
+            <small>下游消费 / 去向</small>
+            <div className="causal-stage-main">
+              <Link to={stage.downstream.to}>{stage.downstream.title}</Link>
+              <span>
+                {downstreamCount !== undefined
+                  ? `${downstreamCount} 项下游消费`
+                  : stage.downstream.detail}
+              </span>
+            </div>
+            <div className="causal-stage-links">
+              {stage.downstream.extra.map((link) => (
+                <Link key={link.to} to={link.to}>
+                  {link.label}
+                </Link>
+              ))}
+            </div>
+          </div>
         </div>
         <button
           type="button"
+          className="causal-vein-toggle"
           aria-expanded={open}
           onClick={() => onToggle(!open)}
         >

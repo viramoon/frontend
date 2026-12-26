@@ -64,6 +64,8 @@ export function MarketTerminal({
   calendarEvents,
   coverage,
   renderPanels,
+  initialBacktestJob,
+  initialTradingChart = false,
 }: {
   adapter: MarketDataAdapter;
   binanceDemoAdapter?: MarketDataAdapter;
@@ -73,8 +75,13 @@ export function MarketTerminal({
   calendarEvents?: (instrument: string) => readonly ChartTimeEvent[];
   coverage?: (id: string) => ReactNode;
   renderPanels?: (panels: MarketPanels) => ReactNode;
+  initialBacktestJob?: string;
+  initialTradingChart?: boolean;
 }) {
   const [binanceDemo, setBinanceDemo] = useState(false);
+  const [showTradingChart, setShowTradingChart] = useState(initialTradingChart);
+  const [desktopMetaOpen, setDesktopMetaOpen] = useState(true);
+  const chartActive = !trading || showTradingChart;
   const adapter =
     binanceDemo && binanceDemoAdapter ? binanceDemoAdapter : defaultAdapter;
   useSyncExternalStore(adapter.subscribe, adapter.revision);
@@ -100,8 +107,8 @@ export function MarketTerminal({
       maxChartStudies;
   const [compare, showComparison] = useState(false);
   const [gexEnabled, showGex] = useState(false);
-  const [jobInput, setJobInput] = useState('');
-  const [jobId, setJobId] = useState('');
+  const [jobInput, setJobInput] = useState(initialBacktestJob ?? '');
+  const [jobId, setJobId] = useState(initialBacktestJob ?? '');
   const [query, setQuery] = useState('');
   const [groupId, setGroupId] = useState<WatchlistGroup>('default');
   const { strategyGroups, replayList, writeReplayList } = useSymbolActions();
@@ -160,7 +167,7 @@ export function MarketTerminal({
         : '';
   const unavailable = hasReading(reading) ? undefined : reading.availability;
   const primaryHistory =
-    !trading && (quoted || (web && reading.availability === 'loading'))
+    chartActive && (quoted || (web && reading.availability === 'loading'))
       ? adapter.history(request, prefs.period)
       : undefined;
   const chartInstrument =
@@ -173,11 +180,11 @@ export function MarketTerminal({
     requestId,
     cryptoMarket,
     prefs.period,
-    !trading && !!quoted && studiesEnabled,
+    chartActive && !!quoted && studiesEnabled,
     studyRequest,
   );
   const history = published?.history ?? primaryHistory;
-  const gexControl = !trading && !renderPanels;
+  const gexControl = chartActive && !renderPanels;
   const gexInstrument =
     gexControl &&
     gexEnabled &&
@@ -193,7 +200,7 @@ export function MarketTerminal({
   const benchmark = adapter.instruments.find(
     ({ id }) => id === 'SPY.ARCA' && id !== requestId,
   );
-  const benchmarkEnabled = !trading && compare && !!quoted && !!benchmark;
+  const benchmarkEnabled = chartActive && compare && !!quoted && !!benchmark;
   const benchmarkResult = usePublishedHistory(
     adapter,
     benchmark?.id ?? '',
@@ -225,7 +232,7 @@ export function MarketTerminal({
     chartInstrument?.currency ?? '',
     history?.bars,
     prefs.period,
-    !trading && !!web && !!chartInstrument,
+    chartActive && !!web && !!chartInstrument,
   );
   const book = selected?.kind === 'l1-only' ? undefined : quoted?.book;
   const depth = useMarketDepth(book?.availableFrom ? book : undefined);
@@ -247,7 +254,7 @@ export function MarketTerminal({
       ? history?.indicators
       : undefined;
 
-  const period = trading ? null : prefs.period;
+  const period = chartActive ? prefs.period : null;
   useEffect(() => {
     if (!requestId) return;
     return adapter.watch?.(
@@ -280,9 +287,9 @@ export function MarketTerminal({
   }, [drawer]);
 
   useEffect(() => {
-    if (instrument !== undefined && requestId === instrument && !trading)
+    if (instrument !== undefined && requestId === instrument && chartActive)
       chartPanel.current?.focus();
-  }, [instrument, requestId, trading]);
+  }, [instrument, requestId, chartActive]);
 
   function closeDrawer() {
     if (dialogRef.current?.open) dialogRef.current.close();
@@ -469,10 +476,10 @@ export function MarketTerminal({
   const centre = (
     <div className="market-centre">
       <section
-        aria-label={trading ? '市场选择' : '主 K 线与成交量'}
+        aria-label={chartActive ? '主 K 线与成交量' : '市场选择'}
         className="market-panel"
-        id={trading ? undefined : 'market-chart'}
-        tabIndex={trading ? undefined : -1}
+        id={chartActive ? 'market-chart' : undefined}
+        tabIndex={chartActive ? -1 : undefined}
         ref={chartPanel}
       >
         <header className="market-chart-header">
@@ -494,7 +501,7 @@ export function MarketTerminal({
                   {quoted.currency}
                 </p>
               )}
-              {!trading &&
+              {chartActive &&
                 selected.currency === 'USD' &&
                 (selected.kind === 'nasdaq' || selected.kind === 'l1-only') &&
                 coverage?.(selected.id)}
@@ -517,11 +524,44 @@ export function MarketTerminal({
               ))}
             </div>
             <div className="market-chart-source">
+              {trading && (
+                <div
+                  className="market-trading-layout-toggle"
+                  role="group"
+                  aria-label="交易看盘布局"
+                >
+                  <button
+                    type="button"
+                    className="market-control"
+                    aria-pressed={!showTradingChart}
+                    onClick={() => setShowTradingChart(false)}
+                  >
+                    纯盘口逐笔
+                  </button>
+                  <button
+                    type="button"
+                    className="market-control"
+                    aria-pressed={showTradingChart}
+                    onClick={() => setShowTradingChart(true)}
+                  >
+                    K 线+盘口+逐笔
+                  </button>
+                </div>
+              )}
               <DataBadges
                 fixture={!!adapter.fixture || quoted?.fixture}
                 replay={quoted?.replay}
                 delay={quoted?.delay}
               />
+              <button
+                type="button"
+                className="market-control market-desktop-meta-toggle"
+                aria-expanded={desktopMetaOpen}
+                aria-controls={detailsId}
+                onClick={() => setDesktopMetaOpen((prev) => !prev)}
+              >
+                {desktopMetaOpen ? '收起元数据' : '展开元数据'}
+              </button>
               <button
                 type="button"
                 className="market-control market-details-toggle"
@@ -537,12 +577,13 @@ export function MarketTerminal({
             id={detailsId}
             className="market-chart-details"
             data-expanded={showDetails}
+            data-desktop-collapsed={!desktopMetaOpen || undefined}
           >
             <div className="market-chart-toolbar">
               <p className="market-instrument-description">
                 {selected.name} · {selected.product}
               </p>
-              {!trading && <DataClassLabel kind="price-volume" />}
+              {chartActive && <DataClassLabel kind="price-volume" />}
               <label className="market-field-label">
                 时间显示
                 <select
@@ -594,7 +635,7 @@ export function MarketTerminal({
                     )}
                 </>
               )}
-              {!trading && (
+              {chartActive && (
                 <label className="market-field-label">
                   指标
                   <select
@@ -673,7 +714,7 @@ export function MarketTerminal({
               </div>
             )}
           </div>
-          {!trading && (
+          {chartActive && (
             <div className="market-chart-toolbar">
               <div
                 role="group"
@@ -719,84 +760,86 @@ export function MarketTerminal({
               </div>
               <details className="market-chart-tools">
                 <summary>叠加与标记</summary>
-                <label className="market-field-label">
-                  <input
-                    type="checkbox"
-                    checked={technical}
-                    disabled={!presetsFit}
-                    onChange={(event) => showTechnical(event.target.checked)}
-                  />
-                  均线、布林带、VWAP、RSI 与 MACD
-                </label>
-                {!presetsFit && (
-                  <p role="status">移除部分自定义指标后可开启此组预设</p>
-                )}
-                {adapter.readIndicatorCatalog &&
-                  (!web || web.catalog === 'ready') && (
-                    <ChartStudyTools
-                      readCatalog={adapter.readIndicatorCatalog}
-                      presets={technical}
-                      selected={customStudies}
-                      onChange={setCustomStudies}
-                    />
-                  )}
-                <label className="market-field-label">
-                  <input
-                    type="checkbox"
-                    checked={compare && !!benchmark}
-                    disabled={!benchmark}
-                    onChange={(event) => showComparison(event.target.checked)}
-                  />
-                  基准 SPY（左轴）
-                </label>
-                {gexControl && (
+                <div className="market-chart-tools-popover">
                   <label className="market-field-label">
                     <input
                       type="checkbox"
-                      checked={gexEnabled}
-                      onChange={(event) => showGex(event.target.checked)}
+                      checked={technical}
+                      disabled={!presetsFit}
+                      onChange={(event) => showTechnical(event.target.checked)}
                     />
-                    叠加 GEX 关键位
+                    均线、布林带、VWAP、RSI 与 MACD
                   </label>
-                )}
-                {web && (
-                  <form
-                    className="market-chart-job"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      setJobId(jobInput.trim());
-                    }}
-                  >
-                    <label className="market-field-label">
-                      已有回测作业 ID
-                      <input
-                        value={jobInput}
-                        onChange={(event) => setJobInput(event.target.value)}
+                  {!presetsFit && (
+                    <p role="status">移除部分自定义指标后可开启此组预设</p>
+                  )}
+                  {adapter.readIndicatorCatalog &&
+                    (!web || web.catalog === 'ready') && (
+                      <ChartStudyTools
+                        readCatalog={adapter.readIndicatorCatalog}
+                        presets={technical}
+                        selected={customStudies}
+                        onChange={setCustomStudies}
                       />
-                    </label>
-                    <button
-                      type="submit"
-                      className="market-control"
-                      disabled={!jobInput.trim()}
-                    >
-                      读取成交
-                    </button>
-                    {jobId && (
-                      <button
-                        type="button"
-                        className="market-control"
-                        onClick={() => setJobId('')}
-                      >
-                        清除标记
-                      </button>
                     )}
-                  </form>
-                )}
+                  <label className="market-field-label">
+                    <input
+                      type="checkbox"
+                      checked={compare && !!benchmark}
+                      disabled={!benchmark}
+                      onChange={(event) => showComparison(event.target.checked)}
+                    />
+                    基准 SPY（左轴）
+                  </label>
+                  {gexControl && (
+                    <label className="market-field-label">
+                      <input
+                        type="checkbox"
+                        checked={gexEnabled}
+                        onChange={(event) => showGex(event.target.checked)}
+                      />
+                      叠加 GEX 关键位
+                    </label>
+                  )}
+                  {web && (
+                    <form
+                      className="market-chart-job"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        setJobId(jobInput.trim());
+                      }}
+                    >
+                      <label className="market-field-label">
+                        已有回测作业 ID
+                        <input
+                          value={jobInput}
+                          onChange={(event) => setJobInput(event.target.value)}
+                        />
+                      </label>
+                      <button
+                        type="submit"
+                        className="market-control"
+                        disabled={!jobInput.trim()}
+                      >
+                        读取成交
+                      </button>
+                      {jobId && (
+                        <button
+                          type="button"
+                          className="market-control"
+                          onClick={() => setJobId('')}
+                        >
+                          清除标记
+                        </button>
+                      )}
+                    </form>
+                  )}
+                </div>
               </details>
             </div>
           )}
         </header>
-        {!trading && (
+        {chartActive && (
           <div className="market-chart-body">
             {gexControl && gexEnabled && (
               <p
@@ -895,7 +938,7 @@ export function MarketTerminal({
             )}
           </div>
         )}
-        {trading && !quoted && (
+        {!chartActive && !quoted && (
           <div className="market-chart-body">
             <Unavailable kind={unavailable ?? 'empty'} fixture={!web} />
           </div>

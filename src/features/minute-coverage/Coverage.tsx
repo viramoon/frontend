@@ -17,7 +17,9 @@ import type {
   RadarSourceWatermark,
   RadarWatermarksResponse,
 } from '../../api/generated/types.gen';
+import { CausalLineageBar } from '../../components/CausalLineageBar';
 import { UtcTime } from '../../components/OperationsStates';
+import { SymbolBadge } from '../../components/SymbolBadge';
 import {
   asOf,
   formatDueMs,
@@ -398,7 +400,9 @@ export function Coverage({
             <span className="mc-badge">{replay ? '合成回放' : source}</span>
           </div>
           <p className="mc-selected">
-            <strong>{name}</strong> · {q.start} 至 {q.end}
+            <strong>{name}</strong>{' '}
+            <SymbolBadge instrument={q.symbol} replay={replay} menuOnly /> ·{' '}
+            {q.start} 至 {q.end}
           </p>
         </div>
         <nav aria-label="关联行情">
@@ -407,6 +411,30 @@ export function Coverage({
           <Link to={radar}>市场雷达 ↗</Link>
         </nav>
       </header>
+      <CausalLineageBar
+        ariaLabel="数据采集供给链"
+        chainName="数据采集供给链"
+        upstream={{
+          stageLabel: '上游输入 / 来源',
+          title: replay ? '合成回放样本源' : source,
+          detail: '外部源与三级水位',
+          to: '/settings/integrations',
+        }}
+        focus={{
+          stageLabel: '当前聚焦对象',
+          title: `${name} · 分钟空洞与回执`,
+          detail: `${q.start} – ${q.end}`,
+        }}
+        downstream={{
+          stageLabel: '下游消费 / 去向',
+          title: '市场雷达与策略回测',
+          to: radar,
+          links: [
+            { label: '系统恢复水位 ↗', to: '/system' },
+            { label: '活动告警 ↗', to: '/alerts' },
+          ],
+        }}
+      />
       <Controls
         key={'controls:' + scope}
         query={q}

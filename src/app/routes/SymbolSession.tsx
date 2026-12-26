@@ -13,6 +13,7 @@ import { SymbolActionsContext } from '../../components/symbolActions';
 import {
   isReplayInstrumentId,
   isStrategyWatchlist,
+  resolveCanonicalInstrument,
   watchlistMembers,
   type StrategyWatchlist,
 } from '../../domain/market/watchlist';
@@ -108,10 +109,13 @@ export function SymbolSession({
 
   function addToWatchlist(ids: readonly string[]) {
     return enqueue(async (owner) => {
+      const resolvedIds = ids.map((id) =>
+        resolveCanonicalInstrument(id, replay),
+      );
       if (!replay) {
         const result = await updateWatchlist(
           'default',
-          (current) => [...current, ...ids],
+          (current) => [...current, ...resolvedIds],
           owner,
         );
         if (!owner?.aborted) market?.refresh();
@@ -132,9 +136,9 @@ export function SymbolSession({
           .filter(({ kind }) => kind !== 'diagnostic')
           .map(({ id }) => id),
       );
-      if (ids.some((id) => !known.has(id)))
+      if (resolvedIds.some((id) => !known.has(id)))
         throw new Error('合成行情目录未提供该标的。');
-      writeReplayList('default', [...saved, ...ids]);
+      writeReplayList('default', [...saved, ...resolvedIds]);
     });
   }
 

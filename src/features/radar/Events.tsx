@@ -41,7 +41,7 @@ export function Signals({ page, link }: Props) {
               {page.signals.map((s) => (
                 <tr key={[s.symbol, s.signal, s.minute].join('/')}>
                   <td>
-                    <SymbolLink link={link} symbol={s.symbol} />
+                    <SymbolLink link={link} symbol={s.symbol} withMenu />
                   </td>
                   <td>{strategies[s.signal]}</td>
                   <td>{clock(s.minute)}</td>
@@ -71,7 +71,7 @@ export function Signals({ page, link }: Props) {
                 <b className={m.joined ? 'rd-up' : 'rd-down'}>
                   {m.joined ? '+ 入池' : '− 移出'}
                 </b>
-                <SymbolLink link={link} symbol={m.symbol} />
+                <SymbolLink link={link} symbol={m.symbol} withMenu />
                 <small>
                   {groups[m.group]}
                   {m.scan_hit && (
@@ -211,7 +211,7 @@ export function Review({ page, link }: Props) {
                 {rows.map((o) => (
                   <tr key={[o.symbol, o.minute, o.signal].join('/')}>
                     <td>
-                      <SymbolLink symbol={o.symbol} link={link} />
+                      <SymbolLink symbol={o.symbol} link={link} withMenu />
                     </td>
                     <td>{clock(o.minute)}</td>
                     <td>{strategies[o.signal]}</td>

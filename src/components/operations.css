@@ -131,3 +131,149 @@
 .operations-actions label.operations-checkbox input {
   accent-color: var(--accent);
 }
+.operations-header-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.9rem;
+  margin-bottom: 0.5rem;
+  min-width: 0;
+}
+.operations-header-row > :is(h1, h2) {
+  margin: 0;
+}
+.operations-nav-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.75rem;
+  min-width: 0;
+  font-size: 0.86rem;
+}
+.operations-nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem 0.58rem;
+  border: 1px solid var(--line);
+  border-radius: 0.38rem;
+  background: var(--surface-record);
+  color: var(--accent);
+  font-size: 0.84rem;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.operations-nav-link:hover,
+.operations-nav-link:focus-visible {
+  border-color: var(--gold-primordial);
+  background: var(--surface-raised);
+}
+.operations-view-switch {
+  display: inline-flex;
+  flex-wrap: wrap;
+  border: 1px solid var(--line);
+  border-radius: 0.38rem;
+  overflow: hidden;
+  background: var(--surface-recessed);
+}
+.operations-view-switch > button {
+  padding: 0.36rem 0.68rem;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+.operations-view-switch > button[aria-pressed='true'] {
+  background: var(--surface-record);
+  color: var(--gold-bright);
+  box-shadow: inset 0 -2px 0 var(--gold-primordial);
+}
+.operations-table-scroll {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--paper);
+}
+.operations-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+}
+.operations-table th,
+.operations-table td {
+  padding: 0.58rem 0.7rem;
+  border-bottom: 1px solid var(--line);
+  text-align: start;
+  vertical-align: top;
+}
+.operations-table thead th {
+  background: var(--surface-recessed);
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.operations-table tbody tr:last-child > :is(th, td) {
+  border-bottom: 0;
+}
+.operations-table time {
+  font-family: var(--mono);
+  font-size: 0.82em;
+}
+.operations-table-sub {
+  display: block;
+  margin-top: 0.2rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+.operations-inline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.38rem 0.55rem;
+}
+.operations-silence-popover {
+  margin-top: 0.3rem;
+}
+.operations-silence-popover > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.2rem 0.48rem;
+  border: 1px solid var(--line);
+  border-radius: 0.32rem;
+  background: var(--surface-record);
+  color: var(--accent);
+  font-size: 0.8rem;
+  cursor: pointer;
+  list-style: none;
+}
+.operations-silence-popover > summary::-webkit-details-marker {
+  display: none;
+}
+.operations-silence-popover[open] > summary {
+  border-color: var(--gold-primordial);
+  color: var(--gold-bright);
+}
+.operations-silence-popover-body {
+  margin-top: 0.4rem;
+  padding: 0.45rem 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+  background: var(--surface-raised);
+}
+.operations-rule-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.7rem;
+  margin-top: 0.55rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.83rem;
+}

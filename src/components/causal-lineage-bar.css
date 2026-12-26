@@ -1,0 +1,158 @@
+.causal-vein-shell {
+  margin-block: 0.65rem 0.9rem;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  background:
+    var(--gold-hairline) top / 100% 1px no-repeat,
+    var(--paper);
+}
+
+.causal-vein-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+  padding: 0.5rem 0.75rem;
+  min-width: 0;
+}
+
+.causal-vein-tag {
+  padding: 0.14rem 0.48rem;
+  border: 1px solid rgb(214 181 110 / 36%);
+  border-radius: 999px;
+  background: var(--gold-subtle);
+  color: var(--gold-bright);
+  font-size: 0.74rem;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.causal-vein-stages {
+  display: flex;
+  flex: 1 1 24rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+  min-width: 0;
+}
+
+.causal-stage {
+  display: grid;
+  gap: 0.1rem;
+  flex: 1 1 10rem;
+  min-width: 0;
+  padding: 0.28rem 0.5rem;
+  border: 1px solid var(--line-moon, rgb(184 210 236 / 16%));
+  border-radius: 0.4rem;
+  background: var(--surface-recessed);
+  overflow-wrap: anywhere;
+}
+
+.causal-stage[data-role='focus'] {
+  border-color: rgb(214 181 110 / 48%);
+  background: var(--surface-record);
+}
+
+.causal-stage > small {
+  color: var(--muted);
+  font-size: 0.7rem;
+}
+
+.causal-stage-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.45rem;
+  font-size: 0.82rem;
+  min-width: 0;
+}
+
+.causal-stage-main a {
+  color: var(--accent);
+}
+
+.causal-stage-main span {
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+
+.causal-mono {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.causal-stage-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.55rem;
+  margin-top: 0.12rem;
+  font-size: 0.76rem;
+}
+
+.causal-stage-links a {
+  color: var(--accent);
+}
+
+.causal-arrow {
+  color: var(--gold-primordial);
+  font-family: var(--mono);
+  font-size: 0.88rem;
+}
+
+.causal-vein-toggle {
+  padding: 0.32rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+  background: var(--surface-record);
+  color: var(--ink);
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition:
+    border-color var(--progressive-transition, 180ms ease),
+    background-color var(--progressive-transition, 180ms ease);
+}
+
+.causal-vein-toggle:hover,
+.causal-vein-toggle[aria-expanded='true'] {
+  border-color: var(--gold-primordial);
+  background: var(--surface-raised);
+}
+
+.causal-vein-deep {
+  padding: 0.65rem 0.75rem 0.8rem;
+  border-top: 1px solid var(--line);
+  background: var(--surface-recessed);
+  animation: causal-deep-enter var(--progressive-transition, 180ms ease);
+}
+
+@keyframes causal-deep-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 640px) {
+  .causal-arrow {
+    display: none;
+  }
+  .causal-vein-bar {
+    padding: 0.45rem 0.55rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .causal-vein-deep {
+    animation: none;
+  }
+  .causal-vein-toggle {
+    transition: none;
+  }
+}

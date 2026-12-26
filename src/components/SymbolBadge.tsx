@@ -1,25 +1,76 @@
-import { useContext, useEffect, useId, useRef, useState } from 'react';
+import {
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from 'react';
 import { createPortal } from 'react-dom';
-import { Link } from 'react-router-dom';
+import { Link, useInRouterContext, useLocation } from 'react-router-dom';
+import {
+  buildSymbolDestinationHref,
+  type SymbolDestination,
+} from '../domain/market/symbolNavigation';
 import {
   isInstrumentId,
+  isNavigableSymbol,
   isReplayInstrumentId,
+  resolveCanonicalInstrument,
 } from '../domain/market/watchlist';
 import { SymbolActionsContext } from './symbolActions';
 import './symbol-badge.css';
 
-export function SymbolBadge({
-  instrument,
-  label = instrument,
-  replay,
-  contractId,
-}: {
+const symbolMenuActions: readonly [
+  destination: SymbolDestination,
+  text: string,
+  ariaLabel?: string,
+][] = [
+  ['chart', 'K 线主面板'],
+  ['trading', '交易盯盘'],
+  ['radar', '市场雷达'],
+  ['coverage', '分钟空洞图'],
+  ['flow', '期权流水'],
+  ['exposure', 'GEX 敞口'],
+  ['heatmap', '期权热力图'],
+  ['interest', '0DTE 持仓对比'],
+  ['backtest', '配置策略回测', '准备回测'],
+  ['review', '写入复盘日志'],
+];
+
+export type SymbolBadgeProps = {
   instrument: string;
   label?: string;
   replay?: boolean;
   contractId?: number;
-}) {
+  menuOnly?: boolean;
+  primaryHref?: string;
+  primaryTitle?: string;
+  onPrimaryClick?: () => void;
+};
+
+export function SymbolBadge(props: SymbolBadgeProps) {
+  const inRouter = useInRouterContext();
+  if (!inRouter) {
+    return props.menuOnly ? null : (
+      <code>{props.label ?? props.instrument}</code>
+    );
+  }
+  return <RouterSymbolBadge {...props} />;
+}
+
+function RouterSymbolBadge({
+  instrument,
+  label = instrument,
+  replay,
+  contractId,
+  menuOnly = false,
+  primaryHref,
+  primaryTitle,
+  onPrimaryClick,
+}: SymbolBadgeProps) {
   const actions = useContext(SymbolActionsContext);
+  const location = useLocation();
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -29,7 +80,10 @@ export function SymbolBadge({
 
   useEffect(() => {
     if (!position) return;
-    menu.current?.querySelector('button')?.focus();
+    const firstItem = menu.current?.querySelector<HTMLElement>(
+      'button:not(:disabled), a[href]',
+    );
+    firstItem?.focus();
     const close = () => setPosition(undefined);
     const dismiss = (event: PointerEvent) => {
       if (
@@ -57,27 +111,50 @@ export function SymbolBadge({
     };
   }, [position]);
 
-  if (!actions || !(replay ? isReplayInstrumentId : isInstrumentId)(instrument))
-    return <code>{label}</code>;
-  const { href, addToWatchlist } = actions;
-  const hint = { replay, contractId };
+  const effectiveReplay = Boolean(
+    replay || new URLSearchParams(location.search).get('market') === 'replay',
+  );
+  if (!isNavigableSymbol(instrument, effectiveReplay)) {
+    return menuOnly ? null : <code>{label}</code>;
+  }
+
+  const hint = { replay: effectiveReplay, contractId };
+  const href = (destination: SymbolDestination) =>
+    actions
+      ? actions.href(destination, instrument, hint)
+      : buildSymbolDestinationHref(
+          destination,
+          instrument,
+          location.search,
+          hint,
+        );
+
+  const resolvedWatchlistId = resolveCanonicalInstrument(
+    instrument,
+    effectiveReplay,
+  );
+  const canWatchlist =
+    actions !== null &&
+    (effectiveReplay
+      ? isReplayInstrumentId(resolvedWatchlistId)
+      : isInstrumentId(resolvedWatchlistId));
 
   function open() {
     const bounds = trigger.current?.getBoundingClientRect();
     if (!bounds) return;
     setMessage('');
     setPosition({
-      left: Math.max(8, Math.min(bounds.left, window.innerWidth - 218)),
-      top: Math.max(8, Math.min(bounds.bottom + 4, window.innerHeight - 262)),
+      left: Math.max(8, Math.min(bounds.left, window.innerWidth - 236)),
+      top: Math.max(8, Math.min(bounds.bottom + 4, window.innerHeight - 380)),
     });
   }
 
   async function save() {
-    if (pending) return;
+    if (pending || !actions || !canWatchlist) return;
     setPending(true);
     setMessage('');
     try {
-      await addToWatchlist([instrument]);
+      await actions.addToWatchlist([resolvedWatchlistId]);
       setMessage('已加入默认自选。');
     } catch (error) {
       setMessage(error instanceof Error ? error.message : '暂时无法更新自选。');
@@ -86,24 +163,76 @@ export function SymbolBadge({
     }
   }
 
+  function handleMenuKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (
+      event.key !== 'ArrowDown' &&
+      event.key !== 'ArrowUp' &&
+      event.key !== 'Home' &&
+      event.key !== 'End'
+    ) {
+      return;
+    }
+    const items = Array.from(
+      menu.current?.querySelectorAll<HTMLElement>(
+        'button:not(:disabled), a[href]',
+      ) ?? [],
+    );
+    if (!items.length) return;
+    event.preventDefault();
+    const currentIndex = items.indexOf(document.activeElement as HTMLElement);
+    if (event.key === 'Home') {
+      items[0]?.focus();
+    } else if (event.key === 'End') {
+      items[items.length - 1]?.focus();
+    } else if (event.key === 'ArrowDown') {
+      const next = currentIndex < 0 ? 0 : (currentIndex + 1) % items.length;
+      items[next]?.focus();
+    } else {
+      const prev =
+        currentIndex <= 0
+          ? items.length - 1
+          : (currentIndex - 1) % items.length;
+      items[prev]?.focus();
+    }
+  }
+
   return (
     <span
-      className="symbol-badge"
+      className={
+        menuOnly ? 'symbol-badge symbol-badge--menu-only' : 'symbol-badge'
+      }
       onContextMenu={(event) => {
         event.preventDefault();
         event.stopPropagation();
         open();
       }}
     >
-      <Link
-        to={href('chart', instrument, hint)}
-        onClick={(event) => event.stopPropagation()}
-      >
-        {label}
-      </Link>
+      {!menuOnly &&
+        (onPrimaryClick ? (
+          <button
+            type="button"
+            className="symbol-badge-primary"
+            title={primaryTitle}
+            onClick={(event) => {
+              event.stopPropagation();
+              onPrimaryClick();
+            }}
+          >
+            {label}
+          </button>
+        ) : (
+          <Link
+            to={primaryHref ?? href('chart')}
+            title={primaryTitle}
+            onClick={(event) => event.stopPropagation()}
+          >
+            {label}
+          </Link>
+        ))}
       <button
         ref={trigger}
         type="button"
+        className="symbol-badge-trigger"
         aria-label={`${label} 快捷操作`}
         aria-expanded={!!position}
         aria-controls={position ? id : undefined}
@@ -123,26 +252,28 @@ export function SymbolBadge({
             className="symbol-menu"
             style={position}
             aria-label={`${label} 快捷操作`}
+            onKeyDown={handleMenuKeyDown}
             onClick={(event) => event.stopPropagation()}
           >
-            <button
-              type="button"
-              disabled={pending}
-              onClick={() => void save()}
-            >
-              加入默认自选
-            </button>
-            {(
-              [
-                ['flow', '查看期权流水'],
-                ['exposure', '查看 GEX 敞口'],
-                ['interest', '查看 0DTE 持仓量'],
-                ['backtest', '准备回测'],
-              ] as const
-            ).map(([destination, text]) => (
+            {actions && (
+              <button
+                type="button"
+                disabled={pending || !canWatchlist}
+                title={
+                  canWatchlist
+                    ? undefined
+                    : '该裸代码缺少场所映射，暂无法直接加入自选'
+                }
+                onClick={() => void save()}
+              >
+                加入默认自选
+              </button>
+            )}
+            {symbolMenuActions.map(([destination, text, ariaLabel]) => (
               <Link
                 key={destination}
-                to={href(destination, instrument, hint)}
+                to={href(destination)}
+                aria-label={ariaLabel}
                 onClick={() => setPosition(undefined)}
               >
                 {text}

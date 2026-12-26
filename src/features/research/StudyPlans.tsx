@@ -27,6 +27,7 @@ import {
 import { ResearchCapacityPanel } from './ResearchCapacityPanel';
 import { Evidence } from './StudyEvidence';
 import { driveLabel, DriveTaskDetails } from './DriveTaskDetails';
+import { parseObjectRefParams } from '../../domain/research/lineage';
 import type { ResearchAdapter } from '../../domain/research/adapter';
 import './study-plans.css';
 
@@ -393,6 +394,21 @@ function PrivateStudies({
   const card = sources.data?.cards?.find(
     (c) => requested && sameCard(c, requested.card),
   );
+  const urlObjectRef = parseObjectRefParams(searchParams);
+  const urlMatchedItem =
+    !directed && !selected && urlObjectRef
+      ? matching.find(({ id, row: x }) => {
+          const cleanDigest = urlObjectRef.digest.replace(/^sha256:/i, '');
+          const cleanVersion = urlObjectRef.version.replace(/^v/i, '');
+          return (
+            id === cleanDigest ||
+            (Boolean(cleanDigest) && x.plan.digest === cleanDigest) ||
+            (x.plan.spec.research_id === urlObjectRef.id &&
+              String(x.plan.spec.version) === cleanVersion) ||
+            x.plan.spec.research_id === urlObjectRef.id
+          );
+        })
+      : undefined;
   const active = directed
     ? items.find(
         ({ row }) =>
@@ -407,7 +423,7 @@ function PrivateStudies({
       )
     : selected
       ? matching.find((item) => item.id === selected)
-      : matching[0];
+      : (urlMatchedItem ?? matching[0]);
   // The list may be reordered by the next poll. Keep even the initial
   // detail bound to its identity until the user picks a different record.
   // Pin before paint. A deferred update can recreate a removed query

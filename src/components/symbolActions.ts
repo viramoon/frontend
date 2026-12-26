@@ -1,18 +1,11 @@
 import { createContext, useContext } from 'react';
+import type {
+  SymbolDestination,
+  SymbolHint,
+} from '../domain/market/symbolNavigation';
 import type { StrategyWatchlist } from '../domain/market/watchlist';
 
-export type SymbolDestination =
-  | 'chart'
-  | 'flow'
-  | 'exposure'
-  | 'interest'
-  | 'backtest';
-export type SymbolHint = {
-  replay?: boolean;
-  contractId?: number;
-  underlyingConId?: number;
-  expiry?: string;
-};
+export type { SymbolDestination, SymbolHint };
 
 type SymbolActions = {
   href(

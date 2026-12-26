@@ -1,10 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { requestStatus } from '../../api/adminWeb';
 import { readResearchLibrarySummary } from '../../api/researchLineageWeb';
 import { ResearchLineageView } from '../../components/ResearchLineageView';
-import { parseObjectRefParams } from '../../domain/research/lineage';
+import {
+  objectRefHref,
+  parseObjectRefParams,
+} from '../../domain/research/lineage';
 import { useResearchLineage } from '../../hooks/useResearchLineage';
 
 export function LibrarySummaryPanel({
@@ -102,31 +105,60 @@ export function LibrarySummaryPanel({
                 </dl>
                 {summaryQuery.data.cards.length > 0 && (
                   <div className="lineage-grid">
-                    {summaryQuery.data.cards.map((card) => (
-                      <article key={card.cardDigest} className="lineage-card">
-                        <h4>
-                          研究卡 · {card.researchId} · v{card.version}（
-                          {card.studyReady ? '可发起研究' : '仅阅读核对'}）
-                        </h4>
-                        <p>{card.hypothesis}</p>
-                        <p className="lineage-code">
-                          模板 {card.template} · 摘要 {card.cardDigest}
-                        </p>
-                        <div className="lineage-links">
-                          {[...card.documents, ...card.tables].map(
-                            (entryId) => (
-                              <button
-                                key={entryId}
-                                type="button"
-                                onClick={() => onOpenEntry(entryId)}
-                              >
-                                定位条目 {entryId}
-                              </button>
-                            ),
-                          )}
-                        </div>
-                      </article>
-                    ))}
+                    {summaryQuery.data.cards.map((card) => {
+                      const cardRef = {
+                        kind: 'library_card',
+                        id: card.researchId,
+                        version: String(card.version),
+                        digest: card.cardDigest.startsWith('sha256:')
+                          ? card.cardDigest
+                          : `sha256:${card.cardDigest}`,
+                      };
+                      const studyPlanHref = objectRefHref(
+                        {
+                          kind: 'study_plan',
+                          id: card.researchId,
+                          version: `v${card.version}`,
+                          digest: '',
+                        },
+                        'strategies',
+                      );
+                      return (
+                        <article key={card.cardDigest} className="lineage-card">
+                          <h4>
+                            研究卡 · {card.researchId} · v{card.version}（
+                            {card.studyReady ? '可发起研究' : '仅阅读核对'}）
+                          </h4>
+                          <p>{card.hypothesis}</p>
+                          <p className="lineage-code">
+                            模板 {card.template} · 摘要 {card.cardDigest}
+                          </p>
+                          <div className="lineage-links">
+                            {[...card.documents, ...card.tables].map(
+                              (entryId) => (
+                                <button
+                                  key={entryId}
+                                  type="button"
+                                  onClick={() => onOpenEntry(entryId)}
+                                >
+                                  定位条目 {entryId}
+                                </button>
+                              ),
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                lineage.onSelectRef(cardRef);
+                                if (!lineage.open) lineage.onToggle(true);
+                              }}
+                            >
+                              查看卡片血缘
+                            </button>
+                            <Link to={studyPlanHref}>跳至研究计划 ↗</Link>
+                          </div>
+                        </article>
+                      );
+                    })}
                   </div>
                 )}
               </>

@@ -1,4 +1,5 @@
 import { Fragment, type FormEvent, type ReactNode } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { closeAdminSession, openAdminSession } from '../../api/adminWeb';
 import { useAdminProduct } from '../../hooks/useAdminProduct';
 import type { Product } from '../../api/generated/types.gen';
@@ -7,6 +8,32 @@ import {
   OperationsReadState,
   useOperation,
 } from '../../components/OperationsStates';
+
+function replayGuidanceHref(
+  pathname: string,
+  search: string,
+  product: Product,
+): string {
+  const params = new URLSearchParams(search);
+  if (product === 'restricted_market_data') {
+    params.set('market', 'replay');
+    return `${pathname}?${params.toString()}`;
+  }
+  if (product === 'portfolio') {
+    params.set('portfolio', 'replay');
+    return `${pathname}?${params.toString()}`;
+  }
+  if (
+    product === 'strategy_research' &&
+    /^\/(?:strategies|factors|backtests)(?:\/|$)/i.test(pathname) &&
+    params.get('library') !== 'studies' &&
+    params.get('library') !== 'paper'
+  ) {
+    params.set('research', 'replay');
+    return `${pathname}?${params.toString()}`;
+  }
+  return '/dashboard?market=replay';
+}
 
 export function AdminProductAccess({
   title,
@@ -22,6 +49,7 @@ export function AdminProductAccess({
   heading?: 'h1' | 'h2';
 }) {
   const access = useAdminProduct(product);
+  const location = useLocation();
   const { pending, error, message, run } = useOperation();
 
   function login(event: FormEvent<HTMLFormElement>) {
@@ -57,6 +85,12 @@ export function AdminProductAccess({
       );
     if (deniedFallback) return deniedFallback;
   }
+  const onSystemPage = location.pathname === '/system';
+  const replayHref = replayGuidanceHref(
+    location.pathname,
+    location.search,
+    product,
+  );
   return (
     <section
       className="operations-page"
@@ -117,6 +151,10 @@ export function AdminProductAccess({
             </p>
           )}
           <div role="status">{pending ? '正在建立会话…' : message}</div>
+          <div className="operations-rule-links">
+            {!onSystemPage && <Link to="/system">查看系统与源水位 ↗</Link>}
+            <Link to={replayHref}>切合成回放预览 ↗</Link>
+          </div>
         </div>
       )}
     </section>

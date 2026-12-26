@@ -1,5 +1,6 @@
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import type {
   EntityAccountDetail,
   EntityAccountView,
@@ -14,6 +15,8 @@ import {
   submitStopNewOrders,
   type SubaccountControlError,
 } from '../../api/subaccountsWeb';
+import { StrategyRefCapsule } from '../../components/EntityPopover';
+import { SymbolBadge } from '../../components/SymbolBadge';
 import { DataState } from '../../components/TerminalStates';
 import { OperationError } from '../../domain/operations';
 import {
@@ -306,8 +309,10 @@ function readStoredPresets(): SavedViewingPreset[] {
 
 export function TwoTierPreOrderRisk({
   initialAccount,
+  initialSubaccount,
 }: {
   initialAccount?: string;
+  initialSubaccount?: string;
 }) {
   const queryClient = useQueryClient();
   const overviewQuery = useQuery({
@@ -345,7 +350,7 @@ export function TwoTierPreOrderRisk({
   // Independent viewing target state for 5-bucket attribution & open/close/block trace
   const [viewTarget, setViewTarget] = useState<ViewingTargetSpec>({
     entityId: initialAccount ?? '',
-    subAccountId: '',
+    subAccountId: initialSubaccount ?? '',
     strategyVersion: '',
     symbol: '',
     fromDate: '',
@@ -394,11 +399,21 @@ export function TwoTierPreOrderRisk({
 
   if (overviewQuery.data.state === 'disconnected' || entities.length === 0) {
     return (
-      <DataState
-        kind="empty"
-        title="暂无已配置事前风控的实体账户"
-        detail="接入实体账户并绑定父子风控规则后，剩余预算、支配核验与拦截审计将展示在此。"
-      />
+      <div className="risk-panel">
+        <DataState
+          kind="empty"
+          title="暂无已配置事前风控的实体账户"
+          detail="接入实体账户并绑定父子风控规则后，剩余预算、支配核验与拦截审计将展示在此。"
+        />
+        <div className="risk-actions">
+          <Link to="/portfolio?portfolio=subaccounts">
+            前往虚拟子账户分配与绑定 ↗
+          </Link>
+          <Link to="/portfolio?portfolio=replay&view=subaccounts">
+            切合成回放预览 ↗
+          </Link>
+        </div>
+      </div>
     );
   }
 
@@ -493,11 +508,18 @@ export function TwoTierPreOrderRisk({
                     riskEntity.environment}{' '}
                   · {riskEntity.currency}）
                 </h3>
-                <span className="risk-number">
-                  {riskEntity.risk_profile
-                    ? `${riskEntity.risk_profile.risk_profile_id}@v${riskEntity.risk_profile.version} · 摘要 ${riskEntity.risk_profile.digest.slice(0, 16)}`
-                    : '未绑定父级风控'}
-                </span>
+                <div className="risk-actions">
+                  <span className="risk-number">
+                    {riskEntity.risk_profile
+                      ? `${riskEntity.risk_profile.risk_profile_id}@v${riskEntity.risk_profile.version} · 摘要 ${riskEntity.risk_profile.digest.slice(0, 16)}`
+                      : '未绑定父级风控'}
+                  </span>
+                  <Link
+                    to={`/portfolio?portfolio=subaccounts&account=${encodeURIComponent(riskEntity.account_id)}&tab=bind`}
+                  >
+                    调整父级风控 ↗
+                  </Link>
+                </div>
               </div>
               <p className="risk-note">
                 执行状态：
@@ -544,13 +566,28 @@ export function TwoTierPreOrderRisk({
                       <div className="risk-row">
                         <h4>
                           子级虚拟子账户：{sub.sub_account_id} · 策略{' '}
-                          {sub.strategy_version_ref ?? '未绑定'}
+                          {sub.strategy_version_ref ? (
+                            <StrategyRefCapsule
+                              strategyRef={sub.strategy_version_ref}
+                              accountId={riskEntity.account_id}
+                              subAccountId={sub.sub_account_id}
+                            />
+                          ) : (
+                            '未绑定'
+                          )}
                         </h4>
-                        <span className="risk-number">
-                          {sub.risk_profile
-                            ? `${sub.risk_profile.risk_profile_id}@v${sub.risk_profile.version} · 摘要 ${sub.risk_profile.digest.slice(0, 16)}`
-                            : '继承父级约束'}
-                        </span>
+                        <div className="risk-actions">
+                          <span className="risk-number">
+                            {sub.risk_profile
+                              ? `${sub.risk_profile.risk_profile_id}@v${sub.risk_profile.version} · 摘要 ${sub.risk_profile.digest.slice(0, 16)}`
+                              : '继承父级约束'}
+                          </span>
+                          <Link
+                            to={`/portfolio?portfolio=subaccounts&account=${encodeURIComponent(riskEntity.account_id)}&subaccount=${encodeURIComponent(sub.sub_account_id)}&tab=bind`}
+                          >
+                            调整绑定与风控 ↗
+                          </Link>
+                        </div>
                       </div>
                       <p className="risk-note">
                         分配本金 {sub.allocated_capital} {riskEntity.currency} ·
@@ -617,16 +654,30 @@ export function TwoTierPreOrderRisk({
                   const iso = new Date(
                     Number(BigInt(entry.at_ns) / 1_000_000n),
                   ).toISOString();
+                  const adjustHref =
+                    '/portfolio?portfolio=subaccounts' +
+                    (riskEntity?.account_id
+                      ? '&account=' + encodeURIComponent(riskEntity.account_id)
+                      : '') +
+                    (entry.sub_account_id
+                      ? '&subaccount=' +
+                        encodeURIComponent(entry.sub_account_id)
+                      : '') +
+                    '&tab=bind';
                   return (
                     <tr key={`${entry.tracking_id ?? idx}-${entry.at_ns}`}>
                       <td className="risk-number">
                         {iso.slice(0, 19).replace('T', ' ')}
                       </td>
                       <td>{entry.source}</td>
-                      <td>{entry.sub_account_id}</td>
+                      <td>
+                        <span>{entry.sub_account_id}</span>{' '}
+                        <Link to={adjustHref}>调整风控 ↗</Link>
+                      </td>
                       <td className="risk-number">{ruleVer}</td>
                       <td>
-                        {entry.side} {entry.quantity} {entry.symbol}（
+                        {entry.side} {entry.quantity}{' '}
+                        <SymbolBadge instrument={entry.symbol} />（
                         {entry.decision}）
                       </td>
                       <td>{entry.reason}</td>
@@ -901,7 +952,8 @@ export function TwoTierPreOrderRisk({
             {activeTrace && (
               <div className="risk-tier-box" aria-label="风险页标注追溯详情">
                 <strong>
-                  追溯详情：{activeTrace.kindLabel} · {activeTrace.symbol} ·{' '}
+                  追溯详情：{activeTrace.kindLabel} ·{' '}
+                  <SymbolBadge instrument={activeTrace.symbol} /> ·{' '}
                   <code>{activeTrace.trackingId}</code>
                 </strong>
                 <p className="risk-note">

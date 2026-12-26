@@ -19,6 +19,7 @@ import {
   submitStopNewOrders,
   type SubaccountControlError,
 } from '../../api/subaccountsWeb';
+import { SymbolBadge } from '../../components/SymbolBadge';
 import {
   ENVIRONMENT_LABELS,
   EXTERNAL_UNASSIGNED_KEY,
@@ -223,6 +224,16 @@ function AuthorizedTradingExecutionBar() {
           >
             {showTrace ? '收起归因与开平仓追溯' : '展开归因与开平仓追溯'}
           </button>
+          <Link
+            to={
+              '/portfolio/risk?view=preorder' +
+              (effectiveStopEntity
+                ? '&account=' + encodeURIComponent(effectiveStopEntity)
+                : '')
+            }
+          >
+            父子风控与拦截审计 ↗
+          </Link>
           <Link to="/portfolio?portfolio=subaccounts">账户与委托管控 ↗</Link>
         </div>
       </div>
@@ -473,6 +484,7 @@ function AuthorizedTradingExecutionBar() {
               {activeEvent && (
                 <p className="tr-exec-muted tr-exec-mono">
                   追溯 <code>{activeEvent.trackingId}</code> ·{' '}
+                  <SymbolBadge instrument={activeEvent.symbol} /> ·{' '}
                   {activeEvent.isoTime} · 规则 {activeEvent.riskRuleVersion} ·{' '}
                   {activeEvent.inputSummary} ·{' '}
                   {activeEvent.blockReason ?? activeEvent.pnlText}

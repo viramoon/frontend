@@ -1,6 +1,6 @@
 # 期权持仓量、流水与敞口
 
-`/options/flow` 与 `/options/exposure` 默认通过管理员会话读取 [W8/W9 接口](../../api/README.md#期权视图适配层)。期权链以标的 IBKR ConId 读取并按 `next_after_con_id` 翻页。流水以所选合约 ConId 和 UTC 半开区间查询观察与核验；链上的合约可填入流水表单。敞口使用 Instrument ID 和服务端情景，显示全部、0DTE 和后续到期的桶、覆盖、wall 和 flip。Nasdaq 场所深度按支持的股票代码查询。服务返回的十进制字段按原文本展示，缺失采集起点显示「未知」。
+`/options/flow` 与 `/options/exposure` 默认通过管理员会话读取 [W8/W9 接口](../../api/README.md#期权视图适配层)。期权链支持根据 URL `?instrument=`/`?symbol=` 自动关联常用标的 ConId 或一键点击常用标的胶囊（手工数字 `IBKR ConId` 收纳于可折叠高级区），并按 `next_after_con_id` 翻页；在流水页与敞口页均可直接点击期权链合约行选中 `con_id`，敞口页选中后提供一键「查看该合约期权流水 ↗」。流水以所选合约 ConId 和 UTC 半开区间查询观察与核验。敞口使用 Instrument ID 和服务端情景，显示全部、0DTE 和后续到期的桶、覆盖、wall 和 flip。场所深度（`VenueDepth`）除 8 只常用预设外，支持一键读取当前 URL 关联标的及输入任意有效股票代号查询。服务返回的十进制字段按原文本展示，缺失采集起点显示「未知」。
 
 ## 期权热力图
 

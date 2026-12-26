@@ -3,6 +3,7 @@ import { useId, useRef, useState, type ReactNode } from 'react';
 import { WebRequestError } from '../../api';
 import { validationDiagnostic } from '../../api/researchWeb';
 import { Link, useSearchParams } from 'react-router-dom';
+import { ObjectRefCapsule } from '../../components/EntityPopover';
 import { ResearchLineageView } from '../../components/ResearchLineageView';
 import {
   researchHref,
@@ -12,6 +13,12 @@ import {
   type ResearchAdapter,
   type Strategy,
 } from '../../domain/research/adapter';
+import {
+  parseDependencyObjectRef,
+  parseObjectRefParams,
+  subaccountPrepareBindHref,
+  type ObjectRefView,
+} from '../../domain/research/lineage';
 import { useResearchLineage } from '../../hooks/useResearchLineage';
 import { replayStrategyId } from './legacyStrategyLinks';
 import { StrategyCandidates } from './StrategyCandidates';
@@ -92,6 +99,7 @@ export function StrategyWorkbench({
 }) {
   const [search] = useSearchParams();
   const version = search.get('version');
+  const urlObjectRef = parseObjectRefParams(search);
   const paper =
     !routeId &&
     adapter.source === 'web' &&
@@ -144,7 +152,20 @@ export function StrategyWorkbench({
           />
         </div>
         {routeId && (
-          <Link to={researchHref('/strategies', search)}>返回策略</Link>
+          <div className="backtest-actions">
+            {selected && selected.kind !== 'research_only' && (
+              <Link
+                to={subaccountPrepareBindHref({
+                  strategyId: selected.id,
+                  version: selected.version,
+                  replay: adapter.source === 'fixture',
+                })}
+              >
+                去子账户准备绑定 ↗
+              </Link>
+            )}
+            <Link to={researchHref('/strategies', search)}>返回策略</Link>
+          </div>
         )}
       </header>
       {!routeId &&
@@ -259,6 +280,7 @@ export function StrategyWorkbench({
                   registered={catalog.data.filter(
                     (strategy) => strategy.kind === 'backtest',
                   )}
+                  urlObjectRef={urlObjectRef}
                   submission={submission}
                 />
                 <section
@@ -270,23 +292,46 @@ export function StrategyWorkbench({
                     <p className="job-note">暂无登记的策略版本。</p>
                   )}
                   <ul className="research-catalog">
-                    {catalog.data.map((strategy) => (
-                      <li key={versionKey(strategy)}>
-                        <div>
-                          <Link
-                            to={researchHref(versionHref(strategy), search)}
-                          >
-                            {strategy.title}
-                          </Link>
-                          <code>{versionKey(strategy)}</code>
-                        </div>
-                        <span className="job-status">
-                          {strategy.kind === 'research_only'
-                            ? '研究专用 · 只读'
-                            : '配置回测'}
-                        </span>
-                      </li>
-                    ))}
+                    {catalog.data.map((strategy) => {
+                      const focused = Boolean(
+                        urlObjectRef &&
+                          strategy.id === urlObjectRef.id &&
+                          strategy.version === urlObjectRef.version,
+                      );
+                      return (
+                        <li
+                          key={versionKey(strategy)}
+                          data-focused={focused || undefined}
+                        >
+                          <div>
+                            <Link
+                              to={researchHref(versionHref(strategy), search)}
+                            >
+                              {strategy.title}
+                            </Link>
+                            <code>{versionKey(strategy)}</code>
+                          </div>
+                          <div className="backtest-actions">
+                            {strategy.kind !== 'research_only' && (
+                              <Link
+                                to={subaccountPrepareBindHref({
+                                  strategyId: strategy.id,
+                                  version: strategy.version,
+                                  replay: adapter.source === 'fixture',
+                                })}
+                              >
+                                去子账户准备绑定 ↗
+                              </Link>
+                            )}
+                            <span className="job-status">
+                              {strategy.kind === 'research_only'
+                                ? '研究专用 · 只读'
+                                : '配置回测'}
+                            </span>
+                          </div>
+                        </li>
+                      );
+                    })}
                   </ul>
                 </section>
               </>
@@ -308,11 +353,13 @@ function CompileForm({
   adapter,
   registered,
   initial,
+  urlObjectRef,
   submission,
 }: {
   adapter: ResearchAdapter;
   registered: Strategy[];
   initial?: Strategy;
+  urlObjectRef?: ObjectRefView | null;
   submission: RunSubmission;
 }) {
   const [choice, setChoice] = useState('');
@@ -330,9 +377,17 @@ function CompileForm({
   const editorHelp = useId();
   const diagnosticsId = useId();
   const editor = useRef<HTMLTextAreaElement>(null);
+  const urlMatchedStrategy =
+    !choice && !initial && urlObjectRef
+      ? (registered.find(
+          (option) =>
+            option.id === urlObjectRef.id &&
+            option.version === urlObjectRef.version,
+        ) ?? registered.find((option) => option.id === urlObjectRef.id))
+      : undefined;
   const strategy = choice
     ? registered.find((option) => versionKey(option) === choice)
-    : registered[0];
+    : (urlMatchedStrategy ?? registered[0]);
   const examples = adapter.source === 'fixture' ? adapter.examples : undefined;
   const fixtureFile = strategy && examples?.forVersion(strategy);
   const errorFile = examples?.invalidYaml;
@@ -436,15 +491,31 @@ function CompileForm({
     }
   }
 
+  const stepState = registerMessage
+    ? 3
+    : compilation?.kind === 'compiled'
+      ? 2
+      : 1;
+
   return (
     <div className="research-stack">
       <section
         className="backtest-panel research-stack"
         aria-labelledby="strategy-compile-heading"
       >
-        <h2 id="strategy-compile-heading">
-          {initial?.title ?? '编译策略配置'}
-        </h2>
+        <div className="panel-heading research-panel-heading">
+          <h2 id="strategy-compile-heading">
+            {initial?.title ?? '编译策略配置'}
+          </h2>
+          <span className="job-note" aria-label="策略提交流程进度">
+            步骤 {stepState}/3 ·{' '}
+            {stepState === 1
+              ? '① 选择或编辑 YAML'
+              : stepState === 2
+                ? '② 已校验 SHA-256 预览'
+                : '③ 已登记版本并可发起回测'}
+          </span>
+        </div>
         <fieldset className="research-source-grid" disabled={compiling}>
           <form
             className="research-form"
@@ -640,7 +711,10 @@ function CompileForm({
       </section>
       {compilation?.kind === 'compiled' && (
         <>
-          <PlanPreview plan={compilation.plan} />
+          <PlanPreview
+            plan={compilation.plan}
+            replay={adapter.source === 'fixture'}
+          />
           {upload !== undefined && (
             <div className="backtest-actions">
               <button
@@ -672,7 +746,13 @@ function CompileForm({
   );
 }
 
-function PlanPreview({ plan }: { plan: CompiledPlan }) {
+function PlanPreview({
+  plan,
+  replay = false,
+}: {
+  plan: CompiledPlan;
+  replay?: boolean;
+}) {
   return (
     <section
       className="backtest-panel research-stack"
@@ -680,7 +760,19 @@ function PlanPreview({ plan }: { plan: CompiledPlan }) {
     >
       <div className="panel-heading research-panel-heading">
         <h2 id="plan-heading">编译预览</h2>
-        <span className="job-status succeeded">校验通过 · 模拟回测</span>
+        <div className="backtest-actions">
+          <Link
+            to={subaccountPrepareBindHref({
+              strategyId: plan.revision.id,
+              version: plan.revision.version,
+              digest: plan.revision.contentSha256,
+              replay,
+            })}
+          >
+            去子账户准备绑定 ↗
+          </Link>
+          <span className="job-status succeeded">校验通过 · 模拟回测</span>
+        </div>
       </div>
       <p>
         <strong>{plan.title}</strong> ·{' '}
@@ -742,11 +834,23 @@ function PlanPreview({ plan }: { plan: CompiledPlan }) {
         <div>
           <h3>锁定组件</h3>
           <ul className="research-rows">
-            {plan.dependencies.map(({ name, ref }) => (
-              <li key={name}>
-                {name} <code>{ref}</code>
-              </li>
-            ))}
+            {plan.dependencies.map(({ name, ref }) => {
+              const parsedDep = parseDependencyObjectRef(ref);
+              return (
+                <li key={name}>
+                  {name}{' '}
+                  {parsedDep ? (
+                    <ObjectRefCapsule
+                      objectRef={parsedDep}
+                      label={ref}
+                      replay={replay}
+                    />
+                  ) : (
+                    <code>{ref}</code>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </div>
         <div>

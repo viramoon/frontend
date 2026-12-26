@@ -1,5 +1,6 @@
 import { Fragment, useState } from 'react';
 import type { RadarAlert } from '../../api/generated/types.gen';
+import { SymbolBadge } from '../../components/SymbolBadge';
 import { exact, instant, kinds, sides, tone, type RadarLink } from './model';
 import { InterestLink, ScrollTable, SymbolLink } from './Common';
 
@@ -140,6 +141,7 @@ export function Prints({
                 <tr className="rd-extra">
                   <td colSpan={8}>
                     <div className="rd-pad rd-inline">
+                      <SymbolBadge instrument={a.symbol} />
                       <span>
                         报价年龄{' '}
                         {a.quote_age_ms == null
