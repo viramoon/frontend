@@ -138,6 +138,7 @@ export const states: Record<string, string> = {
   complete: '已覆盖',
   pending: '采集中',
   checked: '已复核',
+  settled_sparse: '已复核无成交稀疏日',
   partial: '部分返回',
   retry: '重试中',
   blocked: '已阻断',
@@ -149,6 +150,33 @@ export const states: Record<string, string> = {
   seed: '独立种子',
   archived: '已归档',
 };
+export const watermarkSources: Record<string, string> = {
+  ib: 'IBKR 行情',
+  options: 'ThetaData 期权',
+  tape: '成交流',
+  events: '宏观与财报',
+};
+export function isSettledSparse(day: CoverageDay) {
+  return day.state === 'settled_sparse' || day.receipt?.settled_sparse === true;
+}
+export function dayStateLabel(day: CoverageDay) {
+  return isSettledSparse(day)
+    ? states.settled_sparse
+    : (states[day.state] ?? '待核对');
+}
+export function isUnresolvedGapDay(day: CoverageDay) {
+  return !isSettledSparse(day) && /[nlwrxu]/.test(day.minutes);
+}
+export function formatDueMs(dueMs?: number | null) {
+  if (
+    dueMs === null ||
+    dueMs === undefined ||
+    !Number.isFinite(dueMs) ||
+    dueMs <= 0
+  )
+    return null;
+  return new Date(dueMs).toISOString().slice(0, 19).replace('T', ' ') + ' UTC';
+}
 export const reasons: Record<string, string> = {
   not_entitled: '行情权限不足',
   contract: '合约未确认',
@@ -243,6 +271,8 @@ export function hint(day: CoverageDay, code: string, option: boolean) {
   if (day.state === 'closed') return '休市日不计入应采分钟。';
   if (day.state === 'unlisted')
     return '名录中没有该日有效的标的，请核对上市日期、历史代码和名录版本。';
+  if (isSettledSparse(day))
+    return '已由多轮回补复核确认为无成交稀疏日，不计入可重试或受阻缺口。';
   switch (code) {
     case 'u':
       return option

@@ -3,6 +3,7 @@ import { useId, useRef, useState, type ReactNode } from 'react';
 import { WebRequestError } from '../../api';
 import { validationDiagnostic } from '../../api/researchWeb';
 import { Link, useSearchParams } from 'react-router-dom';
+import { ResearchLineageView } from '../../components/ResearchLineageView';
 import {
   researchHref,
   researchNetworkMode,
@@ -11,6 +12,7 @@ import {
   type ResearchAdapter,
   type Strategy,
 } from '../../domain/research/adapter';
+import { useResearchLineage } from '../../hooks/useResearchLineage';
 import { replayStrategyId } from './legacyStrategyLinks';
 import { StrategyCandidates } from './StrategyCandidates';
 import {
@@ -101,6 +103,11 @@ export function StrategyWorkbench({
     !routeId && adapter.source === 'web' && search.get('library') === 'studies'
       ? adapter.studies
       : undefined;
+  const lineage = useResearchLineage({
+    currentPage: 'strategies',
+    category: studies ? 'studies' : 'strategies',
+    enabled: adapter.source === 'web',
+  });
   const catalog = useQuery({
     enabled: !paper && !studies,
     networkMode: researchNetworkMode(adapter.source),
@@ -169,11 +176,18 @@ export function StrategyWorkbench({
           </nav>
         )}
       {studies ? (
-        <StudyPlans library={studies} factors={adapter.listFactors} />
+        <>
+          <StudyPlans library={studies} factors={adapter.listFactors} />
+          {adapter.source === 'web' && <ResearchLineageView {...lineage} />}
+        </>
       ) : paper ? (
-        <PaperStrategies library={paper} />
+        <>
+          <PaperStrategies library={paper} />
+          {adapter.source === 'web' && <ResearchLineageView {...lineage} />}
+        </>
       ) : (
         <>
+          {adapter.source === 'web' && <ResearchLineageView {...lineage} />}
           {catalog.isPending && <p role="status">正在读取策略目录…</p>}
           {catalog.isError && (
             <LoadFailure

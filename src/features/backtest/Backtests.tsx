@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { datasetsOptions, type Dataset, type JobStatus } from '../../api';
+import { ResearchLineageView } from '../../components/ResearchLineageView';
 import { SymbolBadge } from '../../components/SymbolBadge';
 import {
   isJobId,
@@ -9,6 +10,9 @@ import {
   readBacktestPage,
   type WebJob,
 } from '../../api/backtestsWeb';
+import { parseObjectRefParams } from '../../domain/research/lineage';
+import { useAdminProduct, useAdminSession } from '../../hooks/useAdminProduct';
+import { useResearchLineage } from '../../hooks/useResearchLineage';
 import { ResearchResult } from './ResearchResult';
 import { useSubmission } from './useSubmission';
 
@@ -46,6 +50,58 @@ function QueryFailure({ retry }: { retry: () => void }) {
         重新读取
       </button>
     </div>
+  );
+}
+
+function BacktestLineageSection() {
+  const [search] = useSearchParams();
+  const hasUrlRef = parseObjectRefParams(search) !== null;
+  const [requested, setRequested] = useState(false);
+  const wantOpen = requested || hasUrlRef;
+  const session = useAdminSession();
+  const check = useAdminProduct(
+    'strategy_research',
+    wantOpen && session?.products === undefined,
+  );
+  const granted =
+    session?.products !== undefined
+      ? session.products.includes('strategy_research')
+      : Boolean(check.data);
+  const lineage = useResearchLineage({
+    currentPage: 'backtests',
+    category: 'strategies',
+    enabled: wantOpen && granted,
+  });
+
+  if (wantOpen && !granted) {
+    return (
+      <section
+        className="backtest-panel lineage-shell"
+        aria-label="研究对象全血缘与期权叠加"
+      >
+        <div className="lineage-header">
+          <h3>跨页研究全血缘与点时期权叠加</h3>
+          <button type="button" onClick={() => setRequested(false)}>
+            收起血缘面板
+          </button>
+        </div>
+        <p role="status">
+          {check.isPending
+            ? '正在核对研究管理权限…'
+            : '研究对象全血缘需要 web 管理员研究会话（strategy_research）。'}
+        </p>
+      </section>
+    );
+  }
+  return (
+    <ResearchLineageView
+      {...lineage}
+      open={wantOpen && granted}
+      onToggle={(next) => {
+        setRequested(next);
+        lineage.onToggle(next);
+      }}
+    />
   );
 }
 
@@ -95,6 +151,7 @@ export function Backtests() {
           网络已断开。页面显示最近读取的数据，恢复连接后可刷新。
         </p>
       )}
+      <BacktestLineageSection />
       <div className="backtest-columns">
         <section className="backtest-panel" aria-labelledby="new-backtest">
           <h2 id="new-backtest">新建作业</h2>

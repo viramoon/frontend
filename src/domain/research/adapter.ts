@@ -103,10 +103,52 @@ export type FactorUniverseRanks = {
   rows: readonly FactorRankRow[];
 };
 
+export type FactorLeaderboardItem = {
+  rank: number;
+  title: string;
+  objectRef: {
+    kind: string;
+    id: string;
+    version: string;
+    digest: string;
+  };
+  reviewState: string;
+  tradable: boolean;
+  studyDigest: string;
+  rankIc: DecimalText;
+  icir: DecimalText;
+  netReturn: DecimalText;
+  grossReturn: DecimalText | null;
+  turnover: DecimalText;
+  maxPairwiseCorr: DecimalText | null;
+  coverageRatio: DecimalText | null;
+  datasetWindow: {
+    asOf: string;
+    barFrequency: string;
+    start: string;
+    end: string;
+    datasetRef?: {
+      kind: string;
+      id: string;
+      version: string;
+      digest: string;
+    } | null;
+  };
+  applicabilityBounds: {
+    assetScope: readonly string[];
+    horizonBars: number;
+    universeId: string;
+    minLiquidityNotional: DecimalText | null;
+    maxCapacityNotional: DecimalText | null;
+    regimeNotes: readonly string[];
+  };
+};
+
 export type FactorScreenerSnapshot = {
   asOf: string;
   freshness: FactorFreshness;
   universes: readonly FactorUniverseRanks[];
+  leaderboard?: readonly FactorLeaderboardItem[];
 };
 
 export type FactorReport = {

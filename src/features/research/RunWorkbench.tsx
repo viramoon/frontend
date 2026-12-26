@@ -6,6 +6,7 @@ import { requestStatus } from '../../api/adminWeb';
 import { backtestReviewSeries } from '../../api/backtestReview';
 import { BacktestReviewNotice } from '../../components/BacktestReviewNotice';
 import { BacktestSeriesCharts } from '../../components/BacktestSeriesCharts';
+import { ResearchLineageView } from '../../components/ResearchLineageView';
 import { SymbolBadge } from '../../components/SymbolBadge';
 import {
   researchHref,
@@ -15,6 +16,7 @@ import {
   type RunResult,
   type RunStatus,
 } from '../../domain/research/adapter';
+import { useResearchLineage } from '../../hooks/useResearchLineage';
 import {
   FixtureNotice,
   LoadFailure,
@@ -58,6 +60,11 @@ export function RunWorkbench({
   const id = search.get('run') || '';
   const [cursor, setCursor] = useState<string>();
   const [compared, setCompared] = useState<string[]>([]);
+  const lineage = useResearchLineage({
+    currentPage: 'backtests',
+    category: 'strategies',
+    enabled: adapter.source === 'web',
+  });
   const list = useQuery({
     networkMode: researchNetworkMode(adapter.source),
     gcTime: adapter.source === 'web' ? 0 : undefined,
@@ -106,6 +113,7 @@ export function RunWorkbench({
         </div>
         <Link to={researchHref('/strategies', search)}>选择策略</Link>
       </header>
+      {adapter.source === 'web' && <ResearchLineageView {...lineage} />}
       <div className="backtest-columns">
         <section
           className="backtest-panel research-stack"

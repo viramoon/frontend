@@ -18,7 +18,7 @@
 
 ## 因子筛选与排行
 
-`/factors?view=screener` 与定义评价共用版本目录。正式页面沿用 `strategy_research` 权限。当前 Web 因子接口发布定义和评价汇总，排行页显示「排行不可用」，等待可读取的最新横截面。切换筛选页不请求评价详情，也不触发研究、回测或决策计算。
+`/factors?view=screener` 与定义评价共用版本目录。正式页面沿用 `strategy_research` 权限，通过 `GET /api/v1/factors/screener` 读取已发布因子横截面综合排行（保留十进制精确 `rank_ic`、`icir`、`net_return`、`turnover`、`max_pairwise_corr`、`ObjectRef` 版本与摘要及审核状态）和对应标的池排行，并提供一键跳转至同页或跨页全血缘面板。切换筛选页不请求单版本评价详情，也不触发研究、回测或决策计算。
 
 `?research=replay` 下的[合成截面](fixtures/factorScreener.ts)演示标的池、排名和缺失字段。标的池的排名、百分位和涨跌均使用截面给出的读数。按列排序与最小成交额过滤使用精确十进制比较，保留原始小数文本。指定最小成交额时，成交额缺失的行不会匹配。排除陈旧行情时保留明确标为时效未知的行。移动端在表格内部横向滚动。
 

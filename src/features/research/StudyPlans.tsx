@@ -13,7 +13,7 @@ import {
 } from '../../api/studyCards';
 import { useResearchLibrary, libraryKey } from '../../hooks/useResearchLibrary';
 import { useStudyLink } from '../../hooks/useStudyLink';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { OperationError } from '../../domain/operations';
 import {
   acknowledged,
@@ -22,24 +22,32 @@ import {
   actionNames,
   computeModes,
   freshExample,
+  freshV4Example,
+  isV4Synthetic,
   methods,
   nextVersion,
   phaseNames,
+  specExpiresAt,
+  specMethod,
+  specTrials,
   studyStates,
   utc,
+  v4ExecutionVenues,
+  v4TaskTypes,
   type StudyLibrary,
   type StudyPlan,
   type StudyRow,
-  type StudySpec,
+  type AnyStudySpec,
   type StudyUpdate,
 } from '../../domain/research/studies';
+import { ResearchCapacityPanel } from './ResearchCapacityPanel';
 import { StudyEditor } from './StudyEditor';
 import { Evidence, Controls } from './StudyEvidence';
 import type { ResearchAdapter } from '../../domain/research/adapter';
 import './study-plans.css';
 
 type Target = StudyPlan | StudyUpdate;
-type Draft = { initial: StudySpec; base?: StudySpec };
+type Draft = { initial: AnyStudySpec; base?: AnyStudySpec };
 
 function denied(error: unknown) {
   if (error instanceof WebRequestError && error.code === 'study_not_permitted')
@@ -68,7 +76,7 @@ function message(error: unknown) {
       case 409:
         return '代号、版本或修订发生冲突，请先回读列表。';
       case 413:
-        return '请求过大，包含外层文档的 UTF-8 JSON 不能超过 16 KiB。';
+        return '请求过大，日线/事件声明不超过 16 KiB，research.v4 矩阵声明不超过 64 KiB。';
       case 422:
         return '计划未通过校验。请检查重复字段、有效期、快照、训练窗口、候选数量及计算要求。';
       case 429:
@@ -188,6 +196,10 @@ function PrivateStudies({
 }: Props & {
   revoke: () => void;
 }) {
+  const [searchParams] = useSearchParams();
+  const [capacityOpen, setCapacityOpen] = useState(
+    () => searchParams.get('capacity') === '1',
+  );
   const index = useQuery({
     queryKey: studyKey,
     gcTime: 0,
@@ -264,9 +276,15 @@ function PrivateStudies({
     ? linkedRow
     : (matching.find((x) => x.plan.digest === selected) ?? matching[0]);
   const associated = currentLibrary?.cards?.find(
-    (c) => row && matchesCard(c, row.plan.spec),
+    (c) =>
+      row &&
+      row.plan.spec.schema !== 'research.v4' &&
+      matchesCard(c, row.plan.spec),
   );
-  const restricted = !!row && !permitted(currentLibrary, row.plan.spec);
+  const restricted =
+    !!row &&
+    row.plan.spec.schema !== 'research.v4' &&
+    !permitted(currentLibrary, row.plan.spec);
   const locked = !!busy || index.isFetching;
   const blocked = locked || !!uncertain || !index.isSuccess;
   function setDraft(next?: Draft) {
@@ -280,7 +298,7 @@ function PrivateStudies({
       'study_not_permitted',
     );
   }
-  async function checkCard(s: StudySpec, signal: AbortSignal) {
+  async function checkCard(s: AnyStudySpec, signal: AbortSignal) {
     if (s.schema !== 'research.v3') return;
     const confirmed = await sources.refetch();
     signal.throwIfAborted();
@@ -363,7 +381,7 @@ function PrivateStudies({
     if (blocked) return;
     void once('正在提交并回读…', async (signal) => {
       if ('canonical' in target) {
-        checkExpiry(target.spec.expires_at);
+        checkExpiry(specExpiresAt(target.spec));
         await checkCard(target.spec, signal);
         await library.register(target, signal);
       } else {
@@ -373,7 +391,7 @@ function PrivateStudies({
           target.expected_revision !== row.revision
         )
           throw new InvalidStudyResponse();
-        const expiresAt = row.plan.spec.expires_at;
+        const expiresAt = specExpiresAt(row.plan.spec);
         checkExpiry(expiresAt, target.action);
         if (target.action === 'resume' || target.action === 'priority')
           await checkCard(row.plan.spec, signal);
@@ -383,13 +401,17 @@ function PrivateStudies({
       await readBack(target, signal);
     });
   }
-  function start(base?: StudySpec) {
+  function start(base?: AnyStudySpec) {
     clearFeedback();
     const example = freshExample(rows, Date.now());
     const initial = base
       ? { ...base, version: nextVersion(rows, base.research_id) }
       : example;
     setDraft({ initial, base });
+  }
+  function startMatrix() {
+    clearFeedback();
+    setDraft({ initial: freshV4Example(rows, Date.now()) });
   }
   const open = rows.filter(
     (x) =>
@@ -411,8 +433,22 @@ function PrivateStudies({
         </div>
         <div className="study-buttons">
           <Link to="/research-library">从研究卡创建</Link>
+          <button
+            type="button"
+            aria-expanded={capacityOpen}
+            onClick={() => setCapacityOpen((prev) => !prev)}
+          >
+            {capacityOpen ? '收起算力' : '算力面板'}
+          </button>
           <button type="button" onClick={refresh} disabled={locked}>
             {uncertain ? '回读确认' : '刷新列表'}
+          </button>
+          <button
+            type="button"
+            onClick={startMatrix}
+            disabled={blocked || !!draft}
+          >
+            矩阵/GPU 计划
           </button>
           <button
             type="button"
@@ -424,6 +460,7 @@ function PrivateStudies({
           </button>
         </div>
       </div>
+      {capacityOpen && <ResearchCapacityPanel />}
       {(busy || notice || index.isFetching) && (
         <p role="status" className="study-callout">
           {busy || (index.isFetching ? '正在读取研究计划…' : notice)}
@@ -546,36 +583,43 @@ function PrivateStudies({
                   </p>
                 )}
                 <ul>
-                  {matching.map((item) => (
-                    <li key={item.plan.digest}>
-                      <button
-                        type="button"
-                        disabled={locked || !!draft}
-                        aria-current={
-                          !draft && item === row ? 'true' : undefined
-                        }
-                        onClick={() => {
-                          dismiss(true);
-                          setSelected(item.plan.digest);
-                          clearFeedback();
-                        }}
-                      >
-                        <strong>{key(item)}</strong>
-                        <span>{label(item)}</span>
-                        <small>
-                          {methods[item.plan.spec.method]} ·{' '}
-                          {item.state === 'cancelled'
-                            ? '控制修订 ' + item.revision
-                            : item.progress
-                              ? item.progress.accepted.length +
-                                ' / ' +
-                                item.plan.spec.trials +
-                                ' 个已验收'
-                              : '无同步记录'}
-                        </small>
-                      </button>
-                    </li>
-                  ))}
+                  {matching.map((item) => {
+                    const spec = item.plan.spec;
+                    const methodText =
+                      spec.schema === 'research.v4'
+                        ? `${v4TaskTypes[spec.task_type]} · ${methods[specMethod(spec)]}`
+                        : methods[specMethod(spec)];
+                    return (
+                      <li key={item.plan.digest}>
+                        <button
+                          type="button"
+                          disabled={locked || !!draft}
+                          aria-current={
+                            !draft && item === row ? 'true' : undefined
+                          }
+                          onClick={() => {
+                            dismiss(true);
+                            setSelected(item.plan.digest);
+                            clearFeedback();
+                          }}
+                        >
+                          <strong>{key(item)}</strong>
+                          <span>{label(item)}</span>
+                          <small>
+                            {methodText} ·{' '}
+                            {item.state === 'cancelled'
+                              ? '控制修订 ' + item.revision
+                              : item.progress
+                                ? item.progress.accepted.length +
+                                  ' / ' +
+                                  specTrials(spec) +
+                                  ' 个已验收'
+                                : '无同步记录'}
+                          </small>
+                        </button>
+                      </li>
+                    );
+                  })}
                 </ul>
               </aside>
             )}
@@ -588,7 +632,7 @@ function PrivateStudies({
                         card.study_ready,
                         currentLibrary?.valid_until,
                       ].join('/')
-                    : 'daily'
+                    : draft.initial.schema
                 }
                 initial={draft.initial}
                 card={initial ? card : undefined}
@@ -606,12 +650,16 @@ function PrivateStudies({
                     if (initial) {
                       if (
                         !card ||
+                        preview.spec.schema === 'research.v4' ||
                         !matchesCard(card, preview.spec) ||
                         (initial.snapshot === 'synthetic') !==
                           (preview.spec.snapshot === 'synthetic')
                       )
                         rejectCard();
-                    } else if (preview.spec.schema !== 'research.v2')
+                    } else if (
+                      preview.spec.schema !== 'research.v2' &&
+                      preview.spec.schema !== 'research.v4'
+                    )
                       rejectCard();
                     await checkCard(preview.spec, signal);
                     return preview;
@@ -628,15 +676,27 @@ function PrivateStudies({
                   <span className="study-pill">{studyStates[row.state]}</span>
                 </div>
                 <p className="study-small">
-                  {methods[row.plan.spec.method]} ·{' '}
-                  {computeModes[row.plan.spec.compute]} ·{' '}
-                  {row.plan.spec.snapshot === 'synthetic'
-                    ? '合成数据'
-                    : '快照输入'}{' '}
-                  · 优先级 {row.priority}
+                  {row.plan.spec.schema === 'research.v4' ? (
+                    <>
+                      {v4TaskTypes[row.plan.spec.task_type]} ·{' '}
+                      {v4ExecutionVenues[row.plan.spec.execution_venue]} ·{' '}
+                      {computeModes[row.plan.spec.compute]} ·{' '}
+                      {isV4Synthetic(row.plan.spec) ? '合成数据' : '锁定快照'} ·
+                      优先级 {row.priority}
+                    </>
+                  ) : (
+                    <>
+                      {methods[row.plan.spec.method]} ·{' '}
+                      {computeModes[row.plan.spec.compute]} ·{' '}
+                      {row.plan.spec.snapshot === 'synthetic'
+                        ? '合成数据'
+                        : '快照输入'}{' '}
+                      · 优先级 {row.priority}
+                    </>
+                  )}
                 </p>
                 <p className="study-small">
-                  到期 {utc(row.plan.spec.expires_at)}
+                  到期 {utc(specExpiresAt(row.plan.spec))}
                 </p>
                 {row.plan.spec.schema === 'research.v3' ? (
                   <div className="study-block">
@@ -730,13 +790,24 @@ function PrivateStudies({
                     ? '清空查找条件，查看全部历史版本。'
                     : '用合成数据验证不同窗口，或导入已有的 JSON 声明。先预览内容与尝试预算，再决定是否登记。'}
                 </p>
-                <button
-                  type="button"
-                  disabled={blocked}
-                  onClick={() => (rows.length ? setFilter('') : start())}
-                >
-                  {rows.length ? '查看全部' : '创建合成示例'}
-                </button>
+                <div className="study-buttons">
+                  <button
+                    type="button"
+                    disabled={blocked}
+                    onClick={() => (rows.length ? setFilter('') : start())}
+                  >
+                    {rows.length ? '查看全部' : '创建合成示例'}
+                  </button>
+                  {!rows.length && (
+                    <button
+                      type="button"
+                      disabled={blocked}
+                      onClick={startMatrix}
+                    >
+                      创建矩阵示例
+                    </button>
+                  )}
+                </div>
               </section>
             )}
           </div>

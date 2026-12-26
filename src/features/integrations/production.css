@@ -83,3 +83,51 @@
 .production-scroll :is(th, td):is(:first-child, :nth-child(2)) {
   text-align: left;
 }
+.production-dispatcher {
+  border-top: 1px solid var(--line);
+  padding-top: 0.75rem;
+  margin-block: 0.75rem;
+  min-width: 0;
+}
+.production-dispatcher h3,
+.production-watermark-card h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.94rem;
+}
+.production-watermarks {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  margin-top: 1rem;
+}
+.production-watermark-card {
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  padding: 0.7rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.production-watermark-card dl {
+  margin: 0;
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.84rem;
+}
+.production-watermark-card dl div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.3rem 0.6rem;
+}
+.production-watermark-card dt {
+  color: var(--muted);
+}
+.production-watermark-card dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.production-gap-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}

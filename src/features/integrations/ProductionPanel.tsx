@@ -37,9 +37,23 @@ const states: Record<ProductionServiceState, string> = {
 
 const products: Record<ProductionProduct, string> = {
   ibkr: 'IBKR 行情',
-  theta: '期权合约与指标',
-  flow: '期权流',
-  macro: '宏观与事件',
+  theta: 'ThetaData 期权',
+  flow: '期权流（成交流）',
+  macro: '宏观与财报',
+};
+
+const backlogCauseLabels: Record<string, string> = {
+  pacing: '供应商限速',
+  not_entitled: '行情权限不足',
+  timeout: '请求超时',
+  disconnected: '连接中断',
+  transport: '传输异常',
+  partial: '部分返回',
+  missing_minutes: '分钟缺报',
+  empty: '空响应',
+  terminal: '终端不可用',
+  unreported: '待源端发布',
+  contract: '合约待确认',
 };
 
 const count = new Intl.NumberFormat('zh-CN');
@@ -58,7 +72,12 @@ function Snapshot({
   detail: ProductionDetail;
   stale: boolean;
 }) {
-  const { storage, coverage, services } = detail;
+  const {
+    storage,
+    coverage,
+    services,
+    research_dispatcher: dispatcher,
+  } = detail;
   return (
     <>
       <div className="production-summary">
@@ -78,6 +97,9 @@ function Snapshot({
           </strong>
         </div>
       </div>
+      <p className="operations-source">
+        进程存活与数据完整度独立核验：下方组件仅代表本机进程存活，实际历史完整度以各源三级数据水位、双副本归档回执与缺口积压为准。
+      </p>
       <dl className="production-services">
         {services.map(({ component, state }) => (
           <div key={component}>
@@ -86,51 +108,200 @@ function Snapshot({
           </div>
         ))}
       </dl>
-      {coverage.length ? (
+      {dispatcher && (
         <div
-          className="production-scroll"
-          tabIndex={0}
+          className="production-dispatcher"
           role="region"
-          aria-label="历史数据覆盖"
+          aria-label="研究调度与算力节点"
         >
-          <table>
-            <caption>历史数据覆盖</caption>
-            <thead>
-              <tr>
-                <th scope="col">产品</th>
-                <th scope="col">首日 – 末日</th>
-                <th scope="col">已完成</th>
-                <th scope="col">待处理</th>
-                <th scope="col">缺口</th>
-                <th scope="col">受限</th>
-                <th scope="col">已归档</th>
-              </tr>
-            </thead>
-            <tbody>
-              {coverage.map((row) => (
-                <tr key={row.product}>
-                  <th scope="row">{products[row.product]}</th>
-                  <td>
-                    {row.first_day && row.last_day
-                      ? row.first_day + ' – ' + row.last_day
-                      : '暂无日期'}
-                  </td>
-                  <td>{count.format(row.completed)}</td>
-                  <td>{count.format(row.pending)}</td>
-                  <td className={row.gaps ? 'operations-feedback' : undefined}>
-                    {count.format(row.gaps)}
-                  </td>
-                  <td
-                    className={row.blocked ? 'operations-feedback' : undefined}
-                  >
-                    {count.format(row.blocked)}
-                  </td>
-                  <td>{count.format(row.archived)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <h3>研究任务调度器（Colab 与 24h 研究节点）</h3>
+          <dl className="production-services">
+            <div>
+              <dt>研究调度状态</dt>
+              <dd data-state={stale ? 'stale' : dispatcher.status}>
+                {states[dispatcher.status]}
+              </dd>
+            </div>
+            <div>
+              <dt>Colab 活跃 / 上限会话</dt>
+              <dd>
+                {count.format(dispatcher.active_colab_sessions)} /{' '}
+                {count.format(dispatcher.max_colab_sessions)}
+              </dd>
+            </div>
+            <div>
+              <dt>孤儿会话回收</dt>
+              <dd>
+                累计 {count.format(dispatcher.reaped_orphans)} 个 ·{' '}
+                {dispatcher.last_orphan_reap_at ? (
+                  <UtcTime value={dispatcher.last_orphan_reap_at} />
+                ) : (
+                  '尚无回收记录'
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt>在线 24h 研究节点</dt>
+              <dd>{count.format(dispatcher.online_research_nodes)} 台</dd>
+            </div>
+          </dl>
         </div>
+      )}
+      {coverage.length ? (
+        <>
+          <div
+            className="production-scroll"
+            tabIndex={0}
+            role="region"
+            aria-label="历史数据覆盖"
+          >
+            <table>
+              <caption>历史数据覆盖</caption>
+              <thead>
+                <tr>
+                  <th scope="col">产品</th>
+                  <th scope="col">首日 – 末日</th>
+                  <th scope="col">已完成</th>
+                  <th scope="col">待处理</th>
+                  <th scope="col">缺口</th>
+                  <th scope="col">受限</th>
+                  <th scope="col">已归档</th>
+                </tr>
+              </thead>
+              <tbody>
+                {coverage.map((row) => {
+                  const firstGapSymbol = row.sample_gap_symbols?.[0] ?? 'SPY';
+                  return (
+                    <tr key={row.product}>
+                      <th scope="row">{products[row.product]}</th>
+                      <td>
+                        {row.first_day && row.last_day
+                          ? row.first_day + ' – ' + row.last_day
+                          : '暂无日期'}
+                      </td>
+                      <td>{count.format(row.completed)}</td>
+                      <td>{count.format(row.pending)}</td>
+                      <td
+                        className={row.gaps ? 'operations-feedback' : undefined}
+                      >
+                        {row.gaps > 0 ? (
+                          <Link
+                            to={`/market/coverage?symbol=${encodeURIComponent(firstGapSymbol)}`}
+                          >
+                            {count.format(row.gaps)}
+                          </Link>
+                        ) : (
+                          count.format(row.gaps)
+                        )}
+                      </td>
+                      <td
+                        className={
+                          row.blocked ? 'operations-feedback' : undefined
+                        }
+                      >
+                        {count.format(row.blocked)}
+                      </td>
+                      <td>{count.format(row.archived)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div
+            className="production-watermarks"
+            role="region"
+            aria-label="数据源水位与缺口下钻"
+          >
+            {coverage.map((row) => {
+              const causes = Object.entries(row.backlog_by_cause ?? {}).filter(
+                ([, n]) => n > 0,
+              );
+              const gapSymbols = row.sample_gap_symbols ?? [];
+              return (
+                <article
+                  key={row.product}
+                  className="production-watermark-card"
+                  aria-label={`${products[row.product]}水位`}
+                >
+                  <h3>{products[row.product]} · 水位与回补</h3>
+                  <dl>
+                    <div>
+                      <dt>最新数据水位</dt>
+                      <dd>
+                        {row.latest_data_at ? (
+                          <UtcTime value={row.latest_data_at} />
+                        ) : (
+                          '未记录'
+                        )}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>双副本归档（history-drive）</dt>
+                      <dd>
+                        {row.verified_archive_at ? (
+                          <UtcTime value={row.verified_archive_at} />
+                        ) : (
+                          '未校验'
+                        )}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Drive 研究快照</dt>
+                      <dd>
+                        {row.research_snapshot_at ? (
+                          <UtcTime value={row.research_snapshot_at} />
+                        ) : (
+                          '未发布'
+                        )}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>下次重试时间</dt>
+                      <dd>
+                        {row.next_retry_at ? (
+                          <UtcTime value={row.next_retry_at} />
+                        ) : (
+                          '无待重试'
+                        )}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>积压原因分布</dt>
+                      <dd>
+                        {causes.length
+                          ? causes
+                              .map(
+                                ([cause, n]) =>
+                                  `${backlogCauseLabels[cause] ?? cause} ${count.format(n)}`,
+                              )
+                              .join(' · ')
+                          : '无积压'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>缺口样本下钻</dt>
+                      <dd className="production-gap-links">
+                        {gapSymbols.length ? (
+                          gapSymbols.map((sym) => (
+                            <Link
+                              key={sym}
+                              to={`/market/coverage?symbol=${encodeURIComponent(sym)}`}
+                            >
+                              {sym}
+                            </Link>
+                          ))
+                        ) : (
+                          <span>无缺口样本</span>
+                        )}
+                      </dd>
+                    </div>
+                  </dl>
+                </article>
+              );
+            })}
+          </div>
+        </>
       ) : (
         <p className="operations-source">
           尚无历史数据统计。完成账户和数据许可配置后，采集与回补会自动启动。

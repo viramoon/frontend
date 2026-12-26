@@ -6,12 +6,26 @@ import {
   privateOptions,
   requestStatus,
 } from '../../api/adminWeb';
-import { marketMinuteCoverage } from '../../api/generated/sdk.gen';
+import {
+  marketMinuteCoverage,
+  marketRadarWatermarks,
+} from '../../api/generated/sdk.gen';
 import type {
   CoverageDay,
   MinuteCoverage,
+  PartitionReceiptDrilldown,
+  RadarSourceWatermark,
+  RadarWatermarksResponse,
 } from '../../api/generated/types.gen';
-import { asOf, type Change, type Query } from './model';
+import { UtcTime } from '../../components/OperationsStates';
+import {
+  asOf,
+  formatDueMs,
+  reasons,
+  watermarkSources,
+  type Change,
+  type Query,
+} from './model';
 import { Controls } from './Controls';
 import { Detail } from './Detail';
 import { Grid, startingMinute, Summary } from './Grid';
@@ -53,16 +67,176 @@ function same(a: MinuteCoverage, q: Query) {
     a.days.at(-1)?.session_date === q.end
   );
 }
+
+function WatermarksPanel({
+  sources,
+  partitions,
+  q,
+  change,
+}: {
+  sources: readonly RadarSourceWatermark[];
+  partitions: readonly PartitionReceiptDrilldown[];
+  q: Query;
+  change: Change;
+}) {
+  const gapSymbols = [
+    ...new Set(sources.flatMap((s) => s.sample_gap_symbols ?? [])),
+  ];
+  if (!sources.length && !partitions.length) return null;
+  return (
+    <section className="mc-summary mc-watermarks" aria-label="源水位与缺口标的">
+      {gapSymbols.length > 0 && (
+        <div
+          className="mc-gap-symbols"
+          role="group"
+          aria-label="缺口标的快捷选择"
+        >
+          <span>缺口标的快捷选择：</span>
+          {gapSymbols.map((sym) => (
+            <button
+              key={sym}
+              type="button"
+              aria-pressed={!q.expiry && q.symbol === sym}
+              onClick={() =>
+                change({
+                  ...q,
+                  symbol: sym,
+                  expiry: undefined,
+                  strike: undefined,
+                  right: undefined,
+                })
+              }
+            >
+              {sym}
+            </button>
+          ))}
+        </div>
+      )}
+      {sources.length > 0 && (
+        <div className="mc-watermark-grid">
+          {sources.map((src) => {
+            const causes = Object.entries(src.backlog_by_cause ?? {}).filter(
+              ([, n]) => n > 0,
+            );
+            const retryDue = formatDueMs(src.next_retry_due_ms);
+            return (
+              <article key={src.source} className="mc-watermark-card">
+                <h3>{watermarkSources[src.source] ?? src.source}</h3>
+                <dl>
+                  <div>
+                    <dt>最新数据水位</dt>
+                    <dd>
+                      {src.latest_data_at ? (
+                        <UtcTime value={src.latest_data_at} />
+                      ) : (
+                        '未记录'
+                      )}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>双副本归档</dt>
+                    <dd>
+                      {src.verified_archive_at ? (
+                        <UtcTime value={src.verified_archive_at} />
+                      ) : (
+                        '未校验'
+                      )}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>研究快照</dt>
+                    <dd>
+                      {src.research_snapshot_at ? (
+                        <UtcTime value={src.research_snapshot_at} />
+                      ) : (
+                        '未发布'
+                      )}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>下次重试</dt>
+                    <dd>
+                      {src.next_retry_at ? (
+                        <UtcTime value={src.next_retry_at} />
+                      ) : (
+                        (retryDue ?? '无待重试')
+                      )}
+                    </dd>
+                  </div>
+                  {causes.length > 0 && (
+                    <div>
+                      <dt>积压原因</dt>
+                      <dd>
+                        {causes
+                          .map(
+                            ([cause, n]) => `${reasons[cause] ?? cause} ${n}`,
+                          )
+                          .join(' · ')}
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+              </article>
+            );
+          })}
+        </div>
+      )}
+      {partitions.length > 0 && (
+        <div className="mc-partitions" role="region" aria-label="分区回执列表">
+          <h3>分区回执下钻（{partitions.length} 条）</h3>
+          <div className="mc-gap-symbols">
+            {partitions.map((item) => (
+              <button
+                key={`${item.source}:${item.symbol}:${item.session_date}`}
+                type="button"
+                aria-pressed={
+                  item.symbol === q.symbol && item.session_date === q.detail
+                }
+                onClick={() => {
+                  const nextStart =
+                    item.session_date < q.start ? item.session_date : q.start;
+                  const nextEnd =
+                    item.session_date > q.end ? item.session_date : q.end;
+                  change({
+                    ...q,
+                    symbol: item.symbol,
+                    start: nextStart,
+                    end: nextEnd,
+                    detail: item.session_date,
+                  });
+                }}
+              >
+                {item.symbol} · {item.session_date} ·{' '}
+                {item.settled_sparse
+                  ? '已复核无成交稀疏日'
+                  : item.archive_replicas_verified
+                    ? '双副本已验'
+                    : `尝试 ${item.attempt_count} 次`}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function Dashboard({
   data,
   q,
   change,
   loading,
+  partitions,
+  onInspectReceipt,
+  receiptPending,
 }: {
   data: MinuteCoverage;
   q: Query;
   change: Change;
   loading: boolean;
+  partitions: readonly PartitionReceiptDrilldown[];
+  onInspectReceipt?: () => void;
+  receiptPending?: boolean;
 }) {
   const selected = data.days.find((d) => d.session_date === q.detail);
   const [cursor, setCursor] = useState<{ date: string; minute: number }>();
@@ -78,6 +252,11 @@ function Dashboard({
     cursor.minute < selected.start_minute + selected.minutes.length
       ? cursor.minute
       : startingMinute(selected);
+  const drilldown =
+    partitions.find(
+      (p) =>
+        p.session_date === selected.session_date && p.symbol === data.symbol,
+    ) ?? null;
   return (
     <>
       <Summary data={data} />
@@ -89,7 +268,15 @@ function Dashboard({
           pick={pick}
         />
         <Detail
-          {...{ data, day: selected, minute, loading }}
+          {...{
+            data,
+            day: selected,
+            minute,
+            loading,
+            drilldown,
+            onInspectReceipt,
+            receiptPending,
+          }}
           move={(value) => pick(selected, value)}
         />
       </div>
@@ -106,6 +293,7 @@ export function Coverage({
   underlying,
 }: Props) {
   const [auto, setAuto] = useState(true);
+  const [watermarksRequested, setWatermarksRequested] = useState(false);
   const realtime = q.end === until && !replay;
   const read = useQuery<MinuteCoverage, unknown>({
     queryKey: ['options-web', 'coverage', replay ? 'replay' : 'live', q],
@@ -131,6 +319,33 @@ export function Coverage({
     refetchOnReconnect: (query) =>
       !replay && ![401, 403].includes(requestStatus(query.state.error) ?? 0),
     refetchOnWindowFocus: false,
+  });
+  const watermarksQuery = useQuery<RadarWatermarksResponse, unknown>({
+    queryKey: [
+      'options-web',
+      'radar-watermarks',
+      q.symbol,
+      q.start,
+      q.end,
+      q.expiry ? 'options' : 'ib',
+    ],
+    queryFn: async ({ signal }) =>
+      (
+        await marketRadarWatermarks({
+          ...privateOptions,
+          query: {
+            source: q.expiry ? 'options' : 'ib',
+            symbol: q.symbol,
+            start: q.start,
+            end: q.end,
+            limit: 93,
+          },
+          signal: marketReadSignal(signal),
+        })
+      ).data,
+    enabled: !replay && watermarksRequested,
+    gcTime: 0,
+    retry: false,
   });
   const page =
     read.isSuccess &&
@@ -165,6 +380,10 @@ export function Coverage({
   const data =
     page ??
     (read.isPending && summary?.scope === scope ? summary.overview : undefined);
+  const sources =
+    watermarksQuery.data?.sources ??
+    (data?.watermarks ? [data.watermarks] : []);
+  const partitions = watermarksQuery.data?.partitions ?? [];
   const name = q.expiry
     ? [q.symbol, q.expiry, q.strike, q.right === 'C' ? 'Call' : 'Put'].join(
         ' · ',
@@ -212,6 +431,18 @@ export function Coverage({
               </label>
             )}
             <button
+              type="button"
+              disabled={watermarksQuery.isFetching}
+              onClick={() => {
+                if (watermarksRequested) void watermarksQuery.refetch();
+                else setWatermarksRequested(true);
+              }}
+            >
+              {watermarksQuery.isFetching
+                ? '核对水位中…'
+                : '核对水位与分区回执'}
+            </button>
+            <button
               disabled={read.isFetching}
               onClick={() => void read.refetch()}
             >
@@ -224,6 +455,20 @@ export function Coverage({
           </div>
         )}
       </div>
+      {watermarksQuery.isError && (
+        <p className="mc-banner" role="alert">
+          无法读取源水位与分区回执（
+          {message(requestStatus(watermarksQuery.error))}）
+        </p>
+      )}
+      {!read.isError && (sources.length > 0 || partitions.length > 0) && (
+        <WatermarksPanel
+          sources={sources}
+          partitions={partitions}
+          q={q}
+          change={change}
+        />
+      )}
       {read.isError ? (
         <p className="mc-banner" role="alert">
           {message(status)}
@@ -235,6 +480,16 @@ export function Coverage({
           q={q}
           change={change}
           loading={read.isPending}
+          partitions={partitions}
+          onInspectReceipt={
+            replay
+              ? undefined
+              : () => {
+                  if (watermarksRequested) void watermarksQuery.refetch();
+                  else setWatermarksRequested(true);
+                }
+          }
+          receiptPending={watermarksQuery.isFetching}
         />
       ) : (
         <p className="mc-banner" role="status">

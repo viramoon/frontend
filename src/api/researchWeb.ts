@@ -3,7 +3,9 @@ import type {
   CompiledPlan,
   Diagnostic,
   Factor,
+  FactorLeaderboardItem,
   FactorReport,
+  FactorScreenerSnapshot,
   ResearchAdapter,
   Revision,
   RunDetail,
@@ -28,6 +30,7 @@ import {
   factorEvaluation,
   factorEvaluations,
   factorList,
+  factorScreener,
   register,
   strategyVersion,
   strategyVersions,
@@ -38,6 +41,7 @@ import type {
   BundleRequestView,
   FactorEvaluationItem,
   FactorReadItem,
+  FactorScreenerItem,
   RegisteredStrategy,
   StrategyBundlePreview,
 } from './generated/types.gen';
@@ -448,6 +452,118 @@ export const webResearch: ResearchAdapter = {
     )
       throw new Error('Mismatched factor detail');
     return evaluationView(report.item);
+  },
+  async factorScreener(
+    selection,
+    signal,
+  ): Promise<FactorScreenerSnapshot | null> {
+    const requestSignal = AbortSignal.any([
+      signal,
+      AbortSignal.timeout(10_000),
+    ]);
+    const items: FactorScreenerItem[] = [];
+    const cursors = new Set<string>();
+    let after: string | undefined;
+    let asOf: string | undefined;
+    let freshness: FactorScreenerSnapshot['freshness'] = 'unknown';
+    do {
+      try {
+        const { data } = await factorScreener({
+          ...privateOptions,
+          signal: requestSignal,
+          query: { after, limit: 100 },
+        });
+        if (asOf === undefined && data.as_of) asOf = data.as_of;
+        freshness = data.freshness;
+        items.push(...data.items);
+        after = data.next_cursor ?? undefined;
+        if (after !== undefined) {
+          if (cursors.has(after)) throw new Error('Repeated screener cursor');
+          cursors.add(after);
+        }
+      } catch (error) {
+        if (error instanceof WebRequestError && error.status === 404) {
+          return null;
+        }
+        throw error;
+      }
+    } while (after !== undefined);
+    if (!items.length) return null;
+    const normalizeId = (value: string) => value.replaceAll('.', '/');
+    const matched =
+      items.find(
+        (item) =>
+          (item.object_ref.id === selection.id ||
+            normalizeId(item.object_ref.id) === normalizeId(selection.id)) &&
+          item.object_ref.version === selection.version,
+      ) ?? items[0];
+    const leaderboard: FactorLeaderboardItem[] = [...items]
+      .sort((left, right) => left.rank - right.rank)
+      .map((item) => ({
+        rank: item.rank,
+        title: item.title,
+        objectRef: {
+          kind: item.object_ref.kind,
+          id: item.object_ref.id,
+          version: item.object_ref.version,
+          digest: item.object_ref.digest,
+        },
+        reviewState: item.review_state,
+        tradable: item.tradable,
+        studyDigest: item.study_digest,
+        rankIc: item.rank_ic,
+        icir: item.icir,
+        netReturn: item.net_return,
+        grossReturn: item.gross_return ?? null,
+        turnover: item.turnover,
+        maxPairwiseCorr: item.max_pairwise_corr ?? null,
+        coverageRatio: item.coverage_ratio ?? null,
+        datasetWindow: {
+          asOf: item.dataset_window.as_of,
+          barFrequency: item.dataset_window.bar_frequency,
+          start: item.dataset_window.start,
+          end: item.dataset_window.end,
+          datasetRef: item.dataset_window.dataset_ref
+            ? {
+                kind: item.dataset_window.dataset_ref.kind,
+                id: item.dataset_window.dataset_ref.id,
+                version: item.dataset_window.dataset_ref.version,
+                digest: item.dataset_window.dataset_ref.digest,
+              }
+            : null,
+        },
+        applicabilityBounds: {
+          assetScope: item.applicability_bounds.asset_scope,
+          horizonBars: item.applicability_bounds.horizon_bars,
+          universeId: item.applicability_bounds.universe_id,
+          minLiquidityNotional:
+            item.applicability_bounds.min_liquidity_notional ?? null,
+          maxCapacityNotional:
+            item.applicability_bounds.max_capacity_notional ?? null,
+          regimeNotes: item.applicability_bounds.regime_notes ?? [],
+        },
+      }));
+    const universes = (matched?.universes ?? []).map((universe) => ({
+      id: universe.id,
+      label: universe.label,
+      tradedValueCurrency: universe.traded_value_currency ?? null,
+      rows: universe.rows.map((row) => ({
+        rank: row.rank,
+        instrument: row.instrument,
+        value: row.value ?? null,
+        percentile: row.percentile ?? null,
+        return5dPercent: row.return_5d_percent ?? null,
+        return20dPercent: row.return_20d_percent ?? null,
+        tradedValue: row.traded_value ?? null,
+        freshness: row.freshness,
+      })),
+    }));
+    return {
+      asOf: asOf ?? matched?.dataset_window.as_of ?? '',
+      freshness,
+      universes,
+      leaderboard,
+    };
   },
   async listRuns() {
     return (await listRunPage()).runs;

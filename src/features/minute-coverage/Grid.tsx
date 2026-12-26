@@ -13,12 +13,14 @@ import {
   clock,
   counts,
   dateLabel,
+  dayStateLabel,
   gap,
   group,
+  isSettledSparse,
+  isUnresolvedGapDay,
   labels,
   reasons,
   segments,
-  states,
 } from './model';
 
 const colors = [
@@ -97,6 +99,7 @@ export function Summary({ data }: { data: MinuteCoverage }) {
   const total = counts(data.days);
   const usable = data.days.filter((d) => /[bp]/.test(d.minutes));
   const days = data.days.filter((d) => d.minutes.length > 0);
+  const sparseDays = data.days.filter(isSettledSparse).length;
   const stats = [
     [
       '已收分钟柱',
@@ -127,6 +130,9 @@ export function Summary({ data }: { data: MinuteCoverage }) {
         {total.total.toLocaleString('en-US')} 分钟
         {total.stored > 0
           ? '，其中 ' + total.stored + ' 分钟为归档或独立种子'
+          : ''}
+        {sparseDays > 0
+          ? '，含 ' + sparseDays + ' 个已复核无成交稀疏日（不计入待重试缺口）'
           : ''}
         。
         {usable.length
@@ -182,7 +188,7 @@ export function Grid({ days, selected, minute, pick }: Props) {
   const step = width > 720 ? 180 : width > 420 ? 120 : 60;
   for (let m = first + step; m < last - step / 2; m += step) ticks.push(m);
   ticks.push(last);
-  const view = only ? days.filter((d) => /[nlwrxu]/.test(d.minutes)) : days;
+  const view = only ? days.filter(isUnresolvedGapDay) : days;
   const focus = hover && view.find((d) => d.session_date === hover.date);
   const active = focus ?? selected;
   const m = focus && hover ? hover.minute : minute;
@@ -246,7 +252,7 @@ export function Grid({ days, selected, minute, pick }: Props) {
             if (el && el.contains(event.target as Node))
               return atMinute(event, el, d, width);
           };
-          const summary = states[d.state] ?? '待核对';
+          const summary = dayStateLabel(d);
           const countText = totals.bars + ' / ' + totals.total;
           return (
             <button
@@ -306,7 +312,7 @@ export function Grid({ days, selected, minute, pick }: Props) {
           m >= active.start_minute + active.minutes.length ? (
           <>{clock(m)} · 当日已收市</>
         ) : (
-          states[active.state]
+          dayStateLabel(active)
         )}
         {active.reason ? ' · ' + (reasons[active.reason] ?? '待排查') : ''}
       </div>

@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { requestStatus } from '../../api/adminWeb';
 import { SymbolBadge } from '../../components/SymbolBadge';
 import { useSymbolActions } from '../../components/symbolActions';
@@ -7,10 +8,15 @@ import { watchlistLimit } from '../../domain/market/watchlist';
 import {
   researchNetworkMode,
   type Factor,
+  type FactorLeaderboardItem,
   type FactorRankRow,
   type FactorScreenerSnapshot,
   type ResearchAdapter,
 } from '../../domain/research/adapter';
+import {
+  objectRefHref,
+  reviewStateLabels,
+} from '../../domain/research/lineage';
 import { compareDecimals } from './reviewMath';
 import './factor-screener.css';
 
@@ -74,12 +80,100 @@ export function FactorVersion({ factors, selected, choose }: VersionSelection) {
   );
 }
 
+function FactorLeaderboard({
+  items,
+}: {
+  items: readonly FactorLeaderboardItem[];
+}) {
+  return (
+    <div
+      className="result-table-wrap"
+      role="region"
+      aria-label="因子综合评价排行"
+      tabIndex={0}
+    >
+      <table
+        className="result-table factor-rank-table"
+        aria-label="已发布因子综合评价排行"
+      >
+        <caption>已发布因子横截面综合排行（保留十进制精确值）</caption>
+        <thead>
+          <tr>
+            <th scope="col">排名</th>
+            <th scope="col">因子与 ObjectRef 版本摘要</th>
+            <th scope="col">审核状态</th>
+            <th scope="col">Rank IC</th>
+            <th scope="col">ICIR</th>
+            <th scope="col">费后净收益</th>
+            <th scope="col">换手率</th>
+            <th scope="col">最大相关性</th>
+            <th scope="col">样本窗与适用池</th>
+            <th scope="col">血缘</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((item) => (
+            <tr
+              key={`${item.objectRef.kind}:${item.objectRef.id}@${item.objectRef.version}#${item.objectRef.digest}`}
+            >
+              <td>{item.rank}</td>
+              <th scope="row">
+                <div>
+                  <strong>{item.title}</strong>
+                </div>
+                <div>
+                  <code>
+                    {item.objectRef.kind}:{item.objectRef.id}@
+                    {item.objectRef.version}
+                  </code>
+                </div>
+                <div>
+                  <small>
+                    <code>{item.objectRef.digest}</code>
+                  </small>
+                </div>
+              </th>
+              <td>{reviewStateLabels[item.reviewState] ?? item.reviewState}</td>
+              <td>
+                <code>{item.rankIc}</code>
+              </td>
+              <td>
+                <code>{item.icir}</code>
+              </td>
+              <td>
+                <code>{item.netReturn}</code>
+              </td>
+              <td>
+                <code>{item.turnover}</code>
+              </td>
+              <td>
+                <code>{item.maxPairwiseCorr ?? '未提供'}</code>
+              </td>
+              <td>
+                {item.datasetWindow.start} 至 {item.datasetWindow.end} ·{' '}
+                {item.applicabilityBounds.universeId}（
+                {item.applicabilityBounds.horizonBars} 柱）
+              </td>
+              <td>
+                <Link to={objectRefHref(item.objectRef, 'factors')}>
+                  查看全血缘
+                </Link>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export function FactorScreener({
   adapter,
   factors,
   selected,
   choose,
 }: VersionSelection & { adapter: ResearchAdapter }) {
+  const canQuery = Boolean(selected && adapter.factorScreener);
   const snapshot = useQuery({
     networkMode: researchNetworkMode(adapter.source),
     gcTime: adapter.source === 'web' ? 0 : undefined,
@@ -97,7 +191,7 @@ export function FactorScreener({
             signal,
           )
         : Promise.resolve(null),
-    enabled: Boolean(selected && adapter.factorScreener),
+    enabled: canQuery,
   });
 
   const status = requestStatus(snapshot.error);
@@ -115,7 +209,7 @@ export function FactorScreener({
           排行不可用。当前只发布了因子目录和评价，尚未提供可读取的最新横截面排名。
         </p>
       )}
-      {adapter.factorScreener && selected && (
+      {canQuery && (
         <>
           {snapshot.isPending && <p role="status">正在读取因子截面…</p>}
           {snapshot.isError && (
@@ -136,11 +230,17 @@ export function FactorScreener({
             </p>
           )}
           {!snapshot.isError && snapshot.data && (
-            <ScreenerResults
-              key={`${factorKey(selected)}/${snapshot.data.asOf}`}
-              snapshot={snapshot.data}
-              replay={adapter.source === 'fixture'}
-            />
+            <>
+              {snapshot.data.leaderboard &&
+                snapshot.data.leaderboard.length > 0 && (
+                  <FactorLeaderboard items={snapshot.data.leaderboard} />
+                )}
+              <ScreenerResults
+                key={`${selected ? factorKey(selected) : 'all'}/${snapshot.data.asOf}`}
+                snapshot={snapshot.data}
+                replay={adapter.source === 'fixture'}
+              />
+            </>
           )}
         </>
       )}
