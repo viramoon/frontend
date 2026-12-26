@@ -71,3 +71,131 @@
 .risk-retry {
   justify-self: start;
 }
+
+.risk-row,
+.risk-actions,
+.risk-form-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.85rem;
+  min-width: 0;
+}
+
+.risk-actions {
+  justify-content: flex-start;
+}
+
+.portfolio-risk :is(button, input, select) {
+  color: inherit;
+  font: inherit;
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+  background: var(--surface-input);
+  min-height: 2.15rem;
+  padding: 0.35rem 0.65rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.portfolio-risk button {
+  cursor: pointer;
+}
+
+.portfolio-risk button[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+.portfolio-risk button.risk-stop-global {
+  background: var(--color-down);
+  border-color: var(--color-down);
+  color: #fff;
+  font-weight: 600;
+}
+
+.risk-stop-bar {
+  border-left: 3px solid var(--warning);
+}
+
+.risk-form-row label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+  flex: 1 1 9rem;
+  min-width: 0;
+}
+
+.risk-inline-check {
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.risk-tier-box,
+.risk-receipt,
+.risk-alert {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  background: var(--surface-recessed);
+  min-width: 0;
+}
+
+.risk-alert {
+  border-color: var(--badge-stale-border);
+  background: var(--badge-stale-surface);
+}
+
+.risk-children-list {
+  display: grid;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.risk-meter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.risk-meter-card {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 0.42rem;
+  background: var(--surface-raised);
+  min-width: 0;
+}
+
+.risk-meter-card[data-breached='true'] {
+  border-color: var(--color-down);
+}
+
+.risk-progress {
+  height: 0.42rem;
+  border-radius: 1rem;
+  background: var(--paper);
+  overflow: hidden;
+}
+
+.risk-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.risk-table-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+  min-width: 0;
+}

@@ -1,0 +1,100 @@
+.tr-exec-bar {
+  display: grid;
+  gap: 0.7rem;
+  margin-bottom: 0.9rem;
+  padding: 0.75rem 0.95rem;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--warning);
+  border-radius: 0.5rem;
+  background: var(--paper);
+  min-width: 0;
+}
+
+.tr-exec-row,
+.tr-exec-actions,
+.tr-exec-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem 0.8rem;
+  min-width: 0;
+}
+
+.tr-exec-actions {
+  justify-content: flex-start;
+}
+
+.tr-exec-bar :is(button, input, select) {
+  color: inherit;
+  font: inherit;
+  font-size: 0.83rem;
+  border: 1px solid var(--line);
+  border-radius: 0.38rem;
+  background: var(--surface-input);
+  min-height: 2.05rem;
+  padding: 0.3rem 0.6rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.tr-exec-bar button {
+  cursor: pointer;
+}
+
+.tr-exec-bar button[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+.tr-exec-bar button.tr-stop-global {
+  background: var(--color-down);
+  border-color: var(--color-down);
+  color: #fff;
+  font-weight: 600;
+}
+
+.tr-exec-filters label {
+  display: grid;
+  gap: 0.2rem;
+  font-size: 0.79rem;
+  color: var(--muted);
+  flex: 1 1 8.5rem;
+  min-width: 0;
+}
+
+.tr-exec-muted {
+  color: var(--muted);
+  font-size: 0.81rem;
+  margin: 0;
+}
+
+.tr-exec-box,
+.tr-exec-alert {
+  display: grid;
+  gap: 0.55rem;
+  padding: 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  background: var(--surface-recessed);
+  min-width: 0;
+}
+
+.tr-exec-alert {
+  border-color: var(--badge-stale-border);
+  background: var(--badge-stale-surface);
+}
+
+.tr-exec-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.tr-exec-mono {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}

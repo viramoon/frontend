@@ -9,8 +9,15 @@ import {
 
 export default function PortfolioReplay() {
   const [search] = useSearchParams();
-  if (search.get('view') === 'accounts')
-    return <AccountWorkspace replay={accountsReplay} />;
+  const view = search.get('view');
+  if (view === 'accounts' || view === 'subaccounts') {
+    return (
+      <AccountWorkspace
+        replay={accountsReplay}
+        initialTab={view === 'subaccounts' ? 'subaccounts' : 'accounts'}
+      />
+    );
+  }
   return (
     <PortfolioPage snapshot={portfolioFixture} replay={portfolioFixtureSeed} />
   );

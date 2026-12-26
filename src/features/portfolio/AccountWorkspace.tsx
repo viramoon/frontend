@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import type {
   AccountOverview,
@@ -27,6 +27,15 @@ import {
   explain,
 } from './AccountUI';
 import './accounts.css';
+
+const PortfolioStopBar = lazy(() =>
+  import('./PortfolioStopBar').then((m) => ({ default: m.PortfolioStopBar })),
+);
+const SubaccountControlCenter = lazy(() =>
+  import('./SubaccountControlCenter').then((m) => ({
+    default: m.SubaccountControlCenter,
+  })),
+);
 
 export type AccountReplay = {
   overview: AccountOverview;
@@ -502,16 +511,45 @@ function Overview({
 export default function AccountWorkspace({
   initial,
   replay,
+  initialTab = 'accounts',
 }: {
   initial?: string;
   replay?: AccountReplay;
+  initialTab?: 'accounts' | 'subaccounts';
 }) {
+  const [search, setSearch] = useSearchParams();
+  const urlSubaccounts =
+    search.get('portfolio') === 'subaccounts' ||
+    search.get('view') === 'subaccounts';
+  const [activeTab, setActiveTab] = useState<'accounts' | 'subaccounts'>(
+    urlSubaccounts ? 'subaccounts' : initialTab,
+  );
+  const tab = urlSubaccounts ? 'subaccounts' : activeTab;
+
+  const switchTab = (next: 'accounts' | 'subaccounts') => {
+    setActiveTab(next);
+    if (replay) {
+      setSearch(
+        { portfolio: 'replay', view: next },
+        { replace: true, preventScrollReset: true },
+      );
+    } else {
+      setSearch(
+        {
+          portfolio: next,
+          ...(initial ? { account: initial } : {}),
+        },
+        { replace: true, preventScrollReset: true },
+      );
+    }
+  };
+
   const client = useQueryClient();
   const result = useQuery({
     queryKey: ['portfolio', replay ? 'replay' : 'web', 'accounts'],
     queryFn: ({ signal }) => readAccounts(signal),
-    enabled: !replay,
-    refetchInterval: replay ? false : 30000,
+    enabled: !replay && tab === 'accounts',
+    refetchInterval: replay || tab !== 'accounts' ? false : 30000,
     staleTime: 0,
     gcTime: 0,
     retry: false,
@@ -529,12 +567,14 @@ export default function AccountWorkspace({
         <div>
           <div className="ac-row">
             <h1 id="ac-heading">账户与组合</h1>
-            <span className="ac-unit">只读</span>
+            <span className="ac-unit">
+              {tab === 'subaccounts' ? '受控分配与风控' : '只读'}
+            </span>
             {replay && (
               <span className="terminal-badge replay">合成回放 · 示例数据</span>
             )}
           </div>
-          {source && (
+          {tab === 'accounts' && source && (
             <p className="ac-muted">
               总览生成于 <Stamp at={source.generated_ms} /> UTC · “—”
               表示不可核实或不适用
@@ -542,6 +582,22 @@ export default function AccountWorkspace({
           )}
         </div>
         <div className="ac-row">
+          <div className="ac-toggle" role="group" aria-label="账户工作台视图">
+            <button
+              type="button"
+              aria-pressed={tab === 'accounts'}
+              onClick={() => switchTab('accounts')}
+            >
+              账户账本总览
+            </button>
+            <button
+              type="button"
+              aria-pressed={tab === 'subaccounts'}
+              onClick={() => switchTab('subaccounts')}
+            >
+              虚拟子账户与委托管控
+            </button>
+          </div>
           {replay ? (
             <Link to="/portfolio">返回账户视图</Link>
           ) : (
@@ -549,43 +605,68 @@ export default function AccountWorkspace({
               <Link to="/portfolio?portfolio=replay&view=accounts">
                 多账户示例
               </Link>
-              <button
-                type="button"
-                className="ac-primary"
-                disabled={result.isFetching}
-                onClick={() =>
-                  void client.invalidateQueries({
-                    queryKey: ['portfolio', 'web'],
-                  })
-                }
-              >
-                {result.isFetching ? '刷新中…' : '刷新总览'}
-              </button>
+              {tab === 'accounts' && (
+                <button
+                  type="button"
+                  className="ac-primary"
+                  disabled={result.isFetching}
+                  onClick={() =>
+                    void client.invalidateQueries({
+                      queryKey: ['portfolio', 'web'],
+                    })
+                  }
+                >
+                  {result.isFetching ? '刷新中…' : '刷新总览'}
+                </button>
+              )}
             </>
           )}
         </div>
       </header>
-      {!replay && result.isError ? (
-        <div role="alert" className="ac-alert">
-          <DataState
-            kind={denied ? 'denied' : 'empty'}
-            title={denied ? '当前会话无权读取账户' : '账户总览暂不可用'}
+      {tab === 'subaccounts' ? (
+        <Suspense
+          fallback={
+            <DataState
+              kind="loading"
+              title="正在加载多账户与虚拟子账户管控工作台"
+            />
+          }
+        >
+          <SubaccountControlCenter
+            initialAccount={initial}
+            replay={Boolean(replay)}
           />
-        </div>
-      ) : !source ? (
-        <DataState kind="loading" title="正在读取账户" />
-      ) : !source.accounts.length ? (
-        <DataState
-          kind="empty"
-          title="账户数据源尚未接入"
-          detail="启用只读账户来源后，分账户余额和成交分析会显示在这里。"
-        />
+        </Suspense>
       ) : (
-        <Overview
-          accounts={source.accounts}
-          initial={initial}
-          replay={replay}
-        />
+        <>
+          {!replay && (
+            <Suspense fallback={null}>
+              <PortfolioStopBar defaultAccountId={initial} />
+            </Suspense>
+          )}
+          {!replay && result.isError ? (
+            <div role="alert" className="ac-alert">
+              <DataState
+                kind={denied ? 'denied' : 'empty'}
+                title={denied ? '当前会话无权读取账户' : '账户总览暂不可用'}
+              />
+            </div>
+          ) : !source ? (
+            <DataState kind="loading" title="正在读取账户" />
+          ) : !source.accounts.length ? (
+            <DataState
+              kind="empty"
+              title="账户数据源尚未接入"
+              detail="启用只读账户来源后，分账户余额和成交分析会显示在这里。"
+            />
+          ) : (
+            <Overview
+              accounts={source.accounts}
+              initial={initial}
+              replay={replay}
+            />
+          )}
+        </>
       )}
     </section>
   );

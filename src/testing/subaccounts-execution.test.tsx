@@ -1,0 +1,808 @@
+import '@testing-library/jest-dom/vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AppRoutes } from '../app/routes/AppRoutes';
+import {
+  EXTERNAL_UNASSIGNED_KEY,
+  VIEWING_PRESETS_STORAGE_KEY,
+  aggregateEntityCohorts,
+  computeRiskMeters,
+  evaluateParentChildDominance,
+  formatFiveBucketAttribution,
+  previewAllocationDraft,
+  projectDetailForViewingTarget,
+  summarizeEntityCapitalTree,
+} from '../domain/subaccountAttribution';
+import {
+  syntheticSubaccountDetails,
+  syntheticSubaccountOverview,
+} from '../features/portfolio/subaccountSyntheticData';
+
+let queryClient: QueryClient;
+
+type CapturedCall = {
+  method: string;
+  pathname: string;
+  search: string;
+  headers: Headers;
+  body: unknown;
+};
+
+function mountRoute(
+  initialUrl: string,
+  options: {
+    subject?: 'admin' | 'anonymous';
+    products?: string[];
+    csrfToken?: string;
+    handler?: (call: CapturedCall) => Response | Promise<Response>;
+  } = {},
+) {
+  const {
+    subject = 'admin',
+    products = ['portfolio', 'restricted_market_data'],
+    csrfToken = 'csrf-w5b-token',
+    handler,
+  } = options;
+
+  const calls: CapturedCall[] = [];
+
+  const fetchMock = vi.fn(async (req: Request) => {
+    const u = new URL(req.url);
+    expect(u.origin).toBe(window.location.origin);
+    let parsedBody: unknown = undefined;
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      const txt = await req.clone().text();
+      parsedBody = txt ? JSON.parse(txt) : undefined;
+    }
+    const call: CapturedCall = {
+      method: req.method,
+      pathname: u.pathname,
+      search: u.search,
+      headers: req.headers,
+      body: parsedBody,
+    };
+    calls.push(call);
+
+    if (u.pathname === '/api/v1/me/capabilities') {
+      return Response.json({
+        subject,
+        products: subject === 'admin' ? products : [],
+        csrf_token: subject === 'admin' ? csrfToken : null,
+      });
+    }
+    if (u.pathname === '/api/v1/system/status') {
+      return Response.json({}, { status: 503 });
+    }
+    if (u.pathname === '/api/v1/backtests/sample') {
+      return Response.json({}, { status: 404 });
+    }
+
+    if (handler) {
+      return handler(call);
+    }
+
+    if (u.pathname === '/api/v1/accounts/subaccounts') {
+      return Response.json(syntheticSubaccountOverview);
+    }
+    if (u.pathname.startsWith('/api/v1/accounts/subaccounts/')) {
+      const segs = u.pathname.split('/');
+      const accountId = decodeURIComponent(segs[5]);
+      if (segs.length === 6 && req.method === 'GET') {
+        const detail = syntheticSubaccountDetails[accountId];
+        return detail
+          ? Response.json(detail)
+          : Response.json(
+              { error: { code: 'not_found', message: 'not found' } },
+              { status: 404 },
+            );
+      }
+    }
+
+    return Response.json(
+      { error: { code: 'unhandled', message: u.pathname } },
+      { status: 404 },
+    );
+  });
+
+  vi.stubGlobal('fetch', fetchMock);
+  queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: 0 } },
+  });
+
+  render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[initialUrl]}>
+        <AppRoutes />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  return { calls, fetchMock };
+}
+
+afterEach(() => {
+  cleanup();
+  queryClient?.clear();
+  window.localStorage.removeItem(VIEWING_PRESETS_STORAGE_KEY);
+  vi.unstubAllGlobals();
+});
+
+describe('exact BigInt subaccount domain math, non-double-counting & 5-bucket isolation', () => {
+  it('reconciles parent entity and child virtual sub-accounts penny-for-penny without double-counting and isolates Paper vs Live', () => {
+    const paper = syntheticSubaccountOverview.entities[0];
+    const live = syntheticSubaccountOverview.entities[1];
+
+    const tree = summarizeEntityCapitalTree(paper);
+    // 45000 + 30000 = 75000 allocated; 20000 unallocated; 1500 + 3500 = 5000 external_unassigned -> 100000 verified_capital
+    expect(tree.canonicalVerifiedCapital).toBe('100000.00');
+    expect(tree.childrenAllocatedSum).toBe('75000');
+    expect(tree.externalUnassignedTotal).toBe('5000');
+    expect(tree.childAllocationMatchesEntity).toBe(true);
+    expect(tree.capitalPartitionBalanced).toBe(true);
+
+    // Extreme precision > Number.MAX_SAFE_INTEGER
+    const highPrecisionEntity = {
+      ...paper,
+      account_id: 'paper-hp',
+      verified_capital: '9007199254740993.000000000000000001',
+      allocated_capital: '9007199254740991.000000000000000001',
+      unallocated_cash: '2',
+    };
+    const cohorts = aggregateEntityCohorts([paper, highPrecisionEntity, live]);
+    expect(cohorts.map((c) => c.key)).toEqual(['paper/USD', 'live/USD']);
+    // Paper cohort sums ONLY top-level entity verified_capital (100000 + 9007199254740993.000000000000000001), NEVER adding child sub_accounts!
+    expect(cohorts[0].verifiedCapital).toBe(
+      '9007199254840993.000000000000000001',
+    );
+    expect(cohorts[1].verifiedCapital).toBe('250000');
+  });
+
+  it('detects over-allocation, parent-child dominance violations, and enforces 5-bucket hypothetical/unknown rules', () => {
+    const overFixed = previewAllocationDraft(
+      '100000.00',
+      'fixed',
+      [{ subAccountId: 'gamma', value: '30000.01' }],
+      '75000.00',
+    );
+    expect(overFixed.valid).toBe(false);
+    expect(overFixed.overAllocatedBy).toBe('5000.01');
+
+    const okRatio = previewAllocationDraft('100000.00', 'ratios', [
+      { subAccountId: 'a', value: '0.45' },
+      { subAccountId: 'b', value: '0.30' },
+    ]);
+    expect(okRatio.valid).toBe(true);
+    expect(okRatio.remainingUnallocated).toBe('25000');
+
+    const parentProfile = syntheticSubaccountOverview.entities[0].risk_profile!;
+    const childRelaxed = {
+      ...syntheticSubaccountOverview.entities[0].sub_accounts[0].risk_profile!,
+      max_order_notional: '26000.00', // > parent 25000.00
+      max_daily_orders: 25, // > parent 20
+    };
+    const violations = evaluateParentChildDominance(
+      parentProfile,
+      childRelaxed,
+      '45000.00',
+    );
+    expect(violations.some((v) => v.includes('单笔委托上限'))).toBe(true);
+    expect(violations.some((v) => v.includes('日内委托笔数'))).toBe(true);
+
+    const meters = computeRiskMeters(
+      parentProfile,
+      syntheticSubaccountOverview.entities[0].risk_utilization,
+      'USD',
+    );
+    expect(meters.find((m) => m.key === 'gross_exposure')).toMatchObject({
+      remainingText: '49500 USD',
+      utilizationPct: '34',
+      breached: false,
+    });
+
+    const buckets = formatFiveBucketAttribution(
+      syntheticSubaccountDetails['paper-core'].attribution,
+      'USD',
+    );
+    expect(buckets.map((b) => b.key)).toEqual([
+      'signal_hypothetical',
+      'backtest',
+      'simulation',
+      'paper',
+      'live',
+    ]);
+    expect(buckets[0].countsTowardRealizedPnl).toBe(false);
+    expect(buckets[0].realizedDisplay).toBe('不计入已实现（仅假设信号）');
+    // Simulation bucket has fee_missing -> must show '未知'
+    expect(buckets[2].completenessBadge).toBe('未知');
+    expect(buckets[2].realizedDisplay).toBe('未知');
+    expect(buckets[2].unknownReasonsText).toContain('缺手续费回报');
+    // Paper bucket is complete
+    expect(buckets[3].realizedDisplay).toBe('620.50 USD');
+
+    const projectedExternal = projectDetailForViewingTarget(
+      syntheticSubaccountDetails['paper-core'],
+      {
+        entityId: 'paper-core',
+        subAccountId: EXTERNAL_UNASSIGNED_KEY,
+        strategyVersion: '',
+        symbol: '',
+        fromDate: '',
+        toDate: '',
+      },
+    );
+    expect(projectedExternal.annotations).toHaveLength(1);
+    expect(projectedExternal.annotations[0].symbol).toBe('MANUAL.XNYS');
+    expect(projectedExternal.annotations[0].feeText).toContain('未知');
+  });
+});
+
+describe('multi-account & virtual subaccount workspace, risk, 3-tier stop & attribution UI', () => {
+  it('rejects unauthenticated access on /portfolio?portfolio=subaccounts and /portfolio/risk?view=preorder without leaking subaccount calls', async () => {
+    const first = mountRoute('/portfolio?portfolio=subaccounts', {
+      subject: 'anonymous',
+    });
+    expect(
+      await screen.findByText('此页面需要 web 管理员会话。'),
+    ).toBeVisible();
+    expect(first.calls.some((c) => c.pathname.includes('/subaccounts'))).toBe(
+      false,
+    );
+
+    cleanup();
+    const second = mountRoute('/portfolio/risk?view=preorder', {
+      subject: 'anonymous',
+    });
+    expect(
+      await screen.findByText('此页面需要 web 管理员会话。'),
+    ).toBeVisible();
+    expect(second.calls.some((c) => c.pathname.includes('/subaccounts'))).toBe(
+      false,
+    );
+  });
+
+  it('renders empty/disconnected subaccount state cleanly while keeping global 1-click stop-new-orders operable', async () => {
+    const { calls } = mountRoute('/portfolio?portfolio=subaccounts', {
+      handler: (call) => {
+        if (call.pathname === '/api/v1/accounts/subaccounts') {
+          return Response.json({
+            state: 'disconnected',
+            generated_ms: 1_798_286_400_000,
+            global_fence: null,
+            entities: [],
+          });
+        }
+        if (call.pathname === '/api/v1/execution/stop-new-orders') {
+          expect(call.method).toBe('POST');
+          expect(call.headers.get('X-CSRF-Token')).toBe('csrf-w5b-token');
+          expect(call.headers.get('Idempotency-Key')).toMatch(/^stop-global-/);
+          return Response.json({
+            fence: {
+              scope: 'global',
+              account_id: '*',
+              sub_account_id: '*',
+              active: true,
+              allow_close_only: true,
+              operator: 'web_admin',
+              reason: 'manual_risk_fence',
+              triggered_at_ns: 1_798_286_401_000_000_000,
+            },
+            in_flight_open_orders: [],
+            remaining_positions: {},
+          });
+        }
+        return Response.json({}, { status: 404 });
+      },
+    });
+
+    expect(
+      await screen.findByText('尚未接入可用实体账户或虚拟子账户'),
+    ).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: '全局停止新增委托' }));
+    expect(await screen.findByText(/围栏已生效 · 层级 global/)).toBeVisible();
+    expect(
+      calls.some((c) => c.pathname === '/api/v1/execution/stop-new-orders'),
+    ).toBe(true);
+  });
+
+  it('executes allocation, dominance-checked binding, Paper & Live precheck execution arming, and safe strategy switch with CSRF & Idempotency-Key', async () => {
+    const { calls } = mountRoute('/portfolio?portfolio=subaccounts', {
+      handler: (call) => {
+        if (
+          call.pathname === '/api/v1/accounts/subaccounts' &&
+          call.method === 'GET'
+        ) {
+          return Response.json(syntheticSubaccountOverview);
+        }
+        if (
+          call.pathname.startsWith('/api/v1/accounts/subaccounts/') &&
+          call.method === 'GET'
+        ) {
+          const id = call.pathname.split('/')[5];
+          return Response.json(syntheticSubaccountDetails[id]);
+        }
+        if (
+          call.pathname ===
+            '/api/v1/accounts/subaccounts/paper-core/allocations' &&
+          call.method === 'POST'
+        ) {
+          expect(call.headers.get('X-CSRF-Token')).toBe('csrf-w5b-token');
+          expect(call.headers.get('Origin')).toBe(window.location.origin);
+          expect(call.headers.get('Idempotency-Key')).toBeTruthy();
+          const body = call.body as { allocations: Record<string, string> };
+          if (body.allocations['gamma-trend'] === '99000.00') {
+            return Response.json(
+              {
+                error: {
+                  code: 'over_allocation',
+                  message: 'requested 174000.00 > verified 100000.00',
+                },
+              },
+              { status: 409 },
+            );
+          }
+          return Response.json({
+            ...syntheticSubaccountOverview.entities[0],
+            allocated_capital: '85000.00',
+            unallocated_cash: '10000.00',
+          });
+        }
+        if (
+          call.pathname ===
+            '/api/v1/accounts/subaccounts/paper-core/bindings' &&
+          call.method === 'POST'
+        ) {
+          return Response.json(
+            {
+              error: {
+                code: 'parent_child_dominance_violation',
+                message: 'child max_order_notional exceeds parent',
+              },
+            },
+            { status: 409 },
+          );
+        }
+        if (
+          call.pathname === '/api/v1/execution/subaccounts/live-main/mode' &&
+          call.method === 'POST'
+        ) {
+          const body = call.body as {
+            mode: string;
+            confirmation: { live_grant_ref: string; environment: string };
+          };
+          expect(body.mode).toBe('execution_enabled');
+          expect(body.confirmation.environment).toBe('live');
+          expect(body.confirmation.live_grant_ref).toBe('grant-local-2026-01');
+          return Response.json({
+            ...syntheticSubaccountOverview.entities[1],
+            execution_mode: 'execution_enabled',
+            execution_enabled: true,
+            live_authorized: true,
+          });
+        }
+        if (
+          call.pathname ===
+            '/api/v1/execution/subaccounts/paper-core/strategy-switch' &&
+          call.method === 'POST'
+        ) {
+          const body = call.body as {
+            action: string;
+            handoff_mode?: string | null;
+          };
+          return Response.json({
+            account_id: 'paper-core',
+            sub_account_id: 'alpha-intraday',
+            switch_state:
+              body.action === 'begin' ? 'pausing_old_orders' : 'steady',
+            execution_mode: 'signal_only',
+            execution_enabled: false,
+            binding_revision: body.action === 'begin' ? 3 : 4,
+            legacy_positions: { 'ALPHA.XNYS': '100' },
+            in_flight_orders: [],
+            residual_positions: { 'ALPHA.XNYS': '100' },
+            daily_orders_used: 3,
+            daily_buy_notional_used: '13250.00',
+            day_start_equity: '45000.00',
+            equity_peak: '45900.00',
+            handoff_options: ['retain_legacy', 'transfer_to_new_binding'],
+          });
+        }
+        return Response.json({}, { status: 404 });
+      },
+    });
+
+    // Side-by-side Paper & Live entities + external_unassigned single-listed
+    expect(
+      await screen.findByRole('article', { name: '实体账户 paper-core' }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole('article', { name: '实体账户 live-main' }),
+    ).toBeVisible();
+    expect(
+      screen.getAllByText(
+        /external_unassigned（外部手工交易及未归属余额 · 单列隔离）/,
+      ).length,
+    ).toBeGreaterThanOrEqual(1);
+
+    // Paper & Live order reconciliation tabs
+    const reconSection = within(
+      screen.getByRole('region', { name: 'Paper 与 Live 委托对账' }),
+    );
+    expect(reconSection.getByText(/ord-parent-901/)).toBeVisible();
+    fireEvent.click(
+      reconSection.getByRole('button', { name: 'Live 委托对账' }),
+    );
+    expect(reconSection.getByText(/live-main \(LIVE · USD\)/)).toBeVisible();
+
+    // 1. Over-allocation rejection then valid allocation
+    fireEvent.change(screen.getByLabelText('分配数值'), {
+      target: { value: '99000.00' },
+    });
+    expect(screen.getByText(/超额分配 74000/)).toBeVisible();
+    fireEvent.click(
+      screen.getByRole('button', { name: '提交虚拟子账户资金分配' }),
+    );
+    expect(
+      await screen.findByText(/409 over_allocation 超额分配已拒绝/),
+    ).toBeVisible();
+
+    fireEvent.change(screen.getByLabelText('分配数值'), {
+      target: { value: '10000.00' },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: '提交虚拟子账户资金分配' }),
+    );
+    expect(await screen.findByText(/子账户资金分配已更新/)).toBeVisible();
+
+    // 2. Parent-child dominance rejection
+    fireEvent.click(
+      screen.getByRole('button', { name: '2. 策略与父子风控绑定' }),
+    );
+    fireEvent.change(screen.getByLabelText('单笔上限'), {
+      target: { value: '30000.00' },
+    });
+    expect(screen.getByText(/检测到父子风控支配约束违规/)).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '确认保存绑定' }));
+    expect(await screen.findByText(/409 父子风控支配违规/)).toBeVisible();
+
+    // 3. Safe Strategy Switch wizard (begin -> inspect -> complete)
+    fireEvent.click(
+      screen.getByRole('button', { name: '4. 安全策略切换向导' }),
+    );
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: '1. 暂停旧绑定新单并检查仓位（begin）',
+      }),
+    );
+    expect(
+      await screen.findByText(/切换状态：pausing_old_orders/),
+    ).toBeVisible();
+    fireEvent.click(
+      screen.getByLabelText(/显式交接转移（transfer_to_new_binding/),
+    );
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: '2. 确认交接并切入仅运行信号（complete）',
+      }),
+    );
+    expect(
+      await screen.findByText(/已完成 alpha-intraday 策略交接/),
+    ).toBeVisible();
+
+    // 4. Live execution mode requires temporary local live_grant_ref
+    fireEvent.change(screen.getByLabelText('管理目标实体账户'), {
+      target: { value: 'live-main' },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: '3. 配置 / 信号 / 委托三分离控制' }),
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: '开启委托（需核对预检摘要）' }),
+    );
+    const armBtn = screen.getByRole('button', {
+      name: '核对预检摘要并确认开启委托',
+    });
+    expect(armBtn).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('本机临时实盘授权引用'), {
+      target: { value: 'grant-local-2026-01' },
+    });
+    expect(armBtn).not.toBeDisabled();
+    fireEvent.click(armBtn);
+    expect(
+      await screen.findByText(/已核对预检摘要并开启 live-main/),
+    ).toBeVisible();
+    expect(calls.length).toBeGreaterThan(4);
+  });
+
+  it('enforces 504 read-before-retry recovery and reuses the exact original Idempotency-Key', async () => {
+    const seenKeys: string[] = [];
+    let attempt = 0;
+
+    mountRoute('/portfolio?portfolio=subaccounts', {
+      handler: (call) => {
+        if (call.pathname === '/api/v1/accounts/subaccounts') {
+          return Response.json(syntheticSubaccountOverview);
+        }
+        if (
+          call.pathname.startsWith('/api/v1/accounts/subaccounts/') &&
+          call.method === 'GET'
+        ) {
+          const id = call.pathname.split('/')[5];
+          return Response.json(syntheticSubaccountDetails[id]);
+        }
+        if (
+          call.pathname ===
+            '/api/v1/accounts/subaccounts/paper-core/allocations' &&
+          call.method === 'POST'
+        ) {
+          seenKeys.push(call.headers.get('Idempotency-Key') ?? '');
+          attempt += 1;
+          if (attempt === 1) {
+            return Response.json(
+              {
+                error: {
+                  code: 'finance_timeout_read_before_retry',
+                  message: 'read state before retrying with same key',
+                },
+              },
+              { status: 504 },
+            );
+          }
+          return Response.json(syntheticSubaccountOverview.entities[0]);
+        }
+        return Response.json({}, { status: 404 });
+      },
+    });
+
+    const submitBtn = await screen.findByRole('button', {
+      name: '提交虚拟子账户资金分配',
+    });
+    fireEvent.click(submitBtn);
+
+    expect(await screen.findByText(/504 写请求超时恢复/)).toBeVisible();
+    const retryBtn = screen.getByRole('button', {
+      name: '2. 以原幂等键对账重试',
+    });
+    expect(retryBtn).toBeDisabled();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: '1. 先回读核实当前状态' }),
+    );
+    await waitFor(() => expect(retryBtn).not.toBeDisabled());
+
+    fireEvent.click(retryBtn);
+    expect(await screen.findByText(/子账户资金分配已更新/)).toBeVisible();
+    expect(seenKeys).toHaveLength(2);
+    expect(seenKeys[0]).toBeTruthy();
+    expect(seenKeys[1]).toBe(seenKeys[0]);
+  });
+
+  it('keeps the independent viewing target selector, presets, comparison & trace chart completely decoupled from active execution targets and works at 375px narrow screen', async () => {
+    Object.defineProperty(window, 'innerWidth', {
+      configurable: true,
+      writable: true,
+      value: 375,
+    });
+
+    const { calls } = mountRoute('/portfolio?portfolio=subaccounts');
+
+    const execBadge = await screen.findByTestId('active-execution-target');
+    expect(execBadge).toHaveTextContent('paper-core / alpha-intraday');
+
+    const attributionPanel = within(
+      screen.getByRole('region', { name: '独立查看对象收益归因与追溯' }),
+    );
+
+    // Switch viewing entity to live-main, then back to paper-core / beta-swing
+    fireEvent.change(attributionPanel.getByLabelText('观察实体账户'), {
+      target: { value: 'live-main' },
+    });
+    expect(execBadge).toHaveTextContent('paper-core / alpha-intraday');
+
+    fireEvent.change(attributionPanel.getByLabelText('观察实体账户'), {
+      target: { value: 'paper-core' },
+    });
+    fireEvent.change(attributionPanel.getByLabelText('观察虚拟子账户'), {
+      target: { value: 'alpha-intraday' },
+    });
+
+    // Save and apply preset
+    fireEvent.change(attributionPanel.getByLabelText('视角预设名称'), {
+      target: { value: 'Alpha日内观察' },
+    });
+    fireEvent.click(
+      attributionPanel.getByRole('button', { name: '保存视角预设' }),
+    );
+    expect(
+      attributionPanel.getByRole('button', { name: '套用预设：Alpha日内观察' }),
+    ).toBeVisible();
+
+    // Enable side-by-side comparison
+    fireEvent.click(
+      attributionPanel.getByRole('button', { name: '开启双对象并排对比' }),
+    );
+    expect(attributionPanel.getByText('对比观察对象 B')).toBeVisible();
+
+    // Click pre-order risk block marker to inspect provenance trace
+    fireEvent.click(
+      attributionPanel.getByRole('button', {
+        name: '事前风控拦截 · ALPHA.XNYS',
+      }),
+    );
+    const traceDrawer = within(
+      attributionPanel.getByRole('region', { name: '选中标注追溯详情' }),
+    );
+    expect(traceDrawer.getByText(/blk-trace-401/)).toBeVisible();
+    expect(traceDrawer.getByText(/max_order_notional_exceeded/)).toBeVisible();
+
+    // Active execution target NEVER changed and ZERO POST mutations occurred!
+    expect(execBadge).toHaveTextContent('paper-core / alpha-intraday');
+    expect(calls.every((c) => c.method === 'GET')).toBe(true);
+  });
+
+  it('renders two-tier parent/child pre-order risk rules, interception audit, and 3-tier stop-new-orders on /portfolio/risk?view=preorder and /trading', async () => {
+    const stopScopes: string[] = [];
+    mountRoute('/portfolio/risk?view=preorder', {
+      handler: (call) => {
+        if (call.pathname === '/api/v1/accounts/subaccounts') {
+          return Response.json(syntheticSubaccountOverview);
+        }
+        if (call.pathname.startsWith('/api/v1/accounts/subaccounts/')) {
+          const id = call.pathname.split('/')[5];
+          return Response.json(syntheticSubaccountDetails[id]);
+        }
+        if (call.pathname === '/api/v1/execution/stop-new-orders') {
+          const body = call.body as { scope: string };
+          stopScopes.push(body.scope);
+          return Response.json({
+            fence: {
+              scope: body.scope,
+              account_id: 'paper-core',
+              sub_account_id: 'alpha-intraday',
+              active: true,
+              allow_close_only: true,
+              operator: 'web_admin',
+              reason: 'stop',
+              triggered_at_ns: 1_798_286_402_000_000_000,
+            },
+            in_flight_open_orders:
+              syntheticSubaccountDetails['paper-core'].active_reservations,
+            remaining_positions: {
+              'alpha-intraday': { 'ALPHA.XNYS': '100' },
+            },
+          });
+        }
+        return Response.json({}, { status: 404 });
+      },
+    });
+
+    expect(
+      await screen.findByRole('heading', {
+        name: /父级（实体账户）与子级（虚拟子账户）双层送单前风控/,
+      }),
+    ).toBeVisible();
+    expect(
+      within(screen.getByLabelText('父级实体账户事前风控规则')).getByText(
+        /entity-paper-guard@v2/,
+      ),
+    ).toBeVisible();
+    expect(
+      within(screen.getByLabelText('子账户 alpha-intraday 事前风控')).getByText(
+        /sub-alpha-guard@v1/,
+      ),
+    ).toBeVisible();
+    expect(
+      within(screen.getByRole('region', { name: '风控拦截审计表' })).getByText(
+        /blk-trace-401/,
+      ),
+    ).toBeVisible();
+
+    // Trigger entity stop on /portfolio/risk
+    fireEvent.change(screen.getByLabelText('风险页停单实体账户'), {
+      target: { value: 'paper-core' },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: '按实体账户停止新增委托' }),
+    );
+    expect(await screen.findByText(/当前仍在途未结订单：1 笔/)).toBeVisible();
+    expect(stopScopes).toEqual(['entity']);
+
+    // Now verify /trading 3-tier stop bar & open/close/block trace panel
+    cleanup();
+    class StubEventSource {
+      close() {}
+      addEventListener() {}
+      removeEventListener() {}
+    }
+    class StubWebSocket {
+      readyState = 1;
+      close() {}
+      send() {}
+      addEventListener() {}
+      removeEventListener() {}
+    }
+    vi.stubGlobal('EventSource', StubEventSource);
+    vi.stubGlobal('WebSocket', StubWebSocket);
+    mountRoute('/trading?execution=1', {
+      handler: (call) => {
+        if (call.pathname === '/api/v1/accounts/subaccounts') {
+          return Response.json(syntheticSubaccountOverview);
+        }
+        if (call.pathname.startsWith('/api/v1/accounts/subaccounts/')) {
+          const id = call.pathname.split('/')[5];
+          return Response.json(syntheticSubaccountDetails[id]);
+        }
+        if (call.pathname === '/api/v1/market/instruments') {
+          return Response.json({ state: 'ready', source: 'ibkr', items: [] });
+        }
+        if (call.pathname === '/api/v1/market/subscriptions') {
+          return Response.json({
+            web: { limit: 8, active: 0, available: 8 },
+            finance_lines: 'finance_contract_pending',
+          });
+        }
+        if (call.pathname === '/api/v1/market/radar/budget') {
+          return Response.json({}, { status: 503 });
+        }
+        if (call.pathname === '/api/v1/market/depth-focus') {
+          return Response.json({ instrument_id: null });
+        }
+        if (call.pathname.startsWith('/api/v1/watchlists/')) {
+          return Response.json({
+            id: 'default',
+            revision: 0,
+            instrument_ids: [],
+          });
+        }
+        if (call.pathname === '/api/v1/execution/stop-new-orders') {
+          const body = call.body as { scope: string };
+          stopScopes.push(`trading:${body.scope}`);
+          return Response.json({
+            fence: {
+              scope: body.scope,
+              account_id: 'paper-core',
+              sub_account_id: 'alpha-intraday',
+              active: true,
+              allow_close_only: true,
+              operator: 'web_admin',
+              reason: 'trading_stop',
+              triggered_at_ns: 1_798_286_403_000_000_000,
+            },
+            in_flight_open_orders:
+              syntheticSubaccountDetails['paper-core'].active_reservations,
+            remaining_positions: {
+              'alpha-intraday': { 'ALPHA.XNYS': '100' },
+            },
+          });
+        }
+        return Response.json({}, { status: 404 });
+      },
+    });
+
+    const tradingBar = within(
+      await screen.findByRole('region', {
+        name: '交易页只读执行状态与三级一键停发新单',
+      }),
+    );
+    expect(tradingBar.getByText(/停止新增委托 ≠ 撤单或平仓/)).toBeVisible();
+    expect(
+      await tradingBar.findByText(/不计入已实现（仅假设信号）/),
+    ).toBeVisible();
+    const subStopBtn = tradingBar.getByRole('button', {
+      name: '按虚拟子账户停止新增委托',
+    });
+    expect(subStopBtn).not.toBeDisabled();
+    fireEvent.click(subStopBtn);
+    expect(await tradingBar.findByText(/仍在途未结订单：1 笔/)).toBeVisible();
+    expect(stopScopes).toContain('trading:sub_account');
+  });
+});

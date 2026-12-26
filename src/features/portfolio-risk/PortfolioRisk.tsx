@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import type { PortfolioSnapshot } from '../../api/generated/types.gen';
@@ -10,6 +11,10 @@ import {
   summarizeConcentration,
   summarizeGreeks,
 } from './riskMath';
+import {
+  RiskStopNewOrdersBar,
+  TwoTierPreOrderRisk,
+} from './TwoTierPreOrderRisk';
 import './portfolio-risk.css';
 
 const greekLabels = {
@@ -178,69 +183,117 @@ function RiskSnapshot({ snapshot }: { snapshot: PortfolioSnapshot }) {
 }
 
 export function PortfolioRisk() {
-  const [search] = useSearchParams();
+  const [search, setSearch] = useSearchParams();
   const account = search.get('account') || undefined;
+  const urlPreorder =
+    search.get('view') === 'preorder' || search.get('subaccounts') === '1';
+  const [mode, setMode] = useState<'snapshot' | 'preorder'>(
+    urlPreorder ? 'preorder' : 'snapshot',
+  );
+  const activeMode = urlPreorder ? 'preorder' : mode;
+
+  const switchMode = (next: 'snapshot' | 'preorder') => {
+    setMode(next);
+    const params: Record<string, string> = {};
+    if (account) params.account = account;
+    if (next === 'preorder') params.view = 'preorder';
+    setSearch(params, { replace: true, preventScrollReset: true });
+  };
+
   const result = useQuery({
     queryKey: account
       ? ['portfolio', 'web', 'snapshot', account]
       : ['portfolio', 'web'],
     queryFn: ({ signal }) => readPortfolio(signal, account),
+    enabled: activeMode === 'snapshot',
     staleTime: 0,
     gcTime: 0,
-    refetchInterval: 30_000,
+    refetchInterval: activeMode === 'snapshot' ? 30_000 : false,
   });
   const forbidden =
     result.error instanceof OperationError && result.error.code === 'forbidden';
   return (
     <section className="portfolio-risk" aria-labelledby="portfolio-risk-title">
-      <h1 id="portfolio-risk-title">组合风险</h1>
-      <Link
-        to={
-          '/portfolio?portfolio=accounts' +
-          (account ? '&account=' + encodeURIComponent(account) : '')
-        }
-      >
-        账户总览
-      </Link>
-      {result.isSuccess &&
-        result.data.state === 'available' &&
-        result.data.snapshot.account_id && (
-          <p className="risk-note">
-            {result.data.snapshot.account_id} · {result.data.snapshot.source} ·{' '}
-            {result.data.snapshot.mode} · 只读
-          </p>
-        )}
-      {result.isPending ? (
-        <DataState kind="loading" title="正在读取组合风险" />
-      ) : result.isError ? (
-        <div className="risk-panel" role="alert">
-          <DataState
-            kind={forbidden ? 'denied' : 'empty'}
-            title={forbidden ? '当前会话无权读取组合风险' : '组合风险读取失败'}
-          />
-          <button
-            type="button"
-            className="refresh risk-retry"
-            disabled={result.isFetching}
-            onClick={() => void result.refetch()}
+      <div className="risk-row">
+        <h1 id="portfolio-risk-title">组合风险</h1>
+        <div className="risk-actions">
+          <div className="risk-actions" role="group" aria-label="风险视图切换">
+            <button
+              type="button"
+              aria-pressed={activeMode === 'snapshot'}
+              onClick={() => switchMode('snapshot')}
+            >
+              持仓希腊值与回撤
+            </button>
+            <button
+              type="button"
+              aria-pressed={activeMode === 'preorder'}
+              onClick={() => switchMode('preorder')}
+            >
+              父子双层送单前风控与拦截审计
+            </button>
+          </div>
+          <Link
+            to={
+              '/portfolio?portfolio=accounts' +
+              (account ? '&account=' + encodeURIComponent(account) : '')
+            }
           >
-            重新读取
-          </button>
+            账户总览
+          </Link>
         </div>
-      ) : result.data.state === 'disconnected' ? (
-        <DataState
-          kind="empty"
-          title={
-            result.data.reason === 'account_selection_required'
-              ? '请选择账户'
-              : result.data.reason === 'account_unavailable'
-                ? '当前账户无可用快照'
-                : '账户数据源尚未接入'
-          }
-          detail="请在账户总览核对采集时间。可用快照会提供持仓、权重和净权益历史。"
-        />
+      </div>
+
+      <RiskStopNewOrdersBar defaultAccountId={account} />
+
+      {activeMode === 'preorder' ? (
+        <TwoTierPreOrderRisk initialAccount={account} />
       ) : (
-        <RiskSnapshot snapshot={result.data.snapshot} />
+        <>
+          {result.isSuccess &&
+            result.data.state === 'available' &&
+            result.data.snapshot.account_id && (
+              <p className="risk-note">
+                {result.data.snapshot.account_id} ·{' '}
+                {result.data.snapshot.source} · {result.data.snapshot.mode} ·
+                只读
+              </p>
+            )}
+          {result.isPending ? (
+            <DataState kind="loading" title="正在读取组合风险" />
+          ) : result.isError ? (
+            <div className="risk-panel" role="alert">
+              <DataState
+                kind={forbidden ? 'denied' : 'empty'}
+                title={
+                  forbidden ? '当前会话无权读取组合风险' : '组合风险读取失败'
+                }
+              />
+              <button
+                type="button"
+                className="refresh risk-retry"
+                disabled={result.isFetching}
+                onClick={() => void result.refetch()}
+              >
+                重新读取
+              </button>
+            </div>
+          ) : result.data.state === 'disconnected' ? (
+            <DataState
+              kind="empty"
+              title={
+                result.data.reason === 'account_selection_required'
+                  ? '请选择账户'
+                  : result.data.reason === 'account_unavailable'
+                    ? '当前账户无可用快照'
+                    : '账户数据源尚未接入'
+              }
+              detail="请在账户总览核对采集时间。可用快照会提供持仓、权重和净权益历史。"
+            />
+          ) : (
+            <RiskSnapshot snapshot={result.data.snapshot} />
+          )}
+        </>
       )}
     </section>
   );

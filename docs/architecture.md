@@ -10,9 +10,9 @@
 | --- | --- | --- |
 | `/`、`/dashboard` | 管理员行情使用 W2a 自选、价量历史、指标、最优报价和场所订单簿。系统状态与示例回测为独立公共区。 | W8 券商线路预算和 Web 订阅槽位在空目录或目录读取失败时仍可查看；`?market=replay` 显式进入合成回放 |
 | `/workspace` | 管理员可在同一页排列行情图表、订单簿、期权流水和做市商 GEX。宽屏支持双列和通栏，窄屏按同一顺序堆叠。 | 复用行情和期权页的现有同源读接口，仅在本机浏览器保存布局偏好 |
-| `/trading` | W2a 只读报价、场所盘口、逐笔、永续摘要和自选。 | 与仪表盘共用订阅额度及深度焦点，看盘标的选择独立于后台执行 |
-| `/portfolio` | 管理员只读账户和组合页面，显示净权益历史、已实现与未实现盈亏、现金、保证金、持仓和敞口。 | 启用只读账户来源后，可[按账户查看分布、归因、成交流水和对账](../src/features/portfolio/README.md)。`?portfolio=replay` 提供独立的合成回放 |
-| `/portfolio/risk` | 管理员只读组合风险。显示期权净 Delta、Gamma、Vega、Theta、持仓集中度提示与最大回撤。 | 读取同源 `/api/v1/portfolio`，账户来源未接入时显示断开状态 |
+| `/trading` | W2a 只读报价、场所盘口、逐笔、永续摘要和自选；同时持有 `portfolio` 管理员权限时顶部展示只读账户执行状态、随时可见的三级一键「停止新增委托」及独立查看对象五桶归因与开平仓/拦截追溯栏。 | 与仪表盘共用订阅额度及深度焦点，看盘标的与观察对象选择均独立于后台执行；三级停单仅阻断新发委托，不自动撤单或平仓 |
+| `/portfolio` | 管理员账户、组合与虚拟子账户管控工作台：展示净权益历史、盈亏、持仓敞口，并在 `?portfolio=subaccounts`（及工作台页签）并排展示 Paper 与 Live 实体账户、虚拟子账户定额/比例分配、策略与父子风控绑定、预检确认开启委托（Live 核验本机短期临时授权引用）、安全策略切换、Paper+Live 委托对账、`external_unassigned` 单列隔离、三级一键停发新单及独立查看对象五桶归因与追溯图表。 | 经 [`subaccountsWeb`](../src/api/subaccountsWeb.ts) 与 [`portfolioWeb`](../src/api/portfolioWeb.ts) 访问同源 Web；父实体与子账户绝不重复累加，`504` 超时强制先回读核实再原幂等键重试；`?portfolio=replay` 提供离线合成回放 |
+| `/portfolio/risk` | 管理员组合风险与父子双层送单前风控页面：保留期权净希腊值、持仓集中度与最大回撤，新增随时可见的三级一键停发新单栏，以及 `?view=preorder` 父级（实体）与子级（虚拟子账户）版本化事前风控规则、剩余预算占用条、支配核验、事前拦截审计表及独立视角五桶归因追溯。 | 读取同源 `/api/v1/portfolio` 与 `/api/v1/accounts/subaccounts*`，与 `portfolio`/`trading` 零跨功能导入，共享 [`subaccountAttribution`](../src/domain/subaccountAttribution.ts) 定点计算 |
 | `/market/radar` | [市场雷达](../src/features/radar/README.md) 展示盘前候选、IBKR 扫描排名、3 分钟异动、实时线路、0DTE、期权异动、信号、复盘和两日 OI。 | `restricted_market_data` 管理员私有读取，依赖 finance 显式启用；独立合成回放无需账户 |
 | `/market/coverage` | [分钟覆盖与空洞图](../src/features/minute-coverage/README.md) 按标的或完整期权合约查看交易日分钟覆盖、明确零成交和连续缺口段。 | 要求 `restricted_market_data` 管理员权限，缺源按实情展示不填零；`?market=replay` 使用合成数据 |
 | `/options/heatmap` | [期权热力图](../src/features/options/README.md#期权热力图) 按实际期权根与纽约交易日展示行权价与到期矩阵、0DTE、异常逐笔和采集对账。 | 禁缓存管理员同源读取，401/403 撤下私有视图；`?market=replay` 按需加载合成模块 |
@@ -78,6 +78,8 @@ web 行情和合成回放都保留十进制源字符串。图表仅在传入 Lig
 配置研究页面由 app 注入同源 W2b 适配层，`?research=replay` 显式选择合成适配层。浏览器会话保存待确认的不可变版本引用、时间窗和作业键。演示作业元数据仅由合成适配层保存。[适配接口和 fixture 来源](../src/features/research/README.md)
 
 历史均线和配置策略的复盘页面共用序列与成交视图。日线读取绑定作业与标的，遵循对应回测和行情读取权限。缺失的基准、快照字段与研究日线各自保留可用性状态。配对盈亏和波动范围使用精确十进制计算，图表坐标由绘图库近似表示。[回测复盘](../RUNBOOK.md#验证回测复盘)
+
+多账户与虚拟子账户分配、父子双层事前风控、执行模式切换、安全策略交接与三级「停止新增委托」（按虚拟子账户 / 按实体账户 / 全局停止）通过 [`src/api/subaccountsWeb.ts`](../src/api/subaccountsWeb.ts) 复用同源管理员会话、`Origin`、`X-CSRF-Token` 与稳定 `Idempotency-Key` 提交，无需上传 JSON 或手工编辑文件。新建子账户与新绑定策略默认关闭委托；开启委托须单次确认与当前上游一致的预检摘要，Live 额外要求本机短期临时授权引用（绝不接收券商密码，重启不自动开启）。写请求若遇 `504` 超时，界面引导先回读账户状态核实，再以原幂等键对账重试。所有余额、分配、手续费、滑点、风控剩余额度与归因均在 [`src/domain/subaccountAttribution.ts`](../src/domain/subaccountAttribution.ts) 用 `BigInt` 定点运算完成：汇总仅按同环境同币种统计顶层实体核验本金（父实体与虚拟子账户不重复相加），`external_unassigned` 独立单列；独立查看对象选择器（实体账户、虚拟子账户、策略版本、标的、日期区间、本地预设与双对象并排对比）与活动执行目标完全解耦，严格隔离 `信号假设收益`、`离线回测`、`内部模拟`、`Paper` 与 `Live` 五桶归因（未成交信号绝不计入已实现收益，缺佣金、缺行情或对账未完备标为 `未知`）。
 
 ## 实时消息与陈旧提示
 
