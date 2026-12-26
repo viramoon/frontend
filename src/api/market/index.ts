@@ -23,6 +23,7 @@ import type { WatchlistRadarSeries } from '../../domain/market/watchlistRadar';
 import { OperationError } from '../../domain/operations';
 import {
   adminMutationHeaders,
+  emitOperationalEvent,
   hasAdminProduct,
   recheckAdminSession,
 } from '../adminWeb';
@@ -913,8 +914,80 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
           }
         },
       );
-      events.addEventListener('reset', () => {
-        if (!controller.signal.aborted && catalog === 'ready') {
+      events.addEventListener('job', (message: MessageEvent<string>) => {
+        if (controller.signal.aborted) return;
+        try {
+          const event = JSON.parse(message.data);
+          if (
+            event?.schema_version === '1.0' &&
+            event.kind === 'job' &&
+            typeof event.job?.id === 'string' &&
+            typeof event.job?.status === 'string'
+          ) {
+            emitOperationalEvent({
+              kind: 'job',
+              id: event.job.id,
+              status: event.job.status,
+              attempt:
+                typeof event.job.attempt === 'number' ? event.job.attempt : 0,
+            });
+          }
+        } catch {
+          /* Ignore malformed operational frame without revoking session. */
+        }
+      });
+      events.addEventListener('alert', (message: MessageEvent<string>) => {
+        if (controller.signal.aborted) return;
+        try {
+          const event = JSON.parse(message.data);
+          if (
+            event?.schema_version === '1.0' &&
+            event.kind === 'alert' &&
+            typeof event.alert?.id === 'string'
+          ) {
+            emitOperationalEvent({
+              kind: 'alert',
+              id: event.alert.id,
+              disposition: String(event.alert.disposition ?? 'pending'),
+              phase: String(event.alert.phase ?? 'triggered'),
+              severity: String(event.alert.severity ?? 'warning'),
+            });
+          }
+        } catch {
+          /* Ignore malformed operational frame. */
+        }
+      });
+      events.addEventListener('backup', (message: MessageEvent<string>) => {
+        if (controller.signal.aborted) return;
+        try {
+          const event = JSON.parse(message.data);
+          if (
+            event?.schema_version === '1.0' &&
+            event.kind === 'backup' &&
+            typeof event.backup?.state === 'string'
+          ) {
+            emitOperationalEvent({
+              kind: 'backup',
+              state: event.backup.state,
+              alert: Boolean(event.backup.alert),
+              degraded: Boolean(event.backup.degraded),
+            });
+          }
+        } catch {
+          /* Ignore malformed operational frame. */
+        }
+      });
+      events.addEventListener('reset', (message: MessageEvent<string>) => {
+        if (controller.signal.aborted) return;
+        let reason: string | undefined;
+        try {
+          const event = JSON.parse(message.data);
+          if (typeof event?.reason === 'string') reason = event.reason;
+        } catch {
+          /* Reset reason is optional when reloading snapshots. */
+        }
+        emitOperationalEvent({ kind: 'reset', reason });
+        if (catalog === 'ready') {
           clearSelection();
           publish();
           void refreshCatalog();

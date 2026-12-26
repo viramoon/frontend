@@ -1,0 +1,532 @@
+import { useQuery } from '@tanstack/react-query';
+import { type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+import type { Product, SystemStatus } from '../../api/generated/types.gen';
+import { dependencyNames, readDependencies } from '../../api/dependenciesWeb';
+import { webIntegrations } from '../../api/integrationsWeb';
+import { readAlertsOverview } from '../../api/notificationsWeb';
+import { webRecovery } from '../../api/recoveryWeb';
+import { readResearchCapacity } from '../../api/researchLineageWeb';
+import { readSubaccountOverview } from '../../api/subaccountsWeb';
+import { safeCount } from '../../features/dashboard/Dashboard';
+import { useCalendarView } from './CalendarView';
+import { coverageLink } from './coverageLinks';
+import { routeRegistry, terminalHref } from './registry';
+
+type Tone = 'good' | 'warn' | 'fault' | 'locked';
+
+function PostureCard({
+  title,
+  badge,
+  tone,
+  children,
+  actions,
+}: {
+  title: string;
+  badge: string;
+  tone: Tone;
+  children: ReactNode;
+  actions?: ReactNode;
+}) {
+  return (
+    <article className="posture-card" data-tone={tone}>
+      <div className="posture-card-head">
+        <h4>{title}</h4>
+        <span className="posture-badge" data-tone={tone}>
+          <span className="posture-dot" aria-hidden="true" />
+          {badge}
+        </span>
+      </div>
+      <dl className="posture-metrics">{children}</dl>
+      {actions && <div className="posture-actions">{actions}</div>}
+    </article>
+  );
+}
+
+function Metric({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd>{children}</dd>
+    </div>
+  );
+}
+
+function gapSymbol(instrumentId: string) {
+  const dot = instrumentId.lastIndexOf('.');
+  return dot < 1 ? instrumentId : instrumentId.slice(0, dot);
+}
+
+function CalendarHighImpactSummary() {
+  const data = useCalendarView(undefined, false);
+  if (data.loading) return <span>读取日历…</span>;
+  if (data.rulesUnavailable && data.events.length === 0) {
+    return <span>日历暂不可读</span>;
+  }
+  const now = Date.now();
+  const h24 = now + 24 * 3600_000;
+  const h72 = now + 72 * 3600_000;
+  let high24 = 0;
+  let high72 = 0;
+  let nextTitle: string | undefined;
+  let nextStart = Infinity;
+  for (const event of data.events) {
+    if (event.impact !== 'high') continue;
+    const start = Date.parse(event.starts_at);
+    const end = event.ends_at ? Date.parse(event.ends_at) : start;
+    if (!Number.isFinite(start) || end < now) continue;
+    if (start <= h72) {
+      high72++;
+      if (start <= h24) high24++;
+      if (start < nextStart) {
+        nextStart = start;
+        nextTitle = event.title;
+      }
+    }
+  }
+  return (
+    <span>
+      24h {safeCount(high24)} 项 · 72h {safeCount(high72)} 项
+      {nextTitle ? `（近期：${nextTitle}）` : ''}
+    </span>
+  );
+}
+
+export default function FirstScreenAdminCards({
+  products,
+  market,
+  search,
+}: {
+  products: readonly Product[];
+  market?: SystemStatus['market'];
+  search: string;
+}) {
+  const hasPortfolio = products.includes('portfolio');
+  const hasIntegrations = products.includes('integrations');
+  const hasMarket = products.includes('restricted_market_data');
+  const hasNotifications = products.includes('notifications');
+  const hasResearch = products.includes('strategy_research');
+
+  const subaccounts = useQuery({
+    queryKey: ['portfolio', 'web', 'subaccounts-overview'],
+    queryFn: ({ signal }) => readSubaccountOverview(signal),
+    enabled: hasPortfolio,
+    retry: false,
+  });
+
+  const production = useQuery({
+    queryKey: ['u4', 'web', 'production'],
+    queryFn: ({ signal }) => webIntegrations.production(signal),
+    enabled: hasIntegrations,
+    retry: false,
+  });
+
+  const gaps = useQuery({
+    queryKey: ['u4', 'web', 'quality', 0],
+    queryFn: ({ signal }) => webRecovery.gaps(0, signal),
+    enabled: hasIntegrations,
+    retry: false,
+  });
+
+  const alerts = useQuery({
+    queryKey: ['u4', 'web', 'alerts', 'overview'],
+    queryFn: ({ signal }) => readAlertsOverview(signal),
+    enabled: hasNotifications,
+    retry: false,
+  });
+
+  const backup = useQuery({
+    queryKey: ['u4', 'web', 'backup'],
+    queryFn: ({ signal }) => webRecovery.backup(signal),
+    enabled: hasIntegrations,
+    retry: false,
+  });
+
+  const dependencies = useQuery({
+    queryKey: ['u4', 'web', 'dependencies'],
+    queryFn: ({ signal }) => readDependencies(signal),
+    enabled: hasIntegrations,
+    retry: false,
+  });
+
+  const capacity = useQuery({
+    queryKey: ['research', 'web', 'capacity'],
+    queryFn: ({ signal }) => readResearchCapacity(signal),
+    enabled: hasResearch,
+    retry: false,
+  });
+
+  // Card 1: Portfolio & 3-level stop-new-orders
+  let card1Tone: Tone = hasPortfolio ? 'good' : 'locked';
+  let card1Badge = hasPortfolio ? '读取中' : '未授权 portfolio';
+  let stopSummary = '需授予组合与委托能力';
+  let activeSubsSummary = '—';
+  if (hasPortfolio) {
+    if (subaccounts.isError) {
+      card1Tone = 'warn';
+      card1Badge = '读取降级';
+      stopSummary = '子账户总览暂不可读';
+    } else if (subaccounts.data) {
+      const ov = subaccounts.data;
+      const globalStop = Boolean(ov.global_fence?.active);
+      const entityStops = ov.entities.filter((e) =>
+        e.active_fences.some((f) => f.active && f.scope === 'entity'),
+      ).length;
+      const subStops = ov.entities.reduce(
+        (acc, e) =>
+          acc +
+          e.active_fences.filter((f) => f.active && f.scope === 'sub_account')
+            .length,
+        0,
+      );
+      let paperActive = 0;
+      let paperTotal = 0;
+      let liveActive = 0;
+      let liveTotal = 0;
+      for (const entity of ov.entities) {
+        const entityLive = entity.environment.toLowerCase() === 'live';
+        for (const sub of entity.sub_accounts) {
+          const isLive =
+            entityLive || sub.execution_mode.toLowerCase().includes('live');
+          if (isLive) {
+            liveTotal++;
+            if (sub.execution_enabled) liveActive++;
+          } else {
+            paperTotal++;
+            if (sub.execution_enabled) paperActive++;
+          }
+        }
+      }
+      if (globalStop) {
+        card1Tone = 'fault';
+        card1Badge = '全局停单保护';
+      } else if (entityStops > 0 || subStops > 0) {
+        card1Tone = 'warn';
+        card1Badge = '局部停单激活';
+      } else {
+        card1Tone = 'good';
+        card1Badge = '三级停单正常';
+      }
+      stopSummary = `全局 ${globalStop ? '已停发' : '放行'} · 实体 ${safeCount(entityStops)} · 子账户 ${safeCount(subStops)}`;
+      activeSubsSummary = `Paper ${safeCount(paperActive)}/${safeCount(paperTotal)} · Live ${safeCount(liveActive)}/${safeCount(liveTotal)}`;
+    }
+  }
+
+  // Card 2: Data pipeline watermarks & minute gaps
+  let card2Tone: Tone = hasIntegrations || hasMarket ? 'good' : 'locked';
+  let card2Badge = hasIntegrations || hasMarket ? '链路正常' : '未授权链路能力';
+  let prodRatio = hasIntegrations ? '读取中' : '需授予 integrations';
+  let watermarkSummary = market
+    ? market.fresh
+      ? `新鲜（${safeCount(market.instrument_count)} 跟踪 / ${safeCount(market.stale_count)} 陈旧）`
+      : `待恢复（陈旧 ${safeCount(market.stale_count)}）`
+    : '等待公共采集状态';
+  let gapSummary = hasIntegrations ? '读取中' : '从空洞图按标的核查';
+  const gapSymbols: string[] = [];
+
+  if (
+    (hasIntegrations || hasMarket) &&
+    market &&
+    (!market.fresh || market.stale_count > 0)
+  ) {
+    card2Tone = 'warn';
+    card2Badge = '水位待核对';
+  }
+  if (hasIntegrations) {
+    if (production.isError) {
+      prodRatio = '生产摘要暂不可读';
+      card2Tone = 'warn';
+      card2Badge = '部分降级';
+    } else if (production.data) {
+      const services = production.data.detail?.services ?? [];
+      if (services.length > 0) {
+        const running = services.filter((s) => s.state === 'running').length;
+        prodRatio = `${safeCount(running)} / ${safeCount(services.length)} 服务运行`;
+        if (running < services.length) {
+          card2Tone = 'warn';
+          card2Badge = '服务需关注';
+        }
+      } else {
+        prodRatio = `状态 ${production.data.state}`;
+        if (
+          production.data.state === 'stale' ||
+          production.data.state === 'invalid'
+        ) {
+          card2Tone = 'warn';
+          card2Badge = '生产快照陈旧';
+        }
+      }
+    }
+    if (gaps.isError) {
+      gapSummary = '缺口账本暂不可读';
+      card2Tone = 'warn';
+      card2Badge = '缺口待核查';
+    } else if (gaps.data) {
+      const items = gaps.data.items;
+      const countLabel = `${safeCount(items.length)}${gaps.data.next_offset != null ? '+' : ''} 处缺口`;
+      gapSummary = countLabel;
+      const cov = gaps.data.coverage;
+      if (cov.length > 0) {
+        const synced = cov.filter(
+          (c) =>
+            c.watermarks &&
+            c.watermarks.local_durable === c.watermarks.projected,
+        ).length;
+        watermarkSummary = `三级水位对齐 ${safeCount(synced)}/${safeCount(cov.length)} 源`;
+      }
+      for (const item of items) {
+        const sym = gapSymbol(item.instrument_id);
+        if (sym && !gapSymbols.includes(sym) && gapSymbols.length < 3) {
+          gapSymbols.push(sym);
+        }
+      }
+      if (items.length > 0) {
+        card2Tone = 'warn';
+        card2Badge = `${countLabel}`;
+      }
+    }
+  }
+
+  // Card 3: Unacknowledged alerts, Drive backup & external dependencies
+  let card3Tone: Tone = hasNotifications || hasIntegrations ? 'good' : 'locked';
+  let card3Badge =
+    hasNotifications || hasIntegrations ? '无积压异常' : '未授权通知/集成';
+  let alertText = hasNotifications ? '读取中' : '需授予 notifications';
+  let backupText = hasIntegrations ? '读取中' : '需授予 integrations';
+  let depText = hasIntegrations ? '读取中' : '需授予 integrations';
+
+  if (hasNotifications) {
+    if (alerts.isError) {
+      alertText = '告警摘要暂不可读';
+      card3Tone = 'warn';
+      card3Badge = '告警待核对';
+    } else if (alerts.data) {
+      const { pendingCount, urgentPendingCount, hasMore } = alerts.data;
+      alertText =
+        pendingCount === 0
+          ? '0 条未确认'
+          : `${safeCount(pendingCount)}${hasMore ? '+' : ''} 条未确认${urgentPendingCount > 0 ? `（紧急 ${safeCount(urgentPendingCount)}）` : ''}`;
+      if (urgentPendingCount > 0) {
+        card3Tone = 'fault';
+        card3Badge = `紧急告警 ${safeCount(urgentPendingCount)}`;
+      } else if (pendingCount > 0) {
+        card3Tone = 'warn';
+        card3Badge = `待确认 ${safeCount(pendingCount)}`;
+      }
+    }
+  }
+  if (hasIntegrations) {
+    if (backup.isError) {
+      backupText = '备份水位暂不可读';
+      if (card3Tone === 'good') {
+        card3Tone = 'warn';
+        card3Badge = '备份待检查';
+      }
+    } else if (backup.data) {
+      const b = backup.data;
+      if (b.state === 'disabled') backupText = '未启用';
+      else if (b.state === 'unavailable') {
+        backupText = '不可用';
+        if (card3Tone !== 'fault') card3Tone = b.alert ? 'fault' : 'warn';
+        card3Badge = '备份不可用';
+      } else if (b.overdue || b.alert) {
+        backupText = '水位已超期';
+        if (card3Tone !== 'fault') card3Tone = 'warn';
+        if (card3Badge === '无积压异常') card3Badge = '备份超期';
+      } else if (b.state === 'degraded') {
+        backupText = '降级可恢复';
+        if (card3Tone === 'good') {
+          card3Tone = 'warn';
+          card3Badge = '备份降级';
+        }
+      } else {
+        backupText = '水位已核验';
+      }
+    }
+
+    if (dependencies.isError) {
+      depText = '外部依赖暂不可读';
+      if (card3Tone === 'good') {
+        card3Tone = 'warn';
+        card3Badge = '依赖待核对';
+      }
+    } else if (dependencies.data) {
+      const slowOrDown = dependencies.data.checks.filter(
+        (c) =>
+          c.state === 'timeout' ||
+          c.state === 'unreachable' ||
+          c.state === 'http_error' ||
+          c.state === 'slow' ||
+          (c.latency_ms != null && c.latency_ms >= 500),
+      );
+      if (slowOrDown.length === 0) {
+        depText = '全部连通 (<500ms)';
+      } else {
+        const labels = slowOrDown
+          .slice(0, 2)
+          .map(
+            (c) =>
+              `${dependencyNames[c.dependency]}${c.latency_ms != null ? ` ${safeCount(c.latency_ms)}ms` : ` (${c.state})`}`,
+          )
+          .join('、');
+        depText = `${safeCount(slowOrDown.length)} 项异常：${labels}`;
+        const hasDown = slowOrDown.some(
+          (c) =>
+            c.state === 'timeout' ||
+            c.state === 'unreachable' ||
+            c.state === 'http_error',
+        );
+        if (hasDown) {
+          card3Tone = 'fault';
+          card3Badge = '外部依赖断连';
+        } else if (card3Tone === 'good') {
+          card3Tone = 'warn';
+          card3Badge = '外部依赖高延迟';
+        }
+      }
+    }
+  }
+
+  // Card 4: High-impact calendar & research compute queue
+  let card4Tone: Tone = hasMarket || hasResearch ? 'good' : 'locked';
+  let card4Badge =
+    hasMarket || hasResearch ? '日程与算力正常' : '未授权行情/投研';
+  let researchText = hasResearch ? '读取中' : '需授予 strategy_research';
+
+  if (hasResearch) {
+    if (capacity.isError) {
+      researchText = '研究算力暂不可读';
+      card4Tone = 'warn';
+      card4Badge = '算力待核对';
+    } else if (capacity.data) {
+      const cap = capacity.data;
+      if (cap.state === 'unconfigured') {
+        researchText = '算力池未配置';
+      } else if (cap.state === 'invalid') {
+        researchText = '算力回执校验失败';
+        card4Tone = 'fault';
+        card4Badge = '算力回执异常';
+      } else {
+        const cu = cap.dispatcher.remainingDailyCu ?? '未提供';
+        const nodes = safeCount(cap.dispatcher.onlineResearchNodes);
+        const low = cap.dispatcher.lowCuAlert;
+        const stale = cap.state === 'stale';
+        researchText = `CU ${cu}${low ? '（低配额预警）' : ''} · 24h 节点 ${nodes} 台${stale ? '（快照过期）' : ''}`;
+        if (low || stale) {
+          card4Tone = 'warn';
+          card4Badge = low ? 'Colab 低配额预警' : '算力快照过期';
+        }
+      }
+    }
+  }
+
+  return (
+    <div
+      className="posture-grid"
+      role="region"
+      aria-label="管理员全域安全与运行态势"
+    >
+      <PostureCard
+        title="委托与三级停单安全态"
+        badge={card1Badge}
+        tone={card1Tone}
+        actions={
+          <>
+            <Link
+              to={terminalHref(
+                `${routeRegistry.portfolio.path}?portfolio=subaccounts`,
+                search,
+              )}
+            >
+              子账户管控 ↗
+            </Link>
+            <Link to={terminalHref(routeRegistry.trading.path, search)}>
+              交易席位 ↗
+            </Link>
+          </>
+        }
+      >
+        <Metric label="三级停单">{stopSummary}</Metric>
+        <Metric label="活动子账户">{activeSubsSummary}</Metric>
+      </PostureCard>
+
+      <PostureCard
+        title="数据链路水位与质量缺口"
+        badge={card2Badge}
+        tone={card2Tone}
+        actions={
+          <>
+            {gapSymbols.length > 0 ? (
+              gapSymbols.map((sym) => (
+                <Link key={sym} to={coverageLink(search, false, sym)}>
+                  {sym} 空洞图 ↗
+                </Link>
+              ))
+            ) : (
+              <Link to={terminalHref(routeRegistry.coverage.path, search)}>
+                分钟空洞图 ↗
+              </Link>
+            )}
+            <Link to={terminalHref(routeRegistry.radar.path, search)}>
+              市场雷达 ↗
+            </Link>
+          </>
+        }
+      >
+        <Metric label="生产服务">{prodRatio}</Metric>
+        <Metric label="水位新鲜度">{watermarkSummary}</Metric>
+        <Metric label="分钟缺口">{gapSummary}</Metric>
+      </PostureCard>
+
+      <PostureCard
+        title="未确认告警与外部依赖连通"
+        badge={card3Badge}
+        tone={card3Tone}
+        actions={
+          <>
+            <Link to={terminalHref(routeRegistry.alerts.path, search)}>
+              事件告警 ↗
+            </Link>
+            <Link to={terminalHref(routeRegistry.system.path, search)}>
+              系统与备份 ↗
+            </Link>
+          </>
+        }
+      >
+        <Metric label="未确认告警">{alertText}</Metric>
+        <Metric label="Drive 备份">{backupText}</Metric>
+        <Metric label="依赖连通">{depText}</Metric>
+      </PostureCard>
+
+      <PostureCard
+        title="近期高冲击日历与研究队列"
+        badge={card4Badge}
+        tone={card4Tone}
+        actions={
+          <>
+            <Link to={terminalHref(routeRegistry.calendar.path, search)}>
+              事件日历 ↗
+            </Link>
+            <Link
+              to={terminalHref(
+                `${routeRegistry.strategies.path}?library=studies&capacity=1`,
+                search,
+              )}
+            >
+              研究算力 ↗
+            </Link>
+          </>
+        }
+      >
+        <Metric label="NextUp 高冲击">
+          {hasMarket ? (
+            <CalendarHighImpactSummary />
+          ) : (
+            '需授予 restricted_market_data'
+          )}
+        </Metric>
+        <Metric label="研究算力队列">{researchText}</Metric>
+      </PostureCard>
+    </div>
+  );
+}

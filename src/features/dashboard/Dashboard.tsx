@@ -1,5 +1,6 @@
-import { useQuery } from '@tanstack/react-query';
-import { type ReactNode } from 'react';
+import { QueryClientContext, useQuery } from '@tanstack/react-query';
+import { useContext, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import {
   sampleOptions,
   statusOptions,
@@ -20,7 +21,7 @@ const utcFormat = new Intl.DateTimeFormat('zh-CN', {
   hour12: false,
 });
 
-function Timestamp({ value }: { value: string }) {
+export function StatusTimestamp({ value }: { value: string }) {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? (
     <span>{value}</span>
@@ -31,7 +32,7 @@ function Timestamp({ value }: { value: string }) {
   );
 }
 
-function count(value: number) {
+export function safeCount(value: number) {
   // JSON numbers outside this range have already lost precision in the browser.
   return Number.isSafeInteger(value) ? String(value) : '超出精确显示范围';
 }
@@ -96,7 +97,7 @@ function Services({
           <span title={web.commit}>{web.commit.slice(0, 12)}</span>
         </Row>
         <Row label="启动时间">
-          <Timestamp value={web.started_at} />
+          <StatusTimestamp value={web.started_at} />
         </Row>
       </StatusCard>
       <StatusCard
@@ -127,11 +128,11 @@ function Services({
         <Row label="采集状态">{market.state}</Row>
         <Row label="数据源">{market.source ?? '暂无'}</Row>
         <Row label="跟踪 / 陈旧">
-          {count(market.instrument_count)} / {count(market.stale_count)}
+          {safeCount(market.instrument_count)} / {safeCount(market.stale_count)}
         </Row>
         {market.updated_at && (
           <Row label="更新时间">
-            <Timestamp value={market.updated_at} />
+            <StatusTimestamp value={market.updated_at} />
           </Row>
         )}
       </StatusCard>
@@ -149,19 +150,19 @@ function Sample({ data }: { data: BacktestSummary }) {
           <span className="currency">{data.currency}</span>
         </div>
         <div className="generated-at">
-          生成时间 <Timestamp value={data.generated_at} />
+          生成时间 <StatusTimestamp value={data.generated_at} />
         </div>
       </div>
       <dl className="sample-details">
         <Row label="标的">{data.instrument}</Row>
         <Row label="策略">{data.strategy}</Row>
-        <Row label="订单数">{count(data.total_orders)}</Row>
-        <Row label="持仓数">{count(data.total_positions)}</Row>
+        <Row label="订单数">{safeCount(data.total_orders)}</Row>
+        <Row label="持仓数">{safeCount(data.total_positions)}</Row>
         <Row label="开始时间">
-          <Timestamp value={data.start} />
+          <StatusTimestamp value={data.start} />
         </Row>
         <Row label="结束时间">
-          <Timestamp value={data.end} />
+          <StatusTimestamp value={data.end} />
         </Row>
         <Row label="运行 ID">{data.run_id}</Row>
       </dl>
@@ -169,32 +170,226 @@ function Sample({ data }: { data: BacktestSummary }) {
   );
 }
 
-export function SystemStatusStrip() {
-  const system = useQuery(statusOptions());
+export type StatusStripLinks = {
+  systemHref: string;
+  alertsHref: string;
+  coverageHref: string;
+};
+
+const defaultStripLinks: StatusStripLinks = {
+  systemHref: '/system',
+  alertsHref: '/alerts',
+  coverageHref: '/market/coverage',
+};
+
+export function SystemStatusStrip(
+  props: {
+    autoFetch?: boolean;
+    links?: StatusStripLinks;
+  } = {},
+) {
+  const client = useContext(QueryClientContext);
+  if (!client) return null;
+  return <ConnectedSystemStatusStrip {...props} />;
+}
+
+function ConnectedSystemStatusStrip({
+  autoFetch = true,
+  links = defaultStripLinks,
+}: {
+  autoFetch?: boolean;
+  links?: StatusStripLinks;
+}) {
+  const system = useQuery({ ...statusOptions(), enabled: autoFetch });
   let summary = '正在读取';
-  if (system.isError) {
+  if (!autoFetch && !system.data && !system.isFetching && !system.isError) {
+    summary = '按需核对';
+  } else if (system.isError) {
     summary = '状态未能更新';
   } else if (system.data) {
     const { database, finance, market } = system.data;
     summary =
-      database.ok && finance.ok && market.fresh ? '可用' : '部分服务需检查';
+      database.ok && finance.ok && finance.circuit === 'closed' && market.fresh
+        ? '全链路就绪'
+        : '部分服务需检查';
   }
+
+  const data = system.data;
+  const dbTone = !data ? 'idle' : data.database.ok ? 'good' : 'fault';
+  const financeTone = !data
+    ? 'idle'
+    : !data.finance.ok || data.finance.circuit === 'open'
+      ? 'fault'
+      : data.finance.circuit !== 'closed'
+        ? 'warn'
+        : 'good';
+  const marketTone = !data
+    ? 'idle'
+    : data.market.fresh && data.market.stale_count === 0
+      ? 'good'
+      : data.market.state === 'error' || data.market.state === 'unavailable'
+        ? 'fault'
+        : 'warn';
+  const serviceAbnormal = Boolean(
+    data &&
+      (!data.database.ok ||
+        !data.finance.ok ||
+        data.finance.circuit !== 'closed'),
+  );
+  const marketAbnormal = Boolean(
+    data && (!data.market.fresh || data.market.stale_count > 0),
+  );
+
   return (
     <div className="system-strip">
       <span className="system-strip-label">系统状态</span>
-      <span aria-live="polite">{summary}</span>
+      <span className="system-strip-summary" aria-live="polite">
+        {summary}
+      </span>
+      {data ? (
+        <div
+          className="system-strip-pills"
+          role="group"
+          aria-label="核心服务健康指示"
+        >
+          <Link
+            className="system-strip-pill"
+            data-tone="good"
+            to={links.systemHref}
+            aria-label={`Web 网关已响应 (${data.web.version}) · 查看系统详情`}
+          >
+            <span className="system-strip-dot" aria-hidden="true" />
+            <span className="system-strip-text" data-label="Web" />
+          </Link>
+          <Link
+            className="system-strip-pill"
+            data-tone={dbTone}
+            to={links.systemHref}
+            aria-label={
+              data.database.ok
+                ? '数据库连通正常 · 查看系统详情'
+                : '数据库连通异常 · 下钻系统排查'
+            }
+          >
+            <span className="system-strip-dot" aria-hidden="true" />
+            <span className="system-strip-text" data-label="DB" />
+          </Link>
+          <Link
+            className="system-strip-pill"
+            data-tone={financeTone}
+            to={financeTone === 'good' ? links.systemHref : links.alertsHref}
+            aria-label={
+              financeTone === 'good'
+                ? 'Finance 熔断闭合正常 · 查看系统详情'
+                : `Finance 熔断或连通异常 (${data.finance.circuit}) · 下钻事件告警`
+            }
+          >
+            <span className="system-strip-dot" aria-hidden="true" />
+            <span className="system-strip-text" data-label="熔断" />
+          </Link>
+          <Link
+            className="system-strip-pill"
+            data-tone={marketTone}
+            to={marketTone === 'good' ? links.systemHref : links.coverageHref}
+            aria-label={
+              marketTone === 'good'
+                ? '行情采集新鲜 · 查看系统详情'
+                : '行情采集陈旧或待恢复 · 下钻分钟空洞图'
+            }
+          >
+            <span className="system-strip-dot" aria-hidden="true" />
+            <span className="system-strip-text" data-label="采集" />
+          </Link>
+          {serviceAbnormal && (
+            <>
+              <Link
+                className="system-strip-drill"
+                to={links.systemHref}
+                aria-label="下钻系统状态排查"
+              >
+                <span className="system-strip-text" data-label="系统排查 ↗" />
+              </Link>
+              <Link
+                className="system-strip-drill"
+                to={links.alertsHref}
+                aria-label="下钻事件告警"
+              >
+                <span className="system-strip-text" data-label="告警 ↗" />
+              </Link>
+            </>
+          )}
+          {marketAbnormal && (
+            <Link
+              className="system-strip-drill"
+              to={links.coverageHref}
+              aria-label="下钻分钟空洞图"
+            >
+              <span className="system-strip-text" data-label="空洞图 ↗" />
+            </Link>
+          )}
+        </div>
+      ) : system.isError ? (
+        <Link
+          className="system-strip-drill"
+          to={links.systemHref}
+          aria-label="下钻系统状态排查"
+        >
+          <span className="system-strip-text" data-label="系统排查 ↗" />
+        </Link>
+      ) : !autoFetch && !system.isFetching ? (
+        <button
+          type="button"
+          className="system-strip-check"
+          onClick={() => void system.refetch()}
+          aria-label="按需核对系统状态"
+        >
+          <span className="system-strip-text" data-label="核对" />
+        </button>
+      ) : null}
     </div>
+  );
+}
+
+export function SystemServicesSection({
+  sectionHeading: SectionHeading = 'h3',
+  cardHeading = 'h4',
+  headingId = 'system-heading',
+}: {
+  sectionHeading?: 'h2' | 'h3';
+  cardHeading?: 'h3' | 'h4';
+  headingId?: string;
+}) {
+  const system = useQuery({ ...statusOptions(), refetchInterval: 30_000 });
+  return (
+    <section aria-labelledby={headingId} className="dashboard-section">
+      <SectionHeading id={headingId}>系统状态</SectionHeading>
+      {system.isPending && (
+        <DataState kind="loading" title="正在加载系统状态…" />
+      )}
+      {system.isError && (
+        <ReadError title="系统状态加载失败" error={system.error} />
+      )}
+      {system.isSuccess && (
+        <Services data={system.data} heading={cardHeading} />
+      )}
+    </section>
   );
 }
 
 export function SystemOverview({
   standalone = false,
+  hideServices = false,
 }: {
   standalone?: boolean;
+  hideServices?: boolean;
 }) {
-  const system = useQuery({ ...statusOptions(), refetchInterval: 30_000 });
+  const system = useQuery({
+    ...statusOptions(),
+    enabled: !hideServices,
+    refetchInterval: hideServices ? false : 30_000,
+  });
   const sample = useQuery(sampleOptions());
-  const fetching = system.isFetching || sample.isFetching;
+  const fetching = (!hideServices && system.isFetching) || sample.isFetching;
   const Heading = standalone ? 'h1' : 'h2';
   const SectionHeading = standalone ? 'h2' : 'h3';
 
@@ -206,12 +401,18 @@ export function SystemOverview({
       <div className="page-heading">
         <div>
           <Heading id="overview-heading">
-            {standalone ? '系统' : '服务与示例回测'}
+            {standalone
+              ? '系统'
+              : hideServices
+                ? '示例回测参考'
+                : '服务与示例回测'}
           </Heading>
-          {system.dataUpdatedAt > 0 && (
+          {!hideServices && system.dataUpdatedAt > 0 && (
             <p className="last-check">
               系统上次响应{' '}
-              <Timestamp value={new Date(system.dataUpdatedAt).toISOString()} />
+              <StatusTimestamp
+                value={new Date(system.dataUpdatedAt).toISOString()}
+              />
             </p>
           )}
         </div>
@@ -220,25 +421,27 @@ export function SystemOverview({
           className="refresh"
           disabled={fetching}
           onClick={() => {
-            void system.refetch();
+            if (!hideServices) void system.refetch();
             void sample.refetch();
           }}
         >
           {fetching ? '刷新中' : '刷新'}
         </button>
       </div>
-      <section aria-labelledby="system-heading" className="dashboard-section">
-        <SectionHeading id="system-heading">系统状态</SectionHeading>
-        {system.isPending && (
-          <DataState kind="loading" title="正在加载系统状态…" />
-        )}
-        {system.isError && (
-          <ReadError title="系统状态加载失败" error={system.error} />
-        )}
-        {system.isSuccess && (
-          <Services data={system.data} heading={standalone ? 'h3' : 'h4'} />
-        )}
-      </section>
+      {!hideServices && (
+        <section aria-labelledby="system-heading" className="dashboard-section">
+          <SectionHeading id="system-heading">系统状态</SectionHeading>
+          {system.isPending && (
+            <DataState kind="loading" title="正在加载系统状态…" />
+          )}
+          {system.isError && (
+            <ReadError title="系统状态加载失败" error={system.error} />
+          )}
+          {system.isSuccess && (
+            <Services data={system.data} heading={standalone ? 'h3' : 'h4'} />
+          )}
+        </section>
+      )}
       <section aria-labelledby="sample-heading" className="dashboard-section">
         <SectionHeading id="sample-heading">示例回测</SectionHeading>
         {sample.isPending && (

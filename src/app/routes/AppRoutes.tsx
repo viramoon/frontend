@@ -38,6 +38,10 @@ import { MarketRoute } from './MarketRoutes';
 import { MarketSession } from './MarketSession';
 import { PortfolioRoute } from './PortfolioRoute';
 import { ContextSubBar } from './ContextSubBar';
+import {
+  FirstScreenHealthDeck,
+  useHealthDeckCollapsed,
+} from './FirstScreenHealthDeck';
 import { ResearchReplayRedirect } from './ResearchReplayRedirect';
 import { RouteSkeleton } from './RouteSkeleton';
 import { SessionCapsule } from './SessionCapsule';
@@ -217,7 +221,16 @@ export function AppRoutes({
             </>
           }
         />
-        {showsSystemStatus(pathname) && <SystemStatusStrip />}
+        {!publicBlog && (
+          <SystemStatusStrip
+            autoFetch={showsSystemStatus(pathname)}
+            links={{
+              systemHref: terminalHref(routeRegistry.system.path, query),
+              alertsHref: terminalHref(routeRegistry.alerts.path, query),
+              coverageHref: terminalHref(routeRegistry.coverage.path, query),
+            }}
+          />
+        )}
         <main id="workspace" className="workspace" tabIndex={-1}>
           <ContextSubBar
             researchReplay={replayResearch || research?.source === 'fixture'}
@@ -248,6 +261,62 @@ export function AppRoutes({
         </main>
       </SymbolSession>
     </SessionProviders>
+  );
+}
+
+function DashboardPage({
+  replay,
+  search,
+}: {
+  replay: boolean;
+  search: string;
+}) {
+  const { collapsed, toggle } = useHealthDeckCollapsed(replay);
+  return (
+    <>
+      <div className="market-workspace-entry">
+        <h1 className="terminal-title">仪表盘</h1>
+        <div className="market-dashboard-actions">
+          <Link
+            aria-label="市场雷达"
+            to={terminalHref(routeRegistry.radar.path, search)}
+          >
+            <span className="market-action-wide">市场</span>雷达
+          </Link>
+          <Link
+            aria-label="分钟空洞图"
+            to={terminalHref(routeRegistry.coverage.path, search)}
+          >
+            <span className="market-action-wide">分钟</span>空洞图
+          </Link>
+          <Link
+            aria-label="期权热力图"
+            to={terminalHref(routeRegistry.optionHeatmap.path, search)}
+          >
+            <span className="market-action-wide">期权</span>热力图
+          </Link>
+          <Link
+            aria-label="0DTE · 持仓量对比"
+            to={terminalHref(routeRegistry.optionInterest.path, search)}
+          >
+            0DTE<span className="market-action-wide"> · 持仓量对比</span>
+          </Link>
+          <Link
+            aria-label="打开多面板工作台"
+            to={terminalHref(routeRegistry.workspace.path, search)}
+          >
+            <span className="market-action-wide">打开多面板</span>工作台
+          </Link>
+        </div>
+      </div>
+      <FirstScreenHealthDeck
+        replay={replay}
+        collapsed={collapsed}
+        onToggleCollapsed={toggle}
+      />
+      <MarketRoute replay={replay} quietAccess={!replay} />
+      <SystemOverview hideServices={!collapsed} />
+    </>
   );
 }
 
@@ -287,35 +356,7 @@ function TerminalRoutes({
   const dashboardHref = terminalHref(routeRegistry.dashboard.path, search);
   const elements = {
     home: <Navigate to={dashboardHref} replace />,
-    dashboard: (
-      <>
-        <div className="market-workspace-entry">
-          <h1 className="terminal-title">仪表盘</h1>
-          <div className="market-dashboard-actions">
-            <Link to={terminalHref(routeRegistry.radar.path, search)}>
-              市场雷达
-            </Link>
-            <Link to={terminalHref(routeRegistry.optionHeatmap.path, search)}>
-              期权热力图
-            </Link>
-            <Link
-              aria-label="0DTE · 持仓量对比"
-              to={terminalHref(routeRegistry.optionInterest.path, search)}
-            >
-              0DTE<span className="market-action-wide"> · 持仓量对比</span>
-            </Link>
-            <Link
-              aria-label="打开多面板工作台"
-              to={terminalHref(routeRegistry.workspace.path, search)}
-            >
-              <span className="market-action-wide">打开多面板</span>工作台
-            </Link>
-          </div>
-        </div>
-        <MarketRoute replay={replay} />
-        <SystemOverview />
-      </>
-    ),
+    dashboard: <DashboardPage replay={replay} search={search} />,
     trading: (
       <Trading>
         <MarketRoute replay={replay} trading />

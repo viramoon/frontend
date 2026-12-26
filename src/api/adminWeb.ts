@@ -334,3 +334,29 @@ export async function adminMutationHeaders(
   }
   return { Origin: window.location.origin, 'X-CSRF-Token': data.csrf_token };
 }
+
+export type OperationalSseEvent =
+  | { kind: 'job'; id: string; status: string; attempt: number }
+  | {
+      kind: 'alert';
+      id: string;
+      disposition: string;
+      phase: string;
+      severity: string;
+    }
+  | { kind: 'backup'; state: string; alert: boolean; degraded: boolean }
+  | { kind: 'reset'; reason?: string };
+
+type OperationalListener = (event: OperationalSseEvent) => void;
+const operationalListeners = new Set<OperationalListener>();
+
+export function emitOperationalEvent(event: OperationalSseEvent) {
+  for (const listener of operationalListeners) listener(event);
+}
+
+export function observeOperationalEvents(listener: OperationalListener) {
+  operationalListeners.add(listener);
+  return () => {
+    operationalListeners.delete(listener);
+  };
+}

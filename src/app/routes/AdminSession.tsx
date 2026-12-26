@@ -4,9 +4,11 @@ import {
   type QueryKey,
 } from '@tanstack/react-query';
 import { useContext, useLayoutEffect, useState, type ReactNode } from 'react';
+import { statusOptions } from '../../api';
 import {
   observeAdminSession,
   observeLogout,
+  observeOperationalEvents,
   interruptedLogout,
   type SignOut,
   type SessionEvent,
@@ -97,6 +99,41 @@ export function AdminSession({ children }: { children: ReactNode }) {
     };
     const subscription = observeAdminSession(receive);
     const stopLogout = observeLogout();
+    const stopOperational = observeOperationalEvents((event) => {
+      if (event.kind === 'job') {
+        void client.invalidateQueries({ queryKey: ['backtests-web'] });
+        void client.invalidateQueries({
+          queryKey: ['backtest-review', event.id],
+        });
+        void client.invalidateQueries({
+          queryKey: ['research', 'web', 'runs'],
+        });
+        void client.invalidateQueries({
+          queryKey: ['research', 'web', 'run', event.id],
+        });
+        void client.invalidateQueries({
+          predicate: ({ queryKey }) =>
+            typeof queryKey[0] === 'object' &&
+            queryKey[0] !== null &&
+            '_id' in queryKey[0] &&
+            ((queryKey[0] as { _id?: string })._id === 'list' ||
+              (queryKey[0] as { _id?: string })._id === 'detail'),
+        });
+      } else if (event.kind === 'alert') {
+        void client.invalidateQueries({ queryKey: ['u4', 'web', 'alerts'] });
+        void client.invalidateQueries({ queryKey: statusOptions().queryKey });
+      } else if (event.kind === 'backup') {
+        void client.invalidateQueries({ queryKey: ['u4', 'web', 'backup'] });
+        void client.invalidateQueries({ queryKey: statusOptions().queryKey });
+      } else if (event.kind === 'reset') {
+        void client.invalidateQueries({ queryKey: ['u4', 'web', 'alerts'] });
+        void client.invalidateQueries({ queryKey: ['u4', 'web', 'backup'] });
+        void client.invalidateQueries({ queryKey: ['backtests-web'] });
+        void client.invalidateQueries({
+          queryKey: ['research', 'web', 'runs'],
+        });
+      }
+    });
     function suspend() {
       subscription.suspend();
       replace();
@@ -117,6 +154,7 @@ export function AdminSession({ children }: { children: ReactNode }) {
     });
     return () => {
       unsubscribe();
+      stopOperational();
       subscription.stop();
       stopLogout?.();
       window.removeEventListener('pagehide', suspend);

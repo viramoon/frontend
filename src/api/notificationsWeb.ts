@@ -374,3 +374,40 @@ export const webNotifications = {
       }
     }),
 } satisfies NotificationsAdapter;
+
+export type AlertsOverview = {
+  pendingCount: number;
+  urgentPendingCount: number;
+  totalFetched: number;
+  hasMore: boolean;
+};
+
+export function readAlertsOverview(
+  signal?: AbortSignal,
+): Promise<AlertsOverview> {
+  return request(async () => {
+    const { data } = await listAlerts({
+      ...options,
+      signal,
+      query: { limit: 100 },
+    });
+    let pendingCount = 0;
+    let urgentPendingCount = 0;
+    for (const item of data.items) {
+      if (
+        !item.acknowledged_at &&
+        item.disposition === 'pending' &&
+        item.phase !== 'recovered'
+      ) {
+        pendingCount++;
+        if (item.severity === 'urgent') urgentPendingCount++;
+      }
+    }
+    return {
+      pendingCount,
+      urgentPendingCount,
+      totalFetched: data.items.length,
+      hasMore: Boolean(data.next_cursor),
+    };
+  });
+}
