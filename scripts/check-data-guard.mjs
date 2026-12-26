@@ -11,6 +11,7 @@ import {
 } from './data-guard-actions.mjs';
 
 const maxBlobSize = 256 * 1024;
+const maxContractBlobSize = 1024 * 1024;
 const objectId = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/;
 const zeroId = /^0+$/;
 const textDecoder = new TextDecoder('utf-8', { fatal: true });
@@ -432,6 +433,20 @@ function contentRule(path, bytes, digest, hasHistoricalProvenance) {
       return 'embedded-media';
   }
   if (isMarketExport(content)) return 'market-export';
+  if (path === 'openapi/web.openapi.json') {
+    try {
+      const document = JSON.parse(content);
+      if (
+        !document ||
+        typeof document !== 'object' ||
+        Array.isArray(document)
+      ) {
+        return 'invalid-json';
+      }
+    } catch {
+      return 'invalid-json';
+    }
+  }
   const source = fixtureSources.get(path);
   if (
     source &&
@@ -447,6 +462,12 @@ function contentRule(path, bytes, digest, hasHistoricalProvenance) {
   ) {
     return 'unclassified-text';
   }
+}
+
+function isGeneratedContractPath(path) {
+  return (
+    path === 'openapi/web.openapi.json' || path.startsWith('src/api/generated/')
+  );
 }
 
 async function blobSizes(entries) {
@@ -471,7 +492,10 @@ async function inspectBlob(
   { path, oid, digest, hasHistoricalProvenance },
   size,
 ) {
-  if (size > maxBlobSize) return { rule: 'blob-size' };
+  const maxSize = isGeneratedContractPath(path)
+    ? maxContractBlobSize
+    : maxBlobSize;
+  if (size > maxSize) return { rule: 'blob-size' };
   const bytes = await git(['cat-file', 'blob', oid], { binary: true });
   const rule = contentRule(path, bytes, digest, hasHistoricalProvenance);
   if (rule || !isActionDefinition(path)) return { rule };

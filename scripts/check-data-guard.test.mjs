@@ -735,3 +735,132 @@ test('registered U3 configuration requires a provenance marker and still checks 
     'media-content',
   );
 });
+
+test('allows up to 1 MiB only for OpenAPI contract and generated client blobs while keeping 256 KiB for ordinary files', async (t) => {
+  const { git, run, write } = await repository(t);
+  const contractPath = 'openapi/web.openapi.json';
+  const generatedPath = 'src/api/generated/types.gen.ts';
+
+  write('oversize.txt', marker.repeat(6000));
+  write('openapi/other.json', JSON.stringify({ note: marker.repeat(7000) }));
+  await git('add', 'oversize.txt', 'openapi/other.json');
+  const ordinaryOversize = await run(process.execPath, [
+    'scripts/check-data-guard.mjs',
+    '--staged',
+  ]);
+  checkRejected(ordinaryOversize, 'blob-size');
+  assert.ok(ordinaryOversize.stderr.includes('blob-size "oversize.txt"'));
+  assert.ok(ordinaryOversize.stderr.includes('blob-size "openapi/other.json"'));
+  await git('reset', '--', 'oversize.txt', 'openapi/other.json');
+
+  const schemas = {};
+  for (let index = 0; index < 1400; index += 1) {
+    schemas[`SyntheticSchema${index}`] = {
+      type: 'object',
+      additionalProperties: false,
+      required: ['id', 'label', 'status'],
+      properties: {
+        id: { type: 'string' },
+        label: { type: 'string', description: `Synthetic field ${index}` },
+        status: { type: 'string', enum: ['ready', 'pending', 'archived'] },
+      },
+    };
+  }
+  const cleanContract = JSON.stringify({
+    openapi: '3.1.0',
+    info: { title: 'Synthetic contract', version: '0.0.0' },
+    paths: {},
+    components: { schemas },
+  });
+  assert.ok(Buffer.byteLength(cleanContract) > 340 * 1024);
+  assert.ok(Buffer.byteLength(cleanContract) < 400 * 1024);
+
+  const generatedClient = Array.from(
+    { length: 4500 },
+    (_, index) =>
+      `export type SyntheticGeneratedType${index} = { readonly id: string; readonly label: string };`,
+  ).join('\n');
+  assert.ok(Buffer.byteLength(generatedClient) > 340 * 1024);
+  assert.ok(Buffer.byteLength(generatedClient) < 500 * 1024);
+
+  write(contractPath, cleanContract);
+  write(generatedPath, `${generatedClient}\n`);
+  await git('add', contractPath, generatedPath);
+  const accepted = await run(process.execPath, [
+    'scripts/check-data-guard.mjs',
+    '--staged',
+  ]);
+  assert.equal(accepted.status, 0, accepted.stderr);
+
+  const contractWithMarketData = JSON.stringify({
+    openapi: '3.1.0',
+    info: { title: 'Synthetic contract', version: '0.0.0' },
+    paths: {
+      '/synthetic': {
+        get: {
+          example: { quotes: [{ time: marker, bid: '1.25', ask: '1.50' }] },
+        },
+      },
+    },
+    components: { schemas },
+  });
+  write(contractPath, contractWithMarketData);
+  await git('add', contractPath);
+  checkRejected(
+    await run(process.execPath, ['scripts/check-data-guard.mjs', '--staged']),
+    'market-export',
+  );
+
+  write(contractPath, `${cleanContract.slice(0, -1)}\n${marker}`);
+  await git('add', contractPath);
+  checkRejected(
+    await run(process.execPath, ['scripts/check-data-guard.mjs', '--staged']),
+    'invalid-json',
+  );
+
+  write(contractPath, Buffer.from(`\0${marker}`));
+  await git('add', contractPath);
+  checkRejected(
+    await run(process.execPath, ['scripts/check-data-guard.mjs', '--staged']),
+    'binary-content',
+  );
+
+  const oversizeSchemas = { ...schemas };
+  for (let index = 1400; index < 4600; index += 1) {
+    oversizeSchemas[`SyntheticSchema${index}`] = {
+      type: 'object',
+      additionalProperties: false,
+      required: ['id', 'label', 'status'],
+      properties: {
+        id: { type: 'string' },
+        label: { type: 'string', description: `${marker} ${index}` },
+        status: { type: 'string', enum: ['ready', 'pending', 'archived'] },
+      },
+    };
+  }
+  const oversizeContract = JSON.stringify({
+    openapi: '3.1.0',
+    info: { title: 'Synthetic oversize contract', version: '0.0.0' },
+    paths: {},
+    components: { schemas: oversizeSchemas },
+  });
+  assert.ok(Buffer.byteLength(oversizeContract) > 1024 * 1024);
+  write(contractPath, oversizeContract);
+  write(generatedPath, `export const note = '${marker.repeat(24000)}';\n`);
+  await git('add', contractPath, generatedPath);
+  const contractOversize = await run(process.execPath, [
+    'scripts/check-data-guard.mjs',
+    '--staged',
+  ]);
+  checkRejected(contractOversize, 'blob-size');
+  assert.ok(
+    contractOversize.stderr.includes(
+      `blob-size ${JSON.stringify(contractPath)}`,
+    ),
+  );
+  assert.ok(
+    contractOversize.stderr.includes(
+      `blob-size ${JSON.stringify(generatedPath)}`,
+    ),
+  );
+});
