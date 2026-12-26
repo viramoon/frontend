@@ -1,4 +1,10 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  formatObjectRefShort,
+  objectRefHref,
+  verificationModeLabels,
+} from '../../domain/research/lineage';
 import { EventReport } from './EventReport';
 import {
   actionNames,
@@ -11,26 +17,48 @@ import {
   reasons,
   allFields,
   eventStudyFields,
+  v4Fields,
+  v4TaskTypes,
+  v4MatrixLayouts,
+  v4VerificationModes,
+  v4DegradationReasons,
+  specBatchSize,
+  specExpiresAt,
+  specTrials,
   trendNames,
   utc,
   verdictNames,
+  type MatrixFindingView,
   type StudyRow,
-  type StudySpec,
+  type AnyStudySpec,
   type StudyUpdate,
   type StudyProgress,
 } from '../../domain/research/studies';
+
+function labelMapFor(spec?: AnyStudySpec): Record<string, string> {
+  if (!spec) return allFields;
+  if (spec.schema === 'research.v4') return v4Fields;
+  if (spec.schema === 'research.v3') return eventStudyFields;
+  return allFields;
+}
 
 export function Fields({
   spec,
   previous,
 }: {
-  spec: StudySpec;
-  previous?: StudySpec;
+  spec: AnyStudySpec;
+  previous?: AnyStudySpec;
 }) {
-  const labels = spec.schema === 'research.v3' ? eventStudyFields : allFields;
-  const priorLabels =
-    previous?.schema === 'research.v3' ? eventStudyFields : allFields;
-  const keys = (Object.keys(allFields) as (keyof typeof allFields)[]).filter(
+  const labels = labelMapFor(spec);
+  const priorLabels = labelMapFor(previous);
+  const candidateKeys =
+    spec.schema === 'research.v4' || previous?.schema === 'research.v4'
+      ? (Object.keys({ ...allFields, ...v4Fields }) as (
+          | keyof typeof allFields
+          | keyof typeof v4Fields
+        )[])
+      : (Object.keys(allFields) as (keyof typeof allFields)[]);
+  const keys = candidateKeys.filter(
     (k) => Object.hasOwn(spec, k) || (previous && Object.hasOwn(previous, k)),
   );
   return (
@@ -42,12 +70,12 @@ export function Fields({
         const changed = before !== null && (before !== value || differentUnit);
         return (
           <div key={k} data-changed={changed || undefined}>
-            <dt>{labels[k]}</dt>
+            <dt>{labels[k] ?? k}</dt>
             <dd>
               {changed && (
                 <>
                   <del>
-                    {differentUnit && priorLabels[k] + ' '}
+                    {differentUnit && (priorLabels[k] ?? k) + ' '}
                     {before}
                   </del>{' '}
                   →{' '}
@@ -59,6 +87,82 @@ export function Fields({
         );
       })}
     </dl>
+  );
+}
+
+function MatrixResult({
+  progress: p,
+  finding: mf,
+}: {
+  progress: StudyProgress;
+  finding: MatrixFindingView;
+}) {
+  return (
+    <section className="study-block" aria-label="矩阵与 GPU 验收报告">
+      <div className="study-heading">
+        <h4>
+          矩阵与 GPU 验收回执 ·{' '}
+          {v4TaskTypes[mf.task_type as keyof typeof v4TaskTypes] ??
+            mf.task_type}
+        </h4>
+        <strong className="study-pill">{verdictNames[p.verdict]}</strong>
+      </div>
+      <dl className="study-values study-metrics">
+        {[
+          [
+            '分片进度',
+            `${mf.completed_shards} / ${mf.total_shards} 分片已完成`,
+          ],
+          ['分配算力规格', mf.allocated_tier],
+          [
+            '预估 / 峰值显存',
+            `${mf.estimated_vram_mb} MiB / 峰值 ${mf.peak_vram_mb} MiB`,
+          ],
+          [
+            '降级与回退回执',
+            v4DegradationReasons[mf.degradation_reason] ??
+              mf.degradation_reason,
+          ],
+          [
+            '执行核验模式',
+            `${verificationModeLabels[mf.execution_verification] ?? mf.execution_verification} · ${v4VerificationModes[mf.verification_mode as keyof typeof v4VerificationModes] ?? mf.verification_mode}`,
+          ],
+          ['最大绝对 / 相对误差', `${mf.max_abs_error} / ${mf.max_rel_error}`],
+          [
+            '计费算力 / 耗时',
+            `${mf.compute_units_charged} CU · ${mf.wall_seconds} 秒`,
+          ],
+          [`主指标（${mf.primary_metric_name}）`, mf.primary_metric_value],
+          ['Rank IC', mf.rank_ic ?? '不适用'],
+          ['费后净收益', mf.net_return ?? '未提供'],
+          ['换手率', mf.turnover ?? '未提供'],
+        ].map(([label, value]) => (
+          <div key={String(label)}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {mf.emitted_refs.length > 0 && (
+        <div>
+          <h5>产出锁定版本对象（ObjectRef 跨页深链）</h5>
+          <div className="study-buttons">
+            {mf.emitted_refs.map((ref) => (
+              <Link
+                key={`${ref.kind}:${ref.id}@${ref.version}#${ref.digest}`}
+                to={objectRefHref(ref)}
+              >
+                {formatObjectRefShort(ref)} ↗
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+      <p className="study-small">
+        报告摘要 <code>{p.report}</code> · 请求摘要{' '}
+        <code>{mf.request_digest}</code>
+      </p>
+    </section>
   );
 }
 
@@ -110,8 +214,70 @@ export function Evidence({ row }: { row: StudyRow }) {
   const attempts = p?.attempts;
   const completed = new Set(p?.accepted);
   const scheduled = new Set(p?.pending);
+  const trials = specTrials(spec);
+  const batchSize = specBatchSize(spec);
+  const slots =
+    spec.schema === 'research.v4'
+      ? Array.from({ length: trials }, (_, idx) => idx + 1)
+      : spec.lookbacks;
   return (
     <>
+      {spec.schema === 'research.v4' && (
+        <section className="study-block" aria-label="矩阵与 GPU 策略配置">
+          <h4>矩阵与 GPU 配置 · {v4TaskTypes[spec.task_type]}</h4>
+          <dl className="study-values">
+            <div>
+              <dt>矩阵布局与张量</dt>
+              <dd>
+                {v4MatrixLayouts[spec.matrix_mode.layout]} · [
+                {spec.matrix_mode.tensor_shape.join('×')}]
+              </dd>
+            </div>
+            <div>
+              <dt>分块与最大并行分片</dt>
+              <dd>
+                分块 [{spec.matrix_mode.block_shape.join('×')}] · 最多{' '}
+                {spec.matrix_mode.max_parallel_shards} 分片 ·{' '}
+                {spec.matrix_mode.compute_dtype}
+              </dd>
+            </div>
+            <div>
+              <dt>GPU 显存与首选规格</dt>
+              <dd>
+                预估 {spec.gpu_policy.estimated_vram_mb} MiB · [
+                {spec.gpu_policy.preferred_tiers.join(', ')}] ·{' '}
+                {spec.gpu_policy.allow_chunk_downsize
+                  ? `允许缩块至 [${spec.gpu_policy.min_block_shape.join('×')}]`
+                  : '禁止缩块'}
+              </dd>
+            </div>
+            <div>
+              <dt>数值等价核验</dt>
+              <dd>
+                {v4VerificationModes[spec.matrix_mode.verification_policy.mode]}{' '}
+                （abs ≤ {spec.matrix_mode.verification_policy.abs_tol}，rel ≤{' '}
+                {spec.matrix_mode.verification_policy.rel_tol}）
+              </dd>
+            </div>
+          </dl>
+          <div className="study-buttons">
+            {[
+              spec.universe_ref,
+              ...spec.dataset_refs,
+              ...spec.factor_refs,
+              ...spec.corr_matrix_refs,
+              ...spec.model_refs,
+            ].map((ref, idx) => (
+              <Link
+                key={`${ref.kind}:${ref.id}@${ref.version}#${idx}`}
+                to={objectRefHref(ref)}
+              >
+                输入 · {formatObjectRefShort(ref)} ↗
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
       <section className="study-block" aria-label="研究进度">
         <div className="study-heading">
           <h4>{cancelled ? '取消核对' : '参数进度'}</h4>
@@ -132,17 +298,20 @@ export function Evidence({ row }: { row: StudyRow }) {
             </p>
             <progress
               value={p.accepted.length}
-              max={spec.trials}
+              max={trials}
               aria-label="已验收候选"
             />
             <p>
-              已验收 {p.accepted.length} / {spec.trials} 个候选 · 计划{' '}
-              {row.plan.rounds} 轮，每轮至多 {spec.batch_size} 个
+              已验收 {p.accepted.length} / {trials} 个候选 · 计划{' '}
+              {row.plan.rounds} 轮，每轮至多 {batchSize} 个
             </p>
             <div className="study-lags">
-              {spec.lookbacks.map((n) => (
+              {slots.map((n) => (
                 <span key={n} data-ready={completed.has(n) || undefined}>
-                  {n} {spec.schema === 'research.v3' ? '个有效配对' : '日'} ·{' '}
+                  {spec.schema === 'research.v4'
+                    ? `候选 #${n}`
+                    : `${n} ${spec.schema === 'research.v3' ? '个有效配对' : '日'}`}{' '}
+                  ·{' '}
                   {completed.has(n)
                     ? '已验收'
                     : scheduled.has(n)
@@ -191,6 +360,10 @@ export function Evidence({ row }: { row: StudyRow }) {
         <>
           {spec.schema === 'research.v3' ? (
             <EventReport p={p} spec={spec} />
+          ) : spec.schema === 'research.v4' ? (
+            p.matrix_finding && (
+              <MatrixResult progress={p} finding={p.matrix_finding} />
+            )
           ) : (
             <Result progress={p} />
           )}
@@ -282,7 +455,7 @@ export function Controls({
   const [confirm, setConfirm] = useState<StudyUpdate | null>(null);
   const [limit, setLimit] = useState('');
   const [priority, setPriority] = useState(String(row.priority));
-  const expired = row.plan.spec.expires_at * 1000 <= Date.now();
+  const expired = specExpiresAt(row.plan.spec) * 1000 <= Date.now();
   const terminal = row.state === 'cancelled';
   const stopOnly = row.revision === 127;
   const pause = row.state === 'active';

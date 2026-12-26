@@ -5,6 +5,7 @@ import { useStudyLink } from '../../hooks/useStudyLink';
 import { sameCard } from '../../api/studyCards';
 import { requestStatus } from '../../api/adminWeb';
 import { LibraryReader } from './LibraryReader';
+import { LibrarySummaryPanel } from './LibrarySummaryPanel';
 
 // Web publishes to whole seconds and restores archived timestamps on rollback.
 // Query structurally shares unchanged snapshots. Rebuild the reader only when
@@ -23,6 +24,11 @@ export default function ResearchLibraryPage() {
   const query = useResearchLibrary();
   const { target, lost } = useStudyLink();
   const refresh = () => void query.refetch();
+  const selectEntry = (id: string) => {
+    const next = new URLSearchParams(search);
+    next.set('view', id);
+    setSearch(next);
+  };
   if (query.isPending || query.isError || !query.data) {
     const status = requestStatus(query.error);
     return (
@@ -70,18 +76,17 @@ export default function ResearchLibraryPage() {
       </section>
     );
   return (
-    <LibraryReader
-      key={snapshotKey(query.data)}
-      library={query.data}
-      selected={link?.entry ?? search.get('view')}
-      linked={link?.card}
-      select={(id) => {
-        const next = new URLSearchParams(search);
-        next.set('view', id);
-        setSearch(next);
-      }}
-      refresh={refresh}
-      refreshing={query.isFetching}
-    />
+    <>
+      <LibraryReader
+        key={snapshotKey(query.data)}
+        library={query.data}
+        selected={link?.entry ?? search.get('view')}
+        linked={link?.card}
+        select={selectEntry}
+        refresh={refresh}
+        refreshing={query.isFetching}
+      />
+      <LibrarySummaryPanel onOpenEntry={selectEntry} />
+    </>
   );
 }

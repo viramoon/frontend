@@ -5,12 +5,14 @@ import {
   AnalysisChart,
   AnalysisChartCredits,
 } from '../../components/AnalysisChart';
+import { ResearchLineageView } from '../../components/ResearchLineageView';
 import {
   researchNetworkMode,
   type Factor,
   type FactorReport,
   type ResearchAdapter,
 } from '../../domain/research/adapter';
+import { useResearchLineage } from '../../hooks/useResearchLineage';
 import { FixtureNotice, LoadFailure } from './ResearchStates';
 import { FactorScreener, FactorVersion, factorKey } from './FactorScreener';
 import { useStudyLink } from '../../hooks/useStudyLink';
@@ -36,6 +38,11 @@ export function FactorCatalog({ adapter }: { adapter: ResearchAdapter }) {
   const { state } = useLocation();
   const [choice, setChoice] = useState('');
   const [search] = useSearchParams();
+  const lineage = useResearchLineage({
+    currentPage: 'factors',
+    category: 'factors',
+    enabled: adapter.source === 'web',
+  });
   const screening = search.get('view') === 'screener';
   const evaluationSearch = new URLSearchParams(search);
   evaluationSearch.delete('view');
@@ -91,6 +98,7 @@ export function FactorCatalog({ adapter }: { adapter: ResearchAdapter }) {
           筛选与排行
         </Link>
       </nav>
+      {adapter.source === 'web' && <ResearchLineageView {...lineage} />}
       {catalog.isPending && <p role="status">正在读取因子目录…</p>}
       {catalog.isError && (
         <LoadFailure error={catalog.error} retry={() => void catalog.refetch()}>

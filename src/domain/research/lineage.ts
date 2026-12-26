@@ -1,0 +1,451 @@
+// Pure domain models and exact-version ObjectRef routing helpers for cross-page research lineage.
+
+export type ObjectRefView = {
+  kind: string;
+  id: string;
+  version: string;
+  digest: string;
+};
+
+export type ResearchPageTarget =
+  | 'library'
+  | 'factors'
+  | 'strategies'
+  | 'backtests';
+
+export const objectKindLabels: Record<string, string> = {
+  dataset_bars: 'K 线数据集',
+  dataset_options: '期权数据集',
+  dataset_macro: '宏观与事件数据集',
+  library_card: '研究卡',
+  library_source: '研究原件',
+  factor_definition: '因子定义',
+  factor_panel: '因子截面面板',
+  factor_corr_matrix: '因子相关性矩阵',
+  study_plan: '研究计划',
+  study_run: '研究执行记录',
+  model_artifact: '模型权重产物',
+  strategy_template: '策略模板',
+  strategy_binding: '策略绑定配置',
+  backtest_report: '回测报告',
+};
+
+export const categoryLabels: Record<string, string> = {
+  bars: 'K 线行情',
+  options: '期权行情',
+  macro: '宏观与财报',
+  library: '研究资料',
+  factors: '因子',
+  studies: '研究计划',
+  strategies: '策略与回测',
+};
+
+export const reviewStateLabels: Record<string, string> = {
+  draft: '草稿',
+  awaiting_data: '等待数据',
+  research_only: '研究专用',
+  research: '研究中',
+  out_of_sample_validation: '样本外验证',
+  observe_only: '仅观察',
+  candidate: '候选待审',
+  approved: '已批准',
+  backtest_selectable: '可用于配置回测',
+  rejected: '已拒绝',
+  archived: '已归档',
+  revoked: '已吊销',
+};
+
+export const qualityStatusLabels: Record<string, string> = {
+  verified: '已核验',
+  provisional: '临时待复核',
+  degraded: '存在缺口降级',
+  blocked: '阻断',
+  synthetic: '合成输入',
+  unknown: '待核对',
+};
+
+export const relationLabels: Record<string, string> = {
+  depends_on: '上游依赖',
+  derived_from: '衍生自',
+  evaluated_by: '验证于',
+  consumed_by: '下游消费方',
+  emits: '产出对象',
+};
+
+export const gapClassLabels: Record<string, string> = {
+  settled_sparse: '已复核无成交稀疏日',
+  retryable_gap: '待重试缺口',
+  retry: '待重试缺口',
+  blocked_entitlement: '权限受阻缺口',
+  blocked: '阻断缺口',
+  missing_minutes: '分钟缺报',
+  partial: '部分返回',
+  unplanned: '未排程',
+  none: '无缺口',
+};
+
+export const verificationModeLabels: Record<string, string> = {
+  seeded_cpu_spotcheck: '固定种子 CPU 抽检核验',
+  full_cpu_replay: '全量 CPU 精确复算',
+  equivalence_bound: '误差界等价性核验',
+  hardware_verified: '真实硬件核验',
+  simulated_verification: '合成模拟核验',
+  cpu_exact: 'CPU 精确执行',
+};
+
+export const capacityStateLabels: Record<string, string> = {
+  current: '实时有效',
+  stale: '状态已过期',
+  unconfigured: '尚未配置',
+  invalid: '状态校验失败',
+};
+
+export const dispatcherStatusLabels: Record<string, string> = {
+  unconfigured: '待配置',
+  waiting: '等待中',
+  starting: '启动中',
+  running: '运行中',
+  recovering: '恢复中',
+  attention: '需处理',
+  retrying: '等待重试',
+  disabled: '未启用',
+};
+
+export const nodeStateLabels: Record<string, string> = {
+  offline: '离线',
+  waiting_grant: '等待授权',
+  ready_idle: '空闲就绪',
+  running: '计算中',
+  degraded: '降级运行',
+  error: '异常',
+};
+
+export type LicenseSummaryView = {
+  licenseId: string;
+  deriveAllowed: boolean;
+  displayAllowed: boolean;
+  crossDevice: boolean;
+  hostedColab: boolean;
+  revoked: boolean;
+  revokedReason: string | null;
+};
+
+export type ArtifactMetadataView = {
+  title: string | null;
+  hypothesis: string | null;
+  formulaDag: {
+    expression: string;
+    operators: readonly string[];
+    lookbackBars: number;
+    nodeCount: number;
+    dagDigest: string | null;
+  } | null;
+  parameters: Readonly<Record<string, string>>;
+  sourceReference: {
+    sourceKind: string;
+    sourceRef: string;
+    section: string | null;
+    tab: string | null;
+    cellRange: string | null;
+    revision: string | null;
+  } | null;
+  sampleInterval: {
+    startNs: number;
+    endNs: number;
+    frequency: string;
+    barCount: number | null;
+    calendar: string | null;
+  } | null;
+  dataGaps: readonly {
+    gapClass: string;
+    count: number;
+    affectedInstruments: readonly string[];
+    note: string | null;
+  }[];
+  validationAndHoldout: {
+    validationPassed: boolean;
+    verificationMode: string;
+    primaryMetric: string | null;
+    validationScore: string | null;
+    deflatedScore: string | null;
+    holdoutRevealed: boolean;
+    holdoutRevealCount: number;
+    holdoutRevealedAt: string | null;
+    holdoutScore: string | null;
+  } | null;
+  correlationBlocks: {
+    factorCount: number;
+    method: string;
+    populatedTiles: number;
+    tileSize: number;
+    maxAbsCorr: string | null;
+    meanAbsCorr: string | null;
+  } | null;
+  combinationWeights: Readonly<Record<string, string>>;
+  applicabilityLimits: readonly string[];
+};
+
+export type CatalogItemView = {
+  objectRef: ObjectRefView;
+  category: string;
+  canonicalUri: string;
+  source: string;
+  createdAtNs: number;
+  asOfNs: number;
+  windowStartNs: number | null;
+  windowEndNs: number | null;
+  qualityStatus: string;
+  reviewState: string;
+  visibilityPartition: string;
+  instruments: readonly string[];
+  topics: readonly string[];
+  license: LicenseSummaryView;
+  dependencies: readonly ObjectRefView[];
+  outputs: readonly ObjectRefView[];
+  consumers: readonly ObjectRefView[];
+  legacyAliases: readonly string[];
+  metadata: ArtifactMetadataView | null;
+};
+
+export type LineageNeighborView = {
+  objectRef: ObjectRefView;
+  relation: string;
+  distance: number;
+  taintedLicense: boolean;
+  category: string | null;
+  reviewState: string | null;
+  qualityStatus: string | null;
+  title: string | null;
+};
+
+export type LineageEdgeView = {
+  edgeType: string;
+  from: ObjectRefView;
+  to: ObjectRefView;
+};
+
+export type LineageSnapshotView = {
+  schemaVersion: string;
+  lineageDigest: string | null;
+  root: CatalogItemView;
+  forwardDependencies: readonly LineageNeighborView[];
+  reverseConsumers: readonly LineageNeighborView[];
+  edges: readonly LineageEdgeView[];
+  totalEdges: number;
+  integrity: {
+    danglingRefsCount: number;
+    hasCycles: boolean;
+    holdoutLeakDetected: boolean;
+    licenseTainted: boolean;
+  };
+};
+
+export type LibrarySummaryView = {
+  version: number;
+  asOf: string;
+  publishedAt: string;
+  validUntil: string | null;
+  staleReason: string | null;
+  documentCount: number;
+  tableCount: number;
+  cardCount: number;
+  sourceCount: number;
+  documents: readonly {
+    id: string;
+    kind: string;
+    title: string;
+    sectionCount: number;
+    sourceUrl: string;
+  }[];
+  tables: readonly {
+    id: string;
+    kind: string;
+    title: string;
+    rowCount: number;
+    columns: readonly string[];
+    description: string;
+    sourceUrl: string;
+  }[];
+  cards: readonly {
+    researchId: string;
+    version: number;
+    template: string;
+    hypothesis: string;
+    cardDigest: string;
+    studyReady: boolean;
+    documents: readonly string[];
+    tables: readonly string[];
+  }[];
+  sources: readonly {
+    entryId: string;
+    locator: string;
+    revision: string;
+    digest: string;
+    role: string;
+  }[];
+};
+
+export type OptionOverlayView = {
+  symbol: string;
+  sessionDate: string;
+  barMinute: number;
+  barOpenNs: number;
+  barCloseNs: number;
+  underlyingBar: {
+    minute: number;
+    open: string;
+    high: string;
+    low: string;
+    close: string;
+    volume: string | null;
+    gapClass: string;
+  } | null;
+  activitySummary: {
+    totalVolume: string;
+    callVolume: string;
+    putVolume: string;
+    callPremium: string;
+    putPremium: string;
+    netSignedVolume: string;
+    putCallVolumeRatio: string | null;
+    totalVisibleOi: string;
+    visibleCallOi: string;
+    visiblePutOi: string;
+    putCallOiRatio: string | null;
+    visibleContracts: number;
+    excludedFutureQuotes: number;
+    excludedFutureOi: number;
+  };
+  skewSummary: {
+    referenceSpot: string | null;
+    atmIv: string | null;
+    put25dProxyIv: string | null;
+    call25dProxyIv: string | null;
+    putCallIvSkew: string | null;
+  };
+  chain: readonly {
+    expiry: string;
+    strike: string;
+    right: string;
+    bid: string | null;
+    ask: string | null;
+    mid: string | null;
+    lastTradePrice: string | null;
+    cumulativeVolume: string;
+    tradeCount: number;
+    visibleOi: string | null;
+    iv: string | null;
+    gamma: string | null;
+  }[];
+};
+
+export type ResearchCapacityView = {
+  state: string;
+  observedAt: string | null;
+  dispatcher: {
+    status: string;
+    activeColabSessions: number;
+    maxColabSessions: number;
+    remainingDailyCu: string | null;
+    lowCuAlert: boolean;
+    availableTiers: readonly string[];
+    lastOrphanReapAt: string | null;
+    reapedOrphans: number;
+    onlineResearchNodes: number;
+  };
+  nodes: readonly {
+    nodeId: string;
+    state: string;
+    gpuTier: string;
+    gpuModel: string | null;
+    vramMb: number;
+    freeVramMb: number | null;
+    cudaVersion: string | null;
+    verificationMode: string;
+    verifiedAt: string;
+    expiresAt: string | null;
+  }[];
+};
+
+export function formatObjectRefShort(ref: ObjectRefView) {
+  const shortDigest = ref.digest.startsWith('sha256:')
+    ? ref.digest.slice(7, 19)
+    : ref.digest.slice(0, 12);
+  return `${ref.kind}:${ref.id}@${ref.version}#${shortDigest}`;
+}
+
+export function defaultTargetForKind(kind: string): ResearchPageTarget {
+  switch (kind) {
+    case 'library_card':
+    case 'library_source':
+      return 'library';
+    case 'factor_definition':
+    case 'factor_panel':
+    case 'factor_corr_matrix':
+      return 'factors';
+    case 'backtest_report':
+    case 'dataset_bars':
+    case 'dataset_options':
+    case 'dataset_macro':
+      return 'backtests';
+    default:
+      return 'strategies';
+  }
+}
+
+export function objectRefHref(
+  ref: ObjectRefView,
+  target: ResearchPageTarget = defaultTargetForKind(ref.kind),
+) {
+  const params = new URLSearchParams();
+  if (
+    target === 'strategies' &&
+    (ref.kind === 'study_plan' ||
+      ref.kind === 'study_run' ||
+      ref.kind === 'model_artifact')
+  ) {
+    params.set('library', 'studies');
+  }
+  if (target === 'backtests') {
+    params.set('view', 'strategy');
+  }
+  params.set('ref_kind', ref.kind);
+  params.set('ref_id', ref.id);
+  params.set('ref_version', ref.version);
+  if (ref.digest) params.set('ref_digest', ref.digest);
+  const basePath =
+    target === 'library'
+      ? '/research-library'
+      : target === 'factors'
+        ? '/factors'
+        : target === 'backtests'
+          ? '/backtests'
+          : '/strategies';
+  return `${basePath}?${params.toString()}`;
+}
+
+export function parseObjectRefParams(
+  params: URLSearchParams,
+): ObjectRefView | null {
+  const kind = params.get('ref_kind')?.trim() ?? '';
+  const id = params.get('ref_id')?.trim() ?? '';
+  const version = params.get('ref_version')?.trim() ?? '';
+  const digest = params.get('ref_digest')?.trim() ?? '';
+  if (!kind || !id || !version) return null;
+  return { kind, id, version, digest };
+}
+
+export function formatUtcNanos(ns: number | null | undefined) {
+  if (ns === null || ns === undefined || !Number.isFinite(ns) || ns <= 0) {
+    return '未提供';
+  }
+  const ms = Math.floor(ns / 1_000_000);
+  return new Date(ms).toISOString().slice(0, 19).replace('T', ' ') + ' UTC';
+}
+
+export function defaultSessionDateFromNanos(ns: number | null | undefined) {
+  if (ns === null || ns === undefined || !Number.isFinite(ns) || ns <= 0) {
+    return '2025-11-28';
+  }
+  return new Date(Math.floor(ns / 1_000_000)).toISOString().slice(0, 10);
+}

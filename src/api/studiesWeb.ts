@@ -31,6 +31,8 @@ import {
   computeModes,
   budgetModes,
   studyBytes,
+  studyV4Bytes,
+  studyV4EnvelopeBytes,
   actionNames,
   phaseNames,
   reasons,
@@ -40,9 +42,21 @@ import {
   paperNames,
   trendNames,
   verdictNames,
+  v4TaskTypes,
+  v4ExecutionVenues,
+  v4MatrixLayouts,
+  v4ComputeDtypes,
+  v4VerificationModes,
+  canonicalJson,
+  isV4CandidateText,
+  isV4Synthetic,
+  specBatchSize,
+  specPriority,
+  specTrials,
   acknowledged,
   checkExpiry,
-  type StudySpec,
+  type MatrixStudy,
+  type AnyStudySpec,
   type StudyPlan,
   type StudyLibrary,
   type StudyProgress,
@@ -74,6 +88,33 @@ function digest(value: unknown) {
     /^[0-9a-f]{64}$/.test(value)
   );
 }
+
+function prefixedDigest(value: unknown) {
+  return (
+    typeof value === 'string' &&
+    value.startsWith('sha256:') &&
+    digest(value.slice(7))
+  );
+}
+
+function validObjectRef(value: unknown): boolean {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const r = value as Record<string, unknown>;
+  return (
+    Object.keys(r).length === 4 &&
+    typeof r.kind === 'string' &&
+    r.kind.length > 0 &&
+    typeof r.id === 'string' &&
+    r.id.length > 0 &&
+    typeof r.version === 'string' &&
+    r.version.length > 0 &&
+    !/^(?:latest|current|head|main|master|trunk|tip|mutable|draft|unpinned|default|\*)$/i.test(
+      r.version.trim(),
+    ) &&
+    prefixedDigest(r.digest)
+  );
+}
+
 // Compare the decimal point to the first nonzero digit. Converting a
 // 34-digit result to a JS number can hide a violation just beyond ±1.
 function exact(value: unknown) {
@@ -106,10 +147,170 @@ function timestamp(value: unknown) {
   return count(value, 2 ** 40, 1);
 }
 
+function decodeV4(v: MatrixStudy, canonical: string): MatrixStudy {
+  check(
+    canonicalJson(v) === canonical &&
+      choice(v4TaskTypes, v.task_type) &&
+      typeof v.request_id === 'string' &&
+      /^[a-z][a-z0-9_-]{0,63}$/.test(v.request_id) &&
+      typeof v.research_id === 'string' &&
+      /^[a-z][a-z0-9-]{0,47}$/.test(v.research_id) &&
+      count(v.version, 1000000, 1) &&
+      nanos(v.as_of_ns) &&
+      choice(v4ExecutionVenues, v.execution_venue) &&
+      validObjectRef(v.universe_ref) &&
+      Array.isArray(v.dataset_refs) &&
+      v.dataset_refs.every(validObjectRef) &&
+      Array.isArray(v.factor_refs) &&
+      v.factor_refs.every(validObjectRef) &&
+      Array.isArray(v.corr_matrix_refs) &&
+      v.corr_matrix_refs.every(validObjectRef) &&
+      Array.isArray(v.model_refs) &&
+      v.model_refs.every(validObjectRef) &&
+      v.search_space &&
+      choice(methods, v.search_space.method) &&
+      count(v.search_space.trials, 4096, 1) &&
+      count(v.search_space.batch_size, v.search_space.trials, 1) &&
+      count(v.search_space.seed, 2147483647) &&
+      v.budget &&
+      count(v.budget.max_attempts, 65535, v.search_space.trials) &&
+      count(v.budget.max_wall_seconds, 86400 * 7, 1) &&
+      count(v.budget.priority, 9) &&
+      timestamp(v.budget.expires_at) &&
+      v.matrix_mode &&
+      choice(v4MatrixLayouts, v.matrix_mode.layout) &&
+      choice(v4ComputeDtypes, v.matrix_mode.compute_dtype) &&
+      Array.isArray(v.matrix_mode.tensor_shape) &&
+      v.matrix_mode.tensor_shape.length === 3 &&
+      Array.isArray(v.matrix_mode.block_shape) &&
+      v.matrix_mode.block_shape.length === 2 &&
+      count(v.matrix_mode.max_parallel_shards, 256, 1) &&
+      v.matrix_mode.verification_policy &&
+      choice(v4VerificationModes, v.matrix_mode.verification_policy.mode) &&
+      choice(computeModes, v.compute) &&
+      typeof v.cpu_fallback === 'boolean' &&
+      v.gpu_policy &&
+      count(v.gpu_policy.estimated_vram_mb, 1024 * 1024, 1) &&
+      Array.isArray(v.gpu_policy.preferred_tiers) &&
+      typeof v.gpu_policy.allow_chunk_downsize === 'boolean' &&
+      Array.isArray(v.gpu_policy.min_block_shape) &&
+      v.gpu_policy.min_block_shape.length === 2,
+  );
+  return v;
+}
+
+// Strict recursive JSON scanner rejecting duplicate keys (including escaped keys)
+// and any floating-point JSON number literals at all nesting levels.
+function checkStrictJsonNoDuplicatesOrFloats(text: string) {
+  let i = 0;
+  const n = text.length;
+  function skipWs() {
+    while (
+      i < n &&
+      (text[i] === ' ' ||
+        text[i] === '\n' ||
+        text[i] === '\r' ||
+        text[i] === '\t')
+    ) {
+      i++;
+    }
+  }
+  function readString(): string {
+    check(text[i] === '"');
+    const start = i;
+    i++;
+    while (i < n) {
+      const ch = text[i];
+      if (ch === '\\') {
+        i += 2;
+        continue;
+      }
+      if (ch === '"') {
+        i++;
+        return JSON.parse(text.slice(start, i)) as string;
+      }
+      check(ch.charCodeAt(0) >= 0x20);
+      i++;
+    }
+    throw new InvalidStudyResponse();
+  }
+  function readValue() {
+    skipWs();
+    check(i < n);
+    const ch = text[i];
+    if (ch === '"') {
+      readString();
+      return;
+    }
+    if (ch === '{') {
+      i++;
+      skipWs();
+      const seen = new Set<string>();
+      if (text[i] === '}') {
+        i++;
+        return;
+      }
+      while (i < n) {
+        skipWs();
+        const key = readString();
+        check(!seen.has(key));
+        seen.add(key);
+        skipWs();
+        check(text[i] === ':');
+        i++;
+        readValue();
+        skipWs();
+        if (text[i] === '}') {
+          i++;
+          return;
+        }
+        check(text[i] === ',');
+        i++;
+      }
+      throw new InvalidStudyResponse();
+    }
+    if (ch === '[') {
+      i++;
+      skipWs();
+      if (text[i] === ']') {
+        i++;
+        return;
+      }
+      while (i < n) {
+        readValue();
+        skipWs();
+        if (text[i] === ']') {
+          i++;
+          return;
+        }
+        check(text[i] === ',');
+        i++;
+      }
+      throw new InvalidStudyResponse();
+    }
+    const tokenMatch = /^[^\s[\]{}:,]+/.exec(text.slice(i));
+    check(tokenMatch);
+    const tok = tokenMatch[0];
+    i += tok.length;
+    check(
+      tok === 'true' ||
+        tok === 'false' ||
+        tok === 'null' ||
+        (/^-?(?:0|[1-9]\d*)$/.test(tok) && Number.isSafeInteger(Number(tok))),
+    );
+  }
+  readValue();
+  skipWs();
+  check(i === n);
+}
+
 // Only inspect a plan once the one upstream compiler has accepted it.
 // Everything displayed or reused as a new draft must be a declared value.
-function decode(canonical: string): StudySpec {
-  const v: StudySpec = JSON.parse(canonical);
+function decode(canonical: string): AnyStudySpec {
+  const v: AnyStudySpec = JSON.parse(canonical);
+  if (v?.schema === 'research.v4') {
+    return decodeV4(v, canonical);
+  }
   const keys = Object.keys(
     v?.schema === 'research.v3' ? allFields : studyFields,
   ).sort();
@@ -165,15 +366,21 @@ async function plan(input: StudyPreview): Promise<StudyPlan> {
     input &&
       digest(input.digest) &&
       typeof input.canonical === 'string' &&
-      input.canonical.length <= studyBytes,
+      input.canonical.length <= studyV4Bytes,
   );
   const { canonical, max_attempts, rounds } = input;
   const spec = decode(canonical);
+  const expectedMaxAttempts =
+    spec.schema === 'research.v4'
+      ? spec.budget.max_attempts
+      : spec.trials + spec.retries + 1;
+  const maxBytes = spec.schema === 'research.v4' ? studyV4Bytes : studyBytes;
   check(
-    input.research_id === spec.research_id &&
+    canonical.length <= maxBytes &&
+      input.research_id === spec.research_id &&
       input.version === spec.version &&
-      max_attempts === spec.trials + spec.retries + 1 &&
-      rounds === Math.ceil(spec.trials / spec.batch_size),
+      max_attempts === expectedMaxAttempts &&
+      rounds === Math.ceil(specTrials(spec) / specBatchSize(spec)),
   );
   check((await sha256(new TextEncoder().encode(canonical))) === input.digest);
   return { canonical, max_attempts, rounds, spec, digest: input.digest };
@@ -217,7 +424,7 @@ function hits(value: unknown, evaluated: number) {
   return Number(count);
 }
 
-function checkEvent(view: RawProgress, spec: StudySpec) {
+function checkEvent(view: RawProgress, spec: AnyStudySpec) {
   const f = view.event_finding,
     gaps = view.event_gaps;
   const event = spec.schema === 'research.v3';
@@ -227,7 +434,7 @@ function checkEvent(view: RawProgress, spec: StudySpec) {
     (gaps != null) === noScore &&
       (f != null) === (event && view.status === 'complete'),
   );
-  if (gaps) {
+  if (gaps && event) {
     checkExclusions(gaps);
     check(
       Object.keys(gaps).length === 4 &&
@@ -290,10 +497,84 @@ function checkEvent(view: RawProgress, spec: StudySpec) {
           : 'inconclusive'),
   );
 }
+
+function checkV4Progress(
+  view: RawProgress,
+  spec: MatrixStudy,
+  expectedDigest: string,
+) {
+  check(
+    view.finding == null &&
+      view.event_finding == null &&
+      view.event_gaps == null,
+  );
+  const trials = spec.search_space.trials;
+  const all = [...view.accepted, ...view.pending];
+  check(
+    view.accepted.length <= trials &&
+      all.every((n) => count(n, trials, 1)) &&
+      new Set(all).size === all.length,
+  );
+  const synthetic = isV4Synthetic(spec);
+  check(
+    view.permission === 'unknown' ||
+      (synthetic
+        ? view.permission === 'generated'
+        : view.permission === 'policy_derived' ||
+          view.permission === 'report_approved'),
+  );
+  check(
+    view.attempts >= view.accepted.length + view.duplicates + view.failures,
+  );
+  if (view.status === 'complete') {
+    const mf = view.matrix_finding;
+    check(
+      mf != null &&
+        digest(view.report) &&
+        view.reason === 'none' &&
+        !view.pending.length &&
+        view.accepted.length === trials &&
+        view.attempts >= trials &&
+        view.conflicts === 0 &&
+        view.permission !== 'unknown' &&
+        mf.schema === 'research-v4-result.v1' &&
+        mf.task_type === spec.task_type &&
+        mf.request_digest === expectedDigest &&
+        count(mf.total_shards, spec.matrix_mode.max_parallel_shards, 1) &&
+        mf.completed_shards === mf.total_shards &&
+        mf.verification_mode === spec.matrix_mode.verification_policy.mode &&
+        mf.verification_passed === true &&
+        Array.isArray(mf.emitted_refs) &&
+        mf.emitted_refs.length >= 1 &&
+        mf.emitted_refs.length <= 64 &&
+        mf.emitted_refs.every(validObjectRef) &&
+        (synthetic
+          ? view.verdict === 'simulation'
+          : ['inconclusive', 'rejected', 'candidate_verified'].includes(
+              view.verdict,
+            )),
+    );
+    exact(mf.primary_metric_value);
+    exact(mf.max_abs_error);
+    exact(mf.max_rel_error);
+    exact(mf.compute_units_charged);
+    if (mf.rank_ic != null) exact(mf.rank_ic);
+    if (mf.net_return != null) exact(mf.net_return);
+    if (mf.turnover != null) exact(mf.turnover);
+  } else {
+    check(
+      view.matrix_finding == null &&
+        view.report === '' &&
+        view.verdict === 'unknown',
+    );
+  }
+}
+
 function checkProgress(
   view: RawProgress,
-  spec: StudySpec,
+  spec: AnyStudySpec,
   revision: number,
+  expectedDigest: string,
 ): asserts view is RawProgress & StudyProgress {
   check(
     view.revision === revision &&
@@ -311,6 +592,24 @@ function checkProgress(
       ) &&
       Array.isArray(view.accepted) &&
       Array.isArray(view.pending) &&
+      Array.isArray(view.sessions) &&
+      view.sessions.length <= 64 &&
+      view.sessions.every(
+        (s) =>
+          typeof s?.session === 'string' &&
+          /^[a-f0-9]{12}$/i.test(s.session) &&
+          (s.capability === 'cpu' || s.capability === 'gpu') &&
+          choice(availability, s.availability) &&
+          count(s.attempts, view.attempts) &&
+          count(s.accepted, s.attempts),
+      ),
+  );
+  if (spec.schema === 'research.v4') {
+    checkV4Progress(view, spec, expectedDigest);
+    return;
+  }
+  check(
+    view.matrix_finding == null &&
       view.accepted.length <= spec.trials &&
       view.accepted.length + view.pending.length <= spec.lookbacks.length,
   );
@@ -331,19 +630,6 @@ function checkProgress(
         view.duplicates +
         view.failures +
         (finished ? 1 : 0),
-  );
-  check(
-    Array.isArray(view.sessions) &&
-      view.sessions.length <= 64 &&
-      view.sessions.every(
-        (s) =>
-          typeof s?.session === 'string' &&
-          /^[a-f0-9]{12}$/i.test(s.session) &&
-          (s.capability === 'cpu' || s.capability === 'gpu') &&
-          choice(availability, s.availability) &&
-          count(s.attempts, view.attempts) &&
-          count(s.accepted, s.attempts),
-      ),
   );
   checkEvent(view, spec);
   const f = view.finding ?? view.event_finding;
@@ -390,14 +676,15 @@ function checkProgress(
 // without hiding a verified stop, its revision or the rest of the inbox.
 function currentProgress(
   input: StudyEntry,
-  spec: StudySpec,
+  spec: AnyStudySpec,
   state: StudyRow['state'],
+  expectedDigest: string,
 ): StudyProgress | null {
   const p = input.progress;
   if (p == null) return null;
   if (state === 'cancelled') {
     try {
-      checkProgress(p, spec, input.revision);
+      checkProgress(p, spec, input.revision, expectedDigest);
     } catch (error) {
       if (error instanceof InvalidStudyResponse) return null;
       throw error;
@@ -428,7 +715,7 @@ function currentProgress(
     [p.status, p.reason].some((s) => s === 'cancelled' || s === 'paused')
   )
     return null;
-  checkProgress(p, spec, input.revision);
+  checkProgress(p, spec, input.revision, expectedDigest);
   return p;
 }
 
@@ -443,7 +730,7 @@ async function entry(input: StudyEntry): Promise<StudyRow> {
   let last = 0;
   let state: StudyRow['state'] = 'active';
   let limit = preview.max_attempts;
-  let priority = preview.spec.priority;
+  let priority = specPriority(preview.spec);
   const actions: StudyRow['actions'] = [];
   for (const c of input.actions) {
     check(
@@ -493,7 +780,7 @@ async function entry(input: StudyEntry): Promise<StudyRow> {
     attempt_limit: limit,
     priority,
     actions,
-    progress: currentProgress(input, preview.spec, state),
+    progress: currentProgress(input, preview.spec, state, preview.digest),
   };
 }
 
@@ -556,8 +843,11 @@ export const studiesWeb: StudyLibrary = {
     return rows;
   },
   async preview(content, signal) {
+    const maxEnvelope = isV4CandidateText(content)
+      ? studyV4EnvelopeBytes
+      : studyBytes;
     if (
-      new TextEncoder().encode(JSON.stringify({ content })).length > studyBytes
+      new TextEncoder().encode(JSON.stringify({ content })).length > maxEnvelope
     )
       throw new WebRequestError(413, 'body_too_large');
     const { data } = await previewStudy({
@@ -565,31 +855,21 @@ export const studiesWeb: StudyLibrary = {
       body: { content },
     });
     const verified = await plan(data);
+    checkStrictJsonNoDuplicatesOrFloats(content);
     const input = JSON.parse(content);
-    // A valid declaration is flat with only one array of unsigned integers.
-    // Even an erroneous successful compiler response must not hide duplicate
-    // keys (including escapes) or a JSON number rounded by the browser.
-    const keys = Object.keys(input).sort();
-    const tokens = content.match(/"(?:\\.|[^"\\])*"|[^\s[\]{}:,]+/gu) ?? [];
-    check(
-      JSON.stringify(input, keys) === verified.canonical &&
-        (content.match(/"(?:\\.|[^"\\])*"\s*:/gu)?.length ?? 0) ===
-          keys.length &&
-        tokens.every(
-          (t) =>
-            t.startsWith('"') ||
-            t === 'true' ||
-            t === 'false' ||
-            (/^(?:0|[1-9]\d*)$/.test(t) && Number.isSafeInteger(Number(t))),
-        ),
-    );
-    return verified.spec.schema === 'research.v3'
+    check(canonicalJson(input) === verified.canonical);
+    return verified.spec.schema === 'research.v3' ||
+      verified.spec.schema === 'research.v4'
       ? { ...verified, original: content }
       : verified;
   },
   async register(approved, signal) {
     const options = await write(signal);
-    checkExpiry(approved.spec.expires_at);
+    checkExpiry(
+      approved.spec.schema === 'research.v4'
+        ? approved.spec.budget.expires_at
+        : approved.spec.expires_at,
+    );
     return receipt(
       signal,
       async () =>

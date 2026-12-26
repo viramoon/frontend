@@ -1,18 +1,33 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   studyBytes,
+  studyV4Bytes,
+  studyV4EnvelopeBytes,
   studyFile,
   methods,
   computeModes,
   budgetModes,
+  v4TaskTypes,
+  v4ExecutionVenues,
+  v4MatrixLayouts,
+  v4ComputeDtypes,
+  v4VerificationModes,
+  v4Architectures,
+  v4WeightsFormats,
+  v4GpuTiers,
+  freshV4Example,
+  isV4CandidateText,
+  specExpiresAt,
   utc,
   utcInput,
   utcSeconds,
   studyFields,
   eventStudyFields,
+  type MatrixStudy,
+  type V4GpuTier,
   type StudyRow,
   type StudyPlan,
-  type StudySpec,
+  type AnyStudySpec,
 } from '../../domain/research/studies';
 import { Fields } from './StudyEvidence';
 import {
@@ -24,8 +39,8 @@ import type { LibraryCard } from '../../api/generated/types.gen';
 
 type Props = {
   rows: StudyRow[];
-  initial: StudySpec;
-  base?: StudySpec;
+  initial: AnyStudySpec;
+  base?: AnyStudySpec;
   card?: LibraryCard;
   disabled: boolean;
   preview: (content: string) => Promise<StudyPlan | undefined>;
@@ -33,14 +48,108 @@ type Props = {
   close: () => void;
 };
 
-function fromForm(form: HTMLFormElement, initial: StudySpec) {
+function parsePositiveInt(value: string) {
+  if (!/^(0|[1-9]\d*)$/.test(value) || !Number.isSafeInteger(Number(value)))
+    throw new Error();
+  return Number(value);
+}
+
+function fromV4Form(
+  form: HTMLFormElement,
+  initial: MatrixStudy,
+  rows: StudyRow[],
+) {
   const data = new FormData(form);
   const text = (name: string) => String(data.get(name) ?? '').trim();
-  function integer(value: string) {
-    if (!/^(0|[1-9]\d*)$/.test(value) || !Number.isSafeInteger(Number(value)))
-      throw new Error();
-    return Number(value);
+  const taskType = (text('task_type') ||
+    initial.task_type) as keyof typeof v4TaskTypes;
+  const template =
+    taskType === initial.task_type
+      ? initial
+      : freshV4Example(rows, Date.now(), taskType);
+  const layout = (text('matrix_layout') ||
+    template.matrix_mode.layout) as keyof typeof v4MatrixLayouts;
+  const blockShape: [number, number] =
+    layout === 'symmetric_tiles' ? [8, 8] : template.matrix_mode.block_shape;
+  const allowDownsize = data.has('allow_chunk_downsize');
+  const minBlockShape: [number, number] = allowDownsize ? [8, 8] : blockShape;
+  const tiers = v4GpuTiers.filter((tier) =>
+    data.has(`tier_${tier}`),
+  ) as V4GpuTier[];
+  const compute = (text('compute') ||
+    initial.compute) as MatrixStudy['compute'];
+  const trials = parsePositiveInt(text('trials'));
+  const batchSize = parsePositiveInt(text('batch_size'));
+  const maxAttempts = Math.max(trials, parsePositiveInt(text('max_attempts')));
+  const spec: MatrixStudy = {
+    ...template,
+    schema: 'research.v4',
+    task_type: taskType,
+    request_id: text('request_id') || `req_${taskType}`,
+    research_id: text('research_id'),
+    version: parsePositiveInt(text('version')),
+    execution_venue: (text('execution_venue') ||
+      initial.execution_venue) as keyof typeof v4ExecutionVenues,
+    search_space: {
+      ...template.search_space,
+      method: (text('method') ||
+        initial.search_space.method) as keyof typeof methods,
+      seed: parsePositiveInt(text('seed')),
+      trials,
+      batch_size: batchSize,
+      architecture_id:
+        taskType === 'deep_learning_factor'
+          ? text('architecture_id') || 'tcn_sequence_v1'
+          : null,
+      weights_format:
+        taskType === 'deep_learning_factor'
+          ? text('weights_format') || 'safetensors'
+          : null,
+    },
+    budget: {
+      ...template.budget,
+      max_compute_units: text('max_compute_units') || '25.0000',
+      max_wall_seconds: parsePositiveInt(text('max_wall_seconds')),
+      max_attempts: maxAttempts,
+      priority: parsePositiveInt(text('priority')),
+      expires_at: utcSeconds(text('expires_at')),
+    },
+    matrix_mode: {
+      ...template.matrix_mode,
+      layout,
+      block_shape: blockShape,
+      max_parallel_shards: parsePositiveInt(text('max_parallel_shards')),
+      compute_dtype: (text('compute_dtype') ||
+        initial.matrix_mode.compute_dtype) as keyof typeof v4ComputeDtypes,
+      verification_policy: {
+        ...template.matrix_mode.verification_policy,
+        mode: (text('verification_mode') ||
+          initial.matrix_mode.verification_policy
+            .mode) as keyof typeof v4VerificationModes,
+      },
+    },
+    compute,
+    cpu_fallback: compute === 'prefer_gpu' ? data.has('cpu_fallback') : false,
+    gpu_policy: {
+      estimated_vram_mb: parsePositiveInt(text('estimated_vram_mb')),
+      preferred_tiers: tiers.length ? tiers : ['L4'],
+      allow_chunk_downsize: allowDownsize,
+      min_block_shape: minBlockShape,
+    },
+  };
+  return JSON.stringify(spec);
+}
+
+function fromForm(
+  form: HTMLFormElement,
+  initial: AnyStudySpec,
+  rows: StudyRow[],
+) {
+  if (initial.schema === 'research.v4') {
+    return fromV4Form(form, initial, rows);
   }
+  const data = new FormData(form);
+  const text = (name: string) => String(data.get(name) ?? '').trim();
   const expiry = utcSeconds(text('expires_at'));
   // Cost stays a decimal string. Only fixed integer counts enter Number().
   const study =
@@ -54,20 +163,20 @@ function fromForm(form: HTMLFormElement, initial: StudySpec) {
   return JSON.stringify({
     ...study,
     research_id: text('research_id'),
-    version: integer(text('version')),
+    version: parsePositiveInt(text('version')),
     snapshot: text('snapshot') || 'synthetic',
     method: text('method'),
-    seed: integer(text('seed')),
-    train: integer(text('train')),
-    validation: integer(text('validation')),
+    seed: parsePositiveInt(text('seed')),
+    train: parsePositiveInt(text('train')),
+    validation: parsePositiveInt(text('validation')),
     lookbacks: text('lookbacks')
       .split(/[,，]/)
-      .map((n) => integer(n.trim())),
+      .map((n) => parsePositiveInt(n.trim())),
     cost_bps: text('cost_bps'),
-    trials: integer(text('trials')),
-    batch_size: integer(text('batch_size')),
-    retries: integer(text('retries')),
-    priority: integer(text('priority')),
+    trials: parsePositiveInt(text('trials')),
+    batch_size: parsePositiveInt(text('batch_size')),
+    retries: parsePositiveInt(text('retries')),
+    priority: parsePositiveInt(text('priority')),
     budget: text('budget'),
     compute: text('compute'),
     cpu_fallback: data.has('cpu_fallback'),
@@ -85,7 +194,333 @@ const counts = [
   ['priority', 0, 9],
 ] as const;
 
+function MatrixFormFields({ initial }: { initial: MatrixStudy }) {
+  const [taskType, setTaskType] = useState<keyof typeof v4TaskTypes>(
+    initial.task_type,
+  );
+  const [compute, setCompute] = useState<string>(initial.compute);
+  const defaultLayout: keyof typeof v4MatrixLayouts =
+    taskType === 'factor_correlation'
+      ? 'symmetric_tiles'
+      : taskType === 'deep_learning_factor'
+        ? 'time_major'
+        : taskType === 'factor_combination_search'
+          ? 'asset_major'
+          : 'panel_chunked';
+  return (
+    <div className="study-form-grid">
+      <div className="study-wide">
+        <h4>矩阵与 GPU 研究计划（research.v4）</h4>
+        <p className="study-small">
+          所有输入均锁定精确版本 ObjectRef，张量分片经固定种子 CPU
+          抽检或误差界核验；深度学习权重仅允许 SafeTensors 或规范 JSON。
+        </p>
+      </div>
+      <label>
+        矩阵任务类型
+        <select
+          name="task_type"
+          value={taskType}
+          onChange={(e) =>
+            setTaskType(e.target.value as keyof typeof v4TaskTypes)
+          }
+        >
+          {Object.entries(v4TaskTypes).map(([k, v]) => (
+            <option key={k} value={k}>
+              {v}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        执行场所
+        <select name="execution_venue" defaultValue={initial.execution_venue}>
+          {Object.entries(v4ExecutionVenues).map(([k, v]) => (
+            <option key={k} value={k}>
+              {v}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        研究代号
+        <input
+          name="research_id"
+          required
+          maxLength={48}
+          pattern="[a-z][a-z0-9\x2D]{0,47}"
+          defaultValue={initial.research_id}
+        />
+      </label>
+      <label>
+        版本
+        <input
+          name="version"
+          required
+          type="number"
+          min="1"
+          max="1000000"
+          defaultValue={initial.version}
+        />
+      </label>
+      <label>
+        请求代号
+        <input
+          name="request_id"
+          required
+          maxLength={64}
+          defaultValue={initial.request_id}
+        />
+      </label>
+      <label>
+        到期时间（UTC）
+        <input
+          name="expires_at"
+          required
+          type="datetime-local"
+          step="1"
+          defaultValue={utcInput(initial.budget.expires_at)}
+        />
+      </label>
+      <label>
+        搜索方法
+        <select name="method" defaultValue={initial.search_space.method}>
+          {Object.entries(methods).map(([k, v]) => (
+            <option key={k} value={k}>
+              {v}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        候选总数
+        <input
+          name="trials"
+          type="number"
+          required
+          min={1}
+          max={4096}
+          defaultValue={initial.search_space.trials}
+        />
+      </label>
+      <label>
+        每轮候选数
+        <input
+          name="batch_size"
+          type="number"
+          required
+          min={1}
+          max={4096}
+          defaultValue={initial.search_space.batch_size}
+        />
+      </label>
+      <label>
+        随机种子
+        <input
+          name="seed"
+          type="number"
+          required
+          min={0}
+          max={2147483647}
+          defaultValue={initial.search_space.seed}
+        />
+      </label>
+      {taskType === 'deep_learning_factor' && (
+        <>
+          <label>
+            模型架构白名单
+            <select
+              name="architecture_id"
+              defaultValue={
+                initial.search_space.architecture_id ?? 'tcn_sequence_v1'
+              }
+            >
+              {Object.entries(v4Architectures).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            权重安全格式
+            <select
+              name="weights_format"
+              defaultValue={
+                initial.search_space.weights_format ?? 'safetensors'
+              }
+            >
+              {Object.entries(v4WeightsFormats).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </label>
+        </>
+      )}
+      <label>
+        矩阵分片布局
+        <select
+          key={taskType}
+          name="matrix_layout"
+          defaultValue={defaultLayout}
+        >
+          {Object.entries(v4MatrixLayouts).map(([k, v]) => (
+            <option key={k} value={k}>
+              {v}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        最大并行分片数
+        <input
+          name="max_parallel_shards"
+          type="number"
+          required
+          min={1}
+          max={256}
+          defaultValue={initial.matrix_mode.max_parallel_shards}
+        />
+      </label>
+      <label>
+        张量计算精度
+        <select
+          name="compute_dtype"
+          defaultValue={initial.matrix_mode.compute_dtype}
+        >
+          {Object.entries(v4ComputeDtypes).map(([k, v]) => (
+            <option key={k} value={k}>
+              {v}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        等价性核验模式
+        <select
+          name="verification_mode"
+          defaultValue={initial.matrix_mode.verification_policy.mode}
+        >
+          {Object.entries(v4VerificationModes).map(([k, v]) => (
+            <option key={k} value={k}>
+              {v}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        计算要求
+        <select
+          name="compute"
+          value={compute}
+          onChange={(e) => setCompute(e.target.value)}
+        >
+          {Object.entries(computeModes).map(([k, v]) => (
+            <option key={k} value={k}>
+              {v}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        预估显存（MiB）
+        <input
+          name="estimated_vram_mb"
+          type="number"
+          required
+          min={256}
+          max={1048576}
+          defaultValue={initial.gpu_policy.estimated_vram_mb}
+        />
+      </label>
+      <div className="study-wide">
+        <span>首选 GPU 规格档位：</span>
+        <div className="study-buttons">
+          {v4GpuTiers.map((tier) => (
+            <label key={tier} className="study-check">
+              <input
+                type="checkbox"
+                name={`tier_${tier}`}
+                defaultChecked={initial.gpu_policy.preferred_tiers.includes(
+                  tier,
+                )}
+              />
+              {tier}
+            </label>
+          ))}
+        </div>
+      </div>
+      {compute === 'prefer_gpu' && (
+        <label className="study-wide study-check">
+          <input
+            name="cpu_fallback"
+            type="checkbox"
+            defaultChecked={initial.cpu_fallback}
+          />
+          允许等价性已验证的 CPU 回退
+        </label>
+      )}
+      <label className="study-wide study-check">
+        <input
+          name="allow_chunk_downsize"
+          type="checkbox"
+          defaultChecked={initial.gpu_policy.allow_chunk_downsize}
+        />
+        显存受限时允许自动缩小分块尺寸（allow_chunk_downsize）
+      </label>
+      <label>
+        算力预算上限（CU，十进制）
+        <input
+          name="max_compute_units"
+          type="text"
+          inputMode="decimal"
+          required
+          defaultValue={initial.budget.max_compute_units}
+        />
+      </label>
+      <label>
+        最长墙钟时间（秒）
+        <input
+          name="max_wall_seconds"
+          type="number"
+          required
+          min={10}
+          max={604800}
+          defaultValue={initial.budget.max_wall_seconds}
+        />
+      </label>
+      <label>
+        总尝试上限
+        <input
+          name="max_attempts"
+          type="number"
+          required
+          min={1}
+          max={65535}
+          defaultValue={initial.budget.max_attempts}
+        />
+      </label>
+      <label>
+        优先级
+        <input
+          name="priority"
+          type="number"
+          required
+          min={0}
+          max={9}
+          defaultValue={initial.budget.priority}
+        />
+      </label>
+    </div>
+  );
+}
+
 function FormFields({ initial, card }: Pick<Props, 'initial' | 'card'>) {
+  if (initial.schema === 'research.v4') {
+    return <MatrixFormFields initial={initial} />;
+  }
   const event = initial.schema === 'research.v3';
   const [compute, setCompute] = useState<string>(initial.compute);
   const [synthetic, setSynthetic] = useState(initial.snapshot === 'synthetic');
@@ -332,7 +767,8 @@ function Comparison({
     (base?.research_id === spec.research_id ? base : undefined) ??
     versions.sort((a, b) => b.plan.spec.version - a.plan.spec.version)[0]?.plan
       .spec;
-  const expired = Date.now() >= spec.expires_at * 1000;
+  const expiresAt = specExpiresAt(spec);
+  const expired = Date.now() >= expiresAt * 1000;
   return (
     <section className="study-block" aria-label="已校验的预览">
       <div className="study-heading">
@@ -377,10 +813,10 @@ function Comparison({
       ) : (
         <>
           <p>
-            有效期至 {utc(spec.expires_at)}
+            有效期至 {utc(expiresAt)}
             。登记后内容不可改写，需升版才能修改。登记不会授权交易。
           </p>
-          {spec.budget === 'exclusive' && (
+          {spec.schema !== 'research.v4' && spec.budget === 'exclusive' && (
             <p className="study-callout" data-warn>
               仅靠文件同步无法证明排他，缺少所有权证明时将阻塞。
             </p>
@@ -445,8 +881,12 @@ export function StudyEditor({
     if (!file) return;
     reset();
     setText('');
-    if (file.size > studyBytes) {
-      setIssue('文件过大，请使用不超过 16 KiB 的声明。');
+    if (file.size > studyV4EnvelopeBytes) {
+      setIssue(
+        initial.schema === 'research.v4'
+          ? '文件过大，research.v4 声明不超过 64 KiB。'
+          : '文件过大，请使用不超过 16 KiB 的声明。',
+      );
       return;
     }
     setReading(true);
@@ -462,7 +902,19 @@ export function StudyEditor({
         const content = new TextDecoder('utf-8', { fatal: true }).decode(
           reader.result as ArrayBuffer,
         );
-        setText(studyFile(content));
+        const unwrapped = studyFile(content);
+        if (file.size > studyBytes && !isV4CandidateText(unwrapped)) {
+          setIssue('文件过大，请使用不超过 16 KiB 的声明。');
+          return;
+        }
+        if (
+          file.size > studyV4Bytes &&
+          !content.trimStart().startsWith('{"content"')
+        ) {
+          setIssue('文件过大，research.v4 声明不超过 64 KiB。');
+          return;
+        }
+        setText(unwrapped);
       } catch {
         setIssue('文件编码或文档格式有误，请使用 UTF-8 JSON。');
       }
@@ -475,7 +927,9 @@ export function StudyEditor({
     reset();
     let content: string;
     try {
-      content = raw ? studyFile(text) : fromForm(event.currentTarget, initial);
+      content = raw
+        ? studyFile(text)
+        : fromForm(event.currentTarget, initial, rows);
     } catch {
       setIssue('请检查候选窗口、整数、UTC 时间或 JSON 外层格式。');
       return;
@@ -487,7 +941,11 @@ export function StudyEditor({
     <section className="study-content backtest-panel" aria-label="计划编辑">
       <div className="study-heading">
         <h3 tabIndex={-1} ref={title}>
-          {base ? '从 v' + base.version + ' 新建版本' : '新建研究计划'}
+          {base
+            ? '从 v' + base.version + ' 新建版本'
+            : initial.schema === 'research.v4'
+              ? '新建矩阵与 GPU 研究计划'
+              : '新建研究计划'}
         </h3>
         <button type="button" disabled={disabled || reading} onClick={close}>
           返回列表
@@ -496,7 +954,9 @@ export function StudyEditor({
       <p className="study-small">
         {card
           ? '仅可登记同一版本和口径的研究声明。'
-          : '日线模板可直接填写，事件计划请从同版研究卡预填。'}
+          : initial.schema === 'research.v4'
+            ? '矩阵与 GPU 计划（research.v4）使用锁定版本 ObjectRef 与分片核验策略。'
+            : '日线模板可直接填写，事件计划请从同版研究卡预填。'}
         请使用匿名代号，勿填入凭据、位置、账户或脚本。
       </p>
       <div className="study-buttons">
@@ -552,14 +1012,15 @@ export function StudyEditor({
                   required
                   rows={10}
                   spellCheck={false}
-                  maxLength={studyBytes}
+                  maxLength={studyV4EnvelopeBytes}
                   value={text}
                   onChange={(e) => setText(e.target.value)}
                 />
               </label>
               <p className="study-small">
-                接受计划原文或仅含 content
-                的本地工具文档。正文原样送检，保留重复字段供拒绝。
+                接受计划原文或仅含 content 的本地工具文档（日线/事件不超过 16
+                KiB，research.v4 不超过 64
+                KiB）。正文原样送检，保留重复字段供拒绝。
               </p>
             </div>
           )}

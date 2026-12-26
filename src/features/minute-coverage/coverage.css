@@ -375,3 +375,48 @@
     min-height: 2.65rem;
   }
 }
+.mc-watermarks {
+  display: grid;
+  gap: 0.7rem;
+}
+.mc-gap-symbols {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+.mc-watermark-grid {
+  display: grid;
+  gap: 0.65rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+}
+.mc-watermark-card,
+.mc-receipt {
+  padding: 0.7rem;
+  background: var(--surface-recessed);
+  border: 1px solid var(--market-panel-border);
+  border-radius: 0.5rem;
+  min-width: 0;
+}
+.mc-watermark-card dl,
+.mc-receipt-dl {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 0.45rem;
+  font-size: 0.79rem;
+}
+.mc-watermark-card dl div,
+.mc-receipt-dl div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 0.6rem;
+}
+.mc-watermark-card dt,
+.mc-receipt-dl dt {
+  color: var(--muted);
+}
+.mc-receipt-dl code {
+  font-family: var(--mono);
+  word-break: break-all;
+}

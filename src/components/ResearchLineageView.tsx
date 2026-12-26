@@ -1,0 +1,970 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  categoryLabels,
+  defaultSessionDateFromNanos,
+  formatObjectRefShort,
+  formatUtcNanos,
+  gapClassLabels,
+  objectKindLabels,
+  objectRefHref,
+  qualityStatusLabels,
+  relationLabels,
+  reviewStateLabels,
+  verificationModeLabels,
+  type CatalogItemView,
+  type LineageSnapshotView,
+  type ObjectRefView,
+  type OptionOverlayView,
+  type ResearchPageTarget,
+} from '../domain/research/lineage';
+import './research-lineage.css';
+
+export type OverlayRequest = {
+  symbol: string;
+  sessionDate: string;
+  minute?: number;
+  expiry?: string;
+};
+
+export type ResearchLineageViewProps = {
+  open: boolean;
+  onToggle: (next: boolean) => void;
+  currentPage: ResearchPageTarget;
+  selectedRef: ObjectRefView | null;
+  onSelectRef: (ref: ObjectRefView) => void;
+  catalog: {
+    isPending: boolean;
+    isError: boolean;
+    denied: boolean;
+    data?: {
+      activeReleaseId: string | null;
+      manifestDigest: string | null;
+      lineageDigest: string | null;
+      total: number;
+      items: readonly CatalogItemView[];
+    };
+    retry: () => void;
+  };
+  lineage: {
+    isPending: boolean;
+    isError: boolean;
+    denied: boolean;
+    notFound: boolean;
+    data?: LineageSnapshotView;
+    retry: () => void;
+  };
+  marketEntitled: boolean;
+  overlayRequest: OverlayRequest | null;
+  onRequestOverlay: (req: OverlayRequest) => void;
+  overlay: {
+    isPending: boolean;
+    isError: boolean;
+    denied: boolean;
+    data?: OptionOverlayView;
+    retry: () => void;
+  };
+};
+
+function RefLinks({
+  refValue,
+  currentPage,
+}: {
+  refValue: ObjectRefView;
+  currentPage: ResearchPageTarget;
+}) {
+  const targets: readonly [ResearchPageTarget, string][] = [
+    ['library', '研究资料'],
+    ['factors', '因子'],
+    ['strategies', '策略与计划'],
+    ['backtests', '回测'],
+  ];
+  return (
+    <div className="lineage-links" aria-label="跨页精确版本链接">
+      {targets
+        .filter(([page]) => page !== currentPage)
+        .map(([page, label]) => (
+          <Link key={page} to={objectRefHref(refValue, page)}>
+            跳至{label} ↗
+          </Link>
+        ))}
+    </div>
+  );
+}
+
+function MetadataCards({ item }: { item: CatalogItemView }) {
+  const meta = item.metadata;
+  if (!meta) {
+    return <p className="job-note">该对象未附带扩展结构化摘要。</p>;
+  }
+  const paramEntries = Object.entries(meta.parameters);
+  const weightEntries = Object.entries(meta.combinationWeights);
+  return (
+    <div className="lineage-grid">
+      <article className="lineage-card">
+        <h4>研究假设与适用边界</h4>
+        <p>{meta.hypothesis ?? '未声明独立假设文本'}</p>
+        {meta.applicabilityLimits.length > 0 ? (
+          <ul>
+            {meta.applicabilityLimits.map((limit) => (
+              <li key={limit}>{limit}</li>
+            ))}
+          </ul>
+        ) : (
+          <p className="job-note">未声明额外适用边界。</p>
+        )}
+      </article>
+
+      {meta.formulaDag && (
+        <article className="lineage-card">
+          <h4>公式与算子 DAG</h4>
+          <p>
+            <code className="lineage-code">{meta.formulaDag.expression}</code>
+          </p>
+          <dl className="lineage-dl">
+            <div>
+              <dt>回看窗口</dt>
+              <dd>{meta.formulaDag.lookbackBars} 根柱</dd>
+            </div>
+            <div>
+              <dt>DAG 节点数</dt>
+              <dd>{meta.formulaDag.nodeCount}</dd>
+            </div>
+            <div>
+              <dt>算子集合</dt>
+              <dd>
+                {meta.formulaDag.operators.length
+                  ? meta.formulaDag.operators.join(', ')
+                  : '无'}
+              </dd>
+            </div>
+            {meta.formulaDag.dagDigest && (
+              <div>
+                <dt>DAG 摘要</dt>
+                <dd className="lineage-code">{meta.formulaDag.dagDigest}</dd>
+              </div>
+            )}
+          </dl>
+        </article>
+      )}
+
+      {(paramEntries.length > 0 || item.dependencies.length > 0) && (
+        <article className="lineage-card">
+          <h4>参数与锁定输入</h4>
+          {paramEntries.length > 0 && (
+            <dl className="lineage-dl">
+              {paramEntries.map(([k, v]) => (
+                <div key={k}>
+                  <dt>{k}</dt>
+                  <dd>
+                    <code>{v}</code>
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          {item.dependencies.length > 0 && (
+            <div className="lineage-chips">
+              {item.dependencies.map((dep) => (
+                <Link
+                  key={`${dep.kind}:${dep.id}@${dep.version}#${dep.digest}`}
+                  to={objectRefHref(dep)}
+                  className="lineage-code"
+                >
+                  {formatObjectRefShort(dep)}
+                </Link>
+              ))}
+            </div>
+          )}
+        </article>
+      )}
+
+      {meta.sourceReference && (
+        <article className="lineage-card">
+          <h4>原件定位</h4>
+          <dl className="lineage-dl">
+            <div>
+              <dt>原件类型 / 引用</dt>
+              <dd>
+                {objectKindLabels[meta.sourceReference.sourceKind] ??
+                  meta.sourceReference.sourceKind}{' '}
+                · <code>{meta.sourceReference.sourceRef}</code>
+              </dd>
+            </div>
+            {meta.sourceReference.section && (
+              <div>
+                <dt>章节定位</dt>
+                <dd>{meta.sourceReference.section}</dd>
+              </div>
+            )}
+            {meta.sourceReference.tab && (
+              <div>
+                <dt>表格页签</dt>
+                <dd>{meta.sourceReference.tab}</dd>
+              </div>
+            )}
+            {meta.sourceReference.cellRange && (
+              <div>
+                <dt>单元格范围</dt>
+                <dd>
+                  <code>{meta.sourceReference.cellRange}</code>
+                </dd>
+              </div>
+            )}
+            {meta.sourceReference.revision && (
+              <div>
+                <dt>原件修订</dt>
+                <dd>
+                  <code>{meta.sourceReference.revision}</code>
+                </dd>
+              </div>
+            )}
+          </dl>
+        </article>
+      )}
+
+      {meta.sampleInterval && (
+        <article className="lineage-card">
+          <h4>样本区间与缺口</h4>
+          <dl className="lineage-dl">
+            <div>
+              <dt>样本起止（UTC）</dt>
+              <dd>
+                {formatUtcNanos(meta.sampleInterval.startNs)} 至{' '}
+                {formatUtcNanos(meta.sampleInterval.endNs)}
+              </dd>
+            </div>
+            <div>
+              <dt>采样频率 / 日历</dt>
+              <dd>
+                {meta.sampleInterval.frequency}
+                {meta.sampleInterval.calendar
+                  ? ` · ${meta.sampleInterval.calendar}`
+                  : ''}
+                {meta.sampleInterval.barCount !== null
+                  ? ` · ${meta.sampleInterval.barCount} 根`
+                  : ''}
+              </dd>
+            </div>
+          </dl>
+          {meta.dataGaps.length > 0 ? (
+            <ul>
+              {meta.dataGaps.map((gap, index) => (
+                <li key={`${gap.gapClass}-${index}`}>
+                  <strong>
+                    {gapClassLabels[gap.gapClass] ?? gap.gapClass}
+                  </strong>{' '}
+                  · {gap.count} 处
+                  {gap.affectedInstruments.length > 0 && (
+                    <>
+                      {' · '}
+                      {gap.affectedInstruments.map((sym, idx) => (
+                        <span key={sym}>
+                          {idx > 0 && '、'}
+                          <Link
+                            to={`/market/coverage?symbol=${encodeURIComponent(sym)}`}
+                          >
+                            {sym}
+                          </Link>
+                        </span>
+                      ))}
+                    </>
+                  )}
+                  {gap.note ? `（${gap.note}）` : ''}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="job-note">样本期内无记录缺口。</p>
+          )}
+        </article>
+      )}
+
+      {meta.validationAndHoldout && (
+        <article className="lineage-card">
+          <h4>验证与留出结论</h4>
+          <dl className="lineage-dl">
+            <div>
+              <dt>验证结论</dt>
+              <dd>
+                {meta.validationAndHoldout.validationPassed
+                  ? '验证通过'
+                  : '验证未通过'}{' '}
+                ·{' '}
+                {verificationModeLabels[
+                  meta.validationAndHoldout.verificationMode
+                ] ?? meta.validationAndHoldout.verificationMode}
+              </dd>
+            </div>
+            <div>
+              <dt>主指标与验证得分</dt>
+              <dd>
+                {meta.validationAndHoldout.primaryMetric ?? '未指定'}：
+                <code>
+                  {meta.validationAndHoldout.validationScore ?? '未提供'}
+                </code>
+              </dd>
+            </div>
+            <div>
+              <dt>多重检验折减得分</dt>
+              <dd>
+                <code>
+                  {meta.validationAndHoldout.deflatedScore ?? '未提供'}
+                </code>
+              </dd>
+            </div>
+            <div>
+              <dt>留出集状态</dt>
+              <dd>
+                {meta.validationAndHoldout.holdoutRevealed
+                  ? `已揭示（${meta.validationAndHoldout.holdoutRevealCount} 次）· 得分 ${meta.validationAndHoldout.holdoutScore ?? '未提供'}`
+                  : '未揭示（留出隔离保护中）'}
+              </dd>
+            </div>
+          </dl>
+        </article>
+      )}
+
+      {meta.correlationBlocks && (
+        <article className="lineage-card">
+          <h4>相关性矩阵摘要</h4>
+          <dl className="lineage-dl">
+            <div>
+              <dt>相关口径与规模</dt>
+              <dd>
+                {meta.correlationBlocks.method} ·{' '}
+                {meta.correlationBlocks.factorCount} 个因子（分块{' '}
+                {meta.correlationBlocks.tileSize}，已计算{' '}
+                {meta.correlationBlocks.populatedTiles} 块）
+              </dd>
+            </div>
+            <div>
+              <dt>最大 / 平均绝对相关</dt>
+              <dd>
+                <code>{meta.correlationBlocks.maxAbsCorr ?? '未提供'}</code> /{' '}
+                <code>{meta.correlationBlocks.meanAbsCorr ?? '未提供'}</code>
+              </dd>
+            </div>
+          </dl>
+        </article>
+      )}
+
+      {weightEntries.length > 0 && (
+        <article className="lineage-card">
+          <h4>组合权重（精确十进制）</h4>
+          <dl className="lineage-dl">
+            {weightEntries.map(([factorId, weight]) => (
+              <div key={factorId}>
+                <dt>
+                  <code>{factorId}</code>
+                </dt>
+                <dd>
+                  <code>{weight}</code>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </article>
+      )}
+    </div>
+  );
+}
+
+function OptionOverlayPanel({
+  defaultSymbol,
+  defaultDate,
+  marketEntitled,
+  overlayRequest,
+  onRequestOverlay,
+  overlay,
+}: Pick<
+  ResearchLineageViewProps,
+  'marketEntitled' | 'overlayRequest' | 'onRequestOverlay' | 'overlay'
+> & {
+  defaultSymbol: string;
+  defaultDate: string;
+}) {
+  const [symbol, setSymbol] = useState(overlayRequest?.symbol ?? defaultSymbol);
+  const [sessionDate, setSessionDate] = useState(
+    overlayRequest?.sessionDate ?? defaultDate,
+  );
+  const [minuteText, setMinuteText] = useState(
+    overlayRequest?.minute !== undefined
+      ? String(overlayRequest.minute)
+      : '959',
+  );
+  const [expiry, setExpiry] = useState(overlayRequest?.expiry ?? '');
+
+  if (!marketEntitled) {
+    return (
+      <section className="lineage-card" aria-label="点时 K 线与期权叠加">
+        <h4>点时 K 线与期权叠加（PIT）</h4>
+        <p role="status">
+          当前会话未获受限行情展示授权（restricted_market_data），已隐藏 K
+          线与点时期权活跃度、未平仓量及偏度叠加层。
+        </p>
+      </section>
+    );
+  }
+
+  return (
+    <section className="lineage-card" aria-label="点时 K 线与期权叠加">
+      <h4>点时 K 线与期权叠加（严格防未来函数 PIT 截止）</h4>
+      <div className="lineage-overlay-controls">
+        <label>
+          叠加标的
+          <input
+            type="text"
+            value={symbol}
+            maxLength={24}
+            onChange={(e) => setSymbol(e.target.value.toUpperCase())}
+          />
+        </label>
+        <label>
+          交易日
+          <input
+            type="date"
+            value={sessionDate}
+            onChange={(e) => setSessionDate(e.target.value)}
+          />
+        </label>
+        <label>
+          纽约分钟起点
+          <input
+            type="number"
+            min={570}
+            max={959}
+            value={minuteText}
+            onChange={(e) => setMinuteText(e.target.value)}
+          />
+        </label>
+        <label>
+          期权到期日（可选）
+          <input
+            type="date"
+            value={expiry}
+            onChange={(e) => setExpiry(e.target.value)}
+          />
+        </label>
+        <button
+          type="button"
+          disabled={!symbol.trim() || !sessionDate.trim() || overlay.isPending}
+          onClick={() => {
+            const parsedMin = Number(minuteText);
+            onRequestOverlay({
+              symbol: symbol.trim().toUpperCase(),
+              sessionDate: sessionDate.trim(),
+              minute:
+                Number.isInteger(parsedMin) && parsedMin >= 0
+                  ? parsedMin
+                  : undefined,
+              expiry: expiry.trim() || undefined,
+            });
+          }}
+        >
+          {overlay.isPending ? '读取叠加中…' : '加载 K 线与点时期权叠加'}
+        </button>
+      </div>
+      {overlay.isError && (
+        <div role="alert" className="job-message">
+          <p>
+            {overlay.denied
+              ? '行情或期权叠加权限不足，已停止展示叠加层。'
+              : '点时期权叠加读取失败。'}
+          </p>
+          {!overlay.denied && (
+            <button type="button" onClick={overlay.retry}>
+              重试叠加读取
+            </button>
+          )}
+        </div>
+      )}
+      {overlay.data && (
+        <>
+          <dl className="lineage-dl">
+            <div>
+              <dt>PIT 截止窗口（UTC）</dt>
+              <dd>
+                {formatUtcNanos(overlay.data.barOpenNs)} 至{' '}
+                {formatUtcNanos(overlay.data.barCloseNs)}（分钟{' '}
+                {overlay.data.barMinute}）
+              </dd>
+            </div>
+            <div>
+              <dt>底层 K 线（OHLCV）</dt>
+              <dd className="lineage-candle">
+                {overlay.data.underlyingBar ? (
+                  <>
+                    <svg
+                      width="18"
+                      height="24"
+                      viewBox="0 0 18 24"
+                      aria-hidden="true"
+                    >
+                      <line
+                        x1="9"
+                        y1="2"
+                        x2="9"
+                        y2="22"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                      />
+                      <rect
+                        x="4"
+                        y="6"
+                        width="10"
+                        height="12"
+                        fill="currentColor"
+                        opacity="0.35"
+                      />
+                    </svg>
+                    <span>
+                      开 <code>{overlay.data.underlyingBar.open}</code> · 高{' '}
+                      <code>{overlay.data.underlyingBar.high}</code> · 低{' '}
+                      <code>{overlay.data.underlyingBar.low}</code> · 收{' '}
+                      <code>{overlay.data.underlyingBar.close}</code>
+                      {overlay.data.underlyingBar.volume
+                        ? ` · 量 ${overlay.data.underlyingBar.volume}`
+                        : ''}{' '}
+                      （
+                      {gapClassLabels[overlay.data.underlyingBar.gapClass] ??
+                        overlay.data.underlyingBar.gapClass}
+                      ）
+                    </span>
+                  </>
+                ) : (
+                  '该分钟无底层柱（可能稀疏或休市）'
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt>期权总成交 / Call / Put</dt>
+              <dd>
+                <code>{overlay.data.activitySummary.totalVolume}</code>（Call{' '}
+                <code>{overlay.data.activitySummary.callVolume}</code> / Put{' '}
+                <code>{overlay.data.activitySummary.putVolume}</code>）
+              </dd>
+            </div>
+            <div>
+              <dt>权利金 Call / Put / 净方向量</dt>
+              <dd>
+                <code>{overlay.data.activitySummary.callPremium}</code> /{' '}
+                <code>{overlay.data.activitySummary.putPremium}</code> · 净方向{' '}
+                <code>{overlay.data.activitySummary.netSignedVolume}</code>
+              </dd>
+            </div>
+            <div>
+              <dt>点时可见总 OI（Call / Put）</dt>
+              <dd>
+                <code>{overlay.data.activitySummary.totalVisibleOi}</code>（Call{' '}
+                <code>{overlay.data.activitySummary.visibleCallOi}</code> / Put{' '}
+                <code>{overlay.data.activitySummary.visiblePutOi}</code> · P/C{' '}
+                <code>
+                  {overlay.data.activitySummary.putCallOiRatio ?? '未知'}
+                </code>
+                ）
+              </dd>
+            </div>
+            <div>
+              <dt>偏度摘要（Spot / ATM IV / 25D Skew）</dt>
+              <dd>
+                现价{' '}
+                <code>{overlay.data.skewSummary.referenceSpot ?? '未知'}</code>{' '}
+                · ATM <code>{overlay.data.skewSummary.atmIv ?? '未知'}</code> ·
+                25D Put/Call{' '}
+                <code>{overlay.data.skewSummary.put25dProxyIv ?? '未知'}</code>{' '}
+                /{' '}
+                <code>{overlay.data.skewSummary.call25dProxyIv ?? '未知'}</code>{' '}
+                · Skew{' '}
+                <code>{overlay.data.skewSummary.putCallIvSkew ?? '未知'}</code>
+              </dd>
+            </div>
+            <div>
+              <dt>PIT 防未来函数剔除统计</dt>
+              <dd>
+                可见合约 {overlay.data.activitySummary.visibleContracts} 个 ·
+                剔除截止后报价{' '}
+                {overlay.data.activitySummary.excludedFutureQuotes} 条 ·
+                剔除截止后 OI {overlay.data.activitySummary.excludedFutureOi} 条
+              </dd>
+            </div>
+          </dl>
+          {overlay.data.chain.length > 0 && (
+            <div
+              className="result-table-wrap"
+              role="region"
+              aria-label="点时期权合约叠加表"
+              tabIndex={0}
+            >
+              <table className="result-table">
+                <thead>
+                  <tr>
+                    <th scope="col">到期日</th>
+                    <th scope="col">行权价</th>
+                    <th scope="col">方向</th>
+                    <th scope="col">买 / 卖 / 中间价</th>
+                    <th scope="col">累计成交量（笔数）</th>
+                    <th scope="col">点时可见 OI</th>
+                    <th scope="col">IV / Gamma</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {overlay.data.chain.map((c) => (
+                    <tr key={`${c.expiry}-${c.strike}-${c.right}`}>
+                      <td>{c.expiry}</td>
+                      <td>
+                        <code>{c.strike}</code>
+                      </td>
+                      <td>{c.right}</td>
+                      <td>
+                        <code>{c.bid ?? '—'}</code> /{' '}
+                        <code>{c.ask ?? '—'}</code> /{' '}
+                        <code>{c.mid ?? '—'}</code>
+                      </td>
+                      <td>
+                        <code>{c.cumulativeVolume}</code>（{c.tradeCount}）
+                      </td>
+                      <td>
+                        <code>{c.visibleOi ?? '未发布'}</code>
+                      </td>
+                      <td>
+                        <code>{c.iv ?? '—'}</code> /{' '}
+                        <code>{c.gamma ?? '—'}</code>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+export function ResearchLineageView({
+  open,
+  onToggle,
+  currentPage,
+  selectedRef,
+  onSelectRef,
+  catalog,
+  lineage,
+  marketEntitled,
+  overlayRequest,
+  onRequestOverlay,
+  overlay,
+}: ResearchLineageViewProps) {
+  return (
+    <section
+      className="backtest-panel lineage-shell"
+      aria-label="研究对象全血缘与期权叠加"
+    >
+      <div className="lineage-header">
+        <div>
+          <h3>跨页研究全血缘与点时期权叠加</h3>
+          {selectedRef && (
+            <small className="lineage-code">
+              当前对象：{formatObjectRefShort(selectedRef)}
+            </small>
+          )}
+        </div>
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => onToggle(!open)}
+        >
+          {open ? '收起血缘面板' : '展开血缘与期权叠加'}
+        </button>
+      </div>
+      {open && (
+        <>
+          <div className="lineage-toolbar" style={{ marginTop: '0.75rem' }}>
+            {catalog.isPending && (
+              <span role="status">正在读取研究对象目录…</span>
+            )}
+            {catalog.isError && (
+              <div role="alert" className="job-message">
+                <span>
+                  {catalog.denied
+                    ? '当前会话无权读取研究对象目录。'
+                    : '研究对象目录读取失败。'}
+                </span>
+                {!catalog.denied && (
+                  <button type="button" onClick={catalog.retry}>
+                    重新读取目录
+                  </button>
+                )}
+              </div>
+            )}
+            {catalog.data && (
+              <>
+                <label>
+                  已发布研究对象（共 {catalog.data.total} 项
+                  {catalog.data.activeReleaseId
+                    ? ` · 发布集 ${catalog.data.activeReleaseId}`
+                    : ''}
+                  ）
+                  <select
+                    aria-label="选择研究对象查看血缘"
+                    value={
+                      selectedRef
+                        ? `${selectedRef.kind}|${selectedRef.id}|${selectedRef.version}|${selectedRef.digest}`
+                        : ''
+                    }
+                    onChange={(e) => {
+                      const [kind, id, version, digest = ''] =
+                        e.target.value.split('|');
+                      if (kind && id && version) {
+                        onSelectRef({ kind, id, version, digest });
+                      }
+                    }}
+                  >
+                    <option value="">请选择研究对象</option>
+                    {catalog.data.items.map((item) => {
+                      const r = item.objectRef;
+                      const val = `${r.kind}|${r.id}|${r.version}|${r.digest}`;
+                      return (
+                        <option key={val} value={val}>
+                          [{objectKindLabels[r.kind] ?? r.kind}]{' '}
+                          {item.metadata?.title ?? r.id} · {r.version}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </label>
+              </>
+            )}
+          </div>
+
+          {!catalog.isError &&
+            catalog.data &&
+            catalog.data.items.length === 0 &&
+            !selectedRef && (
+              <p role="status" className="job-note">
+                当前目录暂无已发布研究对象。
+              </p>
+            )}
+
+          {selectedRef && (
+            <>
+              {lineage.isPending && (
+                <p role="status">正在读取对象血缘与验证摘要…</p>
+              )}
+              {lineage.isError && (
+                <div role="alert" className="job-message">
+                  <p>
+                    {lineage.denied
+                      ? '当前会话无权读取该研究对象血缘。'
+                      : lineage.notFound
+                        ? '未找到匹配的精确版本对象或摘要已变更，拒绝降级为可变版本。'
+                        : '研究对象血缘读取失败。'}
+                  </p>
+                  {!lineage.denied && (
+                    <button type="button" onClick={lineage.retry}>
+                      重试血缘读取
+                    </button>
+                  )}
+                </div>
+              )}
+              {lineage.data && (
+                <>
+                  <div
+                    className="lineage-card"
+                    style={{ marginTop: '0.75rem' }}
+                  >
+                    <div className="lineage-header">
+                      <div>
+                        <h4>
+                          {lineage.data.root.metadata?.title ??
+                            lineage.data.root.objectRef.id}
+                        </h4>
+                        <p className="lineage-code">
+                          {lineage.data.root.canonicalUri}
+                        </p>
+                      </div>
+                      <RefLinks
+                        refValue={lineage.data.root.objectRef}
+                        currentPage={currentPage}
+                      />
+                    </div>
+                    <dl className="lineage-dl">
+                      <div>
+                        <dt>对象类型 / 分类</dt>
+                        <dd>
+                          {objectKindLabels[lineage.data.root.objectRef.kind] ??
+                            lineage.data.root.objectRef.kind}{' '}
+                          ·{' '}
+                          {categoryLabels[lineage.data.root.category] ??
+                            lineage.data.root.category}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>精确版本 / 摘要</dt>
+                        <dd className="lineage-code">
+                          {lineage.data.root.objectRef.version} ·{' '}
+                          {lineage.data.root.objectRef.digest}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>审核状态 / 质量</dt>
+                        <dd>
+                          {reviewStateLabels[lineage.data.root.reviewState] ??
+                            lineage.data.root.reviewState}{' '}
+                          ·{' '}
+                          {qualityStatusLabels[
+                            lineage.data.root.qualityStatus
+                          ] ?? lineage.data.root.qualityStatus}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>可见分区 / 许可</dt>
+                        <dd>
+                          {lineage.data.root.visibilityPartition} ·{' '}
+                          <code>{lineage.data.root.license.licenseId}</code>
+                          {lineage.data.root.license.revoked && (
+                            <span className="lineage-warn">（许可已吊销）</span>
+                          )}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>血缘完整性核验</dt>
+                        <dd
+                          className={
+                            lineage.data.integrity.holdoutLeakDetected ||
+                            lineage.data.integrity.licenseTainted ||
+                            lineage.data.integrity.hasCycles ||
+                            lineage.data.integrity.danglingRefsCount > 0
+                              ? 'lineage-warn'
+                              : undefined
+                          }
+                        >
+                          {lineage.data.integrity.holdoutLeakDetected
+                            ? '检测到留出泄漏 · '
+                            : '无留出泄漏 · '}
+                          {lineage.data.integrity.licenseTainted
+                            ? '许可受限传染 · '
+                            : '许可链洁净 · '}
+                          {lineage.data.integrity.hasCycles
+                            ? '存在环 · '
+                            : '无环 DAG · '}
+                          悬空引用 {lineage.data.integrity.danglingRefsCount}
+                          （共 {lineage.data.totalEdges} 条边）
+                        </dd>
+                      </div>
+                    </dl>
+                  </div>
+
+                  <MetadataCards item={lineage.data.root} />
+
+                  <div className="lineage-grid">
+                    <section className="lineage-card" aria-label="上游依赖血缘">
+                      <h4>
+                        上游输入依赖（{lineage.data.forwardDependencies.length}
+                        ）
+                      </h4>
+                      {lineage.data.forwardDependencies.length === 0 ? (
+                        <p className="job-note">无上游研究对象依赖。</p>
+                      ) : (
+                        <ul className="lineage-neighbors">
+                          {lineage.data.forwardDependencies.map((dep) => (
+                            <li
+                              key={`${dep.objectRef.kind}:${dep.objectRef.id}@${dep.objectRef.version}#${dep.objectRef.digest}`}
+                            >
+                              <div>
+                                <strong>{dep.title ?? dep.objectRef.id}</strong>{' '}
+                                <small>
+                                  （
+                                  {relationLabels[dep.relation] ?? dep.relation}{' '}
+                                  · {dep.distance} 跳）
+                                </small>
+                                <div className="lineage-code">
+                                  {formatObjectRefShort(dep.objectRef)}
+                                </div>
+                              </div>
+                              <div className="lineage-links">
+                                <button
+                                  type="button"
+                                  onClick={() => onSelectRef(dep.objectRef)}
+                                >
+                                  查看血缘
+                                </button>
+                                <Link to={objectRefHref(dep.objectRef)}>
+                                  打开对象页 ↗
+                                </Link>
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </section>
+
+                    <section className="lineage-card" aria-label="下游消费血缘">
+                      <h4>
+                        下游消费与产出（{lineage.data.reverseConsumers.length}）
+                      </h4>
+                      {lineage.data.reverseConsumers.length === 0 ? (
+                        <p className="job-note">暂无下游策略或报告引用。</p>
+                      ) : (
+                        <ul className="lineage-neighbors">
+                          {lineage.data.reverseConsumers.map((consumer) => (
+                            <li
+                              key={`${consumer.objectRef.kind}:${consumer.objectRef.id}@${consumer.objectRef.version}#${consumer.objectRef.digest}`}
+                            >
+                              <div>
+                                <strong>
+                                  {consumer.title ?? consumer.objectRef.id}
+                                </strong>{' '}
+                                <small>
+                                  （
+                                  {relationLabels[consumer.relation] ??
+                                    consumer.relation}{' '}
+                                  · {consumer.distance} 跳）
+                                </small>
+                                <div className="lineage-code">
+                                  {formatObjectRefShort(consumer.objectRef)}
+                                </div>
+                              </div>
+                              <div className="lineage-links">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onSelectRef(consumer.objectRef)
+                                  }
+                                >
+                                  查看血缘
+                                </button>
+                                <Link to={objectRefHref(consumer.objectRef)}>
+                                  打开对象页 ↗
+                                </Link>
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </section>
+                  </div>
+
+                  <OptionOverlayPanel
+                    key={`${lineage.data.root.objectRef.kind}:${lineage.data.root.objectRef.id}@${lineage.data.root.objectRef.version}`}
+                    defaultSymbol={
+                      lineage.data.root.instruments[0]?.split('.')[0] ?? 'SPY'
+                    }
+                    defaultDate={defaultSessionDateFromNanos(
+                      lineage.data.root.asOfNs,
+                    )}
+                    marketEntitled={marketEntitled}
+                    overlayRequest={overlayRequest}
+                    onRequestOverlay={onRequestOverlay}
+                    overlay={overlay}
+                  />
+                </>
+              )}
+            </>
+          )}
+        </>
+      )}
+    </section>
+  );
+}

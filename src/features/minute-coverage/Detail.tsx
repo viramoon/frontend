@@ -1,16 +1,19 @@
 import type {
   CoverageDay,
   MinuteCoverage,
+  PartitionReceiptDrilldown,
 } from '../../api/generated/types.gen';
 import {
   clock,
+  dayStateLabel,
+  formatDueMs,
   gap,
   group,
   hint,
+  isSettledSparse,
   labels,
   reasons,
   segments,
-  states,
 } from './model';
 import { Strip } from './Grid';
 
@@ -20,9 +23,21 @@ type Props = {
   minute: number;
   move: (minute: number) => void;
   loading: boolean;
+  drilldown?: PartitionReceiptDrilldown | null;
+  onInspectReceipt?: () => void;
+  receiptPending?: boolean;
 };
 
-export function Detail({ data, day, minute, move, loading }: Props) {
+export function Detail({
+  data,
+  day,
+  minute,
+  move,
+  loading,
+  drilldown,
+  onInspectReceipt,
+  receiptPending,
+}: Props) {
   const width = day.minutes.length;
   const option = data.asset === 'option';
   const start = day.start_minute;
@@ -30,8 +45,13 @@ export function Detail({ data, day, minute, move, loading }: Props) {
   const code = day.minutes[minute - start];
   const bar = data.bars.find((b) => b.minute === minute);
   const ranges = segments(day).filter((s) => gap(s.code));
-  const status = states[day.state] ?? '待核对';
+  const sparse = isSettledSparse(day) || drilldown?.settled_sparse === true;
+  const status = dayStateLabel(day);
   const reason = day.reason ? reasons[day.reason] : '';
+  const receipt = drilldown ?? day.receipt ?? null;
+  const nextRetry = formatDueMs(receipt?.due_ms);
+  const sparseDetail =
+    drilldown?.settled_sparse_detail ?? day.receipt?.settled_sparse_detail;
   const fields = bar
     ? [
         ['开', bar.open],
@@ -51,6 +71,95 @@ export function Detail({ data, day, minute, move, loading }: Props) {
         <span>{status}</span>
       </div>
       {reason && <p className="mc-cause">当日状态 · {reason}</p>}
+      {(receipt || onInspectReceipt) && (
+        <section className="mc-receipt" aria-label="分区回执明细">
+          <div className="mc-subhead">
+            <h3>分区回执与重试状态</h3>
+            {onInspectReceipt && !receipt && (
+              <button
+                type="button"
+                disabled={receiptPending}
+                onClick={onInspectReceipt}
+              >
+                {receiptPending ? '读取中…' : '核对分区回执'}
+              </button>
+            )}
+          </div>
+          {receipt ? (
+            <dl className="mc-receipt-dl">
+              <div>
+                <dt>缺口与复核口径</dt>
+                <dd>
+                  {sparse
+                    ? '已复核无成交稀疏日（非待重试缺口）'
+                    : day.state === 'blocked'
+                      ? '阻断缺口'
+                      : day.state === 'retry'
+                        ? '待重试缺口'
+                        : status}
+                </dd>
+              </div>
+              {sparseDetail && (
+                <div>
+                  <dt>稀疏日复核明细</dt>
+                  <dd>
+                    实测 {sparseDetail.observed_minutes} / 应采{' '}
+                    {sparseDetail.expected_minutes} 分钟 ·{' '}
+                    {sparseDetail.confirmations} 次确认
+                  </dd>
+                </div>
+              )}
+              <div>
+                <dt>分区键（partition_key）</dt>
+                <dd>
+                  <code>{receipt.partition_key ?? '未分配'}</code>
+                </dd>
+              </div>
+              <div>
+                <dt>回执摘要（receipt_sha256）</dt>
+                <dd>
+                  <code>{receipt.receipt_sha256 ?? '未生成'}</code>
+                </dd>
+              </div>
+              <div>
+                <dt>双副本归档（history-drive）</dt>
+                <dd>
+                  {receipt.archive_replicas_verified
+                    ? '双副本已校验'
+                    : '双副本未校验'}
+                </dd>
+              </div>
+              <div>
+                <dt>Drive 研究快照</dt>
+                <dd>
+                  {receipt.research_snapshot_published
+                    ? '研究快照已发布'
+                    : '研究快照未发布'}
+                </dd>
+              </div>
+              <div>
+                <dt>尝试次数 / 下次重试</dt>
+                <dd>
+                  已尝试 {receipt.attempt_count} 次 ·{' '}
+                  {nextRetry ?? '无待重试计划'}
+                </dd>
+              </div>
+              <div>
+                <dt>失败或积压原因</dt>
+                <dd>
+                  {receipt.failure_cause
+                    ? (reasons[receipt.failure_cause] ?? receipt.failure_cause)
+                    : '无异常'}
+                </dd>
+              </div>
+            </dl>
+          ) : (
+            <p className="mc-note">
+              点击「核对分区回执」读取当日双副本归档校验、快照发布与重试回执。
+            </p>
+          )}
+        </section>
+      )}
       {width > 0 ? (
         <div className="mc-inspect">
           <div className="mc-subhead">
