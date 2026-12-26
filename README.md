@@ -2,7 +2,7 @@
 
 [前端模块地图](docs/agent-map.md) · [总仓总览](https://github.com/viramoon/fertile/blob/main/docs/agent-map.md)
 
-管理员从 [研究与战绩](RUNBOOK.md#研究与战绩) 读取获准的原文、原表和研究卡，预填同版声明，核对差异后本人确认登记。研究计划提供日线报告、事件配对结果、缺口与获准的因子审核回链。研究结果不授予交易权限。
+研究任务统一由 Google Drive 下发。管理员在 [研究任务](RUNBOOK.md#核对研究任务) 查看 IBKR 与 ThetaData 补数、云端核验、Colab 状态和回执摘要。从 [研究与战绩](RUNBOOK.md#研究与战绩) 可回查同版历史计划、日线报告、事件配对结果和获准的因子审核记录。研究结果不授予交易权限。
 
 fertile 的前端界面与 submodule。采用 React + TypeScript + Vite SPA，按功能组织。API 由 web 同源提供，构建静态文件也由 web 托管。
 

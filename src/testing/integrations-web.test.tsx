@@ -735,7 +735,7 @@ it('reports independent acquisition, archive retries and disk usage, then marks 
   const local = panel.getByRole('link', { name: '打开本机配置' });
   expect(local).toHaveAttribute('href', 'http://127.0.0.1:8091/');
   expect(local).toHaveAttribute('rel', 'noopener noreferrer');
-  expect(panel.getByRole('link', { name: '研究计划与结果' })).toHaveAttribute(
+  expect(panel.getByRole('link', { name: '研究任务与结果' })).toHaveAttribute(
     'href',
     '/strategies?library=studies',
   );

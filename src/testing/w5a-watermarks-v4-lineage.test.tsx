@@ -17,11 +17,9 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../app/routes/AppRoutes';
 import { sample as sampleCoverage } from '../features/minute-coverage/fixture';
 import { replayDay, type Query } from '../features/minute-coverage/model';
-import {
-  canonicalJson,
-  freshV4Example,
-  type MatrixStudy,
-} from '../domain/research/studies';
+import { canonicalJson, type MatrixStudy } from '../domain/research/studies';
+
+import { freshV4Example } from './studyFixture';
 
 const clients: QueryClient[] = [];
 
@@ -510,7 +508,7 @@ describe('W5a 水位、分区回执、实时因子排行、research.v4 与跨页
     ).toBeVisible();
   });
 
-  it('registers research.v4 matrix/GPU plans, displays MatrixFinding shard/VRAM/degradation receipts, and renders Colab + 24h node capacity', async () => {
+  it('reads historical research.v4 matrix/GPU plans without writes, displays MatrixFinding shard/VRAM/degradation receipts, and renders Colab + 24h node capacity', async () => {
     const entries: unknown[] = [];
     const buildPreview = (spec: MatrixStudy) => {
       const canonical = canonicalJson(spec);
@@ -530,126 +528,127 @@ describe('W5a 水位、分区回执、实时因子排行、research.v4 与跨页
       };
     };
 
-    mountApp('/strategies?library=studies', async (req, url) => {
-      if (url.pathname === '/api/v1/me/capabilities') {
-        return Response.json({
-          subject: 'admin',
-          products: ['strategy_research'],
-          csrf_token: 'synthetic-csrf',
-        });
-      }
-      if (url.pathname === '/api/v1/research/capacity') {
-        return Response.json({
-          state: 'current',
-          observed_at: '2026-11-19T18:30:00Z',
-          dispatcher: {
-            status: 'running',
-            active_colab_sessions: 1,
-            max_colab_sessions: 4,
-            remaining_daily_cu: '87.5000000000000001',
-            low_cu_alert: false,
-            available_tiers: ['T4', 'L4', 'A100'],
-            last_orphan_reap_at: '2026-11-19T18:10:00Z',
-            reaped_orphans: 2,
-            online_research_nodes: 1,
-          },
-          nodes: [
-            {
-              node_id: 'research-node-01',
-              state: 'ready_idle',
-              gpu_tier: 'L4',
-              gpu_model: 'NVIDIA L4',
-              vram_mb: 24576,
-              free_vram_mb: 20480,
-              cuda_version: '12.4',
-              verification_mode: 'hardware_verified',
-              verified_at: '2026-11-19T18:29:00Z',
-              expires_at: '2026-11-19T19:00:00Z',
-            },
+    // The historical result is provisioned upstream. This browser never
+    // sends a preview, registration or control request, even with admin access.
+    const parsed: MatrixStudy = {
+      ...freshV4Example([], Date.UTC(2030, 0, 1), 'deep_learning_factor'),
+      research_id: 'v4-dl-seq',
+    };
+    expect(parsed.search_space.architecture_id).toBe('tcn_sequence_v1');
+    expect(parsed.search_space.weights_format).toBe('safetensors');
+    const plan = buildPreview(parsed);
+    const entry = {
+      plan,
+      state: 'active',
+      revision: 0,
+      actions: [],
+      priority: parsed.budget.priority,
+      attempt_limit: plan.max_attempts,
+      progress: {
+        revision: 0,
+        synced_at: Math.floor(Date.now() / 1000) - 5,
+        status: 'complete',
+        reason: 'none',
+        accepted: Array.from(
+          { length: parsed.search_space.trials },
+          (_, i) => i + 1,
+        ),
+        pending: [],
+        attempts: parsed.search_space.trials + 1,
+        failures: 0,
+        duplicates: 1,
+        conflicts: 0,
+        permission: 'generated',
+        coverage: 'ready',
+        paper: 'matched',
+        resource_trend: 'stable',
+        verdict: 'simulation',
+        report: '9'.repeat(64),
+        matrix_finding: {
+          schema: 'research-v4-result.v1',
+          task_type: parsed.task_type,
+          request_digest: plan.digest,
+          completed_shards: 4,
+          total_shards: 4,
+          verification_mode: parsed.matrix_mode.verification_policy.mode,
+          verification_passed: true,
+          max_abs_error: '0.000012',
+          max_rel_error: '0.000250',
+          allocated_tier: 'L4',
+          estimated_vram_mb: parsed.gpu_policy.estimated_vram_mb,
+          peak_vram_mb: 6144,
+          compute_units_charged: '4.2500',
+          wall_seconds: 310,
+          degradation_reason: 'chunk_downsized',
+          execution_verification: 'hardware_verified',
+          primary_metric_name: 'rank_ic',
+          primary_metric_value: '0.04825000000000000013',
+          rank_ic: '0.04825000000000000013',
+          net_return: '0.14200000000000000055',
+          turnover: '0.38000000',
+          emitted_refs: [
+            pinnedRef('factor_panel', 'synthetic/out_panel', '1.0.0', 'e'),
           ],
-        });
-      }
-      if (url.pathname === '/api/v1/research/plans' && req.method === 'GET') {
-        return Response.json({ items: entries });
-      }
-      if (url.pathname === '/api/v1/research/plans/preview') {
-        const body = (await req.json()) as { content: string };
-        const parsed = JSON.parse(body.content) as MatrixStudy;
-        return Response.json(buildPreview(parsed));
-      }
-      if (url.pathname === '/api/v1/research/plans' && req.method === 'POST') {
-        const body = (await req.json()) as { content: string };
-        const parsed = JSON.parse(body.content) as MatrixStudy;
-        const plan = buildPreview(parsed);
-        const entry = {
-          plan,
-          state: 'active',
-          revision: 0,
-          actions: [],
-          priority: parsed.budget.priority,
-          attempt_limit: plan.max_attempts,
-          progress: {
-            revision: 0,
-            synced_at: Math.floor(Date.now() / 1000) - 5,
-            status: 'complete',
-            reason: 'none',
-            accepted: Array.from(
-              { length: parsed.search_space.trials },
-              (_, i) => i + 1,
-            ),
-            pending: [],
-            attempts: parsed.search_space.trials + 1,
-            failures: 0,
-            duplicates: 1,
-            conflicts: 0,
-            permission: 'generated',
-            coverage: 'ready',
-            paper: 'matched',
-            resource_trend: 'stable',
-            verdict: 'simulation',
-            report: '9'.repeat(64),
-            matrix_finding: {
-              schema: 'research-v4-result.v1',
-              task_type: parsed.task_type,
-              request_digest: plan.digest,
-              completed_shards: 4,
-              total_shards: 4,
-              verification_mode: parsed.matrix_mode.verification_policy.mode,
-              verification_passed: true,
-              max_abs_error: '0.000012',
-              max_rel_error: '0.000250',
-              allocated_tier: 'L4',
-              estimated_vram_mb: parsed.gpu_policy.estimated_vram_mb,
-              peak_vram_mb: 6144,
-              compute_units_charged: '4.2500',
-              wall_seconds: 310,
-              degradation_reason: 'chunk_downsized',
-              execution_verification: 'hardware_verified',
-              primary_metric_name: 'rank_ic',
-              primary_metric_value: '0.04825000000000000013',
-              rank_ic: '0.04825000000000000013',
-              net_return: '0.14200000000000000055',
-              turnover: '0.38000000',
-              emitted_refs: [
-                pinnedRef('factor_panel', 'synthetic/out_panel', '1.0.0', 'e'),
-              ],
+        },
+        sessions: [
+          {
+            session: 'a1b2c3d4e5f6',
+            capability: 'gpu',
+            availability: 'ready',
+            attempts: 5,
+            accepted: 4,
+          },
+        ],
+      },
+    };
+    entries.push(entry);
+    const { calls } = mountApp(
+      '/strategies?library=studies',
+      async (req, url) => {
+        if (url.pathname === '/api/v1/me/capabilities') {
+          return Response.json({
+            subject: 'admin',
+            products: ['strategy_research'],
+            csrf_token: 'synthetic-csrf',
+          });
+        }
+        if (url.pathname === '/api/v1/research/capacity') {
+          return Response.json({
+            state: 'current',
+            observed_at: '2026-11-19T18:30:00Z',
+            dispatcher: {
+              status: 'running',
+              active_colab_sessions: 1,
+              max_colab_sessions: 4,
+              remaining_daily_cu: '87.5000000000000001',
+              low_cu_alert: false,
+              available_tiers: ['T4', 'L4', 'A100'],
+              last_orphan_reap_at: '2026-11-19T18:10:00Z',
+              reaped_orphans: 2,
+              online_research_nodes: 1,
             },
-            sessions: [
+            nodes: [
               {
-                session: 'a1b2c3d4e5f6',
-                capability: 'gpu',
-                availability: 'ready',
-                attempts: 5,
-                accepted: 4,
+                node_id: 'research-node-01',
+                state: 'ready_idle',
+                gpu_tier: 'L4',
+                gpu_model: 'NVIDIA L4',
+                vram_mb: 24576,
+                free_vram_mb: 20480,
+                cuda_version: '12.4',
+                verification_mode: 'hardware_verified',
+                verified_at: '2026-11-19T18:29:00Z',
+                expires_at: '2026-11-19T19:00:00Z',
               },
             ],
-          },
-        };
-        entries.push(entry);
-        return Response.json(entry);
-      }
-      return Response.json({}, { status: 404 });
-    });
+          });
+        }
+        if (url.pathname === '/api/v1/research/plans' && req.method === 'GET') {
+          return Response.json({ items: entries });
+        }
+        return Response.json({}, { status: 404 });
+      },
+    );
 
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: '算力面板' }));
@@ -661,25 +660,22 @@ describe('W5a 水位、分区回执、实时因子排行、research.v4 与跨页
     expect(capPanel.getByText('research-node-01')).toBeVisible();
     expect(capPanel.getByText(/20480 \/ 24576 MiB 可用/)).toBeVisible();
 
-    await user.click(screen.getByRole('button', { name: '矩阵/GPU 计划' }));
-    await user.selectOptions(
-      screen.getByLabelText('矩阵任务类型'),
-      'deep_learning_factor',
-    );
-    expect(screen.getByLabelText('模型架构白名单')).toHaveValue(
-      'tcn_sequence_v1',
-    );
-    expect(screen.getByLabelText('权重安全格式')).toHaveValue('safetensors');
-    const idInput = screen.getByLabelText('研究代号');
-    await user.clear(idInput);
-    await user.type(idInput, 'v4-dl-seq');
-    await user.click(screen.getByRole('button', { name: '校验并预览' }));
-
-    const preview = within(
-      await screen.findByRole('region', { name: '已校验的预览' }),
-    );
-    expect(preview.getByText(/v4-dl-seq v1/)).toBeVisible();
-    await user.click(preview.getByRole('button', { name: '确认登记此版本' }));
+    expect(
+      await screen.findByRole('heading', { name: 'v4-dl-seq · v1' }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole('button', {
+        name: /矩阵\/GPU 计划|校验并预览|确认登记此版本/,
+      }),
+    ).toBeNull();
+    expect(screen.queryByLabelText('研究代号')).toBeNull();
+    expect(
+      calls.filter((call) => call.includes('/api/v1/research/plans')),
+    ).toEqual(['GET /api/v1/research/plans']);
+    await user.click(screen.getByText('版本证据与规范内容'));
+    expect(
+      screen.getByText(/tcn_sequence_v1 \(safetensors\)/, { selector: 'dd' }),
+    ).toBeVisible();
 
     const matrixReceipt = within(
       await screen.findByRole('region', { name: '矩阵与 GPU 验收报告' }),
@@ -1191,9 +1187,7 @@ describe('W5a 水位、分区回执、实时因子排行、research.v4 与跨页
       await screen.findByText(/尚未配置 Colab 调度器或 24h 研究节点/),
     ).toBeVisible();
     expect(
-      await screen.findByText(
-        /计划摘要、审计记录或进度不一致，已停止展示和提交/,
-      ),
+      await screen.findByText(/任务摘要、审计记录或进度不一致，已停止展示/),
     ).toBeVisible();
   });
 });

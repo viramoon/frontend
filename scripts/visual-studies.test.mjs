@@ -1,7 +1,6 @@
 // Use the production bundle on a synthetic secure origin. Fulfill every
 // request in memory, and fail on any unexpected connection, method or path.
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { chromium } from 'playwright';
@@ -29,19 +28,6 @@ for (const name of readdirSync(new URL('assets/', dist))) {
     });
 }
 
-function preview(source) {
-  const spec = JSON.parse(source);
-  const canonical = JSON.stringify(spec, Object.keys(spec).sort());
-  return {
-    canonical,
-    digest: createHash('sha256').update(canonical).digest('hex'),
-    rounds: Math.ceil(spec.trials / spec.batch_size),
-    max_attempts: spec.trials + 1 + spec.retries,
-    research_id: spec.research_id,
-    version: spec.version,
-  };
-}
-
 async function fit(page) {
   const overflow = await page.locator('.studies').evaluate((root) => ({
     page:
@@ -57,6 +43,28 @@ async function fit(page) {
     JSON.stringify(overflow),
   );
   assert.deepEqual(overflow.buttons, []);
+  const bounds = await page.locator('.study-layout').evaluate((layout) => {
+    const [list, detail] = [...layout.children].map((c) =>
+      c.getBoundingClientRect(),
+    );
+    return {
+      overlap:
+        Math.min(list.right, detail.right) > Math.max(list.left, detail.left) &&
+        Math.min(list.bottom, detail.bottom) > Math.max(list.top, detail.top),
+      clipped: [
+        ...layout.querySelectorAll('button, input, progress, summary, h3, dd'),
+      ].some((el) => {
+        if (!el.getClientRects().length) return false;
+        const rect = el.getBoundingClientRect();
+        return (
+          rect.left < 0 ||
+          rect.right > layout.ownerDocument.defaultView.innerWidth + 1 ||
+          (el.tagName !== 'INPUT' && el.scrollWidth > el.clientWidth + 1)
+        );
+      }),
+    };
+  });
+  assert.deepEqual(bounds, { overlap: false, clipped: false });
 }
 
 test('literal table choices survive keyboard navigation and same-second replacements reset obsolete filters', async () => {
@@ -206,7 +214,10 @@ test('literal table choices survive keyboard navigation and same-second replacem
   }
 });
 
-test('study drafts and their readback fit a phone and desktop, with keyboard-only confirmation', async () => {
+test('Drive status, provider coverage and read-only refresh fit a phone and desktop with keyboard navigation', async () => {
+  const { driveEntry, driveSpec, matrixEntry } = await import(
+    '../src/testing/studyFixture.ts'
+  );
   const browser = await chromium.launch({
     ...(process.env.CHROME_BIN
       ? { executablePath: process.env.CHROME_BIN }
@@ -214,7 +225,7 @@ test('study drafts and their readback fit a phone and desktop, with keyboard-onl
     args: ['--host-resolver-rules=MAP * ~NOTFOUND', '--no-proxy-server'],
   });
   try {
-    for (const width of [320, 1280]) {
+    for (const width of [320, 375, 1280]) {
       const context = await browser.newContext({
         viewport: { width, height: 880 },
         locale: 'zh-CN',
@@ -223,8 +234,35 @@ test('study drafts and their readback fit a phone and desktop, with keyboard-onl
         acceptDownloads: false,
       });
       const problems = [];
-      let saved;
-      let sent = 0;
+      let admin = true;
+      const task = driveEntry('PULLING_BOTH', 'none', '3/8/0', {
+        ...driveSpec,
+        task_id: 'SYNTHETIC_' + 'x'.repeat(54),
+        hardware: 'A100',
+        timeout_seconds: 3600,
+      });
+      const options = driveEntry('PULLING_THETADATA', 'resources', '0/24/0', {
+        ...driveSpec,
+        task_id: 'SYNTHETIC_Options',
+        symbol_count: 0,
+        option_count: 6,
+        manifest_sha256: 'b'.repeat(64),
+      });
+      const blocked = driveEntry('BLOCKED', 'not_entitled', '2/4/0', {
+        ...driveSpec,
+        task_id: 'SYNTHETIC_Index',
+        symbol_count: 2,
+        option_count: 0,
+        manifest_sha256: 'c'.repeat(64),
+      });
+      const running = driveEntry('RUNNING_COLAB', 'none', '6/6/0', {
+        ...driveSpec,
+        task_id: 'SYNTHETIC_Colab',
+        manifest_sha256: 'd'.repeat(64),
+      });
+      const matrix = matrixEntry();
+      const tasks = [matrix, task, options, blocked, running];
+      let reads = 0;
       try {
         await context.routeWebSocket('**/*', async (socket) => {
           problems.push('socket');
@@ -238,14 +276,19 @@ test('study drafts and their readback fit a phone and desktop, with keyboard-onl
             if (assets.has(path)) return route.fulfill(assets.get(path));
             if (path === '/api/v1/me/capabilities')
               return route.fulfill({
-                json: {
-                  subject: 'admin',
-                  products: ['strategy_research'],
-                  csrf_token: 'synthetic',
-                },
+                json: admin
+                  ? {
+                      subject: 'admin',
+                      products: ['strategy_research'],
+                      csrf_token: 'synthetic',
+                    }
+                  : { subject: 'anonymous', products: [] },
               });
-            if (path === plans)
-              return route.fulfill({ json: { items: saved ? [saved] : [] } });
+            if (path === plans) {
+              if (!admin) return route.fulfill({ status: 403 });
+              reads++;
+              return route.fulfill({ json: { items: tasks } });
+            }
             if (
               [
                 '/favicon.ico',
@@ -255,60 +298,84 @@ test('study drafts and their readback fit a phone and desktop, with keyboard-onl
             )
               return route.fulfill({ status: 404 });
           }
-          if (
-            url.origin === origin &&
-            request.method() === 'POST' &&
-            request.headers()['x-csrf-token'] === 'synthetic'
-          ) {
-            if (path === plans + '/preview')
-              return route.fulfill({
-                json: preview(request.postDataJSON().content),
-              });
-            if (path === plans) {
-              const plan = preview(request.postDataJSON().content);
-              sent++;
-              saved = {
-                plan,
-                state: 'active',
-                actions: [],
-                attempt_limit: plan.max_attempts,
-                revision: 0,
-                priority: 1,
-              };
-              return route.fulfill({ json: saved });
-            }
-          }
           problems.push(request.method() + ' ' + path);
           return route.abort('blockedbyclient');
         });
         const page = await context.newPage();
         page.setDefaultTimeout(12000);
         page.on('pageerror', () => problems.push('pageerror'));
+        await page.clock.install();
         await page.goto(origin + '/strategies?library=studies');
         const button = (name) =>
-          page.getByRole('button', { name, exact: true });
+          page.getByRole('button', {
+            name,
+            exact: typeof name === 'string',
+            disabled: false,
+          });
         async function enter(name) {
           await button(name).waitFor();
           await button(name).focus();
           await page.keyboard.press('Enter');
         }
-        await enter('创建合成示例');
-        await page
-          .getByLabel('研究代号', { exact: true })
-          .fill('synthetic-' + 'a'.repeat(38));
+        const panel = page.getByRole('region', { name: '只读研究任务' });
+        const detail = page.getByRole('article', { name: '任务详情' });
+        await panel.getByText(/有 1 条 research.v4 历史记录/).waitFor();
+        assert.equal(await panel.getByText(matrix.plan.research_id).count(), 0);
+        await detail.getByText('IBKR 与 ThetaData 补数中').waitFor();
+        await detail.getByText(/尚有 5 个分区待核验/).waitFor();
+        assert.equal(
+          await panel
+            .locator('form,textarea,select,input:not([type=search])')
+            .count(),
+          0,
+        );
+        assert.equal(
+          await panel
+            .getByRole('button', {
+              name: /新建|登记|预览|暂停计划|恢复计划|取消计划|收紧预算|调整优先级/,
+            })
+            .count(),
+          0,
+        );
         await fit(page);
-        await enter('校验并预览');
-        await button('确认登记此版本').waitFor();
-        assert.equal(sent, 0);
+        await detail.getByText('核对任务摘要').press('Enter');
+        await detail.getByText(task.plan.digest).waitFor();
         await fit(page);
-        await enter('确认登记此版本');
-        await page.getByText(/已按摘要回读/).waitFor();
-        assert.equal(sent, 1);
-        await enter('取消计划');
-        await button('确认取消').waitFor();
+        await enter(/SYNTHETIC_Index/);
+        await detail.getByText(/行情订阅未授权/).waitFor();
         await fit(page);
-        await enter('返回');
-        assert.equal(await button('确认取消').count(), 0);
+        await enter(/SYNTHETIC_Options/);
+        await detail.getByText('等待低负载补数').waitFor();
+        options.progress.reason = 'none';
+        await enter('刷新列表');
+        await detail.getByText('拉取 ThetaData 数据中').waitFor();
+        await fit(page);
+        const search = page.getByLabel('查找任务');
+        await search.fill('colab');
+        await detail.getByText('运行 Colab', { exact: true }).waitFor();
+        await fit(page);
+        assert.ok(reads >= 2);
+        const refreshed = page.waitForResponse(
+          (response) => response.url() === origin + plans,
+        );
+        await page.clock.fastForward(310000);
+        await refreshed;
+        await detail.getByText(/进度超过 5 分钟未更新/).waitFor();
+        assert.ok(reads >= 3);
+        running.state = running.progress.status = 'COMPLETED';
+        running.progress.report = 'e'.repeat(64);
+        await enter('刷新列表');
+        await detail.getByText(running.progress.report).waitFor();
+        await fit(page);
+        admin = false;
+        await page.clock.fastForward(31000);
+        await page.getByText('此页面需要 web 管理员会话。').waitFor();
+        assert.equal(await panel.count(), 0);
+        assert.equal(await page.getByText(running.progress.report).count(), 0);
+        const prior = reads;
+        await page.reload();
+        await page.getByLabel('管理令牌').waitFor();
+        assert.equal(reads, prior);
         assert.equal(
           await page.evaluate(
             () => sessionStorage.length + localStorage.length,
@@ -325,10 +392,9 @@ test('study drafts and their readback fit a phone and desktop, with keyboard-onl
   }
 });
 
-test('versioned reading, exact evidence, explicit registration and sign-out stay private at both sizes', async () => {
-  const { reading, marker, observation, pairedRate } = await import(
-    '../src/testing/studyFixture.ts'
-  );
+test('versioned reading, exact evidence, read-only backlinks and sign-out stay private across sizes', async () => {
+  const { reading, marker, observation, pairedRate, eventStudy, projection } =
+    await import('../src/testing/studyFixture.ts');
   const browser = await chromium.launch({
     ...(process.env.CHROME_BIN
       ? { executablePath: process.env.CHROME_BIN }
@@ -336,7 +402,7 @@ test('versioned reading, exact evidence, explicit registration and sign-out stay
     args: ['--host-resolver-rules=MAP * ~NOTFOUND', '--no-proxy-server'],
   });
   try {
-    for (const width of [320, 1280]) {
+    for (const width of [320, 375, 1280]) {
       const context = await browser.newContext({
         viewport: { width, height: 880 },
         locale: 'zh-CN',
@@ -345,10 +411,22 @@ test('versioned reading, exact evidence, explicit registration and sign-out stay
         acceptDownloads: false,
       });
       const problems = [];
-      let admin = true,
-        sent = 0,
-        approved = '',
-        saved;
+      let admin = true;
+      const spec = eventStudy();
+      const saved = {
+        plan: {
+          ...projection(spec),
+          research_id: spec.research_id,
+          version: spec.version,
+          rounds: 2,
+          max_attempts: 6,
+        },
+        state: 'active',
+        actions: [],
+        attempt_limit: 6,
+        revision: 0,
+        priority: 1,
+      };
       try {
         await context.routeWebSocket('**/*', async (s) => {
           problems.push('socket');
@@ -387,28 +465,9 @@ test('versioned reading, exact evidence, explicit registration and sign-out stay
             if (admin && path === '/api/v1/research/library')
               return route.fulfill({ json: reading() });
             if (admin && path === plans)
-              return route.fulfill({ json: { items: saved ? [saved] : [] } });
+              return route.fulfill({ json: { items: [saved] } });
           }
           if (admin && req.headers()['x-csrf-token'] === 'synthetic') {
-            if (req.method() === 'POST' && path === plans + '/preview') {
-              approved = req.postDataJSON().content;
-              return route.fulfill({ json: preview(approved) });
-            }
-            if (req.method() === 'POST' && path === plans) {
-              const content = req.postDataJSON().content;
-              if (approved !== content) problems.push('changed');
-              sent++;
-              const plan = preview(content);
-              saved = {
-                plan,
-                state: 'active',
-                actions: [],
-                attempt_limit: plan.max_attempts,
-                revision: 0,
-                priority: 1,
-              };
-              return route.fulfill({ json: saved });
-            }
             if (req.method() === 'DELETE' && path === '/api/v1/admin/session') {
               admin = false;
               return route.fulfill({ status: 204 });
@@ -452,32 +511,20 @@ test('versioned reading, exact evidence, explicit registration and sign-out stay
         await enter('展开原表第 5 行');
         await page.getByText(marker, { exact: true }).first().waitFor();
         await fits();
-        await enter('预填合成模拟');
-        await page
-          .getByText(/研究卡摘要/)
-          .first()
+        assert.equal(await page.getByText(/预填/).count(), 0);
+        await enter('查看关联计划与报告');
+        const detail = page.getByRole('article', { name: '计划详情' });
+        await detail.getByText('版本证据与规范内容').press('Enter');
+        await detail
+          .getByText('1704067200000000001', { exact: true })
           .waitFor();
-        await fit(page);
-        await enter('校验并预览');
-        const checkbox = page.getByRole('checkbox', { name: /本人已核对/ });
-        await checkbox.focus();
-        assert.equal(sent, 0);
+        await detail.getByText('0.0500', { exact: true }).waitFor();
+        assert.equal(Object.keys(JSON.parse(saved.plan.canonical)).length, 30);
         assert.equal(
-          await page
-            .getByRole('button', { name: '确认登记此版本' })
-            .isDisabled(),
-          true,
+          await page.getByText(/确认登记|预览|取消计划|收紧预算/).count(),
+          0,
         );
-        assert.equal(JSON.parse(approved).as_of_ns, '1704067200000000001');
-        assert.equal(JSON.parse(approved).cost_bps, '0.0500');
-        assert.equal(Object.keys(JSON.parse(approved)).length, 30);
-        await page.keyboard.press('Space');
         await fit(page);
-        await enter('确认登记此版本');
-        await page.getByText(/已按摘要回读/).waitFor();
-        assert.equal(sent, 1);
-        await fit(page);
-        const spec = JSON.parse(saved.plan.canonical);
         saved.progress = {
           revision: saved.revision,
           status: 'complete',
@@ -521,7 +568,6 @@ test('versioned reading, exact evidence, explicit registration and sign-out stay
         await page.getByLabel('管理令牌').waitFor();
         assert.equal(await report.count(), 0);
         assert.equal(await page.getByText(/合成假设是否成立/).count(), 0);
-        assert.equal(sent, 1);
         assert.equal(
           await page.evaluate(
             () => sessionStorage.length + localStorage.length,

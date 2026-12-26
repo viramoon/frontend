@@ -13,19 +13,18 @@ import {
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../app/routes/AppRoutes';
+import { utc, type StudySpec } from '../domain/research/studies';
 import {
-  freshExample,
-  utc,
-  utcInput,
-  utcSeconds,
-  ExpiredStudy,
-  studyFile,
-  type StudySpec,
-} from '../domain/research/studies';
+  daily as spec,
+  driveEntry,
+  driveSpec,
+  matrixEntry,
+  projection,
+} from './studyFixture';
 import { studiesWeb } from '../api/studiesWeb';
 
 const path = '/api/v1/research/plans';
-const spec = freshExample([], Date.UTC(2090, 0, 1));
+const planWrites: string[] = [];
 const route = '/strategies?library=studies';
 const precise = '0.1234567890123456789012345678900000';
 
@@ -104,10 +103,7 @@ const denied = (status: number) =>
     { error: { code: 'sensitive-source', message: 'sensitive-detail' } },
     { status },
   );
-type Method = (
-  req: Request,
-  body: Record<string, unknown>,
-) => Response | Promise<Response>;
+type Method = (req: Request) => Response | Promise<Response>;
 const clients: QueryClient[] = [];
 function mount(handle: Method, admin = true, initial = route) {
   vi.stubGlobal('crypto', webcrypto);
@@ -121,7 +117,6 @@ function mount(handle: Method, admin = true, initial = route) {
     csrf: string | null;
     cache: string;
     credentials: string;
-    body: Record<string, unknown>;
   }[] = [];
   let csrf = 'mock-csrf';
   vi.stubGlobal('fetch', async (req: Request) => {
@@ -138,16 +133,16 @@ function mount(handle: Method, admin = true, initial = route) {
           : { subject: 'anonymous', products: [] },
       );
     }
-    const body = req.method === 'GET' ? {} : await req.clone().json();
+    if (url.pathname.startsWith(path) && req.method !== 'GET')
+      planWrites.push(req.method + ' ' + url.pathname);
     calls.push({
       method: req.method,
       url: url.pathname,
       csrf: req.headers.get('X-CSRF-Token'),
       cache: req.cache,
       credentials: req.credentials,
-      body,
     });
-    return handle(req, body);
+    return handle(req);
   });
   const app = render(
     <QueryClientProvider client={client}>
@@ -159,8 +154,9 @@ function mount(handle: Method, admin = true, initial = route) {
   return {
     ...app,
     calls,
-    replace: () => {
+    replace: (granted = true) => {
       csrf = 'changed';
+      admin = granted;
     },
     client,
   };
@@ -174,90 +170,72 @@ afterEach(() => {
   vi.unstubAllGlobals();
   sessionStorage.clear();
   localStorage.clear();
+  expect(planWrites.splice(0)).toEqual([]);
 });
 async function click(name: string) {
   const button = await screen.findByRole('button', { name });
   await waitFor(() => expect(button).toBeEnabled());
   fireEvent.click(button);
 }
-async function importText(text: string) {
-  await click('新建计划');
-  await click('导入 JSON');
-  fireEvent.change(screen.getByLabelText('计划原文'), {
-    target: { value: text },
-  });
-  await click('校验并预览');
+function expectReadOnly() {
+  const panel = screen.getByRole('region', { name: '只读研究任务' });
+  expect(
+    within(panel).queryByRole('button', {
+      name: /新建|合成示例|预览|确认登记|导入|暂停计划|恢复计划|取消计划|调整优先级|收紧预算|预填/,
+    }),
+  ).toBeNull();
+  expect(
+    panel.querySelector('form, textarea, input:not([type="search"]), select'),
+  ).toBeNull();
+  expect(screen.queryByLabelText('控制计划')).toBeNull();
+  expect(screen.queryByLabelText('计划编辑')).toBeNull();
 }
 
-it('uses one private generated client, preserves source bytes and validates a lost receipt by digest', async () => {
-  let saved = false;
-  const input = ' \n' + JSON.stringify(spec, null, 2) + '\n';
-  const { calls } = mount((req) => {
-    if (req.method === 'GET')
-      return Response.json({ items: saved ? [row()] : [] });
-    if (req.url.endsWith('/preview')) return Response.json(view());
-    saved = true;
-    return denied(504);
-  });
-  await importText(JSON.stringify({ content: input }));
-  expect(await screen.findByText(view().digest)).toBeVisible();
-  await click('确认登记此版本');
-  expect(await screen.findByText(/已按摘要回读登记版本/)).toBeVisible();
-  expect(calls.map((c) => [c.method, c.url])).toEqual([
-    ['GET', path],
-    ['POST', path + '/preview'],
-    ['POST', path],
-    ['GET', path],
-  ]);
-  expect(calls[1].body).toEqual({ content: input });
-  expect(calls[2].body).toEqual({ content: view().canonical });
+it('uses only private list reads with no CSRF, persisted content or draft route even with old parameters', async () => {
+  const { calls } = mount(
+    () => Response.json({ items: [row()] }),
+    true,
+    route + '&mode=simulation&draft=old&action=pause',
+  );
+  await screen.findByText('版本证据与规范内容');
+  expect(
+    screen.getByText(
+      '研究任务统一通过 Google Drive 下发，本页仅提供只读进度与结果核对',
+    ),
+  ).toBeVisible();
+  expectReadOnly();
+  fireEvent.click(screen.getByText('版本证据与规范内容'));
+  expect(screen.getByText(view().digest)).toBeVisible();
+  await click('刷新列表');
+  await waitFor(() => expect(calls).toHaveLength(2));
+  expect(Object.keys(studiesWeb)).toEqual(['list']);
   for (const c of calls) {
-    expect(c.cache).toBe('no-store');
-    expect(c.credentials).toBe('same-origin');
-    expect(c.csrf).toBe(c.method === 'GET' ? null : 'mock-csrf');
+    expect(c).toMatchObject({
+      method: 'GET',
+      url: path,
+      cache: 'no-store',
+      credentials: 'same-origin',
+      csrf: null,
+    });
   }
   expect(sessionStorage.length + localStorage.length).toBe(0);
-  expect(screen.queryByText(/sensitive/)).toBeNull();
+  expectReadOnly();
 });
 
-it('retains duplicate inner keys and rejects oversized or ambiguous imports without a registration', async () => {
-  const { calls } = mount((req) =>
-    req.method === 'GET' ? Response.json({ items: [] }) : denied(422),
-  );
-  const duplicate = '{"seed":1,"seed":2}';
-  expect(studyFile('{"content":"{}","content":"[]"}')).toBe(
-    '{"content":"{}","content":"[]"}',
-  );
-  await importText(duplicate);
-  expect(await screen.findByText(/未通过校验/)).toBeVisible();
-  expect(calls[1].body.content).toBe(duplicate);
-  fireEvent.change(screen.getByLabelText('计划原文'), {
-    target: { value: '界'.repeat(6000) },
-  });
-  await click('校验并预览');
-  expect(await screen.findByText(/请求过大/)).toBeVisible();
-  expect(calls).toHaveLength(2);
-  expect(screen.queryByText(/sensitive/)).toBeNull();
+it('keeps an empty queue free of upload, registration or control options', async () => {
+  const { calls } = mount(() => Response.json({ items: [] }));
+  expect(await screen.findByText('暂无研究任务')).toBeVisible();
+  expect(calls.map((c) => c.method)).toEqual(['GET']);
+  expectReadOnly();
 });
 
-it('validates the synthetic form, preserves decimal strings and invalidates edited previews', async () => {
-  const { calls } = mount((req, body) =>
-    req.method === 'GET'
-      ? Response.json({ items: [] })
-      : Response.json(view(JSON.parse(String(body.content)))),
-  );
-  await click('创建合成示例');
-  fireEvent.change(screen.getByLabelText('成本（基点）'), {
-    target: { value: '3.0000000000000001' },
-  });
-  await click('校验并预览');
-  await screen.findByRole('button', { name: '确认登记此版本' });
-  expect(JSON.parse(String(calls[1].body.content)).cost_bps).toBe(
-    '3.0000000000000001',
-  );
-  fireEvent.change(screen.getByLabelText('版本'), { target: { value: '2' } });
-  expect(screen.queryByRole('button', { name: '确认登记此版本' })).toBeNull();
-  expect(calls).toHaveLength(2);
+it('displays the exact original decimal cost and canonical content without an editor', async () => {
+  const source = { ...spec, cost_bps: '3.0000000000000001' };
+  mount(() => Response.json({ items: [row(source)] }));
+  fireEvent.click(await screen.findByText('版本证据与规范内容'));
+  expect(screen.getByText(source.cost_bps)).toBeVisible();
+  expect(screen.getByText(view(source).canonical)).toBeVisible();
+  expectReadOnly();
 });
 
 it('distinguishes a verified result, missing observations and anonymous session contributions', async () => {
@@ -273,105 +251,73 @@ it('distinguishes a verified result, missing observations and anonymous session 
   expect(screen.getByRole('progressbar', { name: '已验收候选' })).toHaveValue(
     3,
   );
-  await click('以此版新建');
-  expect(screen.getByLabelText('版本')).toHaveValue(2);
-  expect(screen.getByLabelText('研究代号')).toHaveValue(spec.research_id);
+  expectReadOnly();
 });
 
-it('compares old fields but blocks registering different content at an immutable version', async () => {
+it('rejects different contents at the same historical identity even if both digests are correct', async () => {
   const other = { ...spec, cost_bps: '7.01' };
-  mount((req) =>
-    req.method === 'GET'
-      ? Response.json({ items: [row()] })
-      : Response.json(view(other)),
-  );
-  await importText(JSON.stringify(other));
-  expect(await screen.findByText(/此代号和版本已绑定其他内容/)).toBeVisible();
-  const diff = within(screen.getByRole('region', { name: '已校验的预览' }));
-  expect(diff.getByText('7.01')).toBeVisible();
-  expect(screen.queryByRole('button', { name: '确认登记此版本' })).toBeNull();
+  mount(() => Response.json({ items: [row(), row(other)] }));
+  await screen.findByText(/已停止展示/);
+  expect(screen.queryByText('7.01')).toBeNull();
+  expectReadOnly();
 });
 
-it('binds all controls to a reviewed revision, lowers ceilings and never restores a cancelled row', async () => {
-  const actions: {
-    action: string;
-    revision: number;
-    value: number;
-    created: number;
-  }[] = [];
-  let state = 'active',
-    priority = spec.priority,
-    attempt_limit = 6;
-  const current = () => ({
+it('replays all revisions and preserves the exact audit without exposing controls', async () => {
+  const actions = [
+    { action: 'pause', value: 0 },
+    { action: 'resume', value: 0 },
+    { action: 'priority', value: 3 },
+    { action: 'lower_budget', value: 2 },
+    { action: 'cancel', value: 0 },
+  ].map((a, i) => ({ ...a, revision: i + 1, created: 1704067200 + i }));
+  const stopped = {
     ...row(),
     actions,
     revision: actions.length,
-    state,
-    priority,
-    attempt_limit,
-  });
-  const { calls } = mount((req, body) => {
-    if (req.method === 'GET') return Response.json({ items: [current()] });
-    const action = String(body.action),
-      value = Number(body.value);
-    if (action === 'pause') state = 'paused';
-    if (action === 'resume') state = 'active';
-    if (action === 'cancel') state = 'cancelled';
-    if (action === 'priority') priority = value;
-    if (action === 'lower_budget') attempt_limit = value;
-    actions.push({
-      action,
-      value,
-      created: 1800000000,
-      revision: actions.length + 1,
-    });
-    return Response.json(current());
-  });
-  await screen.findByText('控制计划');
-  fireEvent.change(screen.getByLabelText('新的总尝试上限'), {
-    target: { value: '6' },
-  });
-  expect(screen.getByRole('button', { name: '收紧预算' })).toBeDisabled();
-  for (const [open, confirmation, action, value] of [
-    ['暂停计划', '暂停', 'pause', 0],
-    ['恢复计划', '恢复', 'resume', 0],
-    ['调整优先级', '调整优先级', 'priority', 3],
-    ['收紧预算', '收紧预算', 'lower_budget', 2],
-    ['取消计划', '取消', 'cancel', 0],
-  ] as const) {
-    if (action === 'priority')
-      fireEvent.change(screen.getByLabelText('新优先级'), {
-        target: { value: '3' },
-      });
-    if (action === 'lower_budget')
-      fireEvent.change(screen.getByLabelText('新的总尝试上限'), {
-        target: { value: '2' },
-      });
-    const before = actions.length;
-    await click(open);
-    expect(actions).toHaveLength(before);
-    await click('确认' + confirmation);
-    await screen.findByText(
-      '已回读控制记录 · ' + confirmation + '。以同修订的同步进度为准。',
-    );
-    const post = calls.filter((c) => c.method === 'POST').at(-1);
-    expect(post?.url).toBe(path + '/control');
-    expect(post?.body).toEqual({
-      action,
-      value,
-      digest: view().digest,
-      expected_revision: before,
-    });
-  }
+    state: 'cancelled',
+    priority: 3,
+    attempt_limit: 2,
+  };
+  const { calls } = mount(() => Response.json({ items: [stopped] }));
   expect(await screen.findByText(/此版本已取消/)).toBeVisible();
-  expect(screen.queryByRole('button', { name: '恢复计划' })).toBeNull();
+  fireEvent.click(screen.getByText('控制历史 · 5'));
+  for (const [i, label] of [
+    '暂停',
+    '恢复',
+    '调整优先级 → 3',
+    '收紧预算 → 2',
+    '取消',
+  ].entries())
+    expect(screen.getByText('修订 ' + (i + 1) + ' · ' + label)).toBeVisible();
+  expect(calls.map((c) => c.method)).toEqual(['GET']);
+  expectReadOnly();
+  for (const invalid of [
+    { ...stopped, priority: 1 },
+    { ...stopped, attempt_limit: 3 },
+    { ...stopped, actions: actions.slice().reverse() },
+    {
+      ...stopped,
+      actions: actions.map((a) =>
+        a.action === 'lower_budget' ? { ...a, value: 6 } : a,
+      ),
+    },
+    {
+      ...stopped,
+      actions: [
+        ...actions,
+        { ...actions[1], revision: 6, created: 1704067210 },
+      ],
+      revision: 6,
+    },
+  ]) {
+    await expect(readIndex([invalid])).rejects.toThrow();
+  }
 });
 
-it('keeps uncertain writes stopped until a fresh matching audit is observed', async () => {
+it('only sees a new revision after a subsequent read and cannot resume a paused plan', async () => {
   let visible = false;
-  const { calls } = mount((req) => {
-    if (req.method === 'POST') return denied(504);
-    return Response.json({
+  const { calls } = mount(() =>
+    Response.json({
       items: [
         visible
           ? {
@@ -384,44 +330,50 @@ it('keeps uncertain writes stopped until a fresh matching audit is observed', as
             }
           : row(),
       ],
-    });
-  });
-  await click('暂停计划');
-  await click('确认暂停');
-  expect(await screen.findByText(/列表中未找到匹配/)).toBeVisible();
-  expect(screen.getByRole('button', { name: '暂停计划' })).toBeDisabled();
-  visible = true;
-  await click('回读确认');
-  expect(await screen.findByText(/已回读控制记录/)).toBeVisible();
-  expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1);
-  expect(screen.getByRole('button', { name: '恢复计划' })).toBeVisible();
-});
-
-it('checks the new admin generation before sending a previous draft', async () => {
-  const { calls, replace } = mount((req) =>
-    req.method === 'GET' ? Response.json({ items: [] }) : Response.json(view()),
+    }),
   );
-  await importText(JSON.stringify(spec));
-  await screen.findByRole('button', { name: '确认登记此版本' });
-  replace();
-  await click('确认登记此版本');
-  await waitFor(() => expect(screen.queryByText(view().digest)).toBeNull());
-  expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1);
+  await screen.findByText('控制历史 · 0');
+  visible = true;
+  await click('刷新列表');
+  await screen.findByText('控制历史 · 1');
+  expect(screen.getByText('修订 1 · 暂停')).toBeInTheDocument();
+  expect(calls.map((c) => c.method)).toEqual(['GET', 'GET']);
+  expectReadOnly();
 });
 
-it('does not let a delayed preview replace another route or leak after unmount', async () => {
+it('discards a previous login’s task and search on administrator replacement', async () => {
+  let items = [driveEntry()];
+  const { replace, client } = mount(() => Response.json({ items }));
+  await screen.findByRole('article', { name: '任务详情' });
+  fireEvent.change(screen.getByLabelText('查找任务'), {
+    target: { value: 'demo' },
+  });
+  items = [];
+  replace();
+  await act(async () => {
+    await client.invalidateQueries({ queryKey: ['u4-access'] });
+  });
+  await screen.findByText('暂无研究任务');
+  expect(screen.queryByText(driveSpec.task_id)).toBeNull();
+  expect(screen.getByLabelText('查找任务')).toHaveValue('');
+  expectReadOnly();
+});
+
+it('does not let a delayed list read replace another route or leak after unmount', async () => {
   let finish!: (v: Response) => void;
+  let signal: AbortSignal | undefined;
   const gate = new Promise<Response>((r) => {
     finish = r;
   });
-  const { unmount, calls, client } = mount((req) =>
-    req.method === 'GET' ? Response.json({ items: [] }) : gate,
-  );
-  await importText(JSON.stringify(spec));
-  await waitFor(() => expect(calls).toHaveLength(2));
+  const { unmount, calls, client } = mount((req) => {
+    signal = req.signal;
+    return gate;
+  });
+  await waitFor(() => expect(calls).toHaveLength(1));
   unmount();
+  expect(signal?.aborted).toBe(true);
   await act(async () => {
-    finish(Response.json(view()));
+    finish(Response.json({ items: [driveEntry()] }));
   });
   await waitFor(() =>
     expect(client.getQueryData(['research', 'web', 'studies'])).toBeUndefined(),
@@ -466,78 +418,70 @@ it('rejects corrupt receipts, nondecimal evidence, stale versions and unrecogniz
   }
 });
 
-it('clears the selected file and retires a previous preview on invalid UTF-8 or oversized replacement', async () => {
-  const { calls } = mount((req) =>
-    req.method === 'GET' ? Response.json({ items: [] }) : Response.json(view()),
-  );
-  await click('新建计划');
-  await click('导入 JSON');
-  const upload = (content: BlobPart) =>
-    fireEvent.change(screen.getByLabelText('选择 JSON 文件'), {
-      target: {
-        files: [
-          new File([content], 'synthetic.json', { type: 'application/json' }),
-        ],
-      },
-    });
-  const text = JSON.stringify(spec);
-  upload(JSON.stringify({ content: text }));
-  await waitFor(() =>
-    expect(screen.getByLabelText('计划原文')).toHaveValue(text),
-  );
-  await click('校验并预览');
-  await screen.findByRole('button', { name: '确认登记此版本' });
-  upload(new Uint8Array([255, 254, 255]));
-  await screen.findByText(/文件编码或文档格式有误/);
-  expect(screen.getByLabelText('计划原文')).toHaveValue('');
-  expect(screen.queryByRole('button', { name: '确认登记此版本' })).toBeNull();
-  upload('界'.repeat(6000));
-  await screen.findByText(/文件过大/);
-  expect(calls).toHaveLength(2);
-});
-
-it.each(['list', 'register', 'readback'])(
-  'revokes all private data if %s is denied with unchanged capabilities',
-  async (step) => {
+it.each([401, 403])(
+  'clears cached data on HTTP %i before a delayed response body and retains no controls',
+  async (status) => {
     let reads = 0;
-    const { client, calls } = mount((req) => {
-      if (req.method === 'GET')
-        return ++reads === 1 ? Response.json({ items: [] }) : denied(403);
-      if (req.url.endsWith('/preview')) return Response.json(view());
-      return denied(step === 'register' ? 403 : 504);
-    });
-    await importText(JSON.stringify(spec));
-    await screen.findByRole('button', { name: '确认登记此版本' });
-    await click(step === 'list' ? '刷新列表' : '确认登记此版本');
-    await screen.findByText(/研究管理权限已失效/);
-    expect(screen.queryByText(view().digest)).toBeNull();
-    expect(screen.queryByLabelText('计划原文')).toBeNull();
-    expect(screen.queryByText(/操作待确认/)).toBeNull();
+    const { client, calls } = mount(() =>
+      ++reads === 1
+        ? Response.json({ items: [driveEntry()] })
+        : new Response(new ReadableStream(), { status }),
+    );
+    await screen.findByRole('article', { name: '任务详情' });
+    await click('刷新列表');
+    expect(await screen.findByText(/研究查看权限已失效/)).toBeVisible();
     expect(client.getQueryData(['research', 'web', 'studies'])).toBeUndefined();
-    expect(
-      calls.filter((c) => c.method === 'POST' && c.url === path),
-    ).toHaveLength(step === 'list' ? 0 : 1);
-    expect(reads).toBe(step === 'register' ? 1 : 2);
+    expect(screen.queryByRole('article', { name: '任务详情' })).toBeNull();
+    expect(screen.queryByLabelText('查找任务')).toBeNull();
+    expect(calls.map((c) => c.method)).toEqual(['GET', 'GET']);
   },
 );
 
-it('requires another read instead of resending after a write timeout and unavailable readback', async () => {
-  let reads = 0;
-  const { calls } = mount((req) => {
-    if (req.method === 'POST')
-      return req.url.endsWith('/preview') ? Response.json(view()) : denied(504);
-    if (++reads === 2) return denied(503);
-    return Response.json({ items: reads === 1 ? [] : [row()] });
+it('removes private summaries and cancels polling on loss of the administrator product', async () => {
+  let allowed = true;
+  const reads: { method: string; path: string; allowed: boolean }[] = [];
+  const { client, replace } = mount((request) => {
+    reads.push({
+      method: request.method,
+      path: new URL(request.url).pathname,
+      allowed,
+    });
+    return Response.json({ items: [driveEntry()] });
   });
-  await importText(JSON.stringify(spec));
-  await click('确认登记此版本');
+  await screen.findByRole('article', { name: '任务详情' });
+  allowed = false;
+  replace(false);
+  await act(async () => {
+    await client.invalidateQueries({ queryKey: ['u4-access'] });
+  });
+  await screen.findByText(/需要 web 管理员会话/);
+  expect(screen.queryByText(driveSpec.task_id)).toBeNull();
+  expect(client.getQueryData(['research', 'web', 'studies'])).toBeUndefined();
+  expect(reads).toEqual([{ method: 'GET', path, allowed: true }]);
+});
+
+it('keeps private reads disabled without a secure digest implementation', async () => {
+  const { calls } = mount(() => Response.json({ items: [row()] }));
+  vi.stubGlobal('crypto', {});
+  await screen.findByText(/无法核对摘要/);
+  expect(calls).toHaveLength(0);
+});
+
+it('withdraws a stale list when refresh fails and never interprets it as an empty list', async () => {
+  let reads = 0;
+  const { calls } = mount(() =>
+    ++reads === 2 ? denied(503) : Response.json({ items: [driveEntry()] }),
+  );
+  await screen.findByRole('article', { name: '任务详情' });
+  await click('刷新列表');
   await screen.findByText(/研究服务暂不可用/);
-  expect(screen.getByRole('button', { name: '新建计划' })).toBeDisabled();
-  await click('回读确认');
-  await screen.findByText(/已按摘要回读登记版本/);
-  expect(
-    calls.filter((c) => c.method === 'POST' && c.url === path),
-  ).toHaveLength(1);
+  expect(screen.queryByText('暂无研究任务')).toBeNull();
+  expect(screen.queryByText(driveSpec.task_id)).toBeNull();
+  expect(screen.queryByText(/sensitive/)).toBeNull();
+  await click('刷新列表');
+  await screen.findByRole('article', { name: '任务详情' });
+  expect(calls.map((c) => c.method)).toEqual(['GET', 'GET', 'GET']);
+  expectReadOnly();
 });
 
 it('keeps signed scientific zero and rejects last-digit violations without rounding', async () => {
@@ -560,6 +504,7 @@ it('keeps signed scientific zero and rejects last-digit violations without round
     turnover: '-0E+99999',
   };
   const rows = await received(valid);
+  if (rows[0].kind !== 'history') throw new Error('Expected historical study');
   expect(rows[0].progress?.finding).toMatchObject(valid);
   for (const [name, value] of [
     ['net_return', '-1.0000000000000000000000000000000001'],
@@ -597,129 +542,33 @@ it('checks the fixed template even when the registered digest matches the respon
   }
 });
 
-it('does not unwrap a nested local tool document on successive file and form reads', () => {
-  const doc = JSON.stringify({ content: JSON.stringify(spec) });
-  expect(studyFile(doc)).toBe(JSON.stringify(spec));
-  expect(() => studyFile(JSON.stringify({ content: doc }))).toThrow();
-});
-
-it('preserves an unsubmitted draft across an unavailable list without permitting writes', async () => {
-  let reads = 0;
-  const { calls } = mount(() =>
-    ++reads === 2 ? denied(503) : Response.json({ items: [] }),
-  );
-  await click('新建计划');
-  await click('导入 JSON');
-  const draft = JSON.stringify(spec);
-  fireEvent.change(screen.getByLabelText('计划原文'), {
-    target: { value: draft },
-  });
-  await click('刷新列表');
-  await screen.findByText(/研究服务暂不可用/);
-  expect(screen.getByRole('button', { name: '校验并预览' })).toBeDisabled();
-  expect(screen.queryByLabelText('版本列表')).toBeNull();
-  await click('刷新列表');
-  await waitFor(() =>
-    expect(screen.getByRole('button', { name: '校验并预览' })).toBeEnabled(),
-  );
-  expect(screen.getByLabelText('计划原文')).toHaveValue(draft);
-  expect(calls.map((c) => c.method)).toEqual(['GET', 'GET', 'GET']);
-});
-
-it.each(['恢复', '调整优先级'])(
-  'rechecks expiry at confirmation of %s and keeps cancellation available',
-  async (name) => {
-    const paused = name === '恢复';
-    const actions = paused
-      ? [{ action: 'pause', value: 0, created: 1800000000, revision: 1 }]
-      : [];
-    const record = {
-      ...row(),
-      actions,
-      revision: actions.length,
-      state: paused ? 'paused' : 'active',
-    };
-    const { calls } = mount(() => Response.json({ items: [record] }));
-    await screen.findByText('控制计划');
-    if (!paused)
-      fireEvent.change(screen.getByLabelText('新优先级'), {
-        target: { value: '4' },
-      });
-    await click(paused ? '恢复计划' : '调整优先级');
-    const now = vi.spyOn(Date, 'now').mockReturnValue(spec.expires_at * 1000);
-    try {
-      await click('确认' + name);
-      expect(await screen.findByText(/该计划已过期/)).toBeVisible();
-      await click('取消计划');
-      expect(screen.getByRole('button', { name: '确认取消' })).toBeEnabled();
-      expect(calls.map((c) => c.method)).toEqual(['GET']);
-    } finally {
-      now.mockRestore();
-    }
-  },
-);
-
-it('checks expiry after an asynchronous administrator recheck without sending an expired write', async () => {
-  const clock = vi.spyOn(Date, 'now');
-  let writes = 0;
-  try {
-    vi.stubGlobal('fetch', async (req: Request) => {
-      if (req.method === 'POST') writes++;
-      clock.mockReturnValue(spec.expires_at * 1000);
-      return Response.json({
-        subject: 'admin',
-        products: ['strategy_research'],
-        csrf_token: 'synthetic',
-      });
-    });
-    const signal = new AbortController().signal;
+it('rejects nested declarations, duplicate fields and oversized original bytes even at a matching digest', async () => {
+  const base = row();
+  for (const canonical of [
+    JSON.stringify({ content: base.plan.canonical }),
+    base.plan.canonical.replace('{', '{"seed":0,'),
+    '界'.repeat(6000),
+  ]) {
+    const digest = createHash('sha256').update(canonical).digest('hex');
     await expect(
-      studiesWeb.control(
-        {
-          digest: view().digest,
-          expected_revision: 1,
-          action: 'resume',
-          value: 0,
-        },
-        signal,
-        spec.expires_at,
-      ),
-    ).rejects.toThrow(ExpiredStudy);
-    clock.mockReturnValue(spec.expires_at * 1000 - 1);
-    await expect(
-      studiesWeb.register({ ...view(), spec }, signal),
-    ).rejects.toThrow(ExpiredStudy);
-    expect(writes).toBe(0);
-  } finally {
-    clock.mockRestore();
+      readIndex([{ ...base, plan: { ...base.plan, digest, canonical } }]),
+    ).rejects.toThrow();
   }
 });
 
-it('round-trips the full approved UTC range when copying an existing version', async () => {
-  for (const seconds of [
-    1,
-    Date.UTC(9999, 11, 31, 23, 59, 59) / 1000,
-    Date.UTC(10000, 0, 1) / 1000,
-    2 ** 40,
-  ])
-    expect(utcSeconds(utcInput(seconds))).toBe(seconds);
+it('preserves full UTC dates including extended years in read-only evidence', async () => {
+  for (const [seconds, date] of [
+    [1, '1970-01-01 00:00:01 UTC'],
+    [Date.UTC(9999, 11, 31, 23, 59, 59) / 1000, '9999-12-31 23:59:59 UTC'],
+    [Date.UTC(10000, 0, 1) / 1000, '10000-01-01 00:00:00 UTC'],
+    [2 ** 40, '36812-02-20 00:36:16 UTC'],
+  ] as const)
+    expect(utc(seconds)).toBe(date);
   const source = { ...spec, expires_at: 2 ** 40 };
-  expect(utc(source.expires_at)).toBe('36812-02-20 00:36:16 UTC');
-  const { calls } = mount((req, body) =>
-    req.method === 'GET'
-      ? Response.json({ items: [row(source)] })
-      : Response.json(view(JSON.parse(String(body.content)))),
-  );
-  await click('以此版新建');
-  expect(screen.getByLabelText('到期时间（UTC）')).toHaveValue(
-    '36812-02-20T00:36:16.000',
-  );
-  await click('校验并预览');
-  await screen.findByRole('button', { name: '确认登记此版本' });
-  expect(JSON.parse(String(calls[1].body.content))).toMatchObject({
-    version: 2,
-    expires_at: 2 ** 40,
-  });
+  mount(() => Response.json({ items: [row(source)] }));
+  fireEvent.click(await screen.findByText('版本证据与规范内容'));
+  expect(screen.getByText(utc(source.expires_at))).toBeVisible();
+  expectReadOnly();
 });
 
 it('checks the exact historical verdict, including missing ranks and near ties', async () => {
@@ -768,4 +617,577 @@ it('never shows a verified projection from the future', async () => {
   impossible.progress.synced_at = Math.floor(Date.now() / 1000) + 600;
   vi.stubGlobal('fetch', async () => Response.json({ items: [impossible] }));
   await expect(studiesWeb.list(new AbortController().signal)).rejects.toThrow();
+});
+
+async function readIndex(items: unknown[]) {
+  vi.stubGlobal('crypto', webcrypto);
+  vi.stubGlobal('fetch', async (request: Request) => {
+    expect(request.method).toBe('GET');
+    expect(new URL(request.url).pathname).toBe(path);
+    return Response.json({ items });
+  });
+  return studiesWeb.list(new AbortController().signal);
+}
+
+it.each([
+  ['DISCOVERED', 'none', '排队中'],
+  ['CHECKING_DATA', 'none', '核对数据中'],
+  ['PULLING_IBKR', 'resources', '等待低负载补数'],
+  ['PULLING_IBKR', 'none', '拉取 IBKR 数据中'],
+  ['PULLING_THETADATA', 'resources', '等待低负载补数'],
+  ['PULLING_THETADATA', 'none', '拉取 ThetaData 数据中'],
+  ['PULLING_BOTH', 'none', 'IBKR 与 ThetaData 补数中'],
+  ['SYNCING_CLOUD', 'none', '云端同步中'],
+  ['READY_FOR_COLAB', 'none', '等待启动 Colab'],
+  ['RUNNING_COLAB', 'none', '运行 Colab'],
+  ['COMPLETED', 'none', '已完成'],
+  ['BLOCKED', 'not_entitled', '已阻断'],
+  ['FAILED', 'retry_exhausted', '执行失败'],
+  ['CONFLICT', 'conflict', '任务冲突'],
+  ['CANCELLED', 'cancelled', '已取消'],
+  ['NEXT_STAGE', 'none', '未知阶段'],
+])(
+  'shows %s / %s as a safe read-only stage and never starts work',
+  async (phase, reason, label) => {
+    const task = driveEntry(
+      phase,
+      reason,
+      ['READY_FOR_COLAB', 'RUNNING_COLAB', 'COMPLETED'].includes(phase)
+        ? '6/6/0'
+        : '0/0/0',
+    );
+    if (phase === 'COMPLETED') task.progress.report = 'b'.repeat(64);
+    const { calls } = mount(() => Response.json({ items: [task] }));
+    const detail = within(
+      await screen.findByRole('article', { name: '任务详情' }),
+    );
+    expect(detail.getByText(label)).toBeVisible();
+    expect(
+      detail.getByRole('heading', { name: driveSpec.task_id }),
+    ).toBeVisible();
+    expect(detail.getByText('IBKR 标的').nextElementSibling).toHaveTextContent(
+      '3',
+    );
+    expect(
+      detail.getByText('ThetaData 期权根').nextElementSibling,
+    ).toHaveTextContent('2');
+    expect(detail.getByText(/2025-11-26 至 2025-11-28/)).toHaveTextContent(
+      '优先级 1000',
+    );
+    expect(detail.getByText(/CPU · 超时 600 秒/)).toBeVisible();
+    if (phase === 'BLOCKED')
+      expect(detail.getByText(/行情订阅未授权/)).toBeVisible();
+    if (phase === 'FAILED')
+      expect(detail.getByText(/补数重试已达上限/)).toBeVisible();
+    if (phase === 'COMPLETED')
+      expect(detail.getByText(task.progress.report)).toBeVisible();
+    if (task.progress.coverage === '0/0/0') {
+      expect(detail.getByText(/无法据此确认数据齐备/)).toBeVisible();
+      expect(detail.queryByRole('progressbar')).toBeNull();
+    }
+    expect(screen.queryByText(/NEXT_STAGE/)).toBeNull();
+    expect(
+      screen.queryByText(/已验收候选|验收报告|假设被否定|证据不足/),
+    ).toBeNull();
+    expect(calls.map((c) => [c.method, c.url])).toEqual([['GET', path]]);
+    expectReadOnly();
+  },
+);
+
+it('matches the shared projection digest, isolates option-only intake and shows exact cloud counts', async () => {
+  expect(driveEntry().plan.digest).toBe(
+    'd53fe41ff29beddd46364c2f6ba7b521d735b751e9b24bfc77c1cf5fae5defbc',
+  );
+  const spec = {
+    ...driveSpec,
+    symbol_count: 0,
+    allow_partial_symbols: true,
+    task_id: 'Only_Options',
+  };
+  const task = driveEntry(
+    'PULLING_THETADATA',
+    'partial_symbols',
+    '2/8/1',
+    spec,
+  );
+  const { calls } = mount(() => Response.json({ items: [task] }));
+  const detail = within(
+    await screen.findByRole('article', { name: '任务详情' }),
+  );
+  expect(detail.getByText('IBKR 标的').nextElementSibling).toHaveTextContent(
+    '0',
+  );
+  expect(detail.getByText('已排除标的').nextElementSibling).toHaveTextContent(
+    '1',
+  );
+  expect(
+    detail.getByText('允许排除部分标的').nextElementSibling,
+  ).toHaveTextContent('是');
+  expect(detail.getByText(/尚有 6 个分区待核验/)).toBeVisible();
+  const bar = detail.getByRole('progressbar', { name: '云端已核验分区' });
+  expect(bar).toHaveValue(2);
+  expect(bar).toHaveAttribute('max', '8');
+  fireEvent.click(detail.getByText('核对任务摘要'));
+  expect(
+    detail.getByText(
+      /正股和指数历史行情由 IBKR 提供，期权历史行情由 ThetaData/,
+    ),
+  ).toBeVisible();
+  expect(detail.getByText(/宏观数据由 Google Drive 单独维护/)).toBeVisible();
+  expect(detail.getByText(spec.manifest_sha256)).toBeVisible();
+  expect(detail.getByText(task.plan.digest)).toBeVisible();
+  expect(calls).toHaveLength(1);
+});
+
+it('distinguishes conflicting manifests and a historical plan of the same name through search, selection and refresh', async () => {
+  const task = driveEntry('PULLING_IBKR', 'none', '4/6/0');
+  const conflict = driveEntry('CONFLICT', 'conflict', '0/0/0', {
+    ...driveSpec,
+    manifest_sha256: 'b'.repeat(64),
+  });
+  const old = row({ ...spec, research_id: driveSpec.task_id });
+  let items = [task, conflict, old];
+  const { calls } = mount(() => Response.json({ items }));
+  await screen.findByRole('article', { name: '任务详情' });
+  const search = screen.getByLabelText('查找任务');
+  fireEvent.change(search, { target: { value: 'DEMO-ABC' } });
+  expect(
+    within(screen.getByLabelText('任务列表')).getAllByRole('button'),
+  ).toHaveLength(3);
+  fireEvent.click(screen.getByRole('button', { name: /任务冲突/ }));
+  expect(screen.getByText(/同名任务的清单摘要不同/)).toBeVisible();
+  items = [old, task, conflict];
+  await click('刷新列表');
+  await waitFor(() => expect(calls).toHaveLength(2));
+  expect(screen.getByRole('button', { name: /任务冲突/ })).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
+  fireEvent.click(screen.getByRole('button', { name: /v1/ }));
+  expect(screen.getByRole('article', { name: '计划详情' })).toBeVisible();
+  items = [task];
+  await click('刷新列表');
+  expect(await screen.findByText('所选任务已不在列表中')).toBeVisible();
+  expect(screen.queryByLabelText('任务详情')).toBeNull();
+  await click('查看全部任务');
+  expect(search).toHaveValue('');
+  expect(screen.getByRole('article', { name: '任务详情' })).toBeVisible();
+  fireEvent.change(search, { target: { value: 'nonexistent' } });
+  expect(screen.getByText('没有匹配的任务')).toBeVisible();
+  expectReadOnly();
+  await expect(readIndex([task, conflict, old])).resolves.toHaveLength(3);
+  await expect(readIndex([task, task])).rejects.toThrow();
+  await expect(
+    readIndex([
+      task,
+      driveEntry('DISCOVERED', 'none', '0/0/0', {
+        ...driveSpec,
+        task_id: 'other',
+      }),
+    ]),
+  ).rejects.toThrow();
+  await expect(readIndex(Array(65).fill(task))).rejects.toThrow();
+});
+
+it('marks expired declarations and stale active snapshots without inferring completion, failure or access', async () => {
+  const task = driveEntry('RUNNING_COLAB', 'none', '5/5/0', {
+    ...driveSpec,
+    expires_at: 1,
+  });
+  task.progress.synced_at -= 301;
+  const old = row({ ...spec, expires_at: 1 });
+  mount(() => Response.json({ items: [task, old] }));
+  const detail = within(
+    await screen.findByRole('article', { name: '任务详情' }),
+  );
+  expect(detail.getByText(/上次 · 运行 Colab/)).toBeVisible();
+  expect(detail.getByText(/声明已过期/)).toHaveTextContent(
+    '进度超过 5 分钟未更新',
+  );
+  expect(detail.queryByText('执行失败')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /v1/ }));
+  expect(screen.getByText(/声明已过期/)).toBeVisible();
+  expectReadOnly();
+});
+
+it('rejects forged Drive declarations, extra payloads, malformed dates and invalid source boundaries even at a matching digest', async () => {
+  for (const change of [
+    { task_id: '' },
+    { task_id: '_invalid' },
+    { task_id: 'du' + '1'.repeat(4) },
+    { task_id: 'U' + '0'.repeat(3) },
+    { task_id: '../unsafe' },
+    { task_id: 'x'.repeat(65) },
+    { manifest_sha256: '0'.repeat(63) },
+    { manifest_sha256: 'A'.repeat(64) },
+    { start_date: '2006-12-31' },
+    { end_date: '2101-01-01' },
+    { start_date: '2025-02-29' },
+    { start_date: '2025-12-01' },
+    { start_date: '2025-1-01' },
+    { frequency: '2m' },
+    { hardware: 'other' },
+    { timeout_seconds: 59 },
+    { timeout_seconds: 86401 },
+    { expires_at: 0 },
+    { expires_at: 2 ** 40 + 1 },
+    { option_count: 1.5 },
+    { option_count: 501 },
+    { symbol_count: -1 },
+    { symbol_count: 501 },
+    { symbol_count: 0, option_count: 0 },
+    { allow_partial_symbols: 1 },
+    { payload: 'private' },
+    { schema: 'future' },
+  ]) {
+    const source = { ...driveSpec, ...change };
+    const task = driveEntry();
+    await expect(
+      readIndex([
+        {
+          ...task,
+          plan: {
+            ...task.plan,
+            research_id: source.task_id,
+            ...projection(source),
+          },
+        },
+      ]),
+    ).rejects.toThrow();
+  }
+  const task = driveEntry();
+  for (const canonical of [
+    task.plan.canonical.replace('{', '{"task_id":"duplicate",'),
+    task.plan.canonical.replace(
+      '"option_count":2',
+      '"option_count":2.00000000000000001',
+    ),
+    ' ' + task.plan.canonical,
+    JSON.stringify(Object.fromEntries(Object.entries(driveSpec).reverse())),
+  ]) {
+    const digest = createHash('sha256').update(canonical).digest('hex');
+    await expect(
+      readIndex([{ ...task, plan: { ...task.plan, canonical, digest } }]),
+    ).rejects.toThrow();
+  }
+});
+
+it('accepts inclusive Drive limits, null findings and neutral future phases without retaining arbitrary phase text', async () => {
+  const task = driveEntry('FUTURE_PHASE', 'none', '100000/100000/1000', {
+    ...driveSpec,
+    symbol_count: 500,
+    option_count: 500,
+    start_date: '2007-01-01',
+    end_date: '2100-12-31',
+    timeout_seconds: 86400,
+    frequency: '1d',
+    hardware: 'H100',
+    allow_partial_symbols: true,
+    task_id: 'z'.repeat(64),
+    expires_at: 2 ** 40,
+  });
+  const [verified] = await readIndex([
+    {
+      ...task,
+      progress: {
+        ...task.progress,
+        finding: null,
+        event_finding: null,
+        event_gaps: null,
+      },
+    },
+  ]);
+  expect(verified.kind).toBe('drive');
+  expect(verified.progress).toMatchObject({
+    status: 'UNKNOWN',
+    verified: 100000,
+    required: 100000,
+    excluded: 1000,
+  });
+  expect(JSON.stringify(verified)).not.toContain('FUTURE_PHASE');
+});
+
+it('rejects unsafe statuses, invalid progress, duplicate revisions and private fields in Drive transport', async () => {
+  const task = driveEntry();
+  for (const change of [
+    { digest: 'b'.repeat(64) },
+    { research_id: 'other' },
+    { version: 2 },
+    { rounds: 2 },
+    { max_attempts: 0 },
+    { raw: 'sensitive' },
+  ])
+    await expect(
+      readIndex([{ ...task, plan: { ...task.plan, ...change } }]),
+    ).rejects.toThrow();
+  for (const change of [
+    { priority: 1001 },
+    { priority: -1 },
+    { revision: 1, actions: [{ action: 'pause' }] },
+    { attempt_limit: 0 },
+    { state: 'RUNNING_COLAB' },
+    { progress: null },
+    { location: 'sensitive' },
+  ])
+    await expect(readIndex([{ ...task, ...change }])).rejects.toThrow();
+  for (const status of [
+    '',
+    '_BAD',
+    'with space',
+    'BAD/STATUS',
+    'A'.repeat(33),
+    'toString',
+  ]) {
+    await expect(
+      readIndex([
+        { ...task, state: status, progress: { ...task.progress, status } },
+      ]),
+    ).rejects.toThrow();
+  }
+  for (const change of [
+    { status: 'COMPLETED' },
+    { reason: 'sensitive' },
+    { synced_at: 0 },
+    { synced_at: Math.floor(Date.now() / 1000) + 600 },
+    { revision: 1 },
+    { report: 'bad' },
+    { attempts: 2 },
+    { failures: 2 },
+    { conflicts: 2 },
+    { duplicates: 1 },
+    { accepted: [1] },
+    { pending: [2] },
+    { sessions: [{}] },
+    { permission: 'generated' },
+    { verdict: 'rejected' },
+    { resource_trend: 'stable' },
+    { paper: 'matched' },
+    { finding: {} },
+    { event_finding: {} },
+    { event_gaps: {} },
+    { payload: 'sensitive' },
+    ...[
+      '1/0/0',
+      '-1/2/0',
+      '1/02/0',
+      '1/2/00',
+      '1/2',
+      '1/2/0/1',
+      '0/1/6',
+      '0/100001/0',
+      '1/2/0.0',
+      '1/2/0\n',
+    ].map((coverage) => ({ coverage })),
+  ])
+    await expect(
+      readIndex([{ ...task, progress: { ...task.progress, ...change } }]),
+    ).rejects.toThrow();
+});
+
+it('blocks injected Drive fields and untrusted details before any private rendering', async () => {
+  const task = driveEntry();
+  mount(() =>
+    Response.json({
+      items: [{ ...task, progress: { ...task.progress, reason: 'sensitive' } }],
+    }),
+  );
+  await screen.findByText(/已停止展示/);
+  expect(screen.queryByText(/sensitive/)).toBeNull();
+  expect(screen.queryByText(driveSpec.task_id)).toBeNull();
+  expectReadOnly();
+});
+
+it.each(['READY_FOR_COLAB', 'RUNNING_COLAB', 'COMPLETED'])(
+  'refuses a %s projection without complete, nonempty cloud verification',
+  async (state) => {
+    for (const coverage of ['0/0/0', '0/1/0', '1/2/0']) {
+      await expect(
+        readIndex([driveEntry(state, 'none', coverage)]),
+      ).rejects.toThrow();
+    }
+    await expect(
+      readIndex([driveEntry(state, 'none', '1/1/0')]),
+    ).resolves.toHaveLength(1);
+  },
+);
+
+it.each([375, 1280])(
+  'keeps the selected identity, long digest and read-only interface at %i px when polling reorders results',
+  async (width) => {
+    vi.stubGlobal('innerWidth', width);
+    const title = 'demo_' + 'X'.repeat(59);
+    const task = driveEntry('PULLING_BOTH', 'none', '5/8/0', {
+      ...driveSpec,
+      task_id: title,
+    });
+    const other = driveEntry('DISCOVERED', 'none', '0/0/0', {
+      ...driveSpec,
+      manifest_sha256: 'e'.repeat(64),
+    });
+    let items = [task, other];
+    const { client, calls } = mount(() => Response.json({ items }));
+    const detail = within(
+      await screen.findByRole('article', { name: '任务详情' }),
+    );
+    expect(detail.getByRole('heading', { name: title })).toBeVisible();
+    fireEvent.click(detail.getByText('核对任务摘要'));
+    expect(detail.getByText(task.plan.digest)).toBeVisible();
+    items = [other, task];
+    await act(async () => {
+      await client.invalidateQueries({
+        queryKey: ['research', 'web', 'studies'],
+      });
+    });
+    const list = within(screen.getByLabelText('任务列表'));
+    await waitFor(() =>
+      expect(list.getAllByRole('button')[0]).toHaveTextContent(
+        other.plan.research_id,
+      ),
+    );
+    expect(list.getAllByRole('button')[1]).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+    expect(detail.getByText(task.plan.digest)).toBeVisible();
+    expectReadOnly();
+    expect(calls.map((c) => c.method)).toEqual(['GET', 'GET']);
+  },
+);
+
+it('separates matrix history from Drive progress and daily results without caching unsupported evidence', async () => {
+  const historical = matrixEntry();
+  const task = driveEntry('PULLING_THETADATA', 'none', '2/6/0');
+  const matrix = {
+    ...historical,
+    progress: {
+      revision: 0,
+      matrix_finding: { primary_metric_value: 'sensitive-metric' },
+    },
+  };
+  const { client, calls } = mount(() =>
+    Response.json({ items: [matrix, task, finished()] }),
+  );
+  const detail = within(
+    await screen.findByRole('article', { name: '任务详情' }),
+  );
+  expect(detail.getByText('拉取 ThetaData 数据中')).toBeVisible();
+  expect(screen.getByText(/有 1 条 research.v4 历史记录/)).toBeVisible();
+  expect(
+    screen.getByText('已完成', { selector: 'dt' }).nextElementSibling,
+  ).toHaveTextContent('1');
+  expect(
+    within(screen.getByLabelText('任务列表')).getAllByRole('button'),
+  ).toHaveLength(2);
+  const cached = client.getQueryData<unknown[]>(['research', 'web', 'studies']);
+  expect(cached?.[0]).toEqual({ kind: 'matrix' });
+  expect(JSON.stringify(cached)).not.toContain(historical.plan.request_id);
+  expect(screen.queryByText(/sensitive-metric|synthetic-matrix/)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /simulation · v1/ }));
+  expect(await screen.findByText(precise)).toBeVisible();
+  expect(calls.map((c) => c.method)).toEqual(['GET']);
+  expectReadOnly();
+});
+
+it('labels a matrix-only response without staging a report or implying an empty queue', async () => {
+  mount(() => Response.json({ items: [matrixEntry()] }));
+  expect(
+    await screen.findByText(/更新客户端后核对矩阵进度和报告/),
+  ).toBeVisible();
+  expect(screen.queryByText('暂无研究任务')).toBeNull();
+  expect(screen.queryByRole('article')).toBeNull();
+  expect(screen.queryByRole('progressbar')).toBeNull();
+  expectReadOnly();
+});
+
+it('keeps canonical size, identity and audit verification separate for the matrix notice', async () => {
+  const entry = matrixEntry();
+  const plan = entry.plan;
+  const replace = (canonical: string) => ({
+    ...entry,
+    plan: {
+      ...plan,
+      canonical,
+      digest: createHash('sha256').update(canonical).digest('hex'),
+    },
+  });
+  const doc = JSON.parse(plan.canonical);
+  doc.search_space.param_grid = Object.fromEntries(
+    Array.from({ length: 24 }, (_, i) => [
+      'parameter' + String(i).padStart(2, '0'),
+      Array.from({ length: 10 }, (_, j) => '7'.repeat(75) + j),
+    ]),
+  );
+  const large = JSON.stringify(doc);
+  expect(large.length).toBeGreaterThan(16 * 1024);
+  expect(await readIndex([replace(large)])).toEqual([{ kind: 'matrix' }]);
+  const sibling = row({
+    ...spec,
+    research_id: plan.research_id,
+    version: plan.version,
+  });
+  await expect(readIndex([entry, sibling])).rejects.toThrow();
+  for (const invalid of [
+    { ...entry, priority: 0 },
+    { ...entry, attempt_limit: 0 },
+    { ...entry, lifecycle_stage: 'draft' },
+    { ...entry, progress: { revision: 1 } },
+    { ...entry, progress: { revision: 0, finding: {} } },
+    ...[
+      { digest: 'e'.repeat(64) },
+      { schema_version: 'research.v3' },
+      { request_id: 'changed' },
+      { task_type: 'deep_learning_factor' },
+      { lifecycle_stage: 'unsafe' },
+      { version: 2 },
+      { research_id: 'other' },
+      { rounds: 2 },
+      { max_attempts: 1 },
+    ].map((fields) => ({ ...entry, plan: { ...plan, ...fields } })),
+    replace(
+      plan.canonical.replace('synthetic_matrix_request', 'unsafe/request'),
+    ),
+    replace(plan.canonical.replace('synthetic-matrix', 'bad id')),
+    replace(
+      plan.canonical.replace(
+        '8,"max_compute_units"',
+        '8.0,"max_compute_units"',
+      ),
+    ),
+    replace(
+      plan.canonical.replace('{"expires_at"', '{"priority":1,"expires_at"'),
+    ),
+    replace(
+      plan.canonical.replace('synthetic_matrix_request', 'a'.repeat(65536)),
+    ),
+    replace(JSON.stringify({ ...doc, unexpected: true })),
+    replace(' ' + plan.canonical),
+    { ...sibling, plan: { ...sibling.plan, schema_version: 'research.v4' } },
+    { ...finished(), progress: { ...finished().progress, matrix_finding: {} } },
+    { ...driveEntry(), lifecycle_stage: 'registered' },
+  ])
+    await expect(readIndex([invalid])).rejects.toThrow();
+});
+
+it('reads exact-decimal matrix history with string references and isolates unsupported mixed revisions', async () => {
+  const historical = matrixEntry();
+  const doc = JSON.parse(historical.plan.canonical);
+  const entry = () => {
+    const canonical = JSON.stringify(doc);
+    return {
+      ...historical,
+      plan: {
+        ...historical.plan,
+        canonical,
+        digest: createHash('sha256').update(canonical).digest('hex'),
+      },
+    };
+  };
+  doc.universe_ref.version = '1.0.0';
+  expect(await readIndex([entry()])).toEqual([{ kind: 'matrix' }]);
+  doc.dataset_refs[0].version = '1.0.0';
+  expect(await readIndex([entry()])).toMatchObject([
+    { kind: 'history', plan: { spec: { schema: 'research.v4' } } },
+  ]);
+  doc.matrix_mode.verification_policy.abs_tol = '0.01';
+  await expect(readIndex([entry()])).rejects.toThrow();
 });

@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   formatObjectRefShort,
@@ -23,7 +22,6 @@ import {
   v4VerificationModes,
   v4DegradationReasons,
   specBatchSize,
-  specExpiresAt,
   specTrials,
   trendNames,
   utc,
@@ -31,61 +29,30 @@ import {
   type MatrixFindingView,
   type StudyRow,
   type AnyStudySpec,
-  type StudyUpdate,
   type StudyProgress,
 } from '../../domain/research/studies';
 
-function labelMapFor(spec?: AnyStudySpec): Record<string, string> {
-  if (!spec) return allFields;
-  if (spec.schema === 'research.v4') return v4Fields;
-  if (spec.schema === 'research.v3') return eventStudyFields;
-  return allFields;
-}
-
-export function Fields({
-  spec,
-  previous,
-}: {
-  spec: AnyStudySpec;
-  previous?: AnyStudySpec;
-}) {
-  const labels = labelMapFor(spec);
-  const priorLabels = labelMapFor(previous);
-  const candidateKeys =
-    spec.schema === 'research.v4' || previous?.schema === 'research.v4'
-      ? (Object.keys({ ...allFields, ...v4Fields }) as (
-          | keyof typeof allFields
-          | keyof typeof v4Fields
-        )[])
-      : (Object.keys(allFields) as (keyof typeof allFields)[]);
-  const keys = candidateKeys.filter(
-    (k) => Object.hasOwn(spec, k) || (previous && Object.hasOwn(previous, k)),
-  );
+function Fields({ spec }: { spec: AnyStudySpec }) {
+  const labels =
+    spec.schema === 'research.v4'
+      ? v4Fields
+      : spec.schema === 'research.v3'
+        ? eventStudyFields
+        : allFields;
+  const keys = Object.keys(labels) as (
+    | keyof typeof allFields
+    | keyof typeof v4Fields
+  )[];
   return (
     <dl className="study-spec">
-      {keys.map((k) => {
-        const value = fieldText(spec, k);
-        const before = previous ? fieldText(previous, k) : null;
-        const differentUnit = priorLabels[k] !== labels[k];
-        const changed = before !== null && (before !== value || differentUnit);
-        return (
-          <div key={k} data-changed={changed || undefined}>
-            <dt>{labels[k] ?? k}</dt>
-            <dd>
-              {changed && (
-                <>
-                  <del>
-                    {differentUnit && (priorLabels[k] ?? k) + ' '}
-                    {before}
-                  </del>{' '}
-                  →{' '}
-                </>
-              )}
-              <span>{value}</span>
-            </dd>
+      {keys
+        .filter((k) => Object.hasOwn(spec, k))
+        .map((k) => (
+          <div key={k}>
+            <dt>{(labels as Record<string, string>)[k]}</dt>
+            <dd>{fieldText(spec, k)}</dd>
           </div>
-        );
-      })}
+        ))}
     </dl>
   );
 }
@@ -222,6 +189,11 @@ export function Evidence({ row }: { row: StudyRow }) {
       : spec.lookbacks;
   return (
     <>
+      {cancelled && (
+        <p className="study-callout">
+          此版本已取消，仅保留原声明、控制历史和停止诊断。
+        </p>
+      )}
       {spec.schema === 'research.v4' && (
         <section className="study-block" aria-label="矩阵与 GPU 策略配置">
           <h4>矩阵与 GPU 配置 · {v4TaskTypes[spec.task_type]}</h4>
@@ -438,177 +410,5 @@ export function Evidence({ row }: { row: StudyRow }) {
         </ol>
       </details>
     </>
-  );
-}
-
-export function Controls({
-  row,
-  disabled,
-  restricted,
-  submit,
-}: {
-  row: StudyRow;
-  disabled: boolean;
-  restricted?: boolean;
-  submit: (action: StudyUpdate) => void;
-}) {
-  const [confirm, setConfirm] = useState<StudyUpdate | null>(null);
-  const [limit, setLimit] = useState('');
-  const [priority, setPriority] = useState(String(row.priority));
-  const expired = specExpiresAt(row.plan.spec) * 1000 <= Date.now();
-  const terminal = row.state === 'cancelled';
-  const stopOnly = row.revision === 127;
-  const pause = row.state === 'active';
-  function stage(action: StudyUpdate['action'], value = 0) {
-    setConfirm({
-      action,
-      value,
-      digest: row.plan.digest,
-      expected_revision: row.revision,
-    });
-  }
-  if (terminal)
-    return (
-      <p className="study-callout">
-        此版本已取消，不能恢复。
-        {row.plan.spec.schema === 'research.v3'
-          ? '请先核准新版本的研究卡，再从研究卡预填计划。'
-          : '可复制为新版本并重新验证。'}
-      </p>
-    );
-  return (
-    <section className="study-block" aria-label="控制计划">
-      <div className="study-heading">
-        <h4>控制计划</h4>
-        <span>修订 {row.revision}</span>
-      </div>
-      <p className="study-small">
-        控制经同步送达。离线尝试可能在下一安全点或租约截止后停止。
-      </p>
-      {expired && (
-        <p className="study-callout" data-warn>
-          版本已过期，不能恢复或调整优先级。
-        </p>
-      )}
-      {stopOnly && <p>最后一条控制记录仅供取消。</p>}
-      <fieldset disabled={disabled || !!confirm} className="study-settings">
-        <div className="study-buttons">
-          <button
-            type="button"
-            disabled={stopOnly || (!pause && (expired || restricted))}
-            onClick={() => stage(pause ? 'pause' : 'resume')}
-          >
-            {pause ? '暂停计划' : '恢复计划'}
-          </button>
-          <button
-            type="button"
-            className="study-danger"
-            onClick={() => stage('cancel')}
-          >
-            取消计划
-          </button>
-        </div>
-        {!stopOnly && (
-          <>
-            <label>
-              当前优先级 {row.priority}
-              <select
-                aria-label="新优先级"
-                value={priority}
-                disabled={expired || restricted}
-                onChange={(e) => setPriority(e.target.value)}
-              >
-                {Array.from({ length: 10 }, (_, n) => (
-                  <option key={n}>{n}</option>
-                ))}
-              </select>
-            </label>
-            <button
-              type="button"
-              disabled={
-                expired || restricted || Number(priority) === row.priority
-              }
-              onClick={() => stage('priority', Number(priority))}
-            >
-              调整优先级
-            </button>
-            <label>
-              尝试上限 {row.attempt_limit}
-              <input
-                type="text"
-                inputMode="numeric"
-                maxLength={2}
-                disabled={row.attempt_limit === 0}
-                aria-label="新的总尝试上限"
-                placeholder={row.attempt_limit ? '仅可下调' : '已降至零'}
-                value={limit}
-                onChange={(e) => setLimit(e.target.value)}
-              />
-            </label>
-            <button
-              type="button"
-              disabled={
-                !/^(0|[1-9]\d?)$/.test(limit) ||
-                Number(limit) >= row.attempt_limit
-              }
-              onClick={() => stage('lower_budget', Number(limit))}
-            >
-              收紧预算
-            </button>
-          </>
-        )}
-      </fieldset>
-      {confirm && (
-        <div
-          className="study-callout"
-          data-warn
-          role="group"
-          aria-label="确认控制"
-        >
-          <p>
-            {row.plan.spec.research_id} · v{row.plan.spec.version} · 修订{' '}
-            {row.revision}
-          </p>
-          <p>
-            {confirm.action === 'cancel'
-              ? '取消后不可恢复，历史证据将保留。'
-              : confirm.action === 'lower_budget'
-                ? '总尝试上限将降至 ' +
-                  confirm.value +
-                  '，不能调回。已用尝试不会清零。'
-                : confirm.action === 'priority'
-                  ? '优先级将改为 ' + confirm.value + '，不会放宽本机资源限制。'
-                  : confirm.action === 'resume'
-                    ? '恢复后仅允许符合授权和预算的节点继续。'
-                    : '暂停后已完成的证据会保留。'}
-          </p>
-          <div className="study-buttons">
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={() => setConfirm(null)}
-            >
-              返回
-            </button>
-            <button
-              type="button"
-              className="submit-backtest"
-              disabled={
-                disabled ||
-                ((confirm.action === 'resume' ||
-                  confirm.action === 'priority') &&
-                  (restricted || expired))
-              }
-              onClick={() => {
-                setConfirm(null);
-                submit(confirm);
-              }}
-            >
-              确认{actionNames[confirm.action]}
-            </button>
-          </div>
-        </div>
-      )}
-    </section>
   );
 }

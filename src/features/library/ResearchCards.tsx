@@ -3,7 +3,7 @@ import type {
   LibraryCard,
   ResearchLibrary,
 } from '../../api/generated/types.gen';
-import { reference, unavailable } from '../../api/studyCards';
+import { reference } from '../../api/studyCards';
 import { useStudyLink } from '../../hooks/useStudyLink';
 import {
   isTemplate,
@@ -101,8 +101,6 @@ export function ResearchCard({
 }) {
   const { follow } = useStudyLink();
   const card = reference(c);
-  const simulation = unavailable(library, c, true),
-    actual = unavailable(library, c, false);
   const names = [...library.documents, ...library.tables];
   const status =
     c.status === 'historical'
@@ -196,34 +194,11 @@ export function ResearchCard({
       </details>
       <p className="lib-note">
         历史记录与合成模拟均不能证明独立复算或人工审核通过。
-        {!library.stale_reason &&
-          (actual || '真实研究仍需另行批准、编译输入快照。')}
-        {!library.stale_reason && simulation !== actual && simulation}
       </p>
       <div className="lib-links">
-        <button
-          type="button"
-          onClick={() => follow({ page: 'plan', card, mode: 'open' })}
-        >
+        <button type="button" onClick={() => follow({ page: 'plan', card })}>
           查看关联计划与报告
         </button>
-        {!simulation && (
-          <button
-            type="button"
-            onClick={() => follow({ page: 'plan', card, mode: 'simulation' })}
-          >
-            预填合成模拟
-          </button>
-        )}
-        {!actual && (
-          <button
-            className="lib-primary"
-            type="button"
-            onClick={() => follow({ page: 'plan', card, mode: 'snapshot' })}
-          >
-            预填真实研究计划
-          </button>
-        )}
       </div>
     </section>
   );

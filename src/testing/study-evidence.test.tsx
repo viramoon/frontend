@@ -22,12 +22,14 @@ import { InvalidStudyResponse, studiesWeb } from '../api/studiesWeb';
 import { readLibrary } from '../api/libraryWeb';
 import {
   reading,
+  daily,
+  eventStudy,
+  projection,
   literalTable,
   observation,
   marker,
   pairedRate,
 } from './studyFixture';
-import { freshExample } from '../domain/research/studies';
 import { libraryKey } from '../hooks/useResearchLibrary';
 
 const plans = '/api/v1/research/plans';
@@ -50,24 +52,12 @@ const visit = (path: string) =>
   act(async () => {
     await navigate(path);
   });
-const daily = { ...freshExample([], 0), expires_at: 4102444800 };
 const card = reading().cards[0];
-const spec = {
-  ...daily,
-  ...card.study_scope,
-  research_id: card.research_id,
-  version: card.version,
-  card_digest: card.card_digest,
-  schema: 'research.v3',
-  template: card.template,
-  as_of_ns: card.as_of_ns,
-  cost_bps: card.cost_bps,
-};
-function preview(s: Record<string, unknown>) {
-  const canonical = JSON.stringify(s, Object.keys(s).sort());
+const spec = eventStudy();
+const planWrites: string[] = [];
+function planSummary(s: Record<string, unknown>) {
   return {
-    canonical,
-    digest: createHash('sha256').update(canonical).digest('hex'),
+    ...projection(s),
     rounds: 2,
     max_attempts: 6,
     research_id: s.research_id,
@@ -76,7 +66,7 @@ function preview(s: Record<string, unknown>) {
 }
 function entry(s: Record<string, unknown> = spec, progress?: unknown) {
   return {
-    plan: preview(s),
+    plan: planSummary(s),
     actions: [],
     attempt_limit: 6,
     revision: 0,
@@ -127,8 +117,6 @@ function mount(path = library) {
     read: (): Response | Promise<Response> => Response.json(reading()),
     items: [] as unknown[],
     factors: [] as unknown[],
-    sent: [] as string[],
-    previews: [] as string[],
     deletes: [] as Request[],
   };
   vi.stubGlobal('fetch', async (req: Request) => {
@@ -161,20 +149,10 @@ function mount(path = library) {
       return Response.json({ schema_version: 1, items: state.factors });
     if (url.pathname === '/api/v1/factors/synthetic-factor/evaluations')
       return Response.json({ schema_version: 1, items: [] });
+    if (url.pathname.startsWith(plans) && req.method !== 'GET')
+      planWrites.push(req.method + ' ' + url.pathname);
     if (url.pathname === plans && req.method === 'GET')
       return Response.json({ items: state.items });
-    if (req.method === 'POST') {
-      const { content } = await req.clone().json();
-      if (url.pathname === plans + '/preview') {
-        state.previews.push(content);
-        return Response.json(preview(JSON.parse(content)));
-      }
-      if (url.pathname === plans) {
-        state.sent.push(content);
-        state.items = [entry(JSON.parse(content))];
-        return Response.json(state.items[0]);
-      }
-    }
     return new Response(null, { status: 404 });
   });
   render(
@@ -202,6 +180,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   sessionStorage.clear();
   localStorage.clear();
+  expect(planWrites.splice(0)).toEqual([]);
 });
 
 it('opens the historical backtest on demand and restores the configured view on back', async () => {
@@ -925,38 +904,28 @@ it('keeps a failed or unconfirmed sign-out locked across routes and clears pendi
   expect(sessionStorage.length).toBe(0);
   expect(client.getQueryData(libraryKey)).toBeUndefined();
 });
-it('retires a checked v3 preview when data rights change, preserving the separate stop controls', async () => {
+it('clears the linked v3 source after losing data rights while independently retaining the read-only plan', async () => {
   const state = mount();
-  await screen.findByText('预填真实研究计划');
-  click('预填真实研究计划');
-  await screen.findByLabelText('快照摘要');
-  change('快照摘要', 'd'.repeat(64));
-  click('校验并预览');
-  await screen.findByText('确认登记此版本');
-  expect(button('确认登记此版本')).toBeDisabled();
-  fireEvent.click(screen.getByRole('checkbox', { name: /本人已核对/ }));
-  change('随机种子', '32');
-  expect(screen.queryByText('确认登记此版本')).toBeNull();
-  click('校验并预览');
-  await screen.findByText('确认登记此版本');
-  fireEvent.click(screen.getByRole('checkbox', { name: /本人已核对/ }));
-  state.read = () =>
-    Response.json({ ...reading(), cards: [{ ...card, study_ready: false }] });
-  click('确认登记此版本');
-  await screen.findByText(/原表派生许可不足/);
-  expect(state.sent).toEqual([]);
-  expect(screen.queryByText('确认登记此版本')).toBeNull();
   state.items = [entry({ ...spec, snapshot: 'd'.repeat(64) })];
+  await screen.findByText('查看关联计划与报告');
+  expect(screen.queryByText(/预填/)).toBeNull();
+  click('查看关联计划与报告');
+  await screen.findByRole('article', { name: '计划详情' });
+  await screen.findByText('合成假设是否成立');
+  expect(screen.queryByLabelText('快照摘要')).toBeNull();
+  expect(screen.queryByText('确认登记此版本')).toBeNull();
   state.read = () => new Response(null, { status: 503 });
-  await visit(library);
-  await visit(route);
-  await screen.findByText('取消计划');
-  expect(button('暂停计划')).toBeEnabled();
-  expect(screen.getByLabelText('新优先级')).toBeDisabled();
-  expect(button('取消计划')).toBeEnabled();
+  click('刷新列表');
+  await screen.findByText(/同版研究卡不可读/);
   expect(screen.queryByText('合成假设是否成立')).toBeNull();
+  expect(screen.queryByLabelText('计划详情')).toBeNull();
+  click('查看全部任务');
+  await screen.findByText(/同版原件不可读/);
+  expect(screen.getByText('版本证据与规范内容')).toBeVisible();
+  expect(screen.queryByText(/暂停计划|恢复计划|取消计划|收紧预算/)).toBeNull();
+  expect(screen.queryByLabelText('新优先级')).toBeNull();
 });
-it('requires an explicit compatible baseline on an old unmapped card, and reuses the exact approved original', async () => {
+it('keeps old unmapped card evidence read-only and refuses to replace it with a different version', async () => {
   const state = mount();
   const old = Object.fromEntries(
     Object.entries(card).filter(([k]) => !k.startsWith('study_')),
@@ -966,26 +935,18 @@ it('requires an explicit compatible baseline on an old unmapped card, and reuses
       ...reading(),
       cards: [{ ...old, status: 'awaiting_data', data_gaps: ['缺少报价'] }],
     });
-  await screen.findByText('预填合成模拟');
-  expect(screen.queryByText('预填真实研究计划')).toBeNull();
-  click('预填合成模拟');
-  await screen.findByLabelText('合成配对基准');
-  expect(screen.getByLabelText('合成配对基准')).toHaveValue('');
-  change('合成配对基准', 'equal-width-v1');
-  click('校验并预览');
-  await screen.findByText('确认登记此版本');
-  const original = state.previews[0];
-  expect(Object.keys(JSON.parse(original))).toHaveLength(30);
-  expect(JSON.parse(original)).toMatchObject({
-    as_of_ns: card.as_of_ns,
-    cost_bps: '0.0500',
-    baseline: 'equal-width-v1',
-  });
-  expect(original).not.toContain('合成假设');
-  fireEvent.click(screen.getByRole('checkbox', { name: /本人已核对/ }));
-  click('确认登记此版本');
-  await screen.findByText(/已按摘要回读/);
-  expect(state.sent).toEqual([original]);
+  state.items = [entry()];
+  await screen.findByText('查看关联计划与报告');
+  expect(screen.queryByText(/预填/)).toBeNull();
+  click('查看关联计划与报告');
+  await screen.findByRole('article', { name: '计划详情' });
+  expect(screen.queryByLabelText('合成配对基准')).toBeNull();
+  fireEvent.click(screen.getByText('版本证据与规范内容'));
+  expect(Object.keys(JSON.parse(entry().plan.canonical))).toHaveLength(30);
+  expect(screen.getByText(spec.as_of_ns)).toBeVisible();
+  expect(screen.getByText('0.0500')).toBeVisible();
+  expect(screen.getByText('equal-width-v1')).toBeVisible();
+  expect(screen.getByText(entry().plan.canonical)).toBeVisible();
   state.read = () =>
     Response.json({
       ...reading(),
@@ -997,8 +958,15 @@ it('requires an explicit compatible baseline on an old unmapped card, and reuses
 });
 
 const readIndex = async (items: unknown[]) => {
-  vi.stubGlobal('fetch', async () => Response.json({ items }));
-  return studiesWeb.list(new AbortController().signal);
+  vi.stubGlobal('fetch', async (request: Request) => {
+    expect(request.method).toBe('GET');
+    expect(new URL(request.url).pathname).toBe(plans);
+    return Response.json({ items });
+  });
+  const result = await studiesWeb.list(new AbortController().signal);
+  if (!result.every((row) => row.kind === 'history'))
+    throw new Error('Expected historical study');
+  return result;
 };
 it('agrees with the Finance reference digest and all seven templates, including paired first releases', async () => {
   const shared = {
@@ -1058,26 +1026,23 @@ it('agrees with the Finance reference digest and all seven templates, including 
       readIndex([entry({ ...shared, ...change })]),
     ).rejects.toThrow();
 });
-it('separates UTC decision dates, event nanoseconds and rolling pairs in v3 drafts and previews', async () => {
-  mount();
-  await screen.findByText('预填合成模拟');
-  click('预填合成模拟');
-  const editor = within(
-    await screen.findByRole('region', { name: '计划编辑' }),
-  );
-  expect(editor.getByLabelText('训练期（UTC 决策日期数）')).toHaveValue(60);
-  expect(editor.getByLabelText('验证期（UTC 决策日期数）')).toHaveValue(30);
-  expect(editor.getByLabelText(/候选滚动窗口（有效配对数/)).toHaveValue(
-    '2, 5, 10',
-  );
-  expect(editor.getByText(/同一日期只计一次/)).toHaveTextContent(
-    '有效且不重叠的配对',
-  );
-  expect(editor.queryByText(/交易日/)).toBeNull();
-  click('校验并预览');
+it('separates UTC decision dates, event nanoseconds and rolling pairs in historical v3 evidence', async () => {
+  const state = mount(route);
+  state.items = [entry()];
   const result = within(
-    await screen.findByRole('region', { name: '已校验的预览' }),
+    await screen.findByRole('article', { name: '计划详情' }),
   );
+  fireEvent.click(result.getByText('版本证据与规范内容'));
+  expect(result.queryByRole('textbox')).toBeNull();
+  expect(
+    result.getByText('训练期（UTC 决策日期数）').nextElementSibling,
+  ).toHaveTextContent('60');
+  expect(
+    result.getByText('验证期（UTC 决策日期数）').nextElementSibling,
+  ).toHaveTextContent('30');
+  expect(
+    result.getByText('候选滚动窗口（有效配对数）').nextElementSibling,
+  ).toHaveTextContent('2、5、10');
   for (const label of [
     'research.v3',
     '训练期（UTC 决策日期数）',
@@ -1302,24 +1267,17 @@ it('keeps exact rates and costs from a mapped card to the report, then retires i
   mapped.study_scope.baseline = intraday.baseline;
   mapped.study_scope.category = intraday.category;
   state.read = () => Response.json(data);
-  await screen.findByText('预填真实研究计划');
-  click('预填真实研究计划');
-  const cost = await screen.findByLabelText('成本（基点）');
-  expect(cost).toHaveValue(intraday.cost_bps);
-  expect(cost).toHaveAttribute('readonly');
-  change('快照摘要', intraday.snapshot);
-  click('校验并预览');
-  const preview = await screen.findByRole('region', { name: '已校验的预览' });
-  expect(within(preview).getByText(intraday.cost_bps)).toBeVisible();
-  expect(JSON.parse(state.previews[0])).toEqual({
-    ...intraday,
-    expires_at: expect.any(Number),
-  });
-  fireEvent.click(screen.getByRole('checkbox', { name: /本人已核对/ }));
-  click('确认登记此版本');
-  await screen.findByText(/已按摘要回读/);
-  expect(state.sent).toEqual([state.previews[0]]);
-  const plan = JSON.parse(state.sent[0]);
+  const plan = intraday;
+  state.items = [entry(plan)];
+  await screen.findByText('查看关联计划与报告');
+  expect(screen.getByText(intraday.cost_bps)).toBeVisible();
+  expect(screen.queryByText(/预填/)).toBeNull();
+  click('查看关联计划与报告');
+  await screen.findByRole('article', { name: '计划详情' });
+  fireEvent.click(screen.getByText('版本证据与规范内容'));
+  expect(screen.getByText(intraday.cost_bps)).toBeVisible();
+  expect(screen.getByText(intraday.snapshot)).toBeVisible();
+  expect(screen.queryByText('确认登记此版本')).toBeNull();
 
   // Entry 10000, exits 10200, 10800, 10200. Signals -1, +1, -1 against
   // opposite baselines give two tied windows despite the positive mean.
@@ -1379,7 +1337,7 @@ it('keeps exact rates and costs from a mapped card to the report, then retires i
   expect(screen.queryByText(complete.report)).toBeNull();
   expect(screen.queryByText(event_finding.mean_net_return)).toBeNull();
   expect(screen.getByText(row.plan.digest)).toBeInTheDocument();
-  expect(state.sent).toHaveLength(1);
+  expect(planWrites).toEqual([]);
 });
 
 it.each(['validation', 'holdout'])(
@@ -1517,7 +1475,7 @@ it('keeps verified stops and unrelated plans when projections contradict control
   }
 });
 it.each([daily, spec])(
-  'explains the next permitted action for a cancelled $schema plan',
+  'keeps a cancelled $schema plan read-only and never offers to copy it',
   async (s) => {
     const state = mount(route);
     state.items = [
@@ -1532,14 +1490,10 @@ it.each([daily, spec])(
     ];
     const note = await screen.findByText(/此版本已取消/);
     expect(screen.queryByRole('button', { name: '恢复计划' })).toBeNull();
-    if (s.schema === 'research.v3') {
-      expect(note).toHaveTextContent('核准新版本的研究卡');
-      expect(note).not.toHaveTextContent('可复制');
-      expect(screen.queryByText('以此版新建')).toBeNull();
-    } else {
-      expect(note).toHaveTextContent('可复制为新版本');
-      expect(button('以此版新建')).toBeEnabled();
-    }
+    expect(note).toHaveTextContent('原声明、控制历史和停止诊断');
+    expect(note).not.toHaveTextContent('可复制');
+    expect(screen.queryByText('以此版新建')).toBeNull();
+    expect(screen.queryByLabelText('控制计划')).toBeNull();
   },
 );
 
@@ -1813,24 +1767,19 @@ it('rejects a different factor, version, dataset or evaluation on the detail rea
   }
 });
 
-it('preserves the v3 original and refuses an inconsistent success for repeated keys or imprecise integer notation', async () => {
-  const requests: string[] = [];
-  vi.stubGlobal('fetch', async (req: Request) => {
-    if (req.url.endsWith('/me/capabilities'))
-      return Response.json({
-        subject: 'admin',
-        products: ['strategy_research'],
-        csrf_token: 'synthetic',
-      });
-    requests.push((await req.clone().json()).content);
-    return Response.json(preview(spec));
-  });
-  const valid = JSON.stringify(spec, null, 2),
-    signal = new AbortController().signal;
-  expect((await studiesWeb.preview(valid, signal)).original).toEqual(valid);
-  const repeated = valid.replace('{', '{"\\u0073eed":0,');
-  const rounded = valid.replace('"seed": 42', '"seed": 42.0000000000000000001');
-  await expect(studiesWeb.preview(repeated, signal)).rejects.toThrow();
-  await expect(studiesWeb.preview(rounded, signal)).rejects.toThrow();
-  expect(requests).toEqual([valid, repeated, rounded]);
+it('rejects repeated keys and rounded integers in v3 list entries even if their digests match', async () => {
+  const source = entry();
+  const valid = source.plan.canonical;
+  expect((await readIndex([source]))[0].plan.canonical).toEqual(valid);
+  for (const canonical of [
+    valid.replace('{', '{"\\u0073eed":0,'),
+    valid.replace('"seed":42', '"seed":42.0000000000000000001'),
+    JSON.stringify(spec, null, 2),
+  ]) {
+    expect(canonical).not.toBe(valid);
+    const digest = createHash('sha256').update(canonical).digest('hex');
+    await expect(
+      readIndex([{ ...source, plan: { ...source.plan, canonical, digest } }]),
+    ).rejects.toThrow(InvalidStudyResponse);
+  }
 });

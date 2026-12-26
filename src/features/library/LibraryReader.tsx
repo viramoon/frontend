@@ -171,7 +171,7 @@ export function LibraryReader({
       {library.stale_reason && (
         <p role="alert" className="lib-note">
           最近刷新失败（{library.stale_reason}
-          ），正在阅读上次获准的快照。已暂停创建研究计划。
+          ），正在阅读上次获准的快照。
         </p>
       )}
       {library.version === 2 && (

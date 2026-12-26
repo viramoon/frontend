@@ -1,4 +1,4 @@
-// The same closed vocabulary is used for imported requests and reviewed
+// The same closed vocabulary is used for historical declarations and reviewed
 // card mappings. Narrative fields never become parameters.
 export const templates = {
   'prediction-audit-v1': '观点与区间核验',
@@ -117,22 +117,6 @@ export function validScope(
     compatibleBaselines(template, description).includes(s.baseline)
   );
 }
-export function simulationScope(template: Template): Scope {
-  return {
-    category: categories[template][0],
-    verification: 'verified',
-    visibility: 'recorded',
-    source_id: 'synthetic',
-    instrument: 'SYN',
-    window_ns: '1800000000000',
-    latency_ns: '1',
-    timezone: 'UTC',
-    train: 60,
-    validation: 30,
-    baseline: '',
-  };
-}
-
 export const exclusions = {
   unsettled: '未结算',
   unscored: '未评分',

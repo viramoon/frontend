@@ -1,3 +1,4 @@
+import type { DriveTask } from './driveTasks';
 import type { ObjectRefView } from './lineage';
 import {
   eventFields,
@@ -6,11 +7,9 @@ import {
   type EventFinding,
   type EventGaps,
 } from './studyEvents';
-// The browser edits declarative values only. Finance owns compilation,
-// admissibility, budget ownership and immutable registration.
+// Read-only historical declarations and their revision-bound evidence.
 export const studyBytes = 16 * 1024;
 export const studyV4Bytes = 64 * 1024;
-export const studyV4EnvelopeBytes = studyV4Bytes + 4096;
 export const studyFields = {
   research_id: '研究代号',
   version: '版本',
@@ -120,6 +119,7 @@ export const v4ComputeDtypes = {
 } as const;
 
 export const v4VerificationModes = {
+  exact_decimal: '十进制精确核验',
   seeded_cpu_spotcheck: '固定种子 CPU 抽检',
   full_cpu_replay: '全量 CPU 复算',
   equivalence_bound: '误差界等价核验',
@@ -357,19 +357,13 @@ export type StudyPlan = {
   spec: AnyStudySpec;
   digest: string;
   canonical: string;
-  // v3 and v4 registrations repeat the exact text of the accepted preview.
-  original?: string;
   rounds: number;
   max_attempts: number;
 };
 
-export type StudyUpdate = {
-  digest: string;
-  expected_revision: number;
+export type StudyAction = {
   action: keyof typeof actionNames;
   value: number;
-};
-export type StudyAction = Pick<StudyUpdate, 'action' | 'value'> & {
   created: number;
   revision: number;
 };
@@ -413,6 +407,7 @@ export type StudyProgress = {
   }>;
 };
 export type StudyRow = {
+  kind: 'history';
   plan: StudyPlan;
   actions: StudyAction[];
   revision: number;
@@ -422,25 +417,19 @@ export type StudyRow = {
   progress?: StudyProgress | null;
 };
 
+export type StudyItem = StudyRow | DriveTask;
+
+// Unsupported historical matrix envelopes are counted without caching their payload.
+export type StudyIndexEntry = StudyItem | { kind: 'matrix'; progress?: never };
+
 export interface StudyLibrary {
-  list(signal: AbortSignal): Promise<StudyRow[]>;
-  preview(content: string, signal: AbortSignal): Promise<StudyPlan>;
-  register(plan: StudyPlan, signal: AbortSignal): Promise<StudyRow | null>;
-  control(
-    update: StudyUpdate,
-    signal: AbortSignal,
-    expiresAt: number,
-  ): Promise<StudyRow | null>;
+  list(signal: AbortSignal): Promise<StudyIndexEntry[]>;
 }
 
 export function specExpiresAt(spec: AnyStudySpec): number {
   return spec.schema === 'research.v4'
     ? spec.budget.expires_at
     : spec.expires_at;
-}
-
-export function specPriority(spec: AnyStudySpec): number {
-  return spec.schema === 'research.v4' ? spec.budget.priority : spec.priority;
 }
 
 export function specTrials(spec: AnyStudySpec): number {
@@ -494,231 +483,13 @@ export function canonicalJson(value: unknown): string {
   throw new SyntaxError();
 }
 
-export function isV4CandidateText(text: string): boolean {
-  if (!text.trimStart().startsWith('{')) return false;
-  try {
-    const parsed = JSON.parse(text) as { schema?: unknown };
-    return parsed?.schema === 'research.v4';
-  } catch {
-    return false;
-  }
-}
-
-// The optional wrapper is the exact one-field document used by the CLI.
-// Never parse and reserialize an unvalidated plan. Ambiguous wrappers remain
-// untouched, so repeated or extra fields reach the strict upstream parser.
-export function studyFile(text: string) {
-  const envelope = /^\s*\{\s*"content"\s*:\s*("(?:[^"\\]|\\.)*")\s*\}\s*$/u;
-  const wrapper = envelope.exec(text);
-  if (!wrapper) return text;
-  const inner = JSON.parse(wrapper[1]) as string;
-  // Loading a file and then submitting its text must not unwrap twice.
-  if (envelope.test(inner)) throw new SyntaxError();
-  return inner;
-}
-
-export function nextVersion(rows: StudyRow[], id: string) {
-  return (
-    Math.max(
-      0,
-      ...rows
-        .filter((row) => row.plan.spec.research_id === id)
-        .map((row) => row.plan.spec.version),
-    ) + 1
-  );
-}
-
-export function freshExample(rows: StudyRow[], now: number): DailyStudy {
-  return {
-    schema: 'research.v2',
-    template: 'daily-ridge-v1',
-    research_id: 'simulation',
-    version: nextVersion(rows, 'simulation'),
-    snapshot: 'synthetic',
-    method: 'grid',
-    seed: 42,
-    lookbacks: [2, 5, 10],
-    train: 60,
-    validation: 30,
-    cost_bps: '5',
-    trials: 3,
-    batch_size: 2,
-    retries: 2,
-    priority: 1,
-    compute: 'cpu',
-    cpu_fallback: false,
-    budget: 'bounded',
-    expires_at: Math.floor(now / 1000) + 86400,
-  };
-}
-
-function syntheticRef(
-  kind: string,
-  id: string,
-  hexChar: string,
-): ObjectRefView {
-  return {
-    kind,
-    id,
-    version: '1.0.0',
-    digest: 'sha256:' + hexChar.repeat(64),
-  };
-}
-
-export function freshV4Example(
-  rows: StudyRow[],
-  now: number,
-  taskType: keyof typeof v4TaskTypes = 'factor_mining',
-): MatrixStudy {
-  const id = 'v4-' + taskType.replaceAll('_', '-');
-  const dataset = syntheticRef('dataset_bars', 'synthetic/us_core', 'a');
-  const factorA = syntheticRef('factor_definition', 'synthetic/mom_20d', 'b');
-  const factorB = syntheticRef('factor_definition', 'synthetic/rev_5d', 'c');
-  const corr = syntheticRef('factor_corr_matrix', 'synthetic/corr_core', 'd');
-  const layout: keyof typeof v4MatrixLayouts =
-    taskType === 'factor_correlation'
-      ? 'symmetric_tiles'
-      : taskType === 'deep_learning_factor'
-        ? 'time_major'
-        : taskType === 'factor_combination_search'
-          ? 'asset_major'
-          : 'panel_chunked';
-  const blockShape: [number, number] =
-    taskType === 'factor_correlation'
-      ? [8, 8]
-      : taskType === 'deep_learning_factor'
-        ? [64, 16]
-        : [32, 16];
-  return {
-    schema: 'research.v4',
-    task_type: taskType,
-    request_id: `req_${taskType}`,
-    research_id: id,
-    version: nextVersion(rows, id),
-    as_of_ns: '1764374400000000000',
-    execution_venue: 'hosted_colab',
-    universe_ref: dataset,
-    dataset_refs: taskType === 'factor_correlation' ? [] : [dataset],
-    factor_refs:
-      taskType === 'factor_mining'
-        ? []
-        : taskType === 'deep_learning_factor'
-          ? [factorA]
-          : [factorA, factorB],
-    corr_matrix_refs: taskType === 'factor_combination_search' ? [corr] : [],
-    model_refs: [],
-    windows: {
-      train: {
-        start_ns: '1704067200000000000',
-        end_ns: '1735689600000000000',
-        bars: 120,
-      },
-      validation: {
-        start_ns: '1736294400000000000',
-        end_ns: '1751328000000000000',
-        bars: 60,
-      },
-      bar_interval_ns: '86400000000000',
-      label_horizon_bars: 5,
-      purge_bars: 5,
-      embargo_bars: 2,
-    },
-    cost_model: {
-      commission_bps: '1.5000',
-      slippage_bps: '3.5000',
-      borrow_bps_annual: '25.0000',
-      min_trade_notional: '1000.00',
-    },
-    search_space: {
-      method: 'bayes',
-      seed: 42,
-      trials: 4,
-      batch_size: 2,
-      param_grid: {
-        lookback: ['10', '20'],
-        l2_penalty: ['0.01', '0.10'],
-      },
-      architecture_id:
-        taskType === 'deep_learning_factor' ? 'tcn_sequence_v1' : null,
-      weights_format:
-        taskType === 'deep_learning_factor' ? 'safetensors' : null,
-    },
-    constraints: {
-      long_only: false,
-      max_turnover: '1.5000',
-      max_pairwise_corr: '0.7000',
-      min_single_weight: '-0.1000',
-      max_single_weight: '0.1000',
-      min_coverage_ratio: '0.8500',
-    },
-    objective: {
-      primary_metric: 'rank_ic',
-      direction: 'maximize',
-      min_accept_threshold: '0.0200',
-      weights: { rank_ic: '1.0000' },
-    },
-    budget: {
-      max_wall_seconds: 1800,
-      max_compute_units: '25.0000',
-      max_attempts: 32,
-      priority: 4,
-      expires_at: Math.floor(now / 1000) + 86400,
-    },
-    matrix_mode: {
-      layout,
-      tensor_shape: [256, 64, 16],
-      block_shape: blockShape,
-      max_parallel_shards: 4,
-      compute_dtype: 'float32',
-      verification_policy: {
-        mode: 'seeded_cpu_spotcheck',
-        abs_tol: '0.0001',
-        rel_tol: '0.0010',
-        spotcheck_fraction: '0.1000',
-        deterministic_seed: 7,
-      },
-    },
-    compute: 'prefer_gpu',
-    cpu_fallback: true,
-    gpu_policy: {
-      estimated_vram_mb: 8192,
-      preferred_tiers: ['L4', 'A100'],
-      allow_chunk_downsize: true,
-      min_block_shape: [8, 8],
-    },
-  };
-}
-
-export function utcInput(seconds: number) {
-  // HTML uses unsigned years with at least four digits. ISO uses a sign
-  // and six digits past 9999. Keep the full date and seconds for both.
+// ISO adds a sign and six digits past 9999. Keep the full UTC year.
+export function utc(seconds: number) {
   return new Date(seconds * 1000)
     .toISOString()
-    .replace(/\.000Z$/, '')
-    .replace(/^\+0?/, '');
-}
-
-export function utcSeconds(input: string) {
-  const iso = input.replace(
-    /^(\d{5,6})-/,
-    (_, year: string) => '+' + year.padStart(6, '0') + '-',
-  );
-  const seconds = Date.parse(iso + 'Z') / 1000;
-  if (!Number.isSafeInteger(seconds) || seconds < 1 || seconds > 2 ** 40)
-    throw new Error();
-  return seconds;
-}
-
-export function utc(seconds: number) {
-  return utcInput(seconds).replace('T', ' ') + ' UTC';
-}
-
-export class ExpiredStudy extends Error {}
-
-export function checkExpiry(expiresAt: number, action?: StudyUpdate['action']) {
-  if (action === 'cancel' || action === 'pause' || action === 'lower_budget')
-    return;
-  if (expiresAt * 1000 <= Date.now()) throw new ExpiredStudy();
+    .replace(/\.000Z$/, ' UTC')
+    .replace(/^\+0?/, '')
+    .replace('T', ' ');
 }
 
 export function fieldText(
@@ -790,15 +561,4 @@ export function fieldText(
         ? String(Reflect.get(spec, key))
         : '不适用';
   }
-}
-
-export function acknowledged(
-  rows: StudyRow[],
-  target: StudyUpdate | StudyPlan,
-) {
-  const row = rows.find((x) => x.plan.digest === target.digest);
-  if (!row) return false;
-  if ('canonical' in target) return row.plan.canonical === target.canonical;
-  const change = row.actions[target.expected_revision];
-  return change?.action === target.action && change.value === target.value;
 }
