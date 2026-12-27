@@ -11,3 +11,12 @@ it('uses one HTTPS origin and keeps the local console exclusive to loopback main
     'http://127.0.0.1:8091/',
   );
 });
+
+it('keeps local maintenance available on legacy servers without a console capability', () => {
+  expect(productionManagementUrl('https:', 'prod.example', false)).toBe(
+    'http://127.0.0.1:8091/',
+  );
+  expect(productionManagementUrl('https:', 'prod.example', true)).toBe(
+    '/manage/production/',
+  );
+});
