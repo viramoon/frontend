@@ -18,20 +18,29 @@ jobs:
         with:
           persist-credentials: false
           submodules: false
+          fetch-depth: 2
       - name: 准备 Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.12"
       - name: 准备 YAML 解析器
         run: python -m pip install --disable-pip-version-check PyYAML==6.0.3
-      - name: 检查文档与 PR 描述
+      - name: 准备仓库锁定的 Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: 验证 PR 说明与初始化范围检查
+        run: node --test scripts/check-docs-pr.test.mjs
+      - name: 检查 PR 说明与初始化范围
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
           HEAD_REF: ${{ github.head_ref }}
-          HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/check-docs-pr.mjs
+      - name: 检查文档与 YAML
         run: |
           python - <<'PY'
-          import os
           import re
           import subprocess
           from pathlib import Path
@@ -47,6 +56,8 @@ jobs:
               ".github/ISSUE_TEMPLATE/production-bug.md",
               ".github/pull_request_template.md",
               ".github/workflows/docs-check.yml",
+              "scripts/check-docs-pr.mjs",
+              "scripts/check-docs-pr.test.mjs",
               "AGENTS.md",
               "README.md",
               "RUNBOOK.md",
@@ -121,18 +132,6 @@ jobs:
                           destination = (path.parent / relative).resolve()
                           assert destination.is_relative_to(root.resolve()), f"链接越界: {name}: {target}"
                           assert destination.exists(), f"链接不存在: {name}: {target}"
-              if os.environ.get("HEAD_REF") == "issue-1-init":
-                  allowed = set()
-                  assert path.suffix in {".md", ".yaml", ".yml"} or name in allowed, f"初始化范围外文件: {name}"
 
-          body = os.environ.get("PR_BODY", "")
-          issue_five_branches = {"issue-5-multipanel-layout", "issue-5-analysis-charts"}
-          if os.environ.get("HEAD_REPOSITORY") == "viramoon/frontend" and os.environ.get("HEAD_REF") in issue_five_branches:
-              assert re.search(r"^Refs[ \t]+#5[ \t]*$", body, re.IGNORECASE | re.MULTILINE), "分项 PR 缺少 Refs #5"
-              assert not re.search(r"\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?)\s*:?\s*(?:viramoon/frontend)?#5\b",
-                                   body, re.IGNORECASE), "分项 PR 应保持 #5 开放"
-          else:
-              assert re.search(r"\bCloses\s+#\d+\b", body, re.IGNORECASE), "PR 描述缺少 Closes #<号>"
-          assert "测试结果" in body, "PR 描述缺少测试结果"
-          print(f"通过：{len(required)} 个必需文件，文档非空、相对链接、YAML、初始化范围与 PR 描述")
+          print(f"通过：{len(required)} 个必需文件，文档非空、相对链接与 YAML")
           PY
