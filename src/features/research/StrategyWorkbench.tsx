@@ -14,8 +14,9 @@ import {
   type Strategy,
 } from '../../domain/research/adapter';
 import {
+  matchesObjectDigest,
   parseDependencyObjectRef,
-  parseObjectRefParams,
+  requestedObjectRef,
   subaccountPrepareBindHref,
   type ObjectRefView,
 } from '../../domain/research/lineage';
@@ -41,6 +42,18 @@ import './yaml-editor.css';
 const versionKey = ({ id, version }: Strategy) => `${id}@${version}`;
 const versionHref = (strategy: Strategy) =>
   `/strategies/${encodeURIComponent(strategy.id)}?version=${encodeURIComponent(strategy.version)}`;
+
+function matchesStrategyRef(strategy: Strategy, ref?: ObjectRefView | null) {
+  return (
+    ref?.kind === 'strategy_template' &&
+    strategy.id === ref.id &&
+    strategy.version === ref.version &&
+    (!ref.digest ||
+      (strategy.kind === 'backtest' &&
+        !!strategy.contentSha256 &&
+        matchesObjectDigest(ref.digest, strategy.contentSha256)))
+  );
+}
 
 function libraryHref(search: URLSearchParams, library?: 'paper' | 'studies') {
   const params = new URLSearchParams();
@@ -99,7 +112,7 @@ export function StrategyWorkbench({
 }) {
   const [search] = useSearchParams();
   const version = search.get('version');
-  const urlObjectRef = parseObjectRefParams(search);
+  const urlObjectRef = requestedObjectRef(search);
   const paper =
     !routeId &&
     adapter.source === 'web' &&
@@ -293,10 +306,9 @@ export function StrategyWorkbench({
                   )}
                   <ul className="research-catalog">
                     {catalog.data.map((strategy) => {
-                      const focused = Boolean(
-                        urlObjectRef &&
-                          strategy.id === urlObjectRef.id &&
-                          strategy.version === urlObjectRef.version,
+                      const focused = matchesStrategyRef(
+                        strategy,
+                        urlObjectRef,
                       );
                       return (
                         <li
@@ -377,17 +389,11 @@ function CompileForm({
   const editorHelp = useId();
   const diagnosticsId = useId();
   const editor = useRef<HTMLTextAreaElement>(null);
-  const urlMatchedStrategy =
-    !choice && !initial && urlObjectRef
-      ? (registered.find(
-          (option) =>
-            option.id === urlObjectRef.id &&
-            option.version === urlObjectRef.version,
-        ) ?? registered.find((option) => option.id === urlObjectRef.id))
-      : undefined;
   const strategy = choice
     ? registered.find((option) => versionKey(option) === choice)
-    : (urlMatchedStrategy ?? registered[0]);
+    : urlObjectRef === undefined
+      ? registered[0]
+      : registered.find((option) => matchesStrategyRef(option, urlObjectRef));
   const examples = adapter.source === 'fixture' ? adapter.examples : undefined;
   const fixtureFile = strategy && examples?.forVersion(strategy);
   const errorFile = examples?.invalidYaml;
@@ -533,6 +539,11 @@ function CompileForm({
                   reset();
                 }}
               >
+                {!strategy && urlObjectRef !== undefined && (
+                  <option value="" disabled>
+                    未找到链接中的版本，请重新选择
+                  </option>
+                )}
                 {registered.map((option) => (
                   <option key={versionKey(option)} value={versionKey(option)}>
                     {option.title} · {option.version}

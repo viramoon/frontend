@@ -379,10 +379,9 @@ export const webResearch: ResearchAdapter = {
         (await strategyVersions({ ...http(), query: { after, limit: 100 } }))
           .data,
     );
-    return items.map(({ id, version }) => ({
-      id,
-      version,
-      title: id,
+    return items.map((item) => ({
+      ...revision(item),
+      title: item.id,
       kind: 'backtest',
     }));
   },

@@ -27,7 +27,11 @@ import {
 import { ResearchCapacityPanel } from './ResearchCapacityPanel';
 import { Evidence } from './StudyEvidence';
 import { driveLabel, DriveTaskDetails } from './DriveTaskDetails';
-import { parseObjectRefParams } from '../../domain/research/lineage';
+import {
+  matchesObjectDigest,
+  requestedObjectRef,
+  type ObjectRefView,
+} from '../../domain/research/lineage';
 import type { ResearchAdapter } from '../../domain/research/adapter';
 import './study-plans.css';
 
@@ -173,6 +177,8 @@ const studyKey = ['research', 'web', 'studies'] as const;
 type Props = { library: StudyLibrary; factors: ResearchAdapter['listFactors'] };
 export function StudyPlans({ library, factors }: Props) {
   const client = useQueryClient();
+  const [search] = useSearchParams();
+  const urlRef = requestedObjectRef(search);
   const [revoked, setRevoked] = useState(false);
   useLayoutEffect(() => {
     if (revoked) {
@@ -198,6 +204,8 @@ export function StudyPlans({ library, factors }: Props) {
     );
   return (
     <PrivateStudies
+      key={JSON.stringify(urlRef)}
+      urlRef={urlRef}
       library={library}
       factors={factors}
       revoke={() => setRevoked(true)}
@@ -346,10 +354,12 @@ function HistoricalDetails({
 }
 
 function PrivateStudies({
+  urlRef,
   library,
   factors,
   revoke,
 }: Props & {
+  urlRef?: ObjectRefView | null;
   revoke: () => void;
 }) {
   const [searchParams] = useSearchParams();
@@ -394,20 +404,18 @@ function PrivateStudies({
   const card = sources.data?.cards?.find(
     (c) => requested && sameCard(c, requested.card),
   );
-  const urlObjectRef = parseObjectRefParams(searchParams);
+  const linkedPlan = !dismissed && urlRef !== undefined;
+  const linked = directed || linkedPlan;
   const urlMatchedItem =
-    !directed && !selected && urlObjectRef
-      ? matching.find(({ id, row: x }) => {
-          const cleanDigest = urlObjectRef.digest.replace(/^sha256:/i, '');
-          const cleanVersion = urlObjectRef.version.replace(/^v/i, '');
-          return (
-            id === cleanDigest ||
-            (Boolean(cleanDigest) && x.plan.digest === cleanDigest) ||
-            (x.plan.spec.research_id === urlObjectRef.id &&
-              String(x.plan.spec.version) === cleanVersion) ||
-            x.plan.spec.research_id === urlObjectRef.id
-          );
-        })
+    !directed && !selected && linkedPlan && urlRef?.kind === 'study_plan'
+      ? items.find(
+          ({ row }) =>
+            row.kind === 'history' &&
+            row.plan.spec.research_id === urlRef.id &&
+            String(row.plan.spec.version) ===
+              urlRef.version.replace(/^v/i, '') &&
+            matchesObjectDigest(urlRef.digest, row.plan.digest),
+        )
       : undefined;
   const active = directed
     ? items.find(
@@ -423,7 +431,9 @@ function PrivateStudies({
       )
     : selected
       ? matching.find((item) => item.id === selected)
-      : (urlMatchedItem ?? matching[0]);
+      : linkedPlan
+        ? urlMatchedItem
+        : matching[0];
   // The list may be reordered by the next poll. Keep even the initial
   // detail bound to its identity until the user picks a different record.
   // Pin before paint. A deferred update can recreate a removed query
@@ -479,7 +489,7 @@ function PrivateStudies({
           {rows.length > 0 && '下方仅统计可查看的记录。'}
         </p>
       )}
-      {loaded && (!matrixCount || rows.length > 0 || directed) && (
+      {loaded && (!matrixCount || rows.length > 0 || linked) && (
         <>
           <dl className="study-overview">
             {Object.entries(groups).map(([group, label]) => (
@@ -556,7 +566,7 @@ function PrivateStudies({
             ) : (
               <section className="study-content study-empty backtest-panel">
                 <h3>
-                  {directed
+                  {linked
                     ? '关联记录'
                     : selected
                       ? '所选任务已不在列表中'
@@ -575,13 +585,15 @@ function PrivateStudies({
                           : requested
                             ? '此研究卡尚无同版计划或报告。'
                             : '未找到同一修订的获准日线报告。'
-                    : selected
-                      ? '请重新选择要核对的任务。'
-                      : rows.length
-                        ? '清空查找条件，查看全部任务。'
-                        : '收到 Google Drive 任务后，这里将显示补数与执行状态。'}
+                    : linkedPlan
+                      ? '未找到与链接相符的历史计划。请核对代号、版本和摘要。'
+                      : selected
+                        ? '请重新选择要核对的任务。'
+                        : rows.length
+                          ? '清空查找条件，查看全部任务。'
+                          : '收到 Google Drive 任务后，这里将显示补数与执行状态。'}
                 </p>
-                {(directed || selected || rows.length > 0) && (
+                {(linked || selected || rows.length > 0) && (
                   <button
                     type="button"
                     onClick={() => {

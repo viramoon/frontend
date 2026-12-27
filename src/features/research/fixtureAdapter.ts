@@ -32,8 +32,7 @@ const futureDataFingerprint = fixtureFingerprint(
 const strategies: Strategy[] = [
   ...bundles.map(({ plan }) => ({
     kind: 'backtest' as const,
-    id: plan.revision.id,
-    version: plan.revision.version,
+    ...plan.revision,
     title: plan.title,
   })),
   researchOnly,

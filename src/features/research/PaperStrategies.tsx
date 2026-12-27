@@ -10,7 +10,8 @@ import {
 import { useAdminSession } from '../../hooks/useAdminProduct';
 import { OperationError } from '../../domain/operations';
 import {
-  parseObjectRefParams,
+  matchesObjectDigest,
+  requestedObjectRef,
   subaccountPrepareBindHref,
 } from '../../domain/research/lineage';
 import { bindingJson } from '../../domain/research/paperBinding';
@@ -553,33 +554,30 @@ function PaperLibraryView({
     });
   }
 
-  const parsedUrlRef = parseObjectRefParams(urlSearch);
-  const targetPaperId =
-    urlSearch.get('paper_id')?.trim() || parsedUrlRef?.id || '';
-  const targetPaperVersion =
-    urlSearch.get('paper_version')?.trim() ||
-    parsedUrlRef?.version.replace(/^v/i, '') ||
-    '';
+  const ref = requestedObjectRef(urlSearch);
+  const paperId = urlSearch.get('paper_id')?.trim();
+  const paperVersion = urlSearch
+    .get('paper_version')
+    ?.trim()
+    .replace(/^v/i, '');
+  const hasPaperParams = paperId !== undefined || paperVersion !== undefined;
+  const linked = hasPaperParams || ref !== undefined;
+  const candidate =
+    linked && catalog.isSuccess
+      ? catalog.data.rows.find(
+          (row) =>
+            (!hasPaperParams ||
+              (row.id === paperId && row.version === paperVersion)) &&
+            (ref === undefined ||
+              (ref?.kind === 'paper_strategy' &&
+                row.id === ref.id.replace(/^paper[:/]/, '') &&
+                row.version === ref.version.replace(/^v/i, '') &&
+                matchesObjectDigest(ref.digest, row.contentSha256))),
+        )
+      : undefined;
 
   useEffect(() => {
-    if (
-      !targetPaperId ||
-      !catalog.isSuccess ||
-      view ||
-      busy ||
-      operation.current
-    ) {
-      return;
-    }
-    const candidate =
-      catalog.data.rows.find(
-        (row) =>
-          row.id === targetPaperId &&
-          (!targetPaperVersion ||
-            String(row.version) === targetPaperVersion ||
-            `v${row.version}` === targetPaperVersion),
-      ) ?? catalog.data.rows.find((row) => row.id === targetPaperId);
-    if (!candidate) return;
+    if (!candidate || view || busy || operation.current) return;
     const key = versionKey(candidate);
     if (autoInspectedRef.current === key) return;
     autoInspectedRef.current = key;
@@ -958,6 +956,11 @@ function PaperLibraryView({
         <p className="job-note">
           核验时间按本机时区显示，表示曾从云盘读回相同内容。当前连接和审批状态需单独确认。
         </p>
+        {linked && catalog.isSuccess && !candidate && (
+          <p role="status">
+            未找到与链接相符的分钟策略版本，请核对版本和摘要。
+          </p>
+        )}
         {catalog.isPending ? (
           <p role="status">正在读取本机版本…</p>
         ) : catalog.isError ? (

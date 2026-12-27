@@ -182,6 +182,54 @@ function delayedResponse() {
   return { resolve, pending };
 }
 
+it('reads only the exact Paper version and digest linked from another page', async () => {
+  const plan = view();
+  const { calls } = mount(
+    (_, path) =>
+      path === root
+        ? Response.json({ items: [plan.strategy] })
+        : path === lookup
+          ? Response.json(plan)
+          : failure(404, 'unavailable'),
+    true,
+    true,
+    route +
+      '&ref_kind=paper_strategy&ref_id=test.minute&ref_version=v1.0.0&ref_digest=sha256:' +
+      plan.strategy.content_sha256,
+  );
+  const preview = within(
+    await screen.findByRole('region', { name: '版本核对' }),
+  );
+  expect(await preview.findByText('本机已登记')).toBeVisible();
+  expect(preview.getByText(plan.strategy.content_sha256)).toBeVisible();
+  expect(calls.filter((call) => call.path === lookup)).toHaveLength(1);
+  expect(calls.every((call) => call.method === 'GET')).toBe(true);
+});
+
+it.each([
+  'paper_id=test.minute&paper_version=2.0.0',
+  'ref_kind=paper_strategy&ref_id=test.minute&ref_version=1.0.0&ref_digest=' +
+    'a'.repeat(64),
+  'paper_id=test.minute&paper_version=1.0.0&ref_kind=paper_strategy&ref_id=test.minute&ref_version=2.0.0',
+])('never auto-reads a different Paper version for %s', async (params) => {
+  const { calls } = mount(
+    (_, path) =>
+      path === root
+        ? Response.json({ items: [view().strategy] })
+        : failure(404, 'unavailable'),
+    true,
+    true,
+    route + '&' + params,
+  );
+  expect(
+    await screen.findByText(/未找到与链接相符的分钟策略版本/),
+  ).toBeVisible();
+  expect(calls.some((call) => call.path === lookup)).toBe(false);
+  expect(
+    screen.getByRole('button', { name: '查看 test.minute@1.0.0' }),
+  ).toBeEnabled();
+});
+
 it('submits exact canonical bytes once and keeps the signed-in version list private', async () => {
   let saved = false;
   const { calls } = mount((req, path) => {

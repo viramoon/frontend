@@ -20,7 +20,10 @@ import {
   type RunResult,
   type RunStatus,
 } from '../../domain/research/adapter';
-import { parseObjectRefParams } from '../../domain/research/lineage';
+import {
+  matchesObjectDigest,
+  parseObjectRefParams,
+} from '../../domain/research/lineage';
 import { useResearchLineage } from '../../hooks/useResearchLineage';
 import {
   FixtureNotice,
@@ -86,14 +89,17 @@ export function RunWorkbench({
   const urlMatchedRun =
     !explicitId && urlObjectRef
       ? list.data?.runs.find((run) => {
-          const cleanDigest = urlObjectRef.digest.replace(/^sha256:/i, '');
+          if (
+            urlObjectRef.kind === 'backtest_run' ||
+            urlObjectRef.kind === 'backtest_report'
+          )
+            return run.id === urlObjectRef.id;
+          const revision = run.request.revision;
           return (
-            run.id === urlObjectRef.id ||
-            (Boolean(cleanDigest) &&
-              run.request.revision.contentSha256 === cleanDigest) ||
-            (run.request.revision.id === urlObjectRef.id &&
-              run.request.revision.version === urlObjectRef.version) ||
-            run.request.revision.id === urlObjectRef.id
+            urlObjectRef.kind === 'strategy_template' &&
+            revision.id === urlObjectRef.id &&
+            revision.version === urlObjectRef.version &&
+            matchesObjectDigest(urlObjectRef.digest, revision.contentSha256)
           );
         })
       : undefined;

@@ -436,6 +436,21 @@ export function objectRefHref(
   return `${basePath}?${params.toString()}`;
 }
 
+const refFields = ['ref_kind', 'ref_id', 'ref_version', 'ref_digest'];
+
+// Only a page opened without a reference may default to its first record.
+// A partial or ambiguous reference is a failed lookup, not an empty request.
+export function requestedObjectRef(
+  params: URLSearchParams,
+): ObjectRefView | null | undefined {
+  if (!refFields.some((name) => params.has(name))) return undefined;
+  return parseObjectRefParams(params);
+}
+
+export function matchesObjectDigest(expected: string, actual: string) {
+  return !expected || expected.replace(/^sha256:/i, '') === actual;
+}
+
 export function parseObjectRefParams(
   params: URLSearchParams,
 ): ObjectRefView | null {
@@ -443,7 +458,9 @@ export function parseObjectRefParams(
   const id = params.get('ref_id')?.trim() ?? '';
   const version = params.get('ref_version')?.trim() ?? '';
   const digest = params.get('ref_digest')?.trim() ?? '';
-  if (!kind || !id || !version) return null;
+  if (!kind || !id || !version || (params.has('ref_digest') && !digest))
+    return null;
+  if (refFields.some((name) => params.getAll(name).length > 1)) return null;
   return { kind, id, version, digest };
 }
 

@@ -26,6 +26,7 @@ import { alertInvestigationLinks } from '../domain/operations';
 import {
   parseDependencyObjectRef,
   parseStrategyRefString,
+  requestedObjectRef,
   reviewJournalPrefillHref,
   strategyRefVerificationHref,
   subaccountPrepareBindHref,
@@ -73,7 +74,19 @@ beforeAll(async () => {
   await Promise.all([
     import('../features/trading/Trading'),
     import('../app/routes/MarketRoutes'),
+    import('../app/routes/MarketReplay'),
+    import('../app/routes/OptionsMarketRoute'),
+    import('../app/routes/PortfolioRiskRoute'),
+    import('../app/routes/RadarRoute'),
     import('../app/routes/ResearchRoutes'),
+    import('../app/routes/BacktestRoute'),
+    import('../app/routes/OperationsRoutes'),
+    import('../features/research/FactorCatalog'),
+    import('../features/research/fixtureAdapter'),
+    import('../features/portfolio/PortfolioPage'),
+    import('../features/portfolio/AccountWorkspace'),
+    import('../features/portfolio/SubaccountControlCenter'),
+    import('../features/portfolio/PortfolioStopBar'),
   ]);
 });
 
@@ -282,7 +295,22 @@ describe('Wave 3 · 五类核心实体胶囊与渐进上下文小菜单', () => 
 });
 
 describe('Wave 3 · 投研证据链深链自动聚焦、资料卡血缘与复盘零存储泄漏预填', () => {
-  it('auto-selects target factor on /factors and target strategy + dependency capsules on /strategies via URL ObjectRef params', async () => {
+  it('distinguishes an unlinked catalog from incomplete and ambiguous references', () => {
+    const params = new URLSearchParams('library=studies');
+    expect(requestedObjectRef(params)).toBeUndefined();
+    params.set('ref_id', 'alpha');
+    expect(requestedObjectRef(params)).toBeNull();
+    params.set('ref_kind', 'study_plan');
+    params.set('ref_version', 'v2');
+    expect(requestedObjectRef(params)?.version).toBe('v2');
+    params.append('ref_version', 'v1');
+    expect(requestedObjectRef(params)).toBeNull();
+    params.set('ref_version', 'v2');
+    params.set('ref_digest', ' ');
+    expect(requestedObjectRef(params)).toBeNull();
+  });
+
+  function mockResearchReplay() {
     vi.stubGlobal(
       'fetch',
       vi.fn((req: Request) => {
@@ -294,8 +322,11 @@ describe('Wave 3 · 投研证据链深链自动聚焦、资料卡血缘与复盘
         return Promise.resolve(Response.json({}, { status: 404 }));
       }),
     );
+  }
 
-    const factorView = mountWithRouter(
+  it('auto-selects the target factor on /factors via URL ObjectRef params', async () => {
+    mockResearchReplay();
+    mountWithRouter(
       '/factors?research=replay&ref_kind=factor_definition&ref_id=research.synthetic-reversal&ref_version=1.0.0',
     );
     expect(
@@ -306,8 +337,10 @@ describe('Wave 3 · 投研证据链深链自动聚焦、资料卡血缘与复盘
     expect(
       screen.getByRole('link', { name: 'research.synthetic-reversal@1.0.0' }),
     ).toBeVisible();
-    factorView.unmount();
+  });
 
+  it('auto-selects the strategy on /strategies and exposes dependency capsules via URL ObjectRef params', async () => {
+    mockResearchReplay();
     const user = userEvent.setup();
     mountWithRouter(
       '/strategies?research=replay&ref_kind=strategy_template&ref_id=example.equity-top-five&ref_version=1.0.0',
@@ -339,7 +372,46 @@ describe('Wave 3 · 投研证据链深链自动聚焦、资料卡血缘与复盘
     );
   });
 
-  it('auto-focuses target backtest run and exposes 1-click K-line overlay & review prefill actions on /backtests?view=strategy', async () => {
+  it('does not preselect a same-name factor or strategy when the linked version is missing', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(Response.json({}, { status: 404 }))),
+    );
+    const factorView = mountWithRouter(
+      '/factors?research=replay&ref_kind=factor_definition&ref_id=research.synthetic-reversal&ref_version=9.0.0',
+    );
+    expect(await screen.findByText(/未找到链接中的因子版本/)).toBeVisible();
+    expect(
+      screen.queryByText('对最近 5 个会话的收盘收益率取负，形成反转研究得分。'),
+    ).toBeNull();
+    factorView.unmount();
+    mountWithRouter(
+      '/strategies?research=replay&ref_kind=strategy_template&ref_id=example.equity-top-five&ref_version=9.0.0',
+    );
+    const strategySelect = await screen.findByLabelText('登记版本');
+    expect(strategySelect).toHaveValue('');
+    const preview = screen.getByRole('button', { name: '预览登记版本' });
+    expect(preview).toBeDisabled();
+    fireEvent.change(strategySelect, {
+      target: { value: 'example.equity-top-five@1.0.0' },
+    });
+    expect(preview).toBeEnabled();
+  });
+
+  it('rejects a stale strategy digest even when the registered version exists', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(Response.json({}, { status: 404 }))),
+    );
+    mountWithRouter(
+      '/strategies?research=replay&ref_kind=strategy_template&ref_id=example.equity-top-five&ref_version=1.0.0&ref_digest=sha256:' +
+        '0'.repeat(64),
+    );
+    expect(await screen.findByLabelText('登记版本')).toHaveValue('');
+    expect(screen.getByRole('button', { name: '预览登记版本' })).toBeDisabled();
+  });
+
+  function prepareRun() {
     sessionStorage.setItem(
       'fertile.fixture-strategy-runs.v1',
       JSON.stringify([
@@ -365,7 +437,10 @@ describe('Wave 3 · 投研证据链深链自动聚焦、资料卡血缘与复盘
       'fetch',
       vi.fn(() => Promise.resolve(Response.json({}, { status: 404 }))),
     );
+  }
 
+  it('auto-focuses target backtest run and exposes 1-click K-line overlay & review prefill actions on /backtests?view=strategy', async () => {
+    prepareRun();
     mountWithRouter(
       '/backtests?research=replay&view=strategy&ref_kind=backtest_run&ref_id=fixture-1&ref_version=1.0.0',
     );
@@ -387,6 +462,19 @@ describe('Wave 3 · 投研证据链深链自动聚焦、资料卡血缘与复盘
       'href',
       expect.stringContaining('/review-journal?kind=run&reference=fixture-1'),
     );
+  });
+
+  it('does not select a backtest by strategy name when its revision is missing', async () => {
+    prepareRun();
+    const staleLink = mountWithRouter(
+      '/backtests?research=replay&view=strategy&ref_kind=strategy_template&ref_id=example.equity-momentum&ref_version=9.0.0',
+    );
+    const listed = await screen.findByRole('link', { name: 'fixture-1' });
+    expect(listed).not.toHaveAttribute('aria-current');
+    expect(
+      screen.queryByRole('heading', { name: '配置作业 fixture-1' }),
+    ).toBeNull();
+    staleLink.unmount();
   });
 
   it('exposes card lineage and study-plan jump in LibrarySummaryPanel with zero Web Storage writes', async () => {
@@ -571,6 +659,9 @@ describe('Wave 3 · 子账户策略绑定下拉、权限门控、四步安全确
       ['portfolio'],
     );
 
+    await waitFor(() =>
+      expect(requestedPaths).toContain('/api/v1/accounts/subaccounts'),
+    );
     expect(
       await screen.findByRole('region', { name: '策略与版本化风控绑定表单' }),
     ).toBeVisible();
@@ -596,6 +687,9 @@ describe('Wave 3 · 子账户策略绑定下拉、权限门控、四步安全确
       ['portfolio', 'strategy_research'],
     );
 
+    await waitFor(() =>
+      expect(requestedPaths).toContain('/api/v1/accounts/subaccounts'),
+    );
     const form = within(
       await screen.findByRole('region', { name: '策略与版本化风控绑定表单' }),
     );
@@ -780,6 +874,7 @@ describe('Wave 3 · 期权链点击免手填 ConId、VenueDepth 自定义标的�
     );
 
     mountWithRouter('/trading?market=replay');
+    expect(await screen.findByRole('heading', { name: '交易' })).toBeVisible();
     const pureBtn = await screen.findByRole('button', { name: '纯盘口逐笔' });
     const withChartBtn = screen.getByRole('button', {
       name: 'K 线+盘口+逐笔',

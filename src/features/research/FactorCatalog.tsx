@@ -13,7 +13,7 @@ import {
   type FactorReport,
   type ResearchAdapter,
 } from '../../domain/research/adapter';
-import { parseObjectRefParams } from '../../domain/research/lineage';
+import { requestedObjectRef } from '../../domain/research/lineage';
 import { useResearchLineage } from '../../hooks/useResearchLineage';
 import { FixtureNotice, LoadFailure } from './ResearchStates';
 import { FactorScreener, FactorVersion, factorKey } from './FactorScreener';
@@ -40,7 +40,7 @@ export function FactorCatalog({ adapter }: { adapter: ResearchAdapter }) {
   const { state } = useLocation();
   const [choice, setChoice] = useState('');
   const [search] = useSearchParams();
-  const urlObjectRef = parseObjectRefParams(search);
+  const urlObjectRef = requestedObjectRef(search);
   const lineage = useResearchLineage({
     currentPage: 'factors',
     category: 'factors',
@@ -63,13 +63,14 @@ export function FactorCatalog({ adapter }: { adapter: ResearchAdapter }) {
       : undefined;
   const linkState =
     link || (lost && !choice) ? { researchLink: state?.researchLink } : null;
-  const urlMatchedFactor = urlObjectRef
-    ? (catalog.data?.find(
-        (factor) =>
-          factor.id === urlObjectRef.id &&
-          factor.version === urlObjectRef.version,
-      ) ?? catalog.data?.find((factor) => factor.id === urlObjectRef.id))
-    : undefined;
+  const urlMatchedFactor =
+    urlObjectRef?.kind === 'factor_definition'
+      ? catalog.data?.find(
+          (factor) =>
+            factor.id === urlObjectRef.id &&
+            factor.version === urlObjectRef.version,
+        )
+      : undefined;
   const selected = link
     ? catalog.data?.find(
         (f) =>
@@ -79,7 +80,9 @@ export function FactorCatalog({ adapter }: { adapter: ResearchAdapter }) {
       ? catalog.data?.find((factor) => factorKey(factor) === choice)
       : lost
         ? undefined
-        : (urlMatchedFactor ?? catalog.data?.[0]);
+        : urlObjectRef !== undefined
+          ? urlMatchedFactor
+          : catalog.data?.[0];
 
   return (
     <section className="research-page">
@@ -116,19 +119,23 @@ export function FactorCatalog({ adapter }: { adapter: ResearchAdapter }) {
         </LoadFailure>
       )}
       {catalog.data?.length === 0 && <p className="feedback">暂无因子版本。</p>}
-      {(choice || link || lost) && catalog.isSuccess && !selected && (
-        <div className="backtest-panel research-stack">
-          <p role="alert">
-            {choice
-              ? '所选因子版本已不可用。'
-              : '未找到同一因子版本与已批准报告。'}
-            {catalog.data.length > 0 && '请重新选择因子版本。'}
-          </p>
-          {!screening && (
-            <FactorVersion factors={catalog.data} choose={setChoice} />
-          )}
-        </div>
-      )}
+      {(choice || link || lost || urlObjectRef !== undefined) &&
+        catalog.isSuccess &&
+        !selected && (
+          <div className="backtest-panel research-stack">
+            <p role="alert">
+              {choice
+                ? '所选因子版本已不可用。'
+                : link || lost
+                  ? '未找到同一因子版本与已批准报告。'
+                  : '未找到链接中的因子版本。'}
+              {catalog.data.length > 0 && '请重新选择因子版本。'}
+            </p>
+            {!screening && (
+              <FactorVersion factors={catalog.data} choose={setChoice} />
+            )}
+          </div>
+        )}
       {adapter.source === 'web' &&
         catalog.isSuccess &&
         selected &&
