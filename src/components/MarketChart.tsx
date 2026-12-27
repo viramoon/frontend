@@ -19,6 +19,7 @@ import {
   isChartLineToken,
 } from './marketCanvas';
 import { MarketChartEvents } from './MarketChartEvents';
+import { LightweightChartsAttribution } from './LightweightChartsAttribution';
 import './market-chart.css';
 
 const directionLabels = {
@@ -381,15 +382,7 @@ export function MarketChart({
           </label>
         )}
         <div className="market-chart-attribution">
-          <a href="https://www.tradingview.com/">
-            Lightweight Charts™ by TradingView
-          </a>
-          <span>© 2026 TradingView, Inc.</span>
-          <a
-            href={`${import.meta.env.BASE_URL}third-party/lightweight-charts/NOTICE`}
-          >
-            许可与署名
-          </a>
+          <LightweightChartsAttribution />
         </div>
       </figcaption>
     </figure>

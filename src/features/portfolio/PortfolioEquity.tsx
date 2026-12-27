@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState } from 'react';
 import type { PortfolioEquityPoint } from '../../api/generated/types.gen';
+import { LightweightChartsAttribution } from '../../components/LightweightChartsAttribution';
 import { displayDataTime } from '../../components/TerminalStates';
 
 const PortfolioPlot = lazy(() => import('./PortfolioPlot'));
@@ -38,14 +39,9 @@ export function PortfolioEquity({
           >
             <PortfolioPlot history={history} onHover={setHover} />
           </Suspense>
-          <a
-            className="portfolio-note"
-            href="https://www.tradingview.com/"
-            target="_blank"
-            rel="noreferrer"
-          >
-            Lightweight Charts™ by TradingView
-          </a>
+          <div className="portfolio-note">
+            <LightweightChartsAttribution newTab />
+          </div>
           <details>
             <summary>净权益历史明细</summary>
             <div

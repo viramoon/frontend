@@ -60,7 +60,15 @@
 
 仪表盘在行情权限内显示 SPX、NDX、VIX、US10Y、DXY、BTC、ETH 基准。基准条通过授权行情投影读取有限的最近记录，缺少投影的产品沿用终端已读的授权 WAL。各标的按场所选取最新成交或已收盘 K 线，使用同分区前一笔成交或同周期前收比较。同一纳秒的成交按各自的 epoch 和 seq 排序，更正沿用原成交的标识。比特币和以太币优先使用已有现货，也可明确标识永续场所。指数槽位只展示对应指数。采集状态负责标注陈旧，缺少状态时显示时效未知，缺少成交或收盘时不推算价格。US10Y 当前没有适配的数据源。回放使用同一合成行情的 BTC、ETH 快照。
 
-多面板工作台在 app 层组合现有面板，行情图表与订单簿共用一个终端的标的选择、快照与订阅。期权流水与 GEX 使用各自的期权筛选。上移、下移和通栏通过键盘可操作，顺序与宽度存在当前浏览器，可恢复默认。只保存布局偏好。独立行情和期权路由继续可用，与工作台之间导航时保留 `?market=replay`。布局借鉴 FINOS Workspace 的公开面板安排，在现有 React 和 CSS 中独立实现。FINOS Workspace 属于 Labs 阶段。原行情图沿用 Apache-2.0 的 TradingView Lightweight Charts 及页面可见的 NOTICE 署名与链接。[工作台操作](../RUNBOOK.md#验证多面板工作台) · [FINOS Workspace](https://workspace.finos.org/) · [FINOS Labs](https://community.finos.org/docs/governance/lifecycle-stages/labs) · [图表署名](../src/components/README.md)
+多面板工作台在 app 层组合现有面板，行情图表与订单簿共用一个终端的标的选择、快照与订阅。期权流水与 GEX 使用各自的期权筛选。上移、下移和通栏通过键盘可操作，顺序与宽度存在当前浏览器，可恢复默认。只保存布局偏好。独立行情和期权路由继续可用，与工作台之间导航时保留 `?market=replay`。[工作台操作](../RUNBOOK.md#验证多面板工作台) · [图表分工与署名](build.md#图表分工与署名)
+
+布局只借鉴 [FINOS Workspace](https://github.com/finos-labs/finos-workspace)（Apache-2.0）的[公开面板安排](https://workspace.finos.org/)，用本仓 React 和 CSS 独立实现，未 fork 或复制源码。[FINOS Labs](https://community.finos.org/docs/governance/lifecycle-stages/labs) 阶段不承诺成熟交付。[OpenBB Workspace 归档](https://github.com/openbb-finance/workspace) 仅作历史对照。
+
+以下项目均非前端依赖，也无需为工作台安装。
+
+- [OpenBB Open Data Platform](https://github.com/openbq-org/OpenBB) 提供数据层（[V5 许可证](https://docs.openbb.co/odp/python/faqs/license)，Apache-2.0）。[旧仓库地址](https://github.com/OpenBB-finance/OpenBB) 对应同一数据项目，托管 Workspace 不纳入本仓 UI。
+- [Grafana](https://github.com/grafana/grafana) 仅可用于独立运维监控，默认 AGPL-3.0-only，例外见[许可说明](https://github.com/grafana/grafana/blob/main/LICENSING.md)。
+- [Apache Superset](https://github.com/apache/superset)（Apache-2.0）仅作可选的独立 BI。
 
 web 行情和合成回放都保留十进制源字符串。图表仅在传入 Lightweight Charts 时转成近似坐标，报价、成交、档位及主图读数使用原始精度。行情类别、时间、来源与时效见[行情终端](../src/features/market/README.md)，图表署名见[共享组件](../src/components/README.md)。
 

@@ -46,9 +46,13 @@ pnpm check:client
 
 查看 `pnpm build` 输出中 `dist/index.html` 引用的入口脚本体积及各 chunk 的 500 kB 告警。入口体积按构建产物未 gzip 的大小统计。离线视觉检查从同一份 dist 提供页面和隔离合成响应，验证普通页面与显式回放的脚本加载范围。
 
-行情终端使用 Apache-2.0 的 TradingView Lightweight Charts，图表区域显示 TradingView 署名。构建产物中的 `third-party/` 包含随库发布的许可证和声明。[Lightweight Charts 声明](../public/third-party/lightweight-charts/NOTICE)
+### 图表分工与署名
 
-配置回测的净值、回撤和因子的 Rank IC 衰减使用 Apache ECharts 6.1.0（Apache-2.0），有可绘制数据时按需加载分析渲染器及独立的 zrender 静态块。Vite 从锁定的 npm 包逐字节复制 ECharts 的 LICENSE 和 NOTICE，以及 zrender 的 LICENSE 和 tslib 的许可证及声明到 `dist/third-party/`。分析面板链接到相应声明，离线浏览器测试对比构建文件与包内原文。随完整静态构建发布这些文件。[Apache ECharts 项目](https://echarts.apache.org/) · [分析读数说明](../src/features/research/README.md#分析图表与逐会话读数)
+行情 K 线和账户净权益曲线使用 npm 的 [TradingView Lightweight Charts](https://github.com/tradingview/lightweight-charts) 5.3.0（Apache-2.0）。按[项目说明](https://github.com/tradingview/lightweight-charts/blob/master/README.md)与[文档](https://tradingview.github.io/lightweight-charts/docs)要求，两处图表下方都显示 [NOTICE](https://github.com/tradingview/lightweight-charts/blob/master/NOTICE) 署名、版权信息、[TradingView 链接](https://www.tradingview.com/)及[随站分发的声明](../public/third-party/lightweight-charts/NOTICE)。页面已直接提供链接，画布关闭 `attributionLogo`。构建须保留 `dist/third-party/lightweight-charts/` 下的 LICENSE 和 NOTICE。应用只引入图表库，未接入 Advanced Charts 或交易平台。
+
+配置回测的净值、回撤和因子的 Rank IC 衰减使用 [Apache ECharts](https://github.com/apache/echarts) 6.1.0（Apache-2.0），有可绘制数据时按需加载分析渲染器及独立的 zrender 静态块。Vite 从锁定的 npm 包逐字节复制 ECharts 的 LICENSE 和 NOTICE，以及 zrender 的 LICENSE 和 tslib 的许可证及声明到 `dist/third-party/`。分析面板链接到相应声明，离线浏览器测试对比构建文件与包内原文。随完整静态构建发布这些文件。[Apache ECharts 项目](https://echarts.apache.org/) · [分析读数说明](../src/features/research/README.md#分析图表与逐会话读数)
+
+### 部署与回滚
 
 fertile 的 web 源站监听 `127.0.0.1:8090`，现有站点使用 `8080`。Ruler 管理 `https://fertile.viramoon.com` 的入口、路由与验收，具体部署以 fertile 的服务清单为准。
 
