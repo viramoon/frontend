@@ -261,7 +261,14 @@ test('Drive status, provider coverage and read-only refresh fit a phone and desk
         manifest_sha256: 'd'.repeat(64),
       });
       const matrix = matrixEntry();
-      const tasks = [matrix, task, options, blocked, running];
+      const stocks = driveEntry('PULLING_DATABENTO', 'none', '1/3/0', {
+        ...driveSpec,
+        task_id: 'SYNTHETIC_Stocks',
+        option_count: 0,
+        manifest_sha256: 'f'.repeat(64),
+      });
+      const tasks = [matrix, task, options, blocked, running, stocks];
+      let capacityReads = 0;
       let reads = 0;
       try {
         await context.routeWebSocket('**/*', async (socket) => {
@@ -284,6 +291,26 @@ test('Drive status, provider coverage and read-only refresh fit a phone and desk
                     }
                   : { subject: 'anonymous', products: [] },
               });
+            if (path === '/api/v1/research/capacity') {
+              capacityReads++;
+              assert.ok(admin);
+              return route.fulfill({
+                json: {
+                  state: 'current',
+                  observed_at: new Date().toISOString(),
+                  dispatcher: {
+                    status: 'running',
+                    active_colab_sessions: 1,
+                    max_colab_sessions: 3,
+                    available_tiers: ['T4', 'L4', 'A100', 'H100'],
+                    low_cu_alert: false,
+                    reaped_orphans: 0,
+                    online_research_nodes: 0,
+                  },
+                  nodes: [],
+                },
+              });
+            }
             if (path === plans) {
               if (!admin) return route.fulfill({ status: 403 });
               reads++;
@@ -321,7 +348,11 @@ test('Drive status, provider coverage and read-only refresh fit a phone and desk
         const detail = page.getByRole('article', { name: '任务详情' });
         await panel.getByText(/有 1 条 research.v4 历史记录/).waitFor();
         assert.equal(await panel.getByText(matrix.plan.research_id).count(), 0);
-        await detail.getByText('IBKR 与 ThetaData 补数中').waitFor();
+        await detail.getByText('多来源补数中').waitFor();
+        assert.equal(
+          await detail.getByText(/IBKR|ThetaData|Databento/).count(),
+          0,
+        );
         await detail.getByText(/尚有 5 个分区待核验/).waitFor();
         assert.equal(
           await panel
@@ -340,6 +371,12 @@ test('Drive status, provider coverage and read-only refresh fit a phone and desk
         await fit(page);
         await detail.getByText('核对任务摘要').press('Enter');
         await detail.getByText(task.plan.digest).waitFor();
+        await fit(page);
+        await enter(/SYNTHETIC_Stocks/);
+        await detail.getByText('拉取 Databento 数据中').waitFor();
+        await enter('算力面板');
+        await panel.getByText('策略允许申请的 GPU 档位').waitFor();
+        await panel.getByText(/Colab 实时库存未知/).waitFor();
         await fit(page);
         await enter(/SYNTHETIC_Index/);
         await detail.getByText(/行情订阅未授权/).waitFor();
@@ -361,6 +398,11 @@ test('Drive status, provider coverage and read-only refresh fit a phone and desk
         await page.clock.fastForward(310000);
         await refreshed;
         await detail.getByText(/进度超过 5 分钟未更新/).waitFor();
+        await panel.getByText(/算力快照已过期/).waitFor();
+        assert.equal(
+          await panel.getByText('策略允许申请的 GPU 档位').count(),
+          0,
+        );
         assert.ok(reads >= 3);
         running.state = running.progress.status = 'COMPLETED';
         running.progress.report = 'e'.repeat(64);
@@ -376,6 +418,7 @@ test('Drive status, provider coverage and read-only refresh fit a phone and desk
         await page.reload();
         await page.getByLabel('管理令牌').waitFor();
         assert.equal(reads, prior);
+        assert.equal(capacityReads, 1);
         assert.equal(
           await page.evaluate(
             () => sessionStorage.length + localStorage.length,

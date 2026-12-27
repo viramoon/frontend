@@ -11,6 +11,7 @@ export function driveLabel({ status, reason }: DriveTask['progress']) {
     [
       'DISCOVERED',
       'CHECKING_DATA',
+      'PULLING_DATABENTO',
       'PULLING_IBKR',
       'PULLING_THETADATA',
       'PULLING_BOTH',
@@ -64,11 +65,11 @@ export function DriveTaskDetails({ task }: { task: DriveTask }) {
         )}
         <dl className="study-values drive-values">
           <div>
-            <dt>IBKR 标的</dt>
+            <dt>标的数量</dt>
             <dd>{spec.symbol_count}</dd>
           </div>
           <div>
-            <dt>ThetaData 期权根</dt>
+            <dt>期权根数量</dt>
             <dd>{spec.option_count}</dd>
           </div>
           <div>
@@ -101,8 +102,8 @@ export function DriveTaskDetails({ task }: { task: DriveTask }) {
       <details className="study-block">
         <summary>核对任务摘要</summary>
         <p className="study-small">
-          正股和指数历史行情由 IBKR 提供，期权历史行情由 ThetaData
-          提供。宏观数据由 Google Drive 单独维护。
+          标的数量和期权根数量仅反映任务范围。请按任务回执核对各分区的数据来源。宏观数据由
+          Google Drive 单独维护。
         </p>
         <p>
           清单 SHA-256 <code>{spec.manifest_sha256}</code>

@@ -17,9 +17,10 @@ export type DriveSpec = {
 export const driveStages = {
   DISCOVERED: '排队中',
   CHECKING_DATA: '核对数据中',
+  PULLING_DATABENTO: '拉取 Databento 数据中',
   PULLING_IBKR: '拉取 IBKR 数据中',
   PULLING_THETADATA: '拉取 ThetaData 数据中',
-  PULLING_BOTH: 'IBKR 与 ThetaData 补数中',
+  PULLING_BOTH: '多来源补数中',
   SYNCING_CLOUD: '云端同步中',
   READY_FOR_COLAB: '等待启动 Colab',
   RUNNING_COLAB: '运行 Colab',

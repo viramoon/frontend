@@ -18,6 +18,10 @@ Drive 任务按清单摘要区分，单独验证只读投影的规范字节。IB
 
 前端只部署同源静态资源。通过[研究任务测试](../../src/testing/study-plans.test.tsx)和[证据测试](../../src/testing/study-evidence.test.tsx)核对权限、双源状态、旧版报告和无写请求。用[隔离浏览器](../../scripts/visual-studies.test.mjs)验证键盘、布局、时效及退出。测试只使用合成输入。
 
+## 状态兼容补充（#182）
+
+保留原版单源进度含义。采用 [Finance ADR-0298](https://github.com/viramoon/finance/blob/main/docs/adr/ADR-0298-three-source-l1.md) 的上游还可上报 Databento。多来源状态没有列出实际组合，按对应任务证据核对。此展示不启用采集或新增数据权限。
+
 ## 后续工作
 
 生成层固定在 Web 移除研究写路由后的正式主干提交。按[构建说明](../build.md#更新生成客户端)同步 OpenAPI 和 Hey API 客户端，包含 TanStack Query 插件。后续状态扩展先核对上游语义与反例，再增加对应展示。
