@@ -97,10 +97,12 @@ export default function FirstScreenAdminCards({
   products,
   market,
   search,
+  qualityOnDemand = false,
 }: {
   products: readonly Product[];
   market?: SystemStatus['market'];
   search: string;
+  qualityOnDemand?: boolean;
 }) {
   const params = new URLSearchParams(search);
   const portfolioReplay = params.get('portfolio') === 'replay';
@@ -129,7 +131,7 @@ export default function FirstScreenAdminCards({
   const gaps = useQuery({
     queryKey: ['u4', 'web', 'quality', 0],
     queryFn: ({ signal }) => webRecovery.gaps(0, signal),
-    enabled: hasMarket,
+    enabled: hasMarket && !qualityOnDemand,
     retry: false,
   });
 
@@ -245,6 +247,10 @@ export default function FirstScreenAdminCards({
       : `待恢复（陈旧 ${safeCount(market.stale_count)}）`
     : '等待公共采集状态';
   let gapSummary = hasMarket ? '读取中' : '需授予 restricted_market_data';
+  if (hasMarket && qualityOnDemand && gaps.isPending && !gaps.isFetching) {
+    card2Badge = '缺口待核对';
+    gapSummary = '按需读取';
+  }
   const gapSymbols: string[] = [];
 
   if (
@@ -547,6 +553,16 @@ export default function FirstScreenAdminCards({
         tone={card2Tone}
         actions={
           <>
+            {hasMarket && qualityOnDemand && (
+              <button
+                type="button"
+                className="deck-refresh-btn"
+                disabled={gaps.isFetching}
+                onClick={() => void gaps.refetch()}
+              >
+                核对分钟缺口
+              </button>
+            )}
             {gapSymbols.length > 0 ? (
               gapSymbols.map((sym) => (
                 <Link key={sym} to={coverageLink(search, false, sym)}>

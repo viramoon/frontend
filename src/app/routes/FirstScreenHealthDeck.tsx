@@ -305,6 +305,7 @@ export function FirstScreenHealthDeck({
                     ? grantedProducts
                     : ['restricted_market_data']
                 }
+                qualityOnDemand={!grantedProducts.includes('integrations')}
                 market={statusData?.market}
                 search={search.toString()}
               />

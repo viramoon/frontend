@@ -288,3 +288,40 @@ it('clears the healthy deck indicator if a status refresh fails', async () => {
     'good',
   );
 });
+
+it('keeps the market-only dashboard request budget and lets the operator check quality explicitly', async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: 0 } },
+  });
+  const requests: string[] = [];
+  vi.stubGlobal('fetch', async (request: Request) => {
+    const path = new URL(request.url).pathname;
+    requests.push(path);
+    if (path === '/api/v1/me/capabilities')
+      return Response.json({
+        subject: 'admin',
+        products: ['restricted_market_data'],
+        csrf_token: 'fixture-csrf',
+      });
+    if (path === quality)
+      return Response.json({ state: 'unavailable', items: [], coverage: [] });
+    return Response.json({}, { status: 503 });
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/dashboard?calendar=replay']}>
+        <FirstScreenHealthDeck
+          replay={false}
+          collapsed={false}
+          onToggleCollapsed={() => {}}
+        />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  const check = await screen.findByRole('button', { name: '核对分钟缺口' });
+  expect(requests).not.toContain(quality);
+  fireEvent.click(check);
+  expect(await screen.findByText('暂无采集质量观测')).toBeVisible();
+  expect(requests.filter((path) => path === quality)).toEqual([quality]);
+  expect(requests).not.toContain('/api/v1/system/production');
+});
