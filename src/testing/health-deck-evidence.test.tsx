@@ -1,10 +1,11 @@
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Product } from '../api/generated/types.gen';
 import FirstScreenAdminCards from '../app/routes/FirstScreenAdminCards';
+import { FirstScreenHealthDeck } from '../app/routes/FirstScreenHealthDeck';
 import { terminalHref } from '../app/routes/registry';
 
 afterEach(() => {
@@ -234,4 +235,56 @@ it('does not turn missing quality evidence into zero gaps', async () => {
   );
   expect(await screen.findByText('暂无采集质量观测')).toBeVisible();
   expect(screen.queryByText(/0 处缺口|链路正常/)).toBeNull();
+});
+
+it('clears the healthy deck indicator if a status refresh fails', async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: 0 } },
+  });
+  const status = {
+    web: {
+      version: '1.0.0',
+      commit: 'abcdef',
+      started_at: '2026-11-02T14:00:00Z',
+    },
+    database: { ok: true, latency_ms: 8 },
+    finance: { ok: true, latency_ms: 9, circuit: 'closed' },
+    market: {
+      state: 'ready',
+      source: 'synthetic',
+      fresh: true,
+      instrument_count: 2,
+      stale_count: 0,
+    },
+    notifications: { state: 'idle' },
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(status))
+      .mockResolvedValue(Response.json({}, { status: 503 })),
+  );
+  const { container } = render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <FirstScreenHealthDeck
+          replay
+          collapsed={false}
+          onToggleCollapsed={() => {}}
+        />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByText('Web 服务')).toBeVisible();
+  expect(container.querySelector('.health-deck-orb')).toHaveAttribute(
+    'data-tone',
+    'good',
+  );
+  fireEvent.click(screen.getByRole('button', { name: '刷新态势' }));
+  expect(await screen.findByText('系统状态加载失败')).toBeVisible();
+  expect(container.querySelector('.health-deck-orb')).not.toHaveAttribute(
+    'data-tone',
+    'good',
+  );
 });

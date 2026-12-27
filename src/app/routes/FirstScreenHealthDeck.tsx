@@ -205,8 +205,8 @@ export function FirstScreenHealthDeck({
     enabled: !collapsed,
     refetchInterval: collapsed ? false : 30_000,
   });
-  const cachedSystem = useQuery({ ...statusOptions(), enabled: false });
-  const statusData = system.data ?? cachedSystem.data;
+  // Refetch errors retain the previous response in the query cache.
+  const statusData = system.isError ? undefined : system.data;
 
   const marketAccess = useAdminProduct('restricted_market_data', !replay);
   const session = useAdminSession();
@@ -236,7 +236,8 @@ export function FirstScreenHealthDeck({
       statusData.database.ok &&
       statusData.finance.ok &&
       statusData.finance.circuit === 'closed' &&
-      statusData.market.fresh,
+      statusData.market.fresh &&
+      statusData.market.stale_count === 0,
   );
 
   return (
@@ -261,7 +262,7 @@ export function FirstScreenHealthDeck({
           />
         </div>
         <div className="health-deck-controls">
-          {!collapsed && system.dataUpdatedAt > 0 && (
+          {!collapsed && statusData && system.dataUpdatedAt > 0 && (
             <span className="health-deck-updated">
               <StatusTimestamp
                 value={new Date(system.dataUpdatedAt).toISOString()}
