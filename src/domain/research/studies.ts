@@ -125,19 +125,6 @@ export const v4VerificationModes = {
   equivalence_bound: '误差界等价核验',
 } as const;
 
-export const v4Architectures = {
-  ridge_linear_v1: 'Ridge 线性回归 v1',
-  elastic_net_v1: 'ElasticNet 弹性网 v1',
-  mlp_tabular_v1: 'MLP 截面网络 v1',
-  tcn_sequence_v1: 'TCN 时序卷积 v1',
-  gru_sequence_v1: 'GRU 门控循环 v1',
-} as const;
-
-export const v4WeightsFormats = {
-  safetensors: 'SafeTensors（纯张量，禁任意代码）',
-  canonical_json_weights: '规范 JSON 权重',
-} as const;
-
 export const v4GpuTiers = ['T4', 'L4', 'A100', 'H100'] as const;
 export type V4GpuTier = (typeof v4GpuTiers)[number];
 

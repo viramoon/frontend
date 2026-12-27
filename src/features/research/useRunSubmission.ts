@@ -4,9 +4,8 @@ import type {
   ResearchAdapter,
   RunRequest,
 } from '../../domain/research/adapter';
-import { usePendingJob, type PendingJob } from '../../hooks/usePendingJob';
+import { usePendingJob } from '../../hooks/usePendingJob';
 
-export type PendingRun = PendingJob<RunRequest>;
 export const pendingRunKey = 'fertile.pending-strategy-run.v1';
 
 export function useRunSubmission(

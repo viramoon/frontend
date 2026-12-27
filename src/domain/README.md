@@ -5,7 +5,7 @@ API 适配器、共享组件与各功能通过此目录共享契约和纯计算�
 | 域 | 内容 |
 | --- | --- |
 | 行情 | 适配器、图表、报价的精确文本契约，以及订单簿状态折叠、定点转换和 UTC 细节区间判定。[行情适配器](market/marketData.ts) · [订单簿](market/orderBook.ts) · [图表契约](market/chart.ts) · [UTC 区间](market/detailRange.ts) · [完整周期聚合](market/marketPeriods.ts) |
-| 研究 | 公用的策略、因子、作业和结果契约，以及回放 URL 和请求模式的纯函数。[研究契约](research/adapter.ts) |
+| 研究 | 公用的策略、因子、作业和结果契约，以及回放 URL 和请求模式的纯函数。[研究契约](research/adapter.ts) · [历史计划](research/studies.ts)。核对 `research.v4` 的搜索空间时，按原声明展示模型架构 `architecture_id` 与权重格式 `weights_format`。没有模型声明时不补默认值。 |
 | 回测复盘 | 成交、拦单、快照和区间日线的共享视图契约，FIFO 配对及 MAE/MFE 的纯计算。[复盘契约](backtestReview.ts) · [十进制运算](decimal.ts) |
 | 运维 | 接口设置、通知、恢复状态等视图契约和统一的操作错误类型。[运维契约](operations/index.ts) |
 
