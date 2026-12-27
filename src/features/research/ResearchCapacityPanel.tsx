@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { useSnapshotExpired } from '../../hooks/useSnapshotExpired';
 import { requestStatus } from '../../api/adminWeb';
 import { readResearchCapacity } from '../../api/researchLineageWeb';
 import { UtcTime } from '../../components/OperationsStates';
@@ -18,8 +19,20 @@ export function ResearchCapacityPanel() {
   });
   const status = requestStatus(query.error);
   const denied = status === 401 || status === 403;
-  const data = query.data;
-  const stale = data?.state === 'stale';
+  const data =
+    query.isSuccess && query.isFetchedAfterMount ? query.data : undefined;
+  // Use the observation time, not the time this tab last requested the snapshot.
+  const observed = Date.parse(data?.observedAt ?? '');
+  const validTime =
+    Number.isFinite(observed) && observed <= query.dataUpdatedAt + 5000;
+  const expired = useSnapshotExpired(validTime ? observed : undefined, 300_001);
+  const stale =
+    data?.state === 'stale' ||
+    (data?.state === 'current' &&
+      (expired || query.dataUpdatedAt - observed > 300_000));
+  const historical = stale || !validTime;
+  const snapshotState = stale ? 'stale' : data?.state;
+  const unavailable = stale ? '状态已过期' : '时效未知';
 
   return (
     <section
@@ -48,82 +61,107 @@ export function ResearchCapacityPanel() {
         <>
           <p className="study-small">
             快照状态：
-            <strong>{capacityStateLabels[data.state] ?? data.state}</strong>
-            {data.observedAt && (
+            <strong>
+              {snapshotState === 'current' && !validTime
+                ? unavailable
+                : (capacityStateLabels[snapshotState ?? ''] ?? '未知')}
+            </strong>
+            {validTime && data.observedAt && (
               <>
                 {' · 观测时间 '}
                 <UtcTime value={data.observedAt} />
               </>
             )}
           </p>
-          {stale && (
-            <p role="alert" className="study-callout" data-warn>
-              算力快照已过期，以下为上次观测记录，节点在线状态已降级为待确认。
-            </p>
-          )}
+          <p className="study-small">
+            研究页读取算力快照，生产机页读取主机摘要。Colab 实时库存未知。
+          </p>
           {data.state === 'unconfigured' ? (
             <p role="status">
-              尚未配置 Colab 调度器或 24h
-              研究节点。请先在主机配置服务登记算力池。
+              研究端暂无算力快照，无法判断主机是否已配置调度器或研究节点。
             </p>
-          ) : data.state === 'invalid' ? (
+          ) : data.state !== 'current' && data.state !== 'stale' ? (
             <p role="alert" className="study-callout" data-warn>
               算力状态文件校验失败，请检查研究调度器权限与心跳回执。
             </p>
           ) : (
             <>
+              {historical && (
+                <p role="alert" className="study-callout" data-warn>
+                  {stale ? '算力快照已过期' : '观测时间缺失或异常'}
+                  ，以下仅为上次记录。当前额度、会话和节点状态待核对。
+                </p>
+              )}
+              {data.dispatcher.status === 'unconfigured' ? (
+                <p role="status">
+                  调度器未配置或未提供快照，请单独核对研究节点。
+                </p>
+              ) : (
+                <dl className="study-values">
+                  <div>
+                    <dt>Colab 调度器状态</dt>
+                    <dd
+                      data-state={historical ? 'stale' : data.dispatcher.status}
+                    >
+                      {historical
+                        ? unavailable
+                        : (dispatcherStatusLabels[data.dispatcher.status] ??
+                          data.dispatcher.status)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Colab 活跃 / 上限会话</dt>
+                    <dd>
+                      {data.dispatcher.activeColabSessions} /{' '}
+                      {data.dispatcher.maxColabSessions}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>剩余日算力额度（CU）</dt>
+                    <dd>
+                      <code>
+                        {data.dispatcher.remainingDailyCu ?? '未提供'}
+                      </code>
+                      {data.dispatcher.lowCuAlert && '（低额度预警）'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>
+                      {historical
+                        ? '上次记录的 GPU 档位'
+                        : '策略允许申请的 GPU 档位'}
+                    </dt>
+                    <dd>
+                      {data.dispatcher.availableTiers.length
+                        ? data.dispatcher.availableTiers.join(' / ')
+                        : '未列出可申请档位'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>孤儿会话回收</dt>
+                    <dd>
+                      累计 {data.dispatcher.reapedOrphans} 个
+                      {data.dispatcher.lastOrphanReapAt && (
+                        <>
+                          {' · '}
+                          <UtcTime value={data.dispatcher.lastOrphanReapAt} />
+                        </>
+                      )}
+                    </dd>
+                  </div>
+                </dl>
+              )}
               <dl className="study-values">
                 <div>
-                  <dt>Colab 调度器状态</dt>
-                  <dd data-state={stale ? 'stale' : data.dispatcher.status}>
-                    {stale
-                      ? '状态已过期'
-                      : (dispatcherStatusLabels[data.dispatcher.status] ??
-                        data.dispatcher.status)}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Colab 活跃 / 上限会话</dt>
-                  <dd>
-                    {data.dispatcher.activeColabSessions} /{' '}
-                    {data.dispatcher.maxColabSessions}
-                  </dd>
-                </div>
-                <div>
-                  <dt>剩余日算力额度（CU）</dt>
-                  <dd>
-                    <code>{data.dispatcher.remainingDailyCu ?? '未提供'}</code>
-                    {data.dispatcher.lowCuAlert && '（低额度预警）'}
-                  </dd>
-                </div>
-                <div>
-                  <dt>可用 GPU 档位</dt>
-                  <dd>
-                    {data.dispatcher.availableTiers.length
-                      ? data.dispatcher.availableTiers.join(' / ')
-                      : '无可用 GPU 档位'}
-                  </dd>
-                </div>
-                <div>
-                  <dt>孤儿会话回收</dt>
-                  <dd>
-                    累计 {data.dispatcher.reapedOrphans} 个
-                    {data.dispatcher.lastOrphanReapAt && (
-                      <>
-                        {' · '}
-                        <UtcTime value={data.dispatcher.lastOrphanReapAt} />
-                      </>
-                    )}
-                  </dd>
-                </div>
-                <div>
-                  <dt>在线 24h 研究节点</dt>
+                  <dt>
+                    {historical ? '上次记录的在线节点' : '在线 24h 研究节点'}
+                  </dt>
                   <dd>{data.dispatcher.onlineResearchNodes} 台</dd>
                 </div>
               </dl>
               <h4>24h 研究节点明细（{data.nodes.length} 台）</h4>
               {data.nodes.length === 0 ? (
-                <p className="study-small">当前没有已登记的 24h 研究节点。</p>
+                <p className="study-small">快照未附节点明细。</p>
               ) : (
                 <ul className="study-sessions">
                   {data.nodes.map((node) => (
@@ -131,8 +169,8 @@ export function ResearchCapacityPanel() {
                       <div>
                         <code>{node.nodeId}</code> ·{' '}
                         <strong>
-                          {stale
-                            ? '状态已过期'
+                          {historical
+                            ? unavailable
                             : (nodeStateLabels[node.state] ?? node.state)}
                         </strong>
                       </div>
@@ -140,7 +178,7 @@ export function ResearchCapacityPanel() {
                         {node.gpuTier}
                         {node.gpuModel ? `（${node.gpuModel}）` : ''} · 显存{' '}
                         {node.freeVramMb !== null
-                          ? `${node.freeVramMb} / ${node.vramMb} MiB 可用`
+                          ? `${node.freeVramMb} / ${node.vramMb} MiB ${historical ? '当时可用' : '可用'}`
                           : `${node.vramMb} MiB`}
                         {node.cudaVersion ? ` · CUDA ${node.cudaVersion}` : ''}
                       </div>

@@ -95,14 +95,14 @@ export const verificationModeLabels: Record<string, string> = {
 };
 
 export const capacityStateLabels: Record<string, string> = {
-  current: '实时有效',
+  current: '近期观测',
   stale: '状态已过期',
-  unconfigured: '尚未配置',
+  unconfigured: '无算力快照',
   invalid: '状态校验失败',
 };
 
 export const dispatcherStatusLabels: Record<string, string> = {
-  unconfigured: '待配置',
+  unconfigured: '未配置或未上报',
   waiting: '等待中',
   starting: '启动中',
   running: '运行中',

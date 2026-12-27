@@ -615,7 +615,7 @@ describe('W5a 水位、分区回执、实时因子排行、research.v4 与跨页
         if (url.pathname === '/api/v1/research/capacity') {
           return Response.json({
             state: 'current',
-            observed_at: '2026-11-19T18:30:00Z',
+            observed_at: new Date().toISOString(),
             dispatcher: {
               status: 'running',
               active_colab_sessions: 1,
@@ -637,8 +637,8 @@ describe('W5a 水位、分区回执、实时因子排行、research.v4 与跨页
                 free_vram_mb: 20480,
                 cuda_version: '12.4',
                 verification_mode: 'hardware_verified',
-                verified_at: '2026-11-19T18:29:00Z',
-                expires_at: '2026-11-19T19:00:00Z',
+                verified_at: new Date(Date.now() - 60000).toISOString(),
+                expires_at: new Date(Date.now() + 1800000).toISOString(),
               },
             ],
           });
@@ -1184,8 +1184,12 @@ describe('W5a 水位、分区回执、实时因子排行、research.v4 与跨页
     });
 
     expect(
-      await screen.findByText(/尚未配置 Colab 调度器或 24h 研究节点/),
+      await screen.findByText(
+        /研究端暂无算力快照，无法判断主机是否已配置调度器或研究节点/,
+      ),
     ).toBeVisible();
+    expect(screen.getByText('无算力快照')).toBeVisible();
+    expect(screen.queryByText(/登记算力池|尚未配置 Colab 调度器/)).toBeNull();
     expect(
       await screen.findByText(/任务摘要、审计记录或进度不一致，已停止展示/),
     ).toBeVisible();

@@ -710,11 +710,14 @@ async function readIndex(items: unknown[]) {
 it.each([
   ['DISCOVERED', 'none', '排队中'],
   ['CHECKING_DATA', 'none', '核对数据中'],
+  ['PULLING_DATABENTO', 'none', '拉取 Databento 数据中'],
+  ['PULLING_DATABENTO', 'resources', '等待低负载补数'],
   ['PULLING_IBKR', 'resources', '等待低负载补数'],
   ['PULLING_IBKR', 'none', '拉取 IBKR 数据中'],
   ['PULLING_THETADATA', 'resources', '等待低负载补数'],
   ['PULLING_THETADATA', 'none', '拉取 ThetaData 数据中'],
-  ['PULLING_BOTH', 'none', 'IBKR 与 ThetaData 补数中'],
+  ['PULLING_BOTH', 'none', '多来源补数中'],
+  ['PULLING_BOTH', 'resources', '等待低负载补数'],
   ['SYNCING_CLOUD', 'none', '云端同步中'],
   ['READY_FOR_COLAB', 'none', '等待启动 Colab'],
   ['RUNNING_COLAB', 'none', '运行 Colab'],
@@ -740,15 +743,18 @@ it.each([
       await screen.findByRole('article', { name: '任务详情' }),
     );
     expect(detail.getByText(label)).toBeVisible();
+    if (phase === 'PULLING_BOTH' || phase === 'NEXT_STAGE') {
+      expect(detail.queryByText(/IBKR|ThetaData|Databento/)).toBeNull();
+    }
     expect(
       detail.getByRole('heading', { name: driveSpec.task_id }),
     ).toBeVisible();
-    expect(detail.getByText('IBKR 标的').nextElementSibling).toHaveTextContent(
+    expect(detail.getByText('标的数量').nextElementSibling).toHaveTextContent(
       '3',
     );
-    expect(
-      detail.getByText('ThetaData 期权根').nextElementSibling,
-    ).toHaveTextContent('2');
+    expect(detail.getByText('期权根数量').nextElementSibling).toHaveTextContent(
+      '2',
+    );
     expect(detail.getByText(/2025-11-26 至 2025-11-28/)).toHaveTextContent(
       '优先级 1000',
     );
@@ -792,7 +798,7 @@ it('matches the shared projection digest, isolates option-only intake and shows 
   const detail = within(
     await screen.findByRole('article', { name: '任务详情' }),
   );
-  expect(detail.getByText('IBKR 标的').nextElementSibling).toHaveTextContent(
+  expect(detail.getByText('标的数量').nextElementSibling).toHaveTextContent(
     '0',
   );
   expect(detail.getByText('已排除标的').nextElementSibling).toHaveTextContent(
@@ -808,7 +814,7 @@ it('matches the shared projection digest, isolates option-only intake and shows 
   fireEvent.click(detail.getByText('核对任务摘要'));
   expect(
     detail.getByText(
-      /正股和指数历史行情由 IBKR 提供，期权历史行情由 ThetaData/,
+      /标的数量和期权根数量仅反映任务范围。请按任务回执核对各分区的数据来源/,
     ),
   ).toBeVisible();
   expect(detail.getByText(/宏观数据由 Google Drive 单独维护/)).toBeVisible();
