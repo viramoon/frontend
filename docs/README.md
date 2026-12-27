@@ -7,9 +7,17 @@
 | 仓库文档 | 当前事实（current truth）与明确标注的设计 | 行为发生变化时，在同一个 PR 更新对应文档 |
 | ADR | 重大决策、背景、备选和后果 | `docs/adr/ADR-<编号>-<标题>.md`，使用 [模板](adr/TEMPLATE.md)，后续变更另记 ADR |
 
-原始需求与历史讨论留在 issue，PR 说明实现过程，文档只保留当前结论；仓库之外不维护第二份文档。文档统一用中文。初始化 issue #1 仅写文档的范围限制只适用于历史初始化阶段；当前目录中的 README 记录各模块已生效的职责与边界，尚未落地的事项必须显式标注 `TBD` 并紧跟待确认事项、确认依据或负责阶段，不能用空文件代替说明。
+原始需求与历史讨论留在 issue，PR 说明实现过程，文档只保留当前结论。仓库之外不维护第二份文档。文档统一用中文。当前目录中的 README 记录各模块已生效的职责与边界，尚未落地的事项必须显式标注 `TBD` 并紧跟待确认事项、确认依据或负责阶段，不能用空文件代替说明。
 
 `frontend` 构建静态产物 `dist/` 交由 `web` 同源托管，本仓库不增加独立服务进程，也不维护 `service.yaml`。系统服务清单、安装入口与主机配置向导统一以 [fertile deploy/](https://github.com/viramoon/fertile/tree/main/deploy) 为唯一准绳。
+
+## PR 文档检查与历史范围
+
+[文档检查](../.github/workflows/docs-check.yml)要求每个 PR 包含 `Closes #<号>` 和测试结果。分批交付时关闭本次完成的子项，另起一行写 `Refs #<父项号>`。检查会拒绝同时关闭引用的父项，评审时仍须对照原议题核实父子关系和交付范围。[#46](https://github.com/viramoon/frontend/pull/46) 和 [#47](https://github.com/viramoon/frontend/pull/47) 曾分别交付看板布局与分析图，单独引用 [#5](https://github.com/viramoon/frontend/issues/5) 的历史写法不再适用。
+
+仅 `issue-<号>-init` 类分支受额外的文档初始化范围限制。检查核对 PR 基准提交与检出合并提交的第一父提交，仅允许新增、修改或删除普通非可执行的 `.md`、`.yaml`、`.yml` 文件。改名时同时核对新旧路径。原有源码不影响此项检查。使用仓库锁定的 Node 版本在仓库根运行 `node --test scripts/check-docs-pr.test.mjs` 可复验。
+
+历史上的 [#1](https://github.com/viramoon/frontend/issues/1) 按方案 v2 初始化中文文档和仓库结构，允许最小文档检查 CI。当时未来目录只放 README，不创建 Rust、Python、TypeScript、JavaScript 实现或构建配置。后续实现遵循[日常开发规范](../AGENTS.md)与对应 issue 的最新方案。
 
 ## 系统共同约定
 
