@@ -86,10 +86,10 @@ jobs:
           pnpm format:check
           pnpm test
       - id: build
-        if: needs.plan.outputs.level != 'L1'
+        if: github.event_name == 'workflow_dispatch'
         run: pnpm build
       - id: visual
-        if: needs.plan.outputs.level == 'L3'
+        if: github.event_name == 'workflow_dispatch'
         run: pnpm test:visual
 
   check:

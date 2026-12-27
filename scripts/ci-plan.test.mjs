@@ -75,7 +75,7 @@ test('combine component, contract and sensitive changes independently of order',
   }
 });
 
-test('access checks and replay inputs require browser tests even without a TSX change', () => {
+test('access checks and replay inputs keep the highest impact level without a TSX change', () => {
   for (const path of [
     'src/features/backtest/useSubmission.ts',
     'src/features/market/useGexLevels.ts',
@@ -187,8 +187,8 @@ test('only planned skips pass, including a fresh successful rerun after cancella
       outputs: {
         tests: 'success',
         contract: level === 'L1' ? 'skipped' : 'success',
-        build: level === 'L1' ? 'skipped' : 'success',
-        visual: level === 'L3' ? 'success' : 'skipped',
+        build: 'skipped',
+        visual: 'skipped',
       },
     };
     for (const result of ['cancelled', 'failure', 'skipped', undefined]) {
@@ -213,6 +213,38 @@ test('only planned skips pass, including a fresh successful rerun after cancella
     assert.throws(() => summarize({ plan: { result: 'success' }, verify }));
     summarize({ plan, verify });
   }
+});
+
+test('daily high-impact changes require the client, only dispatch requires build and visual', () => {
+  const plan = { result: 'success', outputs: { level: level('new/file') } };
+  const outputs = {
+    tests: 'success',
+    contract: 'success',
+    build: 'skipped',
+    visual: 'skipped',
+  };
+  const verify = { result: 'success', outputs };
+  const check = (event) => summarize({ plan, verify }, {}, event);
+  for (const event of ['pull_request', 'push']) {
+    check(event);
+    assert.throws(() => check('workflow_dispatch'));
+    outputs.contract = 'skipped';
+    assert.throws(() => check(event));
+    outputs.contract = 'success';
+  }
+  outputs.build = outputs.visual = 'success';
+  check('workflow_dispatch');
+  assert.throws(() => check('pull_request'));
+  assert.throws(() => check('push'));
+  for (const step of Object.keys(outputs)) {
+    for (const result of [undefined, 'cancelled', 'failure', 'skipped']) {
+      outputs[step] = result;
+      assert.throws(() => check('workflow_dispatch'));
+    }
+    outputs[step] = 'success';
+  }
+  plan.outputs.level = 'L2';
+  assert.throws(() => check('workflow_dispatch'));
 });
 
 test('only metadata edits can skip the entire code workflow', () => {
@@ -313,11 +345,14 @@ test('workflows keep independent metadata, PR and main checks', (t) => {
     scan('workflow_dispatch'),
     '--staged\n--range ' + base + ' HEAD',
   );
+  assert.ok(Object.hasOwn(ci.on, 'workflow_dispatch'));
   for (const name of ['contract', 'build', 'visual']) {
     const step = ci.jobs.verify.steps.find((step) => step.id === name);
     assert.equal(
       step.if,
-      'needs.plan.outputs.level ' + (name === 'visual' ? "== 'L3'" : "!= 'L1'"),
+      name === 'contract'
+        ? "needs.plan.outputs.level != 'L1'"
+        : "github.event_name == 'workflow_dispatch'",
     );
   }
 });

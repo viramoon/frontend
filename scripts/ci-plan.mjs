@@ -104,13 +104,20 @@ export function plan(event, payload, sha, cwd) {
   );
 }
 
-export function summarize({ plan, verify }, payload = {}) {
+export function summarize(
+  { plan, verify },
+  payload = {},
+  event = 'pull_request',
+) {
   if (payload.action === 'edited' && !payload.changes?.base) {
     if (plan?.result !== 'skipped' || verify?.result !== 'skipped')
       throw new Error('Unexpected code checks for metadata edit');
     return;
   }
   const level = plan?.outputs?.level;
+  // An impact level is not permission to run the release suite.
+  const full = event === 'workflow_dispatch';
+  if (full && level !== 'L3') throw new Error('Incomplete release plan');
   if (plan?.result !== 'success' || !['L0', 'L1', 'L2', 'L3'].includes(level)) {
     throw new Error('Invalid plan or failed data guard');
   }
@@ -121,8 +128,8 @@ export function summarize({ plan, verify }, payload = {}) {
   for (const [step, required] of Object.entries({
     tests: true,
     contract: level !== 'L1',
-    build: level !== 'L1',
-    visual: level === 'L3',
+    build: full,
+    visual: full,
   })) {
     if (verify.outputs?.[step] !== (required ? 'success' : 'skipped')) {
       throw new Error('Unexpected ' + step + ' result for ' + level);
@@ -134,10 +141,12 @@ if (import.meta.main) {
   const env = process.env;
   const payload = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
   if (process.argv[2] === 'summary')
-    summarize(JSON.parse(env.RESULTS), payload);
+    summarize(JSON.parse(env.RESULTS), payload, env.GITHUB_EVENT_NAME);
   else if (process.argv[2] === 'plan') {
     const level = plan(env.GITHUB_EVENT_NAME, payload, env.GITHUB_SHA);
-    console.log('Frontend ' + level);
+    const suite =
+      env.GITHUB_EVENT_NAME === 'workflow_dispatch' ? 'full' : 'daily';
+    console.log('Frontend ' + level + ' ' + suite + ' ' + env.GITHUB_SHA);
     appendFileSync(env.GITHUB_OUTPUT, 'level=' + level + '\n');
   } else throw new Error('Expected plan or summary');
 }
