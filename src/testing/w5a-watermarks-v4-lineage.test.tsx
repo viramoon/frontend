@@ -17,7 +17,11 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../app/routes/AppRoutes';
 import { sample as sampleCoverage } from '../features/minute-coverage/fixture';
 import { replayDay, type Query } from '../features/minute-coverage/model';
-import { canonicalJson, type MatrixStudy } from '../domain/research/studies';
+import {
+  canonicalJson,
+  fieldText,
+  type MatrixStudy,
+} from '../domain/research/studies';
 
 import { freshV4Example } from './studyFixture';
 
@@ -506,6 +510,18 @@ describe('W5a 水位、分区回执、实时因子排行、research.v4 与跨页
     expect(
       within(instrumentRanks).getByText('1.84200000000000000077'),
     ).toBeVisible();
+  });
+
+  it('preserves model identifiers from archived plans without assuming editor presets', () => {
+    const now = Date.UTC(2030, 0, 1);
+    const plan = freshV4Example([], now, 'deep_learning_factor');
+    plan.search_space.architecture_id = 'archived_model_v2';
+    plan.search_space.weights_format = 'archived_weights_v1';
+    const plain = fieldText(freshV4Example([], now), 'search_space');
+    expect(plain).toBe('贝叶斯 · 4 次候选（批大小 2）');
+    expect(fieldText(plan, 'search_space')).toBe(
+      `${plain} · archived_model_v2 (archived_weights_v1)`,
+    );
   });
 
   it('reads historical research.v4 matrix/GPU plans without writes, displays MatrixFinding shard/VRAM/degradation receipts, and renders Colab + 24h node capacity', async () => {

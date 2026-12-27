@@ -3,7 +3,6 @@ import type { OptionSession } from '../../../api/generated/types.gen';
 import {
   clock,
   full,
-  compact,
   ratio,
   risk,
   peak,
@@ -238,29 +237,5 @@ export function Overview({
         </p>
       ) : null}
     </div>
-  );
-}
-export function NumberText({
-  value,
-  sign = false,
-}: {
-  value?: string | null;
-  sign?: boolean;
-}) {
-  return (
-    <span
-      title={full(value, sign)}
-      className={
-        sign && value
-          ? value.startsWith('-')
-            ? 'hm-down'
-            : value !== '0'
-              ? 'hm-up'
-              : ''
-          : ''
-      }
-    >
-      {compact(value, sign)}
-    </span>
   );
 }
