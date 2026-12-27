@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import {
   isInstrumentId,
   isReplayInstrumentId,
+  resolveCanonicalInstrument,
 } from '../../domain/market/watchlist';
 import { WebOptions } from '../../features/options/WebOptions';
 import { AdminProductAccess } from './AdminProductAccess';
@@ -17,9 +18,16 @@ export function OptionsMarketRoute({
   page: 'flow' | 'exposure';
 }) {
   const [search] = useSearchParams();
-  const requested = search.get('instrument') ?? '';
-  const instrument = (replay ? isReplayInstrumentId : isInstrumentId)(requested)
-    ? requested
+  const requested = (
+    search.get('instrument') ??
+    search.get('symbol') ??
+    ''
+  ).trim();
+  const resolved = requested
+    ? resolveCanonicalInstrument(requested, replay)
+    : '';
+  const instrument = (replay ? isReplayInstrumentId : isInstrumentId)(resolved)
+    ? resolved
     : undefined;
   const conId = search.get('con_id') ?? '';
   const contractId =

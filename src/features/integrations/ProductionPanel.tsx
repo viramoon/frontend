@@ -8,6 +8,7 @@ import type {
 } from '../../api/generated/types.gen';
 import type { WebIntegrationsAdapter } from '../../api/integrationsWeb';
 import { UtcTime } from '../../components/OperationsStates';
+import { SymbolBadge } from '../../components/SymbolBadge';
 import './production.css';
 
 const components: Record<ProductionComponent, string> = {
@@ -284,12 +285,11 @@ function Snapshot({
                       <dd className="production-gap-links">
                         {gapSymbols.length ? (
                           gapSymbols.map((sym) => (
-                            <Link
+                            <SymbolBadge
                               key={sym}
-                              to={`/market/coverage?symbol=${encodeURIComponent(sym)}`}
-                            >
-                              {sym}
-                            </Link>
+                              instrument={sym}
+                              primaryHref={`/market/coverage?symbol=${encodeURIComponent(sym)}`}
+                            />
                           ))
                         ) : (
                           <span>无缺口样本</span>
@@ -374,6 +374,7 @@ export function ProductionPanel({
             >
               打开本机配置
             </a>
+            <Link to="/system">系统运行与恢复水位 ↗</Link>
             <Link to="/market/radar">查看市场雷达</Link>
             <Link to="/strategies?library=studies">研究任务与结果</Link>
           </div>

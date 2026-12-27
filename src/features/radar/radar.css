@@ -955,3 +955,11 @@
     font-size: 0.76rem;
   }
 }
+
+.rd-symbol-row {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  min-width: 0;
+}

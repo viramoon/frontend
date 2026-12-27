@@ -7,6 +7,8 @@ import type {
   AccountEvent,
 } from '../../api/generated/types.gen';
 import { readAccounts } from '../../api/portfolioWeb';
+import { CausalLineageBar } from '../../components/CausalLineageBar';
+import { SymbolBadge } from '../../components/SymbolBadge';
 import { DataState } from '../../components/TerminalStates';
 import { OperationError } from '../../domain/operations';
 import { AccountJournal, type Selection } from './AccountJournal';
@@ -46,9 +48,11 @@ export type AccountReplay = {
 function Holdings({
   account: a,
   show,
+  replay = false,
 }: {
   account: AccountSummary;
   show: (s: Selection) => void;
+  replay?: boolean;
 }) {
   const paper = a.reconciliation;
   return (
@@ -73,8 +77,9 @@ function Holdings({
           <strong>账本与账户存在数量差异</strong>
           {a.differences.map((d) => (
             <p key={d.symbol + '/' + d.bucket}>
-              {d.symbol} · {labels[d.bucket] ?? d.bucket} · 账本 {d.expected} /
-              实际 {d.actual}
+              <SymbolBadge instrument={d.symbol} replay={replay} /> ·{' '}
+              {labels[d.bucket] ?? d.bucket} · 账本 {d.expected} / 实际{' '}
+              {d.actual}
             </p>
           ))}
         </div>
@@ -113,13 +118,20 @@ function Holdings({
               {a.positions.map((p) => (
                 <tr key={p.symbol + '/' + p.bucket}>
                   <th scope="row">
-                    <button
-                      type="button"
-                      className="ac-link"
-                      onClick={() => show({ kind: 'fill', symbol: p.symbol })}
-                    >
-                      {p.symbol}
-                    </button>
+                    <span className="ac-row">
+                      <button
+                        type="button"
+                        className="ac-link"
+                        onClick={() => show({ kind: 'fill', symbol: p.symbol })}
+                      >
+                        {p.symbol}
+                      </button>
+                      <SymbolBadge
+                        instrument={p.symbol}
+                        replay={replay}
+                        menuOnly
+                      />
+                    </span>
                   </th>
                   <td>{assets[p.asset] ?? p.asset}</td>
                   <td>{labels[p.bucket] ?? p.bucket}</td>
@@ -287,7 +299,7 @@ function Focus({
               replay={replay ? (replay.events[a.id] ?? []) : undefined}
             />
           </div>
-          <Holdings account={a} show={show} />
+          <Holdings account={a} show={show} replay={Boolean(replay)} />
         </>
       )}
     </section>
@@ -650,6 +662,36 @@ export default function AccountWorkspace({
               <PortfolioStopBar defaultAccountId={initial} />
             </Suspense>
           )}
+          <CausalLineageBar
+            ariaLabel="资金风控与五桶归因脉络"
+            chainName="资金风控与五桶归因链"
+            upstream={{
+              stageLabel: '上游输入 / 来源',
+              title: '实体账户核验本金',
+              detail: '按交易环境与币种独立核算 · 过期快照不计入',
+            }}
+            focus={{
+              stageLabel: '当前聚焦对象',
+              title: '多账户账本、成交与 Paper 对账',
+              detail: source
+                ? `${source.accounts.length} 个已登记账户`
+                : '读取中',
+            }}
+            downstream={{
+              stageLabel: '下游消费 / 去向',
+              title: '虚拟子账户分配与双层事前风控',
+              detail: '父子不重复累加 · 五桶收益归因',
+              to: replay
+                ? '/portfolio?portfolio=replay&view=subaccounts'
+                : '/portfolio?portfolio=subaccounts',
+              links: [
+                {
+                  label: '送单前风控拦截审计 ↗',
+                  to: '/portfolio/risk?view=preorder',
+                },
+              ],
+            }}
+          />
           {!replay && result.isError ? (
             <div role="alert" className="ac-alert">
               <DataState
@@ -660,11 +702,20 @@ export default function AccountWorkspace({
           ) : !source ? (
             <DataState kind="loading" title="正在读取账户" />
           ) : !source.accounts.length ? (
-            <DataState
-              kind="empty"
-              title="账户数据源尚未接入"
-              detail="启用只读账户来源后，分账户余额和成交分析会显示在这里。"
-            />
+            <div className="ac-panel">
+              <DataState
+                kind="empty"
+                title="账户数据源尚未接入"
+                detail="启用只读账户来源后，分账户余额和成交分析会显示在这里。"
+              />
+              <div className="ac-row">
+                <Link to="/settings/integrations">查看接口与数据源配置 ↗</Link>
+                <Link to="/system">查看系统与源水位 ↗</Link>
+                <Link to="/portfolio?portfolio=replay&view=accounts">
+                  切合成回放预览 ↗
+                </Link>
+              </div>
+            </div>
           ) : (
             <Overview
               accounts={source.accounts}

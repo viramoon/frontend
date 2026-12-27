@@ -1,10 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import type {
   Integration,
   IntegrationChange,
   IntegrationsAdapter,
 } from '../../domain/operations';
+import { CausalLineageBar } from '../../components/CausalLineageBar';
 import {
   CheckStatus,
   FixtureNotice,
@@ -249,7 +251,39 @@ export function Integrations({
   });
   return (
     <section className="operations-page" aria-labelledby="integrations-title">
-      <h1 id="integrations-title">接口设置</h1>
+      <div className="operations-header-row">
+        <h1 id="integrations-title">接口设置</h1>
+        <nav className="operations-nav-links" aria-label="接口设置关联页面">
+          <Link to="/system" className="operations-nav-link">
+            查看系统运行与恢复水位 ↗
+          </Link>
+          <Link to="/alerts" className="operations-nav-link">
+            查看活动告警 ↗
+          </Link>
+        </nav>
+      </div>
+      <CausalLineageBar
+        ariaLabel="数据采集供给链"
+        chainName="数据采集供给链"
+        upstream={{
+          stageLabel: '上游输入 / 来源',
+          title: '外部数据源与行情额度',
+          detail: 'IBKR · ThetaData · Drive · SMTP',
+        }}
+        focus={{
+          stageLabel: '当前聚焦对象',
+          title: '候选测试证据 · 激活与回滚',
+        }}
+        downstream={{
+          stageLabel: '下游消费 / 去向',
+          title: '系统运行与采集水位',
+          to: '/system',
+          links: [
+            { label: '分钟空洞图 ↗', to: '/market/coverage' },
+            { label: '活动告警 ↗', to: '/alerts' },
+          ],
+        }}
+      />
       {fixture && <FixtureNotice />}
       {integrations.data ? (
         <div className="operations-grid">

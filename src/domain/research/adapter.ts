@@ -6,7 +6,7 @@ export type DecimalText = string;
 type StrategyVersion = Version & { title: string };
 export type Strategy = StrategyVersion &
   (
-    | { kind: 'backtest' }
+    | { kind: 'backtest'; contentSha256?: string }
     | { kind: 'research_only'; definition: string; conclusion: string }
   );
 

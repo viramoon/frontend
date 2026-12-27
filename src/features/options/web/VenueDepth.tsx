@@ -4,10 +4,16 @@ import { privateOptions } from '../../../api/adminWeb';
 import { marketVenueDepth } from '../../../api/generated/sdk.gen';
 import type { DepthBook, DepthSymbol } from '../../../api/generated/types.gen';
 import { DataClassLabel } from '../../../components/PanelDataClass';
+import { SymbolBadge } from '../../../components/SymbolBadge';
 import { DataState } from '../../../components/TerminalStates';
+import {
+  cashUnderlyingSymbol,
+  extractTickerRoot,
+  isBareSymbol,
+} from '../../../domain/market/watchlist';
 import { ReadState, Source, Table, unknownReading } from './ReadComponents';
 
-const depthSymbols: DepthSymbol[] = [
+const presetDepthSymbols: readonly string[] = [
   'QQQ',
   'AAPL',
   'MSFT',
@@ -27,8 +33,26 @@ const depthState: Record<DepthBook['state'], string> = {
   failed: '场所深度失败',
 };
 
-export function VenueDepth() {
-  const [symbol, setSymbol] = useState<DepthSymbol>();
+export function VenueDepth({
+  initialInstrument,
+}: {
+  initialInstrument?: string;
+} = {}) {
+  const urlSymbol = initialInstrument
+    ? cashUnderlyingSymbol(extractTickerRoot(initialInstrument))
+    : '';
+  const [symbol, setSymbol] = useState<string>();
+  const [customDraft, setCustomDraft] = useState(() =>
+    urlSymbol && !presetDepthSymbols.includes(urlSymbol) ? urlSymbol : '',
+  );
+  const selectOptions = Array.from(
+    new Set([
+      ...presetDepthSymbols,
+      ...(urlSymbol && isBareSymbol(urlSymbol) ? [urlSymbol] : []),
+      ...(symbol && isBareSymbol(symbol) ? [symbol] : []),
+    ]),
+  );
+
   const read = useQuery({
     queryKey: ['options-web', 'depth', symbol],
     enabled: Boolean(symbol),
@@ -36,29 +60,78 @@ export function VenueDepth() {
     queryFn: async ({ signal }) => {
       if (!symbol) throw new Error('Missing venue symbol');
       return (
-        await marketVenueDepth({ ...privateOptions, signal, query: { symbol } })
+        await marketVenueDepth({
+          ...privateOptions,
+          signal,
+          query: { symbol: symbol as DepthSymbol },
+        })
       ).data;
     },
   });
   const book = read.isError ? undefined : read.data;
   return (
     <section className="option-panel" aria-labelledby="live-option-depth">
-      <h2 id="live-option-depth">标的场所深度</h2>
+      <div className="option-section-heading">
+        <h2 id="live-option-depth">标的场所深度</h2>
+        {urlSymbol && (
+          <button
+            type="button"
+            onClick={() => setSymbol(urlSymbol)}
+            aria-label={`读取关联标的 ${urlSymbol} 场所深度`}
+          >
+            读取关联标的 {urlSymbol} 深度
+          </button>
+        )}
+      </div>
       <DataClassLabel kind="detail" />
-      <label className="option-field">
-        Nasdaq 深度标的
-        <select
-          value={symbol ?? ''}
-          onChange={(event) =>
-            setSymbol(depthSymbols.find((id) => id === event.target.value))
-          }
+      <div className="option-filters">
+        <label className="option-field">
+          Nasdaq 深度标的
+          <select
+            value={symbol ?? ''}
+            onChange={(event) => {
+              const next = event.target.value.trim().toUpperCase();
+              setSymbol(next || undefined);
+            }}
+          >
+            <option value="">选择标的</option>
+            {selectOptions.map((id) => (
+              <option key={id} value={id}>
+                {id}
+              </option>
+            ))}
+          </select>
+        </label>
+        <form
+          className="option-custom-depth-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const normalized = customDraft.trim().toUpperCase();
+            if (isBareSymbol(normalized)) {
+              setSymbol(normalized);
+            }
+          }}
         >
-          <option value="">选择标的</option>
-          {depthSymbols.map((id) => (
-            <option key={id}>{id}</option>
-          ))}
-        </select>
-      </label>
+          <label className="option-field">
+            自定义深度标的代号
+            <input
+              aria-label="自定义深度标的代号"
+              value={customDraft}
+              placeholder="如 SPY、AMD、AVGO"
+              maxLength={10}
+              onChange={(event) => setCustomDraft(event.target.value)}
+            />
+          </label>
+          <div className="backtest-actions">
+            <button
+              type="submit"
+              disabled={!isBareSymbol(customDraft.trim().toUpperCase())}
+            >
+              查询该标的深度
+            </button>
+          </div>
+        </form>
+      </div>
       {symbol && !read.isPending && !read.isError && (
         <div className="backtest-actions">
           <button
@@ -75,7 +148,8 @@ export function VenueDepth() {
         <>
           <Source access={book.access} at={book.received_at} />
           <p>
-            {book.symbol} · {book.venue} · {depthState[book.state]}
+            <SymbolBadge instrument={book.symbol} /> · {book.venue} ·{' '}
+            {depthState[book.state]}
             {book.failure && ` · ${book.failure}`} · 返回档数{' '}
             {book.returned_rows} / {book.requested_rows} · marketDataType{' '}
             {book.market_data_type ?? unknownReading}

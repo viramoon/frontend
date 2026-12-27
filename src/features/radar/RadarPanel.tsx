@@ -8,6 +8,7 @@ import {
   requestStatus,
 } from '../../api/adminWeb';
 import { marketRadar } from '../../api/generated/sdk.gen';
+import { CausalLineageBar } from '../../components/CausalLineageBar';
 import { DataBadges } from '../../components/TerminalStates';
 import { ReadState } from './Common';
 import { Snapshot } from './Snapshot';
@@ -98,6 +99,39 @@ export function RadarPanel(props: Props) {
           )}
         </div>
       </header>
+      <CausalLineageBar
+        ariaLabel="数据采集供给链"
+        chainName="数据采集供给链"
+        upstream={{
+          stageLabel: '上游输入 / 来源',
+          title: 'IBKR 行情线 · ThetaData 逐笔',
+          to: '/settings/integrations',
+          links: [{ label: '系统源水位 ↗', to: '/system' }],
+        }}
+        focus={{
+          stageLabel: '当前聚焦对象',
+          title: `市场雷达 · ${views[view]}`,
+          detail: selection.symbol ?? selection.interest?.root ?? '全池观测',
+        }}
+        downstream={{
+          stageLabel: '下游消费 / 去向',
+          title: '分钟空洞与期权微观分析',
+          to: props.coverage ?? '/market/coverage',
+          links: [
+            { label: '活动告警 ↗', to: '/alerts' },
+            ...(props.heatmap
+              ? [
+                  {
+                    label: '期权热力图 ↗',
+                    to: props.heatmap(
+                      selection.interest?.root ?? selection.symbol,
+                    ),
+                  },
+                ]
+              : []),
+          ],
+        }}
+      />
       <nav className="rd-tabs" aria-label="市场雷达视图">
         {(Object.keys(views) as View[]).map((v) => (
           <Link

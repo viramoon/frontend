@@ -780,3 +780,34 @@
   color: var(--accent-ink);
   border-color: var(--accent);
 }
+.ac-safety-stepper {
+  list-style: none;
+  margin: 0.45rem 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.4rem;
+}
+.ac-safety-stepper li {
+  padding: 0.35rem 0.55rem;
+  border-radius: 0.45rem;
+  border: 1px solid var(--line);
+  background: var(--surface-recessed);
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+.ac-safety-stepper li[data-active='true'] {
+  border-color: var(--gold-hairline, var(--accent));
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface-raised));
+  color: var(--ink);
+}
+.ac-advanced-digest {
+  margin-top: 0.35rem;
+  padding: 0.35rem 0.55rem;
+  border: 1px dashed var(--line);
+  border-radius: 0.45rem;
+}
+.ac-advanced-digest summary {
+  cursor: pointer;
+  font-size: 0.78rem;
+}

@@ -6,6 +6,10 @@ import { requestStatus } from '../../api/adminWeb';
 import { backtestReviewSeries } from '../../api/backtestReview';
 import { BacktestReviewNotice } from '../../components/BacktestReviewNotice';
 import { BacktestSeriesCharts } from '../../components/BacktestSeriesCharts';
+import {
+  BacktestRunActions,
+  StrategyRefCapsule,
+} from '../../components/EntityPopover';
 import { ResearchLineageView } from '../../components/ResearchLineageView';
 import { SymbolBadge } from '../../components/SymbolBadge';
 import {
@@ -16,6 +20,10 @@ import {
   type RunResult,
   type RunStatus,
 } from '../../domain/research/adapter';
+import {
+  matchesObjectDigest,
+  parseObjectRefParams,
+} from '../../domain/research/lineage';
 import { useResearchLineage } from '../../hooks/useResearchLineage';
 import {
   FixtureNotice,
@@ -57,7 +65,8 @@ export function RunWorkbench({
   submission: RunSubmission;
 }) {
   const [search, setSearch] = useSearchParams();
-  const id = search.get('run') || '';
+  const explicitId = search.get('run') || '';
+  const urlObjectRef = parseObjectRefParams(search);
   const [cursor, setCursor] = useState<string>();
   const [compared, setCompared] = useState<string[]>([]);
   const lineage = useResearchLineage({
@@ -77,6 +86,24 @@ export function RunWorkbench({
     refetchInterval: (query) =>
       query.state.data?.runs.some((run) => active(run.status)) ? 1000 : false,
   });
+  const urlMatchedRun =
+    !explicitId && urlObjectRef
+      ? list.data?.runs.find((run) => {
+          if (
+            urlObjectRef.kind === 'backtest_run' ||
+            urlObjectRef.kind === 'backtest_report'
+          )
+            return run.id === urlObjectRef.id;
+          const revision = run.request.revision;
+          return (
+            urlObjectRef.kind === 'strategy_template' &&
+            revision.id === urlObjectRef.id &&
+            revision.version === urlObjectRef.version &&
+            matchesObjectDigest(urlObjectRef.digest, revision.contentSha256)
+          );
+        })
+      : undefined;
+  const id = explicitId || urlMatchedRun?.id || '';
   const detail = useQuery({
     networkMode: researchNetworkMode(adapter.source),
     gcTime: adapter.source === 'web' ? 0 : undefined,
@@ -137,7 +164,7 @@ export function RunWorkbench({
           {!list.isError && Boolean(list.data?.runs.length) && (
             <ul className="research-catalog">
               {list.data?.runs.map((run) => (
-                <li key={run.id}>
+                <li key={run.id} data-focused={id === run.id || undefined}>
                   <div>
                     <Link
                       to={researchHref(runHref(run.id), search)}
@@ -145,9 +172,11 @@ export function RunWorkbench({
                     >
                       {run.id}
                     </Link>
-                    <code>
-                      {run.request.revision.id}@{run.request.revision.version}
-                    </code>
+                    <StrategyRefCapsule
+                      strategyRef={`${run.request.revision.id}@${run.request.revision.version}`}
+                      digest={run.request.revision.contentSha256}
+                      replay={adapter.source === 'fixture'}
+                    />
                   </div>
                   <Status status={run.status} />
                   <label className="run-comparison-toggle">
@@ -225,7 +254,19 @@ export function RunWorkbench({
           )}
           {!detail.isError && detail.data && (
             <>
-              <RunParameters request={detail.data.request} />
+              <BacktestRunActions
+                runOrJobId={id}
+                instrument={
+                  (detail.data.status === 'succeeded'
+                    ? detail.data.result?.ledger[0]?.instrument
+                    : undefined) ?? search.get('instrument')
+                }
+                titleHint={`配置策略回测 ${id} (${detail.data.request.revision.id}@${detail.data.request.revision.version})`}
+              />
+              <RunParameters
+                request={detail.data.request}
+                replay={adapter.source === 'fixture'}
+              />
               <CloneRunSetup
                 key={`clone:${detail.data.id}`}
                 adapter={adapter}
@@ -320,15 +361,23 @@ function KeyLookup({
   );
 }
 
-function RunParameters({ request }: { request: RunRequest }) {
+function RunParameters({
+  request,
+  replay = false,
+}: {
+  request: RunRequest;
+  replay?: boolean;
+}) {
   return (
     <dl className="research-facts">
       <div>
         <dt>策略版本</dt>
         <dd>
-          <code>
-            {request.revision.id}@{request.revision.version}
-          </code>
+          <StrategyRefCapsule
+            strategyRef={`${request.revision.id}@${request.revision.version}`}
+            digest={request.revision.contentSha256}
+            replay={replay}
+          />
         </dd>
       </div>
       <div>

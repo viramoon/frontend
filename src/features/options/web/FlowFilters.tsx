@@ -26,18 +26,23 @@ export function FlowFilters({
 }) {
   return (
     <form className="option-filters" onSubmit={onSubmit}>
-      <label className="option-field">
-        流水合约 IBKR ConId
-        <input
-          name="contract"
-          type="number"
-          value={contractId}
-          onChange={(event) => onContractChange(event.target.value)}
-          required
-          min={1}
-          max={2147483647}
-        />
-      </label>
+      <details className="option-advanced-conid" open>
+        <summary>
+          高级：手工输入或覆盖合约 ConId（推荐从上方期权链点选合约行自动带入）
+        </summary>
+        <label className="option-field">
+          流水合约 IBKR ConId
+          <input
+            name="contract"
+            type="number"
+            value={contractId}
+            onChange={(event) => onContractChange(event.target.value)}
+            required
+            min={1}
+            max={2147483647}
+          />
+        </label>
+      </details>
       <label className="option-field">
         开始时间（UTC）
         <input

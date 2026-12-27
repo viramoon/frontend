@@ -191,6 +191,84 @@ function expectReadOnly() {
   expect(screen.queryByLabelText('计划编辑')).toBeNull();
 }
 
+it.each([true, false])(
+  'selects the exact study version after a same-name Drive task and older plan (digest supplied: %s)',
+  async (withDigest) => {
+    const research_id = driveSpec.task_id;
+    const first = row({ ...spec, research_id, version: 1 });
+    const target = row({ ...spec, research_id, version: 2 });
+    const digest = withDigest ? '&ref_digest=sha256:' + target.plan.digest : '';
+    mount(
+      (req) =>
+        new URL(req.url).pathname === path
+          ? Response.json({ items: [driveEntry(), first, target] })
+          : denied(404),
+      true,
+      route +
+        '&ref_kind=study_plan&ref_id=' +
+        research_id +
+        '&ref_version=v2' +
+        digest,
+    );
+    fireEvent.click(await screen.findByText('版本证据与规范内容'));
+    expectReadOnly();
+    expect(screen.getByText(target.plan.digest)).toBeVisible();
+    expect(screen.queryByText(first.plan.digest)).toBeNull();
+  },
+);
+
+it.each([
+  ['missing version', 'study_plan', spec.research_id, 'v3', ''],
+  [
+    'missing id',
+    'study_plan',
+    'absent',
+    'v1',
+    row({ ...spec, version: 1 }).plan.digest,
+  ],
+  ['stale digest', 'study_plan', spec.research_id, 'v1', 'a'.repeat(64)],
+  ['incomplete link', 'study_plan', spec.research_id, '', ''],
+  ['wrong object type', 'study_run', spec.research_id, 'v1', ''],
+  [
+    'Drive projection',
+    'study_plan',
+    driveSpec.task_id,
+    'v1',
+    driveEntry().plan.digest,
+  ],
+])(
+  'keeps study details closed on %s until explicit selection',
+  async (_, kind, id, version, digest) => {
+    const first = row({ ...spec, version: 1 });
+    const ref = new URLSearchParams({
+      ref_kind: kind,
+      ref_id: id,
+      ref_version: version,
+    });
+    if (digest) ref.set('ref_digest', 'sha256:' + digest);
+    const { calls } = mount(
+      (req) =>
+        new URL(req.url).pathname === path
+          ? Response.json({ items: [first, driveEntry()] })
+          : denied(404),
+      true,
+      route + '&' + ref,
+    );
+    const list = await screen.findByRole('complementary', { name: '任务列表' });
+    expect(list.querySelector('[aria-current]')).toBeNull();
+    expect(
+      screen.queryByRole('article', { name: /计划详情|任务详情/ }),
+    ).toBeNull();
+    expectReadOnly();
+    await click('查看全部任务');
+    expect(
+      await screen.findByRole('article', { name: '计划详情' }),
+    ).toBeVisible();
+    expectReadOnly();
+    expect(calls.every((call) => call.method === 'GET')).toBe(true);
+  },
+);
+
 it('uses only private list reads with no CSRF, persisted content or draft route even with old parameters', async () => {
   const { calls } = mount(
     () => Response.json({ items: [row()] }),

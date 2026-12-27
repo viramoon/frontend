@@ -27,6 +27,7 @@ export const objectKindLabels: Record<string, string> = {
   model_artifact: '模型权重产物',
   strategy_template: '策略模板',
   strategy_binding: '策略绑定配置',
+  paper_strategy: 'Paper 分钟策略',
   backtest_report: '回测报告',
 };
 
@@ -396,6 +397,7 @@ export function defaultTargetForKind(kind: string): ResearchPageTarget {
 export function objectRefHref(
   ref: ObjectRefView,
   target: ResearchPageTarget = defaultTargetForKind(ref.kind),
+  options?: { replay?: boolean },
 ) {
   const params = new URLSearchParams();
   if (
@@ -405,9 +407,19 @@ export function objectRefHref(
       ref.kind === 'model_artifact')
   ) {
     params.set('library', 'studies');
+  } else if (
+    target === 'strategies' &&
+    (ref.kind === 'paper_strategy' ||
+      ref.id.startsWith('paper:') ||
+      ref.id.startsWith('paper/'))
+  ) {
+    params.set('library', 'paper');
   }
   if (target === 'backtests') {
     params.set('view', 'strategy');
+  }
+  if (options?.replay) {
+    params.set('research', 'replay');
   }
   params.set('ref_kind', ref.kind);
   params.set('ref_id', ref.id);
@@ -424,6 +436,21 @@ export function objectRefHref(
   return `${basePath}?${params.toString()}`;
 }
 
+const refFields = ['ref_kind', 'ref_id', 'ref_version', 'ref_digest'];
+
+// Only a page opened without a reference may default to its first record.
+// A partial or ambiguous reference is a failed lookup, not an empty request.
+export function requestedObjectRef(
+  params: URLSearchParams,
+): ObjectRefView | null | undefined {
+  if (!refFields.some((name) => params.has(name))) return undefined;
+  return parseObjectRefParams(params);
+}
+
+export function matchesObjectDigest(expected: string, actual: string) {
+  return !expected || expected.replace(/^sha256:/i, '') === actual;
+}
+
 export function parseObjectRefParams(
   params: URLSearchParams,
 ): ObjectRefView | null {
@@ -431,8 +458,156 @@ export function parseObjectRefParams(
   const id = params.get('ref_id')?.trim() ?? '';
   const version = params.get('ref_version')?.trim() ?? '';
   const digest = params.get('ref_digest')?.trim() ?? '';
-  if (!kind || !id || !version) return null;
+  if (!kind || !id || !version || (params.has('ref_digest') && !digest))
+    return null;
+  if (refFields.some((name) => params.getAll(name).length > 1)) return null;
   return { kind, id, version, digest };
+}
+
+export function parseDependencyObjectRef(rawRef: string): ObjectRefView | null {
+  const trimmed = rawRef.trim();
+  if (!trimmed) return null;
+  // Full canonical form: kind:id@version#digest
+  const canonicalMatch =
+    /^([a-z0-9_]+):([^@#\s]+)@([^#\s]+)(?:#([^\s]+))?$/i.exec(trimmed);
+  if (canonicalMatch) {
+    const [, kind, id, version, digest = ''] = canonicalMatch;
+    return { kind, id, version, digest };
+  }
+  // Component or factor form: factor.close_return@1.0.0 or alpha/mom_20d@1.0.0
+  const atMatch = /^([^@\s]+)@([^\s#]+)(?:#([^\s]+))?$/.exec(trimmed);
+  if (!atMatch) return null;
+  const [, id, version, digest = ''] = atMatch;
+  const isFactorLike =
+    id.startsWith('factor.') ||
+    id.startsWith('factor/') ||
+    id.startsWith('alpha/') ||
+    id.startsWith('indicator.');
+  return {
+    kind: isFactorLike ? 'factor_definition' : 'strategy_template',
+    id,
+    version,
+    digest,
+  };
+}
+
+export type ParsedStrategyVersionRef = {
+  id: string;
+  version: string;
+  digest: string;
+  isPaper: boolean;
+};
+
+export function parseStrategyRefString(
+  rawRef: string,
+  digest?: string | null,
+): ParsedStrategyVersionRef | null {
+  const trimmed = rawRef.trim();
+  if (!trimmed) return null;
+  const withoutKind = trimmed.replace(
+    /^(?:strategy_template|strategy_binding):/i,
+    '',
+  );
+  const atIndex = withoutKind.lastIndexOf('@');
+  const rawId = atIndex > 0 ? withoutKind.slice(0, atIndex) : withoutKind;
+  const rawVersion = atIndex > 0 ? withoutKind.slice(atIndex + 1) : 'v1';
+  const isPaper =
+    /^paper[:/_-]/i.test(rawId) || trimmed.toLowerCase().startsWith('paper:');
+  const cleanId = rawId.replace(/^paper:/i, '');
+  const normalizedDigest = digest
+    ? digest.startsWith('sha256:')
+      ? digest
+      : `sha256:${digest}`
+    : '';
+  if (!cleanId) return null;
+  return {
+    id: cleanId,
+    version: rawVersion,
+    digest: normalizedDigest,
+    isPaper,
+  };
+}
+
+export function strategyRefVerificationHref(
+  rawRef: string,
+  options?: {
+    digest?: string | null;
+    replay?: boolean;
+    forcePaper?: boolean;
+  },
+): string {
+  const parsed = parseStrategyRefString(rawRef, options?.digest);
+  if (!parsed) return '/strategies';
+  if (options?.forcePaper || parsed.isPaper) {
+    const params = new URLSearchParams();
+    params.set('library', 'paper');
+    params.set('paper_id', parsed.id);
+    params.set('paper_version', parsed.version.replace(/^v/i, ''));
+    params.set('ref_kind', 'paper_strategy');
+    params.set('ref_id', parsed.id);
+    params.set('ref_version', parsed.version);
+    if (parsed.digest) params.set('ref_digest', parsed.digest);
+    return `/strategies?${params.toString()}`;
+  }
+  const params = new URLSearchParams();
+  params.set('version', parsed.version);
+  if (options?.replay) params.set('research', 'replay');
+  return `/strategies/${encodeURIComponent(parsed.id)}?${params.toString()}`;
+}
+
+export function subaccountPrepareBindHref({
+  strategyId,
+  version,
+  digest,
+  accountId,
+  subAccountId,
+  replay,
+}: {
+  strategyId: string;
+  version: string;
+  digest?: string | null;
+  accountId?: string;
+  subAccountId?: string;
+  replay?: boolean;
+}) {
+  const params = new URLSearchParams();
+  if (replay) {
+    params.set('portfolio', 'replay');
+    params.set('view', 'subaccounts');
+  } else {
+    params.set('portfolio', 'subaccounts');
+  }
+  params.set('tab', 'bind');
+  if (accountId) params.set('account', accountId);
+  if (subAccountId) params.set('subaccount', subAccountId);
+  if (strategyId) params.set('bind_strategy', strategyId);
+  if (version) params.set('bind_version', version);
+  if (digest) {
+    params.set('bind_digest', digest.replace(/^sha256:/i, ''));
+  }
+  return `/portfolio?${params.toString()}`;
+}
+
+export function reviewJournalPrefillHref({
+  kind,
+  reference,
+  title,
+  instrument,
+  asOf,
+}: {
+  kind: 'market' | 'run' | 'fill';
+  reference: string;
+  title?: string;
+  instrument?: string;
+  asOf?: string;
+}) {
+  const params = new URLSearchParams();
+  params.set('kind', kind);
+  params.set('reference', reference);
+  if (title) params.set('title', title);
+  if (instrument) params.set('instrument', instrument);
+  if (asOf) params.set('asOf', asOf);
+  return `/review-journal?${params.toString()}`;
 }
 
 export function formatUtcNanos(ns: number | null | undefined) {

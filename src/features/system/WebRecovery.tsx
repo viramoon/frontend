@@ -11,6 +11,7 @@ import {
   OperationsReadState,
   UtcTime,
 } from '../../components/OperationsStates';
+import { SymbolBadge } from '../../components/SymbolBadge';
 import { DriveWatermark } from './SystemDetails';
 
 const causes: Record<GapCause, string> = {
@@ -81,8 +82,8 @@ function GapPage({ page }: { page: QualityGapsPage }) {
               key={`${item.source}/${item.product}/${item.instrument_id}/${item.channel}/${item.from}/${index}`}
             >
               <strong>
-                {item.source} · {item.product} · {item.instrument_id} ·{' '}
-                {item.channel}
+                {item.source} · {item.product} ·{' '}
+                <SymbolBadge instrument={item.instrument_id} /> · {item.channel}
               </strong>
               <div>
                 <UtcTime value={item.from} /> 至 <UtcTime value={item.to} />

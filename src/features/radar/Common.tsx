@@ -1,6 +1,7 @@
 import { type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { requestStatus } from '../../api/adminWeb';
+import { SymbolBadge } from '../../components/SymbolBadge';
 import { DataState } from '../../components/TerminalStates';
 import { exact, type RadarLink } from './model';
 
@@ -104,11 +105,13 @@ export function Empty({
 export function SymbolLink({
   link,
   symbol,
+  withMenu = false,
 }: {
   link: RadarLink;
   symbol: string;
+  withMenu?: boolean;
 }) {
-  return (
+  const anchor = (
     <Link
       className="rd-symbol"
       to={link({ symbol })}
@@ -116,6 +119,13 @@ export function SymbolLink({
     >
       {symbol}
     </Link>
+  );
+  if (!withMenu) return anchor;
+  return (
+    <span className="rd-symbol-row">
+      {anchor}
+      <SymbolBadge instrument={symbol} menuOnly />
+    </span>
   );
 }
 export function InterestLink({

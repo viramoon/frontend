@@ -1,9 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useRef, useState } from 'react';
-import type {
-  NotificationRule,
-  NotificationsAdapter,
+import { Link } from 'react-router-dom';
+import {
+  alertInvestigationLinks,
+  type NotificationRule,
+  type NotificationsAdapter,
 } from '../../domain/operations';
+import { CausalLineageBar } from '../../components/CausalLineageBar';
 import {
   conditionLabels,
   DeliveryDetails,
@@ -131,6 +134,14 @@ function RuleCard({
         </p>
       )}
       <div role="status">{pending ? '正在更新…' : message}</div>
+      <div className="operations-rule-links">
+        {alertInvestigationLinks(rule.condition).map((item) => (
+          <Link key={`${item.to}:${item.label}`} to={item.to}>
+            {item.label}
+          </Link>
+        ))}
+        <Link to="/alerts">查看活动告警 ↗</Link>
+      </div>
     </section>
   );
 }
@@ -271,7 +282,37 @@ export function Notifications({
   });
   return (
     <section className="operations-page" aria-labelledby="notifications-title">
-      <h1 id="notifications-title">通知设置</h1>
+      <div className="operations-header-row">
+        <h1 id="notifications-title">通知设置</h1>
+        <nav className="operations-nav-links" aria-label="通知关联页面">
+          <Link to="/alerts" className="operations-nav-link">
+            查看当前活动告警事件 ↗
+          </Link>
+          <Link to="/system" className="operations-nav-link">
+            系统运行与邮件健康 ↗
+          </Link>
+        </nav>
+      </div>
+      <CausalLineageBar
+        ariaLabel="数据采集供给链"
+        chainName="数据采集供给链"
+        upstream={{
+          stageLabel: '上游输入 / 来源',
+          title: '采集源 · 回测 · 行情信号',
+          to: '/settings/integrations',
+        }}
+        focus={{
+          stageLabel: '当前聚焦对象',
+          title: '通知规则 · 冷却与静默时段',
+          detail: config.data ? `${config.data.rules.length} 条规则` : '读取中',
+        }}
+        downstream={{
+          stageLabel: '下游消费 / 去向',
+          title: '活动告警事件与 SMTP 投递',
+          to: '/alerts',
+          links: [{ label: '系统恢复水位 ↗', to: '/system' }],
+        }}
+      />
       {fixture && <FixtureNotice />}
       {config.data && !config.isError ? (
         <>

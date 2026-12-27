@@ -16,6 +16,8 @@
 - U2b 敞口若展示 OI、IV、GEX 等汇总快照，可使用价量历史类别作为行情摘要标识，并保留各指标自己的基准日和输入覆盖。依赖自采细节的独立区块使用细节类别。逐笔观察与历史核验应分别使用各自的起点、证据覆盖与不可补区间，面板负责展示适配层给出的这些信息。
 
 [共享标注与状态](PanelDataClass.tsx) · [行情适配层](../api/README.md#行情视图适配层)
-## 标的链接
+## 标的、实体胶囊与因果脉络条
 
-`SymbolBadge` 由 app 层提供导航和自选操作。完整 Instrument ID 可以跳至主图，更多按钮和右键打开快捷动作。缺少完整标的 ID 的读数继续以原文本展示。
+- `SymbolBadge` 同时兼容完整 `InstrumentId`（如 `AAPL.XNAS`）与裸代号/期权根（如 `SPY`、`NVDA`），支持 `ArrowUp`/`ArrowDown`/`Home`/`End`/`Escape` 键盘导航，并在渐进浮层中提供默认自选与 10 项跨模块直达动作（`K 线主面板`、`交易盯盘`、`市场雷达`、`分钟空洞图`、`期权流水`、`GEX 敞口`、`期权热力图`、`0DTE 持仓对比`、`配置策略回测 (?view=strategy)`、`写入复盘日志`）。[标的组件](SymbolBadge.tsx)
+- `EntityPopover` 提供无 `src/api` 与 `src/features` 依赖的通用 `EntityCapsule`、`ObjectRefCapsule`（版本化投研对象胶囊）、`StrategyRefCapsule`（策略/Paper 版本核验与子账户准备绑定胶囊）及 `BacktestRunActions`（回测运行一键 K 线叠加与带参复盘预填）。[实体胶囊](EntityPopover.tsx)
+- `CausalLineageBar` 与 `ResearchLineageView` 以紧凑三段式脉络条（`上游输入 / 来源` → `当前聚焦对象` → `下游消费 / 去向`）串联投研证据链、资金风控与五桶归因链、数据采集供给链，默认不挤压首屏工作台，点击后按需展开深度血缘、回执或期权叠加。[因果脉络条](CausalLineageBar.tsx) · [投研全血缘](ResearchLineageView.tsx)

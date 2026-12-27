@@ -11,6 +11,6 @@
 - 日期筛选含首尾 UTC 日，合约、策略和组合按完整代码筛选。选择持仓合约查看对应成交。金额用十进制文本和整数运算，图形仅将归一化坐标转为浮点值。紧凑读数保留精确值提示。宽表可在各自区域内滚动。
 - `?portfolio=detail&account=<别名>` 展示指定账户余额、现金和保证金、历史估值、持仓与按资产及行业分组的敞口。风险链接沿用别名。该详情及风险页的原始净权益曲线包含现金转入和转出，评估交易表现请使用总览的调整口径。
 
-`?portfolio=subaccounts`（以及总览顶部的「虚拟子账户与委托管控」页签）通过 `GET /api/v1/accounts/subaccounts` 与 `GET /api/v1/accounts/subaccounts/{account_id}` 并排展示 Paper 与 Live 实体账户、虚拟子账户定额/比例分配、父子风控与策略版本绑定、预检确认开启委托（Live 要求本机短期临时授权引用）、安全策略切换向导、Paper + Live 委托分摊对账、单列隔离的 `external_unassigned`（外部手工交易及未归属余额）、随时可见的三级一键「停止新增委托」（明确区分停发新单与撤单/平仓并列出在途未结订单与残余持仓），以及与执行目标完全解耦的独立查看对象选择器、五桶收益归因（未成交信号绝不计入已实现收益，缺佣金/报价/对账标记为 `未知`）和开平仓/拦截追溯图表。写请求若返回 `504` 超时，界面强制先回读核实状态再以原 `Idempotency-Key` 对账重试。
+`?portfolio=subaccounts`（以及总览顶部的「虚拟子账户与委托管控」页签）置顶三段式「资金风控与五桶归因链」脉络条，通过 `GET /api/v1/accounts/subaccounts` 与 `GET /api/v1/accounts/subaccounts/{account_id}` 并排展示 Paper 与 Live 实体账户、虚拟子账户定额/比例分配、父子风控与策略版本绑定（同时持有 `strategy_research` 权限或回放模式时，可从已登记日线策略与 Paper 策略下拉选单直接选择并自动带出版本号与 64 位 SHA-256 摘要，也接受策略页 `?bind_strategy=` URL 预填且绝不自动开启委托）、四步渐进安全确认开启委托（Live 要求本机短期临时授权引用）、安全策略切换向导、Paper + Live 委托分摊对账、单列隔离的 `external_unassigned`、随时可见的三级一键「停止新增委托」，以及独立查看对象五桶收益归因和开平仓/拦截追溯图表。所有持仓与成交标的接入 `SymbolBadge`，策略引用接入 `StrategyRefCapsule`，并与 `/portfolio/risk?view=preorder` 拦截审计双向互跳。写请求若返回 `504` 超时，界面强制先回读核实状态再以原 `Idempotency-Key` 对账重试。
 
 `?portfolio=replay`、`?portfolio=replay&view=accounts` 与 `?portfolio=replay&view=subaccounts` 分别加载固定的单账户、多账户账本及多账户虚拟子账户合成回放，无网络账户请求。开发和验收只用这些回放与测试构造的响应。[样本来源](../../../docs/data-guard.md#合成来源)

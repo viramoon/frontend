@@ -2,6 +2,8 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import type { PortfolioSnapshot } from '../../api/generated/types.gen';
 import { readPortfolio } from '../../api/portfolioWeb';
+import { CausalLineageBar } from '../../components/CausalLineageBar';
+import { SymbolBadge } from '../../components/SymbolBadge';
 import { DataState, displayDataTime } from '../../components/TerminalStates';
 import { OperationError } from '../../domain/operations';
 import {
@@ -82,7 +84,9 @@ function Concentration({ positions }: Pick<PortfolioSnapshot, 'positions'>) {
             <ul className="risk-concentrated">
               {concentrated.map((position) => (
                 <li key={position.instrument_id}>
-                  <span className="risk-number">{position.instrument_id}</span>
+                  <span className="risk-number">
+                    <SymbolBadge instrument={position.instrument_id} />
+                  </span>
                   <span className="risk-number">{position.weight_pct}%</span>
                 </li>
               ))}
@@ -184,6 +188,7 @@ function RiskSnapshot({ snapshot }: { snapshot: PortfolioSnapshot }) {
 export function PortfolioRisk() {
   const [search, setSearch] = useSearchParams();
   const account = search.get('account') || undefined;
+  const subaccount = search.get('subaccount') || undefined;
   const urlPreorder =
     search.get('view') === 'preorder' || search.get('subaccounts') === '1';
   // The URL is the single source of truth: the in-page toggle writes it and
@@ -211,6 +216,12 @@ export function PortfolioRisk() {
   });
   const forbidden =
     result.error instanceof OperationError && result.error.code === 'forbidden';
+  const subaccountAdjustHref =
+    '/portfolio?portfolio=subaccounts' +
+    (account ? '&account=' + encodeURIComponent(account) : '') +
+    (subaccount ? '&subaccount=' + encodeURIComponent(subaccount) : '') +
+    '&tab=bind';
+
   return (
     <section className="portfolio-risk" aria-labelledby="portfolio-risk-title">
       <div className="risk-row">
@@ -232,6 +243,7 @@ export function PortfolioRisk() {
               父子双层送单前风控与拦截审计
             </button>
           </div>
+          <Link to={subaccountAdjustHref}>子账户风控绑定 ↗</Link>
           <Link
             to={
               '/portfolio?portfolio=accounts' +
@@ -245,8 +257,39 @@ export function PortfolioRisk() {
 
       <RiskStopNewOrdersBar defaultAccountId={account} />
 
+      <CausalLineageBar
+        ariaLabel="资金风控与五桶归因脉络"
+        chainName="资金风控与五桶归因链"
+        upstream={{
+          stageLabel: '上游输入 / 来源',
+          title: '实体与子账户核验本金',
+          detail: '父子不重复累加 · external_unassigned 单列隔离',
+          to:
+            '/portfolio?portfolio=accounts' +
+            (account ? '&account=' + encodeURIComponent(account) : ''),
+        }}
+        focus={{
+          stageLabel: '当前聚焦对象',
+          title:
+            activeMode === 'preorder'
+              ? '父子双层送单前风控与拦截审计'
+              : '组合净希腊值、集中度与最大回撤',
+          detail: account ?? '全部实体账户',
+        }}
+        downstream={{
+          stageLabel: '下游消费 / 去向',
+          title: '调整子账户绑定与五桶收益归因',
+          detail: '信号/回测/仿真/Paper/Live 五桶严格分离',
+          to: subaccountAdjustHref,
+          links: [{ label: '交易盯盘执行栏 ↗', to: '/trading' }],
+        }}
+      />
+
       {activeMode === 'preorder' ? (
-        <TwoTierPreOrderRisk initialAccount={account} />
+        <TwoTierPreOrderRisk
+          initialAccount={account}
+          initialSubaccount={subaccount}
+        />
       ) : (
         <>
           {result.isSuccess &&
@@ -278,17 +321,24 @@ export function PortfolioRisk() {
               </button>
             </div>
           ) : result.data.state === 'disconnected' ? (
-            <DataState
-              kind="empty"
-              title={
-                result.data.reason === 'account_selection_required'
-                  ? '请选择账户'
-                  : result.data.reason === 'account_unavailable'
-                    ? '当前账户无可用快照'
-                    : '账户数据源尚未接入'
-              }
-              detail="请在账户总览核对采集时间。可用快照会提供持仓、权重和净权益历史。"
-            />
+            <div className="risk-panel">
+              <DataState
+                kind="empty"
+                title={
+                  result.data.reason === 'account_selection_required'
+                    ? '请选择账户'
+                    : result.data.reason === 'account_unavailable'
+                      ? '当前账户无可用快照'
+                      : '账户数据源尚未接入'
+                }
+                detail="请在账户总览核对采集时间。可用快照会提供持仓、权重和净权益历史。"
+              />
+              <div className="risk-actions">
+                <Link to="/portfolio?portfolio=accounts">打开账户总览 ↗</Link>
+                <Link to="/system">查看系统与源水位 ↗</Link>
+                <Link to="/portfolio?portfolio=replay">切合成回放预览 ↗</Link>
+              </div>
+            </div>
           ) : (
             <RiskSnapshot snapshot={result.data.snapshot} />
           )}

@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { SymbolBadge } from '../../components/SymbolBadge';
 import './review-journal.css';
 
 const prefix = 'fertile.review-journal.v1.';
@@ -20,6 +21,45 @@ type Entry = {
   createdAt: string;
   reference?: Reference;
 };
+
+type PrefillDraft = {
+  kind: Reference['kind'] | '';
+  reference: string;
+  title: string;
+  asOf: string;
+};
+
+function parsePrefillSearch(search: URLSearchParams): PrefillDraft {
+  const rawKind = search.get('kind')?.trim() ?? '';
+  let kind: Reference['kind'] | '' =
+    rawKind === 'market' || rawKind === 'run' || rawKind === 'fill'
+      ? rawKind
+      : '';
+  let reference = search.get('reference')?.trim() ?? '';
+  if (!kind) {
+    if (search.get('run')?.trim()) {
+      kind = 'run';
+      reference = search.get('run')!.trim();
+    } else if (search.get('fill')?.trim()) {
+      kind = 'fill';
+      reference = search.get('fill')!.trim();
+    } else if (search.get('instrument')?.trim()) {
+      kind = 'market';
+      reference = search.get('instrument')!.trim();
+    }
+  } else if (!reference) {
+    reference =
+      (kind === 'run'
+        ? search.get('run')
+        : kind === 'fill'
+          ? search.get('fill')
+          : search.get('instrument')
+      )?.trim() ?? '';
+  }
+  const title = search.get('title')?.trim() ?? '';
+  const asOf = search.get('asOf')?.trim() ?? '';
+  return { kind, reference, title, asOf };
+}
 
 function reads(): Entry[] {
   const entries: Entry[] = [];
@@ -78,7 +118,13 @@ function ReferenceView({ reference }: { reference: Reference }) {
   return (
     <p className="review-reference">
       {referenceLabels[kind]} ·{' '}
-      {href ? <Link to={href}>{value}</Link> : <code>{value}</code>}
+      {href ? (
+        <Link to={href}>{value}</Link>
+      ) : kind === 'market' ? (
+        <SymbolBadge instrument={value} />
+      ) : (
+        <code>{value}</code>
+      )}
       {kind === 'market' && asOf && (
         <>
           {' '}
@@ -93,8 +139,17 @@ function ReferenceView({ reference }: { reference: Reference }) {
 }
 
 export function ReviewJournal() {
+  const [search] = useSearchParams();
+  const initialPrefill = parsePrefillSearch(search);
   const [state, setState] = useState(initialState);
-  const [kind, setKind] = useState<Reference['kind'] | ''>('');
+  const [kind, setKind] = useState<Reference['kind'] | ''>(
+    () => initialPrefill.kind,
+  );
+  const [titleDraft, setTitleDraft] = useState(() => initialPrefill.title);
+  const [referenceDraft, setReferenceDraft] = useState(
+    () => initialPrefill.reference,
+  );
+  const [asOfDraft, setAsOfDraft] = useState(() => initialPrefill.asOf);
   const [message, setMessage] = useState('');
 
   useEffect(() => {
@@ -149,6 +204,9 @@ export function ReviewJournal() {
     setState(initialState());
     form.reset();
     setKind('');
+    setTitleDraft('');
+    setReferenceDraft('');
+    setAsOfDraft('');
     setMessage('已保存复盘。');
   }
 
@@ -163,7 +221,13 @@ export function ReviewJournal() {
       <form aria-label="新增复盘" className="review-form" onSubmit={save}>
         <label>
           标题
-          <input name="title" required maxLength={120} />
+          <input
+            name="title"
+            required
+            maxLength={120}
+            value={titleDraft}
+            onChange={(event) => setTitleDraft(event.currentTarget.value)}
+          />
         </label>
         <label>
           复盘内容
@@ -175,9 +239,19 @@ export function ReviewJournal() {
             <select
               name="kind"
               value={kind}
-              onChange={(event) =>
-                setKind(event.currentTarget.value as typeof kind)
-              }
+              onChange={(event) => {
+                const nextKind = event.currentTarget.value as typeof kind;
+                setKind(nextKind);
+                const fallback =
+                  nextKind === 'market'
+                    ? (search.get('instrument')?.trim() ?? '')
+                    : nextKind === 'run'
+                      ? (search.get('run')?.trim() ?? '')
+                      : nextKind === 'fill'
+                        ? (search.get('fill')?.trim() ?? '')
+                        : '';
+                setReferenceDraft(fallback);
+              }}
             >
               <option value="">无关联</option>
               {Object.entries(referenceLabels).map(([value, label]) => (
@@ -190,13 +264,27 @@ export function ReviewJournal() {
           {kind && (
             <label key={kind}>
               {kind === 'market' ? '标的 ID' : referenceLabels[kind]}
-              <input name="reference" required maxLength={160} />
+              <input
+                name="reference"
+                required
+                maxLength={160}
+                value={referenceDraft}
+                onChange={(event) =>
+                  setReferenceDraft(event.currentTarget.value)
+                }
+              />
             </label>
           )}
           {kind === 'market' && (
             <label>
               快照时间（本地）
-              <input type="datetime-local" name="asOf" required />
+              <input
+                type="datetime-local"
+                name="asOf"
+                required
+                value={asOfDraft}
+                onChange={(event) => setAsOfDraft(event.currentTarget.value)}
+              />
             </label>
           )}
         </div>

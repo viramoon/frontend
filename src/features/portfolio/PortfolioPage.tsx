@@ -7,6 +7,8 @@ import type {
   PortfolioSnapshot,
 } from '../../api/generated/types.gen';
 import { readPortfolio } from '../../api/portfolioWeb';
+import { CausalLineageBar } from '../../components/CausalLineageBar';
+import { SymbolBadge } from '../../components/SymbolBadge';
 import { DataState, displayDataTime } from '../../components/TerminalStates';
 import { OperationError } from '../../domain/operations';
 import { PortfolioEquity } from './PortfolioEquity';
@@ -103,7 +105,8 @@ function PortfolioHeader({
 function Positions({
   positions,
   currency,
-}: Pick<PortfolioSnapshot, 'positions' | 'currency'>) {
+  replay,
+}: Pick<PortfolioSnapshot, 'positions' | 'currency'> & { replay?: boolean }) {
   return (
     <section className="portfolio-panel" aria-labelledby="portfolio-positions">
       <h2 id="portfolio-positions">持仓</h2>
@@ -141,7 +144,10 @@ function Positions({
               {positions.map((position) => (
                 <tr key={position.instrument_id}>
                   <th scope="row" className="portfolio-number">
-                    {position.instrument_id}
+                    <SymbolBadge
+                      instrument={position.instrument_id}
+                      replay={replay}
+                    />
                   </th>
                   <td>
                     {assets[position.asset_class]} ·{' '}
@@ -256,6 +262,17 @@ export function PortfolioPage({
     positions,
     exposure,
   } = snapshot;
+  const subaccountsHref = replay
+    ? '/portfolio?portfolio=replay&view=subaccounts'
+    : '/portfolio?portfolio=subaccounts' +
+      (snapshot.account_id
+        ? '&account=' + encodeURIComponent(snapshot.account_id)
+        : '');
+  const riskHref =
+    '/portfolio/risk' +
+    (snapshot.account_id
+      ? '?account=' + encodeURIComponent(snapshot.account_id)
+      : '');
   return (
     <section
       className="portfolio-page"
@@ -263,6 +280,38 @@ export function PortfolioPage({
       data-fixture-seed={replay}
     >
       <PortfolioHeader replay={replay} account={snapshot.account_id} />
+      <CausalLineageBar
+        ariaLabel="资金风控与五桶归因脉络"
+        chainName="资金风控与五桶归因链"
+        upstream={{
+          stageLabel: '上游输入 / 来源',
+          title: '实体账户只读核验本金',
+          detail: snapshot.account_id
+            ? `${snapshot.account_id} · ${snapshot.mode ?? '只读'}`
+            : '只读账户快照',
+          to: replay
+            ? '/portfolio?portfolio=replay&view=accounts'
+            : '/portfolio?portfolio=accounts',
+        }}
+        focus={{
+          stageLabel: '当前聚焦对象',
+          title: '组合净权益与持仓敞口',
+          detail: `${positions.length} 个仓位 · ${currency}`,
+        }}
+        downstream={{
+          stageLabel: '下游消费 / 去向',
+          title: '虚拟子账户分配与事前风控',
+          detail: '父子不重复累加 · 五桶收益归因',
+          to: subaccountsHref,
+          links: [
+            { label: '组合希腊值与回撤 ↗', to: riskHref },
+            {
+              label: '送单前风控拦截审计 ↗',
+              to: '/portfolio/risk?view=preorder',
+            },
+          ],
+        }}
+      />
       {snapshot.account_id && (
         <p className="portfolio-note">
           {snapshot.account_id} · {snapshot.source} · {snapshot.mode} ·{' '}
@@ -313,7 +362,11 @@ export function PortfolioPage({
         </section>
       </div>
       <PortfolioEquity history={equity_history} currency={currency} />
-      <Positions positions={positions} currency={currency} />
+      <Positions
+        positions={positions}
+        currency={currency}
+        replay={Boolean(replay)}
+      />
       <section className="portfolio-panel" aria-labelledby="portfolio-exposure">
         <h2 id="portfolio-exposure">组合敞口</h2>
         <div className="portfolio-columns">
@@ -401,17 +454,31 @@ export function WebPortfolio() {
         </div>
       ) : result.data.state === 'disconnected' &&
         result.data.reason !== 'account_source_unconfigured' ? (
-        <DataState
-          kind="empty"
-          title="当前账户无可用快照"
-          detail="请从账户总览选择账户并核对采集状态。"
-        />
+        <div className="portfolio-panel">
+          <DataState
+            kind="empty"
+            title="当前账户无可用快照"
+            detail="请从账户总览选择账户并核对采集状态。"
+          />
+          <div className="portfolio-heading">
+            <Link to="/portfolio?portfolio=accounts">打开账户总览 ↗</Link>
+            <Link to="/system">查看系统与源水位 ↗</Link>
+            <Link to="/portfolio?portfolio=replay">切合成回放预览 ↗</Link>
+          </div>
+        </div>
       ) : (
-        <DataState
-          kind="empty"
-          title="账户数据源尚未接入"
-          detail="接入授权的只读账户来源后，权益、盈亏和持仓会显示在此。"
-        />
+        <div className="portfolio-panel">
+          <DataState
+            kind="empty"
+            title="账户数据源尚未接入"
+            detail="接入授权的只读账户来源后，权益、盈亏和持仓会显示在此。"
+          />
+          <div className="portfolio-heading">
+            <Link to="/settings/integrations">查看接口与数据源配置 ↗</Link>
+            <Link to="/system">查看系统与源水位 ↗</Link>
+            <Link to="/portfolio?portfolio=replay">切合成回放预览 ↗</Link>
+          </div>
+        </div>
       )}
     </section>
   );
