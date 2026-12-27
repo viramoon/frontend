@@ -3,7 +3,7 @@
   --oi-prior: var(--chart-line-benchmark);
   --oi-call: var(--chart-gain-ink);
   --oi-put: var(--color-down);
-  gap: 0.68rem;
+  gap: 0.55rem;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
@@ -567,7 +567,7 @@
   scroll-margin-top: 4.25rem;
 }
 .workspace:has(.oi-terminal) {
-  padding-block-start: 1.15rem;
+  padding-block-start: 0.35rem;
 }
 @media (max-width: 1079px) {
   .oi-day-links {

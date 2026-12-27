@@ -813,6 +813,73 @@ test('mobile chart and exact quote are visible before scrolling', async () => {
   });
 });
 
+test('first-screen health deck defaults collapsed on mobile replay and shows public health above unlock on anonymous desktop', async () => {
+  await withTerminal(
+    { width: 390, height: 844 },
+    async (page, _terminal, chart) => {
+      const expand = page.getByRole('button', { name: '展开态势舱' });
+      await expand.waitFor();
+      assert.equal(await expand.getAttribute('aria-expanded'), 'false');
+      const coverageQuick = page.getByRole('link', { name: '分钟空洞图' });
+      assert.ok(await coverageQuick.isVisible());
+      const canvas = await chart.locator('canvas').first().boundingBox();
+      assert.ok(canvas && canvas.y >= 0 && canvas.y < 844);
+    },
+  );
+
+  const anonApi = new Map([
+    [
+      '/api/v1/me/capabilities',
+      { json: { subject: 'anonymous', products: [] } },
+    ],
+    [
+      '/api/v1/system/status',
+      {
+        json: {
+          web: {
+            version: '1.2.0',
+            commit: 'a1b2c3d4e5f6',
+            started_at: '2026-11-02T14:00:00Z',
+          },
+          database: { ok: true, latency_ms: 11 },
+          finance: { ok: true, latency_ms: 19, circuit: 'closed' },
+          market: {
+            state: 'ready',
+            source: 'synthetic',
+            fresh: true,
+            instrument_count: 8,
+            stale_count: 0,
+            updated_at: '2026-11-02T15:30:00Z',
+          },
+          notifications: { state: 'idle' },
+        },
+      },
+    ],
+  ]);
+  await withOfflinePage(
+    { width: 1280, height: 900 },
+    '/dashboard',
+    async (page) => {
+      await page
+        .getByRole('heading', { name: '全局健康与态势总览舱' })
+        .waitFor();
+      const collapse = page.getByRole('button', { name: '收起态势舱' });
+      assert.equal(await collapse.getAttribute('aria-expanded'), 'true');
+      await page
+        .getByRole('heading', { name: '解锁受限行情与全域管理员态势' })
+        .waitFor();
+      const webCard = await page
+        .getByRole('heading', { name: 'Web 服务' })
+        .boundingBox();
+      const unlockCard = await page
+        .getByRole('heading', { name: '解锁受限行情与全域管理员态势' })
+        .boundingBox();
+      assert.ok(webCard && unlockCard && webCard.y < unlockCard.y);
+    },
+    { search: '', api: anonApi },
+  );
+});
+
 test('a mobile dashboard links directly to the selected US instrument minute map', async () => {
   await withOfflinePage(
     { width: 390, height: 844 },

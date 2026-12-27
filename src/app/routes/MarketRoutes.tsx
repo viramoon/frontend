@@ -2,6 +2,7 @@ import { lazy, Suspense, type ComponentProps } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { coverageLink } from './coverageLinks';
 import type { MarketTerminal } from '../../features/market/MarketTerminal';
+import { useAdminProduct } from '../../hooks/useAdminProduct';
 import { AdminProductAccess } from './AdminProductAccess';
 import { useAuthorizedMarket } from './MarketSession';
 import { routeRegistry, terminalHref } from './registry';
@@ -37,13 +38,42 @@ function AuthorizedMarket({
   );
 }
 
+function QuietDashboardMarket({
+  view,
+  calendarHref,
+  replayHref,
+}: {
+  view: MarketView;
+  calendarHref: string;
+  replayHref: string;
+}) {
+  const access = useAdminProduct('restricted_market_data');
+  if (!access.signOut && access.isSuccess && access.data) {
+    return <AuthorizedMarket view={view} calendarHref={calendarHref} />;
+  }
+  return (
+    <section className="market-quiet-gate" aria-label="受限行情工作区状态">
+      <span className="market-quiet-gate-text">
+        {access.isSuccess && !access.data
+          ? '解锁上方态势舱的受限行情权限后，将在此加载实时 K 线、基准条带与自选行情。'
+          : '待核对受限行情会话权限…'}
+      </span>
+      <Link className="deck-inline-link" to={replayHref}>
+        查看合成回放终端 ↗
+      </Link>
+    </section>
+  );
+}
+
 export function MarketRoute({
   replay,
   trading,
+  quietAccess = false,
   renderPanels,
 }: {
   replay: boolean;
   trading?: boolean;
+  quietAccess?: boolean;
   renderPanels?: MarketView['renderPanels'];
 }) {
   const [search, setSearch] = useSearchParams();
@@ -87,19 +117,28 @@ export function MarketRoute({
         )}
       </Suspense>
     );
+  const calendarHref = terminalHref(
+    routeRegistry.calendar.path,
+    search.toString(),
+  );
+  if (quietAccess) {
+    const nextReplay = new URLSearchParams(search);
+    nextReplay.set('market', 'replay');
+    return (
+      <QuietDashboardMarket
+        view={props}
+        calendarHref={calendarHref}
+        replayHref={`${routeRegistry.dashboard.path}?${nextReplay.toString()}`}
+      />
+    );
+  }
   return (
     <AdminProductAccess
       title={renderPanels ? '行情工作台权限' : '行情权限'}
       heading="h2"
       product="restricted_market_data"
     >
-      <AuthorizedMarket
-        view={props}
-        calendarHref={terminalHref(
-          routeRegistry.calendar.path,
-          search.toString(),
-        )}
-      />
+      <AuthorizedMarket view={props} calendarHref={calendarHref} />
     </AdminProductAccess>
   );
 }
