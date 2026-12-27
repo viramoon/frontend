@@ -9,7 +9,7 @@ import { ReadState, Source } from './ReadComponents';
 
 type SummaryRequest = {
   instrument_id?: string;
-  con_id?: number;
+  con_id: number;
   mode: 'observed' | 'verified';
   from: string;
   until: string;
@@ -22,6 +22,15 @@ type HistoryRequest = {
   end: string;
   offset: number;
 };
+
+function recentHour() {
+  const end = Math.floor(Date.now() / 60_000) * 60_000;
+  return { start: end - 3_600_000, end };
+}
+
+function validContract(text: string) {
+  return /^[1-9][0-9]{0,9}$/.test(text.trim()) && Number(text) <= 2_147_483_647;
+}
 
 const historyStatusLabels = {
   no_bars: '区间内无分钟 K 线 (no_bars)',
@@ -40,8 +49,10 @@ export function OptionsFlowSummaryPanel({
   const [instrumentId, setInstrumentId] = useState(defaultInstrument);
   const [conIdText, setConIdText] = useState(defaultConId);
   const [mode, setMode] = useState<'observed' | 'verified'>('observed');
-  const [from, setFrom] = useState('2026-11-02T14:30:00Z');
-  const [until, setUntil] = useState('2026-11-02T15:30:00Z');
+  const [window] = useState(recentHour);
+  const [from, setFrom] = useState(() => new Date(window.start).toISOString());
+  const [until, setUntil] = useState(() => new Date(window.end).toISOString());
+  const [invalid, setInvalid] = useState(false);
   const [request, setRequest] = useState<SummaryRequest | null>(null);
 
   const query = useQuery({
@@ -64,7 +75,7 @@ export function OptionsFlowSummaryPanel({
           ...(request.instrument_id
             ? { instrument_id: request.instrument_id }
             : {}),
-          ...(request.con_id !== undefined ? { con_id: request.con_id } : {}),
+          con_id: request.con_id,
         },
       });
       return data;
@@ -73,16 +84,15 @@ export function OptionsFlowSummaryPanel({
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const parsedConId = conIdText.trim() ? Number(conIdText.trim()) : undefined;
-    if (
-      parsedConId !== undefined &&
-      (!Number.isInteger(parsedConId) || parsedConId <= 0)
-    ) {
+    if (!validContract(conIdText) || !(Date.parse(from) < Date.parse(until))) {
+      setRequest(null);
+      setInvalid(true);
       return;
     }
+    setInvalid(false);
     setRequest({
       instrument_id: instrumentId.trim() || undefined,
-      con_id: parsedConId,
+      con_id: Number(conIdText),
       mode,
       from: from.trim(),
       until: until.trim(),
@@ -117,9 +127,11 @@ export function OptionsFlowSummaryPanel({
               />
             </label>
             <label>
-              合约 ConId（可选）
+              已确认的合约 ConId（必填）
               <input
                 aria-label="汇总检索 ConId"
+                required
+                inputMode="numeric"
                 value={conIdText}
                 onChange={(event) => setConIdText(event.currentTarget.value)}
               />
@@ -163,8 +175,11 @@ export function OptionsFlowSummaryPanel({
               {query.isFetching ? '查询中…' : '查询流水汇总'}
             </button>
           </form>
+          {invalid && (
+            <p role="alert">请输入有效合约编号与先后有序的 UTC 时间。</p>
+          )}
           {request && <ReadState read={query} title="流水汇总" />}
-          {query.data && (
+          {query.isSuccess && (
             <>
               {'items' in query.data ? (
                 <ObservationRows page={query.data} />
@@ -209,8 +224,14 @@ export function OptionsFlowSummaryPanel({
 export function OptionsHistoryBatchPanel() {
   const [open, setOpen] = useState(false);
   const [underlyingConId, setUnderlyingConId] = useState('756733');
-  const [startNs, setStartNs] = useState('1793629800000000000');
-  const [endNs, setEndNs] = useState('1793633400000000000');
+  const [window] = useState(recentHour);
+  const [startNs, setStartNs] = useState(() =>
+    String(BigInt(window.start) * 1_000_000n),
+  );
+  const [endNs, setEndNs] = useState(() =>
+    String(BigInt(window.end) * 1_000_000n),
+  );
+  const [invalid, setInvalid] = useState(false);
   const [request, setRequest] = useState<HistoryRequest | null>(null);
 
   const query = useQuery({
@@ -238,11 +259,21 @@ export function OptionsHistoryBatchPanel() {
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const parsed = Number(underlyingConId.trim());
-    if (!Number.isInteger(parsed) || parsed <= 0) return;
-    if (!startNs.trim() || !endNs.trim()) return;
+    if (
+      !validContract(underlyingConId) ||
+      ![startNs, endNs].every(
+        (t) =>
+          /^[0-9]{1,20}$/.test(t.trim()) && BigInt(t) <= 18446744073709551615n,
+      ) ||
+      BigInt(startNs) >= BigInt(endNs)
+    ) {
+      setRequest(null);
+      setInvalid(true);
+      return;
+    }
+    setInvalid(false);
     setRequest({
-      underlying_con_id: parsed,
+      underlying_con_id: Number(underlyingConId),
       start: startNs.trim(),
       end: endNs.trim(),
       offset: 0,
@@ -300,8 +331,11 @@ export function OptionsHistoryBatchPanel() {
               {query.isFetching ? '读取中…' : '查询历史批次台账'}
             </button>
           </form>
+          {invalid && (
+            <p role="alert">请输入有效底层标的编号与先后有序的纳秒时间。</p>
+          )}
           {request && <ReadState read={query} title="期权历史批次" />}
-          {query.data && (
+          {query.isSuccess && (
             <>
               <p>
                 底层 ConId #{query.data.underlying_con_id} · 区间{' '}

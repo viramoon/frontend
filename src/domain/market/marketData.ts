@@ -124,6 +124,8 @@ export type MarketHistory = {
   coverage: string;
   aggregation?: MarketPeriod;
   projected?: boolean;
+  /** Series, venue and display-policy identity of a published page. */
+  projectionKey?: string;
   nextStart?: string | null;
   delayTier?: 'realtime' | 'delayed' | 'replay';
   chartCoverage?: MarketChartCoverageDetail;

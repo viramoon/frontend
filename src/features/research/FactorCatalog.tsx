@@ -381,7 +381,7 @@ function Evaluation({
               历史多轮评估读取失败。
             </LoadFailure>
           )}
-          {historyQuery.data &&
+          {historyQuery.isSuccess &&
             (historyQuery.data.items.length === 0 ? (
               <p className="job-note">当前版本暂无历史评估记录。</p>
             ) : (

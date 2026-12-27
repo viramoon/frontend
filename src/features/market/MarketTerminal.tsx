@@ -29,7 +29,7 @@ import { MarketWatchlist } from './MarketWatchlist';
 import { MarketTick } from './MarketTick';
 import { gexStatusLabel, useGexLevels } from './useGexLevels';
 import {
-  mergeMarketHistories,
+  useEarlierHistory,
   useBacktestMarkers,
   usePublishedHistory,
 } from './marketChartOptions';
@@ -41,7 +41,6 @@ import {
   watchlistGroups,
   type CryptoMarket,
   type MarketDataAdapter,
-  type MarketHistory,
   type WatchlistGroup,
 } from '../../domain/market/marketData';
 import {
@@ -192,55 +191,15 @@ export function MarketTerminal({
     studyRequest,
     adjustment,
   );
-  const olderKey = `${requestId}|${cryptoMarket}|${prefs.period}|${adjustment}`;
-  const [manualOlder, setManualOlder] = useState<{
-    key: string;
-    history?: MarketHistory;
-    loading?: boolean;
-  } | null>(null);
-  const activeManualOlder =
-    !published && manualOlder?.key === olderKey ? manualOlder : undefined;
-  const history =
-    published?.history ?? activeManualOlder?.history ?? primaryHistory;
-  const loadingOlder = Boolean(
-    published?.loadingOlder || activeManualOlder?.loading,
+  const { history, loadingOlder, olderFailed, loadOlder } = useEarlierHistory(
+    adapter,
+    requestId,
+    cryptoMarket,
+    prefs.period,
+    adjustment,
+    studyRequest,
+    published?.history ?? (adjustment === 'raw' ? primaryHistory : undefined),
   );
-  async function handleLoadOlder(baseHistory: MarketHistory) {
-    if (published) {
-      await published.loadOlder(baseHistory);
-      return;
-    }
-    if (!requestId || !adapter.publishedHistory || !baseHistory.bars.length) {
-      return;
-    }
-    setManualOlder({ key: olderKey, history: baseHistory, loading: true });
-    try {
-      const older = await adapter.publishedHistory(
-        { id: requestId, cryptoMarket },
-        prefs.period,
-        {
-          indicators: studyRequest,
-          adjustment,
-          nextStart: baseHistory.nextStart ?? undefined,
-          beforeTime: baseHistory.bars[0].time,
-          signal: AbortSignal.timeout(15_000),
-        },
-      );
-      if (older && older.bars.length > 0) {
-        setManualOlder({
-          key: olderKey,
-          history: mergeMarketHistories(older, baseHistory),
-        });
-      } else {
-        setManualOlder({
-          key: olderKey,
-          history: { ...baseHistory, nextStart: null },
-        });
-      }
-    } catch {
-      setManualOlder({ key: olderKey, history: baseHistory });
-    }
-  }
   const gexControl = chartActive && !renderPanels;
   const gexInstrument =
     gexControl &&
@@ -759,7 +718,7 @@ export function MarketTerminal({
                   {history.coverage}
                   {history.delayTier ? ` · 时效等级 ${history.delayTier}` : ''}
                   {history.chartCoverage
-                    ? ` · 闭合柱 ${history.chartCoverage.returnedClosedBars}/${history.chartCoverage.closedBars} (${history.chartCoverage.historyComplete ? '历史完整' : '可续载更早历史'})`
+                    ? ` · 闭合柱 ${history.chartCoverage.returnedClosedBars}/${history.chartCoverage.closedBars}${history.chartCoverage.returnedProvisional ? ' · 含未闭合预览' : ''} (${history.chartCoverage.historyComplete ? '发布历史完整' : '发布历史不完整'})`
                     : ''}
                   {history.aggregation && (
                     <>
@@ -773,20 +732,19 @@ export function MarketTerminal({
                     </>
                   )}
                 </p>
-                {adapter.publishedHistory &&
-                  (Boolean(history.nextStart) ||
-                    (history.projected &&
-                      history.chartCoverage &&
-                      !history.chartCoverage.historyComplete)) && (
-                    <button
-                      type="button"
-                      className="market-control"
-                      disabled={loadingOlder}
-                      onClick={() => void handleLoadOlder(history)}
-                    >
-                      {loadingOlder ? '正在加载更早历史…' : '向左加载更早历史'}
-                    </button>
-                  )}
+                {loadOlder && (!publishedEnabled || published?.history) && (
+                  <button
+                    type="button"
+                    className="quiet-button"
+                    disabled={loadingOlder}
+                    onClick={loadOlder}
+                  >
+                    {loadingOlder ? '正在加载更早历史…' : '向左加载更早历史'}
+                  </button>
+                )}
+                {olderFailed && (
+                  <p role="alert">更早历史暂不可用，保留当前窗口。</p>
+                )}
                 {(indicator || selectedIndicators?.length) &&
                   adapter.fixture && (
                     <p className="market-chart-provenance">指标值为合成示意</p>

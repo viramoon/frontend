@@ -10,19 +10,42 @@ import type {
 } from '../../domain/market/marketData';
 import { alignMarkers, markerWindow } from './markerAlignment';
 
+export function hasEarlierHistory(history: MarketHistory) {
+  if (!history.projected || !history.bars.length) return false;
+  const earliest = Date.parse(history.bars[0].time);
+  // history_complete describes the available prefix, not the size of this page.
+  return [history.chartCoverage?.firstClosedOpenTs, history.nextStart].some(
+    (time) => time != null && Date.parse(time) < earliest,
+  );
+}
+
 export function mergeMarketHistories(
   older: MarketHistory,
   newer: MarketHistory,
 ): MarketHistory {
+  if (
+    !older.projected ||
+    !newer.projected ||
+    older.projectionKey !== newer.projectionKey ||
+    older.source !== newer.source ||
+    older.adjustment !== newer.adjustment ||
+    older.aggregation !== newer.aggregation ||
+    older.delayTier !== newer.delayTier ||
+    older.indicators.length !== newer.indicators.length ||
+    older.indicators.some(
+      (indicator, index) => indicator.id !== newer.indicators[index].id,
+    )
+  )
+    throw new Error('Market history provenance changed');
   const byTime = new Map<
-    string,
+    number,
     { bar: ChartBar; source: 'older' | 'newer'; index: number }
   >();
   older.bars.forEach((bar, index) => {
-    byTime.set(bar.time, { bar, source: 'older', index });
+    byTime.set(Date.parse(bar.time), { bar, source: 'older', index });
   });
   newer.bars.forEach((bar, index) => {
-    byTime.set(bar.time, { bar, source: 'newer', index });
+    byTime.set(Date.parse(bar.time), { bar, source: 'newer', index });
   });
   const ordered = [...byTime.values()].sort(
     (left, right) => Date.parse(left.bar.time) - Date.parse(right.bar.time),
@@ -38,12 +61,18 @@ export function mergeMarketHistories(
       }),
     };
   });
+  const bars = ordered.map((item) => item.bar);
+  const coverage = newer.chartCoverage;
   return {
     ...newer,
-    bars: ordered.map((item) => item.bar),
+    bars,
     indicators,
     nextStart: older.nextStart ?? null,
-    chartCoverage: older.chartCoverage ?? newer.chartCoverage,
+    chartCoverage: coverage && {
+      ...coverage,
+      returnedClosedBars: bars.filter((bar) => !bar.provisional).length,
+      returnedProvisional: bars.some((bar) => bar.provisional),
+    },
   };
 }
 
@@ -73,7 +102,6 @@ export function usePublishedHistory(
     query: typeof query;
     history?: MarketHistory;
     failed?: boolean;
-    loadingOlder?: boolean;
   }>();
   useEffect(() => {
     if (!query?.adapter.publishedHistory) return;
@@ -97,57 +125,95 @@ export function usePublishedHistory(
 
   const activeResult = query && result?.query === query ? result : undefined;
 
-  async function loadOlder(baseHistory?: MarketHistory) {
-    const targetHistory = activeResult?.history ?? baseHistory;
-    if (!id || !adapter.publishedHistory || !targetHistory?.bars.length) return;
-    const earliest = targetHistory.bars[0].time;
-    const nextStart = targetHistory.nextStart ?? undefined;
-    const currentQuery = query ?? {
-      adapter,
-      request: { id, cryptoMarket },
-      period,
-      indicators,
-      adjustment,
-    };
-    setResult({
-      query: currentQuery,
-      history: targetHistory,
-      loadingOlder: true,
-    });
-    try {
-      const older = await adapter.publishedHistory(
-        { id, cryptoMarket },
-        period,
-        {
-          indicators,
-          adjustment,
-          nextStart,
-          beforeTime: earliest,
-          signal: AbortSignal.timeout(15_000),
-        },
-      );
-      if (older && older.bars.length > 0) {
-        setResult({
-          query: currentQuery,
-          history: mergeMarketHistories(older, targetHistory),
-        });
-      } else {
-        setResult({
-          query: currentQuery,
-          history: { ...targetHistory, nextStart: null },
-        });
-      }
-    } catch {
-      setResult({
-        query: currentQuery,
-        history: targetHistory,
-      });
-    }
-  }
+  return activeResult ? { ...activeResult, loaded: true } : undefined;
+}
 
-  return activeResult
-    ? { ...activeResult, loaded: true, loadOlder }
-    : undefined;
+export function useEarlierHistory(
+  adapter: MarketDataAdapter,
+  id: string,
+  cryptoMarket: CryptoMarket,
+  period: MarketPeriod,
+  adjustment: string,
+  indicators: ChartStudyRequest,
+  base?: MarketHistory,
+) {
+  const query = useMemo(
+    () => ({
+      adapter,
+      id,
+      cryptoMarket,
+      period,
+      adjustment,
+      indicators,
+      bars: base?.bars,
+      key: base?.projectionKey,
+      delay: base?.delayTier,
+    }),
+    [
+      adapter,
+      id,
+      cryptoMarket,
+      period,
+      adjustment,
+      indicators,
+      base?.bars,
+      base?.projectionKey,
+      base?.delayTier,
+    ],
+  );
+  const [page, setPage] = useState<{
+    query: typeof query;
+    history: MarketHistory;
+    loading?: boolean;
+    failed?: boolean;
+  }>();
+  const current = page?.query === query ? page : undefined;
+  const history = current?.history ?? base;
+  useEffect(() => {
+    if (!current?.loading || !query.adapter.publishedHistory) return;
+    const controller = new AbortController();
+    const { history } = current;
+    const earliest = history.bars[0].time;
+    void query.adapter
+      .publishedHistory(
+        { id: query.id, cryptoMarket: query.cryptoMarket },
+        query.period,
+        {
+          indicators: query.indicators,
+          adjustment: query.adjustment,
+          nextStart: history.nextStart ?? undefined,
+          beforeTime: earliest,
+          signal: AbortSignal.any([
+            controller.signal,
+            AbortSignal.timeout(15_000),
+          ]),
+        },
+      )
+      .then((older) => {
+        if (controller.signal.aborted) return;
+        if (
+          !older?.bars.length ||
+          Date.parse(older.bars[0].time) >= Date.parse(earliest)
+        )
+          throw new Error('Missing earlier bars');
+        setPage({ query, history: mergeMarketHistories(older, history) });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted)
+          setPage({ query, history, failed: true });
+      });
+    return () => controller.abort();
+  }, [current, query]);
+
+  return {
+    history,
+    loadingOlder: current?.loading,
+    olderFailed: current?.failed,
+    loadOlder:
+      history && adapter.publishedHistory && hasEarlierHistory(history)
+        ? () => setPage({ query, history, loading: true })
+        : undefined,
+  };
 }
 
 export function useBacktestMarkers(

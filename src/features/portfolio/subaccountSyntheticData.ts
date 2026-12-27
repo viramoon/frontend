@@ -584,7 +584,7 @@ export const syntheticSubaccountDetails: Record<string, EntityAccountDetail> = {
 export const syntheticSubaccountAuditPage = {
   items: [
     {
-      audit_id: 204,
+      audit_id: '204',
       action: 'stop_new_orders',
       outcome_status: 'succeeded',
       target_account_id: 'paper-core',
@@ -598,7 +598,7 @@ export const syntheticSubaccountAuditPage = {
       completed_at: '2026-11-02T15:25:01Z',
     },
     {
-      audit_id: 201,
+      audit_id: '201',
       action: 'bind_dry_run',
       outcome_status: 'succeeded',
       target_account_id: 'paper-core',

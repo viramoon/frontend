@@ -1,4 +1,8 @@
-import { adminMutationHeaders, privateOptions } from './adminWeb';
+import {
+  adminMutationHeaders,
+  adminWriteSignal,
+  privateOptions,
+} from './adminWeb';
 import {
   byKey,
   cancel,
@@ -131,16 +135,37 @@ export async function cancelBacktestJob(
 ): Promise<WebJob> {
   if (!isJobId(id)) throw new Error('Invalid web job ID');
   const token = options?.bearerToken?.trim();
+  const signal = AbortSignal.any([
+    adminWriteSignal(),
+    AbortSignal.timeout(10_000),
+    ...(options?.signal ? [options.signal] : []),
+  ]);
   const headers = token
     ? undefined
-    : await adminMutationHeaders('backtest_submission', options?.signal);
-  const { data } = await cancel({
+    : await adminMutationHeaders('backtest_submission', signal);
+  const target = {
     ...http,
-    ...(token
-      ? { credentials: 'omit' as const, auth: bearerAuth(token) }
-      : { headers }),
+    ...(token ? { credentials: 'omit' as const, auth: bearerAuth(token) } : {}),
     path: { id: id as unknown as number },
-    signal: options?.signal ?? AbortSignal.timeout(10_000),
-  });
-  return parseJobResponse<WebJob>(data);
+    signal,
+  };
+  // Every explicit confirmation rechecks the same job, including after a
+  // previous cancellation timed out. A successful read can resolve the
+  // unknown outcome without another POST.
+  const current = parseJobResponse<WebJob>((await detail(target)).data);
+  signal.throwIfAborted();
+  if (current.id !== id) throw new Error('作业编号与请求不符，请刷新后核实。');
+  if (current.status === 'failed' && current.error === 'job_cancelled')
+    return current;
+  if (current.status !== 'queued' && current.status !== 'running')
+    throw new Error('作业已结束，请刷新后核实状态。');
+  const { data } = await cancel({ ...target, headers });
+  const updated = parseJobResponse<WebJob>(data);
+  if (
+    updated.id !== id ||
+    updated.status !== 'failed' ||
+    updated.error !== 'job_cancelled'
+  )
+    throw new Error('无法确认取消结果，请回读核实作业状态。');
+  return updated;
 }

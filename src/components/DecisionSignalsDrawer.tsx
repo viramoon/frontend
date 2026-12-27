@@ -1,5 +1,4 @@
 import type { DecisionSignalsReading } from '../domain/decisionSignals';
-import { formatUtcNanos } from '../domain/research/lineage';
 import { SymbolBadge } from './SymbolBadge';
 
 export type DecisionSignalsDrawerProps = {
@@ -23,9 +22,9 @@ export type DecisionSignalsDrawerProps = {
 function formatSignalNanos(rawNanos: string): string {
   if (!/^[0-9]+$/.test(rawNanos)) return rawNanos;
   try {
-    const asNumber = Number(BigInt(rawNanos));
-    if (Number.isFinite(asNumber) && asNumber > 0) {
-      return `${formatUtcNanos(asNumber)} (${rawNanos} ns)`;
+    const ms = Number(BigInt(rawNanos) / 1_000_000n);
+    if (Number.isSafeInteger(ms) && ms >= 0) {
+      return `${new Date(ms).toISOString().replace('T', ' ').replace('Z', ' UTC')} (${rawNanos} ns)`;
     }
   } catch {
     // Keep raw nanosecond text untouched.

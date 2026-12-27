@@ -386,6 +386,12 @@ export default function FirstScreenAdminCards({
         backupText = '不可用';
         if (card3Tone !== 'fault') card3Tone = b.alert ? 'fault' : 'warn';
         card3Badge = '备份不可用';
+      } else if (b.noVerifiedPoint) {
+        backupText = '暂无已核验恢复点';
+        if (card3Tone === 'good') {
+          card3Tone = 'warn';
+          card3Badge = '备份待核验';
+        }
       } else if (b.overdue) {
         backupText = '水位已超期';
         if (card3Tone === 'good') {

@@ -8,7 +8,7 @@
 
 | 路由 | 当前功能 | 同源 web 接口与运行边界 |
 | --- | --- | --- |
-| `/`、`/dashboard` | 置顶可折叠双态「全局健康与态势总览舱」：匿名态展示四联公共健康卡（含 Finance 四路独立 Unix 套接字熔断器 `research`/`market`/`accounts`/`radar` 渐进拆解）与渐进解锁卡（含一键合成回放预览），管理员登录态严格按已获准 capability 点亮委托与三级停单、数据链路水位与分钟缺口、未确认告警与依赖备份、近期高冲击日历与研究算力 4 张浓缩态势卡；下方衔接快捷入口（含分钟空洞图）、基准条带、W2a 行情终端（含 `1W` 发布投影周线、复权口径切换、`next_start` 向左加载更早历史、指标完整元数据与覆盖对账/投影探针）及底部示例回测参考。 | 匿名与回放严守首屏请求白名单及分包隔离；`< 768px` 与 `?market=replay` 默认折叠态势舱保护首屏主图；未获授权的管理员 product 零请求 |
+| `/`、`/dashboard` | 置顶可折叠双态「全局健康与态势总览舱」：匿名态展示四联公共健康卡（含 Finance 四路熔断状态 `research`/`market`/`accounts`/`radar` 渐进拆解）与渐进解锁卡（含一键合成回放预览），管理员登录态严格按已获准 capability 点亮委托与三级停单、数据链路水位与分钟缺口、未确认告警与依赖备份、近期高冲击日历与研究算力 4 张浓缩态势卡；下方衔接快捷入口（含分钟空洞图）、基准条带、W2a 行情终端（含 `1W` 发布投影周线、复权口径切换、按覆盖范围向左加载更早历史、指标完整元数据与覆盖对账/投影探针）及底部示例回测参考。 | 匿名与回放严守首屏请求白名单及分包隔离；`< 768px` 与 `?market=replay` 默认折叠态势舱保护首屏主图；未获授权的管理员 product 零请求 |
 | `/workspace` | 管理员可在同一页排列行情图表、订单簿、期权流水和做市商 GEX。宽屏支持双列和通栏，窄屏按同一顺序堆叠。 | 复用行情和期权页的现有同源读接口，仅在本机浏览器保存布局偏好 |
 | `/trading` | W2a 只读报价、场所盘口、逐笔、永续摘要和自选，支持「纯盘口逐笔」与「K 线+盘口+逐笔」同屏布局切换（`?chart=1` 或 `?backtest_job=` 自动叠加回测成交）以及按需展开的只读「决策信号流水」抽屉（`GET /api/v1/decisions/signals`）；同时持有 `portfolio` 管理员权限时顶部展示只读账户执行状态、随时可见的三级一键「停止新增委托」、`SymbolBadge` 跨模块小菜单、父子风控拦截审计直达及独立查看对象五桶归因与追溯栏。 | 与仪表盘共用订阅额度及深度焦点，看盘标的与观察对象选择均独立于后台执行；三级停单仅阻断新发委托，不自动撤单或平仓 |
 | `/portfolio` | 管理员账户、组合与虚拟子账户管控工作台：置顶三段式「资金风控与五桶归因链」脉络条，持仓表支持渐进展开单仓位 `Delta`/`Gamma`/`Theta`/`Vega`/`Rho` 希腊值且标的统一接入 `SymbolBadge`；在 `?portfolio=subaccounts`（及工作台页签）并排展示 Paper 与 Live 实体账户、虚拟子账户定额/比例分配、已登记日线策略与 Paper 版本下拉选单（同时持有 `strategy_research` 或回放模式时自动带出版本与 64 位 SHA-256 摘要，手工摘要收纳于高级区）、四步渐进安全确认流（预检摘要 → 父子支配核验 → 幂等确认 → 504 回读重试）、安全策略切换、Paper+Live 委托对账、`external_unassigned` 单列隔离、三级一键停发新单、按需展开的只读「控制与停单审计台账」（`GET /api/v1/accounts/subaccounts/audit`）及五桶归因追溯。 | 经 [`subaccountsWeb`](../src/api/subaccountsWeb.ts) 与 [`portfolioWeb`](../src/api/portfolioWeb.ts) 访问同源 Web；策略预填（`?bind_strategy=`）绝不自动开启委托；仅 `portfolio` 会话零请求策略接口；`?portfolio=replay` 提供离线合成回放 |
@@ -30,7 +30,7 @@
 | `/alerts` | 置顶「数据采集供给链」脉络条与 `/settings/notifications` 双向互跳；区分业务与运维告警，支持「卡片视图 / 紧凑表格」切换、服务端未确认拉取（`?unacknowledged=true`）、重复归并计数（`duplicate_count`）、DND 静默延后/故障汇总摘要投递明细、行内渐进静默与按需静默审计（`reason`/`started_by`/`started_at`）及直达调查链接（`alertInvestigationLinks`）。 | Drive 持续告警由 W4 恢复水位核验 |
 | `/calendar` | 私有行情权限内展示规则日历与外部候选事件时间表。Next Up 在仪表盘按现有自选和可读持仓筛出高冲击事件。 | 规则日历和外部事件由 web 独立提供，账户未接通时仅使用自选；`?calendar=replay` 支持合成回放 |
 | `/settings/notifications` | 置顶「数据采集供给链」脉络条与 `/alerts` 双向互跳；通过 W3 读取和更新规则（含 `reminder_seconds` 重复提醒间隔与直达监控面板链接）并测试邮件，通过 W5 设置、解除通知规则静默或按需核验静默审计。 | 收件地址与 SMTP 配置由 web 部署管理 |
-| `/system` | 置顶「数据采集供给链」脉络条与 `/settings/integrations` 双向互跳；展示四路独立 Finance 熔断器、通知连续失败起点（`failure_since`）、外部依赖连通耗时，提供按需展开的 `/healthz/ready` 就绪探针拆解与 `/api/v1/market/status` 逐标的时效表；管理员可通过 W4 查看 Drive 恢复点（含 `last_recoverable_point`、覆盖链与灾备摘要）、采集水位、缺口快照与 `/api/v1/quality/finance-gaps` 实时采集缺口检索（缺口标的接入 `SymbolBadge`）。 | 备份、依赖探测与 F3 质量数据均经同源 Web 只读获取 |
+| `/system` | 置顶「数据采集供给链」脉络条与 `/settings/integrations` 双向互跳；展示四路 Finance 熔断状态与雷达独立性、通知连续失败起点（`failure_since`）、外部依赖连通耗时，提供按需展开的 `/healthz/ready` 就绪探针拆解与 `/api/v1/market/status` 逐标的时效表；管理员可通过 W4 查看 Drive 恢复点（含 `last_recoverable_point`、覆盖链与灾备摘要）、采集水位、缺口快照与 `/api/v1/quality/finance-gaps` 实时采集缺口检索（缺口标的接入 `SymbolBadge`）。 | 备份、依赖探测与 F3 质量数据均经同源 Web 只读获取 |
 | `/blog`、`/blog/:slug` | 公开阅读已发布文章，支持列表分页、详情直达、空态及读取失败重试。 | 可见性由 web 的发布时间与发布状态决定，与私有研究资料库隔离 |
 | `*` | 未知路径回落展示「页面不存在」与返回仪表盘入口。 | 生产环境由 web 提供 SPA 首页回退，保留当前显式回放查询参数 |
 

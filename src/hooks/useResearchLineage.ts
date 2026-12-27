@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { requestStatus } from '../api/adminWeb';
@@ -12,7 +12,6 @@ import type { OverlayRequest } from '../components/ResearchLineageView';
 import {
   parseObjectRefParams,
   type CatalogFilterParams,
-  type CatalogItemView,
   type ObjectRefView,
   type ResearchPageTarget,
 } from '../domain/research/lineage';
@@ -35,13 +34,6 @@ export function useResearchLineage({
     null,
   );
   const [catalogFilters, setCatalogFilters] = useState<CatalogFilterParams>({});
-  const [extraCatalog, setExtraCatalog] = useState<{
-    key: string;
-    items: readonly CatalogItemView[];
-    nextCursor: string | null;
-  } | null>(null);
-  const [loadingMore, setLoadingMore] = useState(false);
-
   const open = enabled && (manualOpen || urlRef !== null);
   const session = useAdminSession();
   const checkMarket = useAdminProduct(
@@ -53,43 +45,58 @@ export function useResearchLineage({
       ? session.products.includes('restricted_market_data')
       : Boolean(checkMarket.data);
 
-  const filterKey = JSON.stringify([
-    category ?? 'all',
-    catalogFilters.kind ?? '',
-    catalogFilters.instrument ?? '',
-    catalogFilters.qualityStatus ?? '',
-    catalogFilters.reviewState ?? '',
-  ]);
-
-  const catalogQuery = useQuery({
-    queryKey: ['research', 'web', 'object-catalog', filterKey],
-    queryFn: ({ signal }) =>
-      readResearchCatalog(
+  const catalogQuery = useInfiniteQuery({
+    queryKey: ['research', 'web', 'object-catalog', category, catalogFilters],
+    initialPageParam: undefined as
+      | {
+          cursor: string;
+          release: string | null;
+          manifest: string | null;
+          lineage: string | null;
+        }
+      | undefined,
+    queryFn: async ({ signal, pageParam }) => {
+      const page = await readResearchCatalog(
         {
-          ...(category ? { category } : {}),
+          category,
           kind: catalogFilters.kind,
           instrument: catalogFilters.instrument,
           quality_status: catalogFilters.qualityStatus,
           review_state: catalogFilters.reviewState,
+          cursor: pageParam?.cursor,
         },
         signal,
-      ),
+      );
+      if (
+        pageParam &&
+        (page.activeReleaseId !== pageParam.release ||
+          page.manifestDigest !== pageParam.manifest ||
+          page.lineageDigest !== pageParam.lineage)
+      ) {
+        throw new Error('研究目录发布集已变更，请重新读取目录。');
+      }
+      return page;
+    },
+    getNextPageParam: (page, _pages, _param, params) =>
+      page.nextCursor && !params.some((p) => p?.cursor === page.nextCursor)
+        ? {
+            cursor: page.nextCursor,
+            release: page.activeReleaseId,
+            manifest: page.manifestDigest,
+            lineage: page.lineageDigest,
+          }
+        : undefined,
     enabled: open,
     gcTime: 0,
     retry: false,
   });
 
-  const mergedCatalogItems = catalogQuery.data
-    ? extraCatalog?.key === filterKey
-      ? [...catalogQuery.data.items, ...extraCatalog.items]
-      : catalogQuery.data.items
-    : undefined;
-  const effectiveNextCursor = catalogQuery.data
-    ? extraCatalog?.key === filterKey
-      ? extraCatalog.nextCursor
-      : (catalogQuery.data.nextCursor ?? null)
+  const pages = catalogQuery.isSuccess ? catalogQuery.data.pages : undefined;
+  const first = pages?.[0];
+  const mergedCatalogItems = pages?.flatMap((page) => page.items);
+  const effectiveNextCursor = catalogQuery.hasNextPage
+    ? (pages?.at(-1)?.nextCursor ?? null)
     : null;
-
   const activeRef =
     urlRef ?? localRef ?? mergedCatalogItems?.[0]?.objectRef ?? null;
 
@@ -157,34 +164,6 @@ export function useResearchLineage({
     }
   }
 
-  function applyFilters(next: CatalogFilterParams) {
-    setExtraCatalog(null);
-    setCatalogFilters(next);
-  }
-
-  async function loadMoreCatalog() {
-    if (!effectiveNextCursor || loadingMore) return;
-    setLoadingMore(true);
-    try {
-      const page = await readResearchCatalog({
-        ...(category ? { category } : {}),
-        kind: catalogFilters.kind,
-        instrument: catalogFilters.instrument,
-        quality_status: catalogFilters.qualityStatus,
-        review_state: catalogFilters.reviewState,
-        cursor: effectiveNextCursor,
-      });
-      setExtraCatalog((prev) => ({
-        key: filterKey,
-        items:
-          prev?.key === filterKey ? [...prev.items, ...page.items] : page.items,
-        nextCursor: page.nextCursor ?? null,
-      }));
-    } finally {
-      setLoadingMore(false);
-    }
-  }
-
   const catalogStatus = requestStatus(catalogQuery.error);
   const lineageStatus = requestStatus(lineageQuery.error);
   const overlayStatus = requestStatus(overlayQuery.error);
@@ -199,29 +178,25 @@ export function useResearchLineage({
       isPending: catalogQuery.isPending,
       isError: catalogQuery.isError,
       denied: catalogStatus === 401 || catalogStatus === 403,
-      data: catalogQuery.data
-        ? {
-            ...catalogQuery.data,
-            items: mergedCatalogItems ?? catalogQuery.data.items,
-            nextCursor: effectiveNextCursor,
-          }
-        : undefined,
-      filters: catalogFilters,
-      onApplyFilters: applyFilters,
-      nextCursor: effectiveNextCursor,
-      isLoadingMore: loadingMore,
-      onLoadMore: () => void loadMoreCatalog(),
-      retry: () => {
-        setExtraCatalog(null);
-        void catalogQuery.refetch();
+      data: first && {
+        ...first,
+        items: mergedCatalogItems ?? first.items,
+        nextCursor: effectiveNextCursor,
       },
+      filters: catalogFilters,
+      onApplyFilters: setCatalogFilters,
+      nextCursor: effectiveNextCursor,
+      isLoadingMore: catalogQuery.isFetchingNextPage,
+      onLoadMore: () =>
+        void catalogQuery.fetchNextPage({ cancelRefetch: false }),
+      retry: () => void catalogQuery.refetch(),
     },
     lineage: {
       isPending: activeRef !== null && lineageQuery.isPending,
       isError: lineageQuery.isError,
       denied: lineageStatus === 401 || lineageStatus === 403,
       notFound: lineageStatus === 404 || lineageStatus === 409,
-      data: lineageQuery.data,
+      data: lineageQuery.isSuccess ? lineageQuery.data : undefined,
       retry: () => void lineageQuery.refetch(),
     },
     marketEntitled,
@@ -231,7 +206,7 @@ export function useResearchLineage({
       isPending: overlayQuery.isFetching,
       isError: overlayQuery.isError,
       denied: overlayStatus === 401 || overlayStatus === 403,
-      data: overlayQuery.data,
+      data: overlayQuery.isSuccess ? overlayQuery.data : undefined,
       retry: () => void overlayQuery.refetch(),
     },
   };

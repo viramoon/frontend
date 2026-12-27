@@ -371,7 +371,6 @@ export function Alerts({
       adapter.list(signal, {
         unacknowledged: serverUnacknowledged || undefined,
       }),
-    placeholderData: (prev) => prev,
     staleTime: 0,
     refetchInterval: 30_000,
   });

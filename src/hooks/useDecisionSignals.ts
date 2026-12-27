@@ -52,7 +52,7 @@ export function useDecisionSignals(options?: {
 
   const capQuery = useQuery(
     {
-      queryKey: ['u4-access', 'decision-signals-check'],
+      queryKey: ['u4', 'web', 'decision-signals-check'],
       queryFn: ({ signal }) => checkAdminSession(signal),
       enabled: needCapabilityCheck,
       staleTime: 0,
@@ -62,10 +62,16 @@ export function useDecisionSignals(options?: {
     activeClient,
   );
 
-  const resolvedProducts = session?.products ?? capQuery.data;
+  const resolvedProducts = session
+    ? session.products
+    : capQuery.isError
+      ? undefined
+      : capQuery.data;
   const granted = Boolean(
     !replay &&
       !session?.signOut &&
+      !session?.failed &&
+      !session?.offline &&
       resolvedProducts &&
       resolvedProducts.length > 0,
   );
@@ -73,7 +79,7 @@ export function useDecisionSignals(options?: {
   const after = cursors[cursors.length - 1];
   const signalsQuery = useQuery(
     {
-      queryKey: ['decisions', 'web', 'signals', limit, after ?? 'first'],
+      queryKey: ['u4', 'web', 'decision-signals', limit, after ?? null],
       queryFn: ({ signal }) => readDecisionSignals({ after, limit }, signal),
       enabled: hasQueryClient && open && !replay && granted,
       staleTime: 5_000,
@@ -95,7 +101,10 @@ export function useDecisionSignals(options?: {
         ? signalsQuery.error.message
         : '无法读取决策信号流水'
       : null,
-    reading: signalsQuery.data ?? null,
+    reading:
+      granted && open && !signalsQuery.isError
+        ? (signalsQuery.data ?? null)
+        : null,
     cursorDepth: cursors.length,
     limit,
     onToggle: (next) => {

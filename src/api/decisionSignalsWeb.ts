@@ -72,7 +72,7 @@ export async function readDecisionSignals(
     };
   } catch (error) {
     if (error instanceof WebRequestError) {
-      if (error.status === 404 || error.code === 'decision_not_published') {
+      if (error.status === 404 && error.code === 'decision_not_published') {
         return { state: 'unpublished' };
       }
       if (error.status === 400 && after) {

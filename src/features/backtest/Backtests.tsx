@@ -76,7 +76,7 @@ function BacktestWorkerStatusSection() {
     session?.products === undefined;
 
   const capQuery = useQuery({
-    queryKey: ['u4-access', 'backtest-worker-status'],
+    queryKey: ['u4', 'web', 'backtest-worker-capabilities'],
     queryFn: ({ signal }) => checkAdminSession(signal),
     enabled: needCapCheck,
     staleTime: 0,
@@ -84,16 +84,29 @@ function BacktestWorkerStatusSection() {
     retry: false,
   });
 
-  const resolvedProducts = session?.products ?? capQuery.data;
+  const resolvedProducts = session
+    ? session.products
+    : capQuery.isError
+      ? undefined
+      : capQuery.data;
   const hasAdmin = Boolean(
-    !session?.signOut && resolvedProducts && resolvedProducts.length > 0,
+    !session?.signOut &&
+      !session?.offline &&
+      !session?.failed &&
+      resolvedProducts &&
+      resolvedProducts.length > 0,
   );
-  const canQuery = open && (hasAdmin || Boolean(submittedBearer));
+  const canQuery =
+    open &&
+    !session?.signOut &&
+    !session?.offline &&
+    (hasAdmin || Boolean(submittedBearer));
 
   const statusQuery = useQuery({
     queryKey: [
-      'backtests-web',
-      'worker-status',
+      'u4',
+      'web',
+      'backtest-worker-status',
       hasAdmin ? 'session' : submittedBearer ? 'bearer' : 'none',
     ],
     queryFn: ({ signal }) =>
@@ -136,7 +149,11 @@ function BacktestWorkerStatusSection() {
           <button
             type="button"
             aria-expanded={open}
-            onClick={() => setOpen((prev) => !prev)}
+            onClick={() => {
+              setOpen(!open);
+              setBearerInput('');
+              setSubmittedBearer('');
+            }}
           >
             {open ? '收起队列态势' : '展开队列态势'}
           </button>
@@ -145,7 +162,9 @@ function BacktestWorkerStatusSection() {
 
       {open && (
         <div className="research-stack">
-          {needCapCheck && capQuery.isPending ? (
+          {session?.signOut || session?.offline ? (
+            <p role="status">当前无法读取队列，请联网并核实会话。</p>
+          ) : needCapCheck && capQuery.isPending ? (
             <p role="status">正在核对管理员会话权限…</p>
           ) : !hasAdmin && !submittedBearer ? (
             <form
@@ -427,7 +446,7 @@ export function Backtests() {
           {detail.isError && (
             <QueryFailure retry={() => void detail.refetch()} />
           )}
-          {detail.data && <JobDetail job={detail.data} />}
+          {!detail.isError && detail.data && <JobDetail job={detail.data} />}
         </section>
       )}
     </section>
@@ -689,12 +708,12 @@ function CancelJobControl({ job }: { job: WebJob }) {
     setNotice('');
     setTimeoutPending(false);
     try {
-      const updated = await cancelBacktestJob(job.id, {
+      await cancelBacktestJob(job.id, {
         bearerToken: hasSubmissionSession ? undefined : token,
       });
       setBearer('');
       setConfirming(false);
-      queryClient.setQueryData(['backtests-web', 'job', job.id], updated);
+      // Refresh the public view with its own anonymous read.
       setNotice(`已取消作业 #${job.id}。`);
       await refreshJob();
     } catch (error) {
@@ -745,7 +764,8 @@ function CancelJobControl({ job }: { job: WebJob }) {
           aria-label={`确认取消作业 #${job.id}`}
         >
           <p className="job-note">
-            防误触二次确认：将向 Finance 转发一次取消请求（状态将转为已取消）。
+            确认后先核对作业 #{job.id}{' '}
+            的状态。只有仍在排队或运行中的作业才会提交一次取消请求。
           </p>
           {!hasSubmissionSession && (
             <label>
@@ -830,7 +850,7 @@ function JobDetail({ job }: { job: WebJob }) {
         isHistoricalJob
         titleHint={`历史回测作业 #${job.id}${instrument ? ` (${instrument})` : ''} 复盘`}
       />
-      <CancelJobControl job={job} />
+      <CancelJobControl key={job.id} job={job} />
       {active(job) && <p role="status">页面会自动更新此作业的状态。</p>}
       {(job.status === 'failed' || job.status === 'timed_out') && (
         <p role="alert" className="job-message">

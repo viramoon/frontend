@@ -280,6 +280,7 @@ export function RunWorkbench({
                 adapter.cancelRun &&
                 active(detail.data.status) && (
                   <CancelStrategyRunControl
+                    key={id}
                     runId={id}
                     cancelRun={adapter.cancelRun}
                     onRefresh={() => {

@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import type {
-  EntityAccountView,
-  SubaccountAuditPage,
-} from '../../api/generated/types.gen';
-import { readSubaccountAudit } from '../../api/subaccountsWeb';
+import type { EntityAccountView } from '../../api/generated/types.gen';
+import {
+  readSubaccountAudit,
+  type SubaccountAuditPage,
+} from '../../api/subaccountsWeb';
 import { UtcTime } from '../../components/OperationsStates';
 import { syntheticSubaccountAuditPage } from './subaccountSyntheticData';
 
@@ -37,7 +37,7 @@ export function SubaccountAuditLedgerPanel({
   const [subFilter, setSubFilter] = useState('');
   const [actionFilter, setActionFilter] = useState('');
   const [limit, setLimit] = useState(50);
-  const [beforeStack, setBeforeStack] = useState<number[]>([]);
+  const [beforeStack, setBeforeStack] = useState<string[]>([]);
 
   const before = beforeStack[beforeStack.length - 1];
 
@@ -294,15 +294,8 @@ export function SubaccountAuditLedgerPanel({
                         type="button"
                         disabled={!replay && auditQuery.isFetching}
                         onClick={() => {
-                          if (
-                            page.next_before !== null &&
-                            page.next_before !== undefined
-                          ) {
-                            setBeforeStack((prev) => [
-                              ...prev,
-                              page.next_before as number,
-                            ]);
-                          }
+                          const next = page.next_before;
+                          if (next) setBeforeStack((prev) => [...prev, next]);
                         }}
                       >
                         更早记录（before #{page.next_before}）

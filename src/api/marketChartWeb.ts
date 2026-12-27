@@ -76,22 +76,19 @@ export async function readProjectedMarketChart(
 
   let start = new Date(observed - size * 750).toISOString();
   let end = new Date(observed + size).toISOString();
-  if (chartOptions?.nextStart) {
-    start = chartOptions.nextStart;
-    if (
-      chartOptions.beforeTime &&
-      Number.isFinite(Date.parse(chartOptions.beforeTime)) &&
-      Date.parse(chartOptions.nextStart) < Date.parse(chartOptions.beforeTime)
-    ) {
-      end = chartOptions.beforeTime;
-    }
-  } else if (
-    chartOptions?.beforeTime &&
-    Number.isFinite(Date.parse(chartOptions.beforeTime))
-  ) {
-    const beforeMs = Date.parse(chartOptions.beforeTime);
-    end = new Date(beforeMs).toISOString();
-    start = new Date(beforeMs - size * 750).toISOString();
+  const cursor = chartOptions?.nextStart;
+  if (chartOptions?.beforeTime) {
+    const before = Date.parse(chartOptions.beforeTime);
+    if (!Number.isFinite(before)) throw new Error('Invalid chart boundary');
+    // Finance paginates forward within [start, end). A later cursor belongs
+    // to the current window, never the window to its left.
+    end = chartOptions.beforeTime;
+    start =
+      cursor && Date.parse(cursor) < before
+        ? cursor
+        : new Date(before - size * 750).toISOString();
+  } else if (cursor) {
+    start = cursor;
   }
 
   const definitions =
@@ -182,8 +179,18 @@ export async function readProjectedMarketChart(
       indicators: mapped,
       source: `${source} · ${product} · 发布 K 线`,
       adjustment: adjustmentLabels[adjustment] ?? adjustment,
-      coverage: `已返回 ${data.coverage.returned_closed_bars} 根闭合 K 线${data.coverage.returned_provisional ? '及未闭合预览' : ''} · ${data.provenance.calendar_id} · ${data.provenance.market_timezone}`,
+      coverage: `${data.provenance.calendar_id} · ${data.provenance.market_timezone}`,
       projected: true,
+      projectionKey: JSON.stringify([
+        instrument_id,
+        source,
+        product,
+        period,
+        adjustment,
+        data.provenance.license,
+        data.provenance.calendar_id,
+        data.provenance.market_timezone,
+      ]),
       nextStart: data.next_start ?? null,
       delayTier: data.provenance.delay_tier,
       chartCoverage: {
