@@ -1,0 +1,371 @@
+import { useState, type FormEvent } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Link, Route, Routes } from 'react-router-dom';
+import { Blog, BlogPost } from '../../features/blog/Blog';
+import {
+  closeAdminSession,
+  interruptedLogout,
+  openAdminSession,
+} from '../../api/adminWeb';
+import {
+  publish,
+  readBoard,
+  readChoices,
+  type Choices,
+  type GuestCard,
+  type Exit,
+} from '../../api/guest';
+import './guest.css';
+
+type Point = { label: string; percent: string | null };
+
+// Only round SVG coordinates. Money and labels remain the exact source text.
+function fixed(text: string) {
+  const [whole, part = ''] = text.replace(/^-/, '').split('.');
+  return (
+    (text.startsWith('-') ? -1n : 1n) *
+    BigInt(whole + part.padEnd(32, '0').slice(0, 32))
+  );
+}
+function tone(value: string | null) {
+  if (value === null) return 'missing';
+  const amount = fixed(value);
+  return amount === 0n ? 'flat' : amount > 0n ? 'gain' : 'loss';
+}
+function Returns({ points, title }: { points: Point[]; title: string }) {
+  const values = points.map((p) =>
+    p.percent === null ? null : fixed(p.percent),
+  );
+  const scale = values.reduce<bigint>(
+    (top, v) =>
+      v !== null && (v < 0n ? -v : v) > top ? (v < 0n ? -v : v) : top,
+    1n,
+  );
+  const coords = values.map((v, i) =>
+    v === null
+      ? null
+      : [((i + 0.5) * 480) / values.length, 55 - Number((v * 46n) / scale)],
+  );
+  return (
+    <svg
+      className="guest-curve"
+      role="img"
+      aria-label={title}
+      viewBox="0 0 480 110"
+    >
+      <path d="M0 55H480" stroke="var(--line)" />
+      {coords.map((point, i) => {
+        if (!point) return null;
+        const previous = coords[i - 1];
+        return (
+          <g key={i}>
+            {previous && (
+              <line
+                x1={previous[0]}
+                y1={previous[1]}
+                x2={point[0]}
+                y2={point[1]}
+                stroke="var(--accent)"
+                strokeWidth="1.5"
+              />
+            )}
+            <circle cx={point[0]} cy={point[1]} r="2.5" fill="var(--accent)">
+              <title>
+                {points[i].label} · {points[i].percent}%
+              </title>
+            </circle>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+function Account({ card, index }: { card: GuestCard; index: number }) {
+  return (
+    <article>
+      <h2>
+        账户 {index + 1} · {card.currency}
+      </h2>
+      <strong className="guest-amount">{card.equity}</strong>
+      <p>
+        含持仓市值 · 估值于 {new Date(card.valued_at).toLocaleString('zh-CN')}
+      </p>
+      <Returns
+        title="每日收益率"
+        points={card.days.map((d) => ({ label: d.day, percent: d.percent }))}
+      />
+      <h3>近 90 天 · 日收益率</h3>
+      <div className="guest-heat">
+        {card.days.map((day) => (
+          <span
+            key={day.day}
+            data-tone={tone(day.percent)}
+            title={
+              day.day +
+              ' · ' +
+              (day.percent === null ? '无数据' : day.percent + '%')
+            }
+          >
+            {day.percent === null ? '—' : day.percent + '%'}
+          </span>
+        ))}
+      </div>
+      <h3>近七日盈亏 · {card.currency}</h3>
+      <dl>
+        {card.days
+          .slice(-7)
+          .reverse()
+          .map((d) => (
+            <div key={d.day}>
+              <dt>{d.day}</dt>
+              <dd data-tone={tone(d.pnl)}>{d.pnl ?? '无数据'}</dd>
+            </div>
+          ))}
+      </dl>
+    </article>
+  );
+}
+function Strategy({ trades, index }: { trades: Exit[]; index: number }) {
+  return (
+    <article>
+      <h2>匿名策略 {index + 1} · 已平仓收益率</h2>
+      <Returns
+        title="按平仓日排列的逐笔收益率"
+        points={trades.map((t) => ({
+          label: t.opened + ' → ' + t.closed,
+          percent: t.percent,
+        }))}
+      />
+      <details>
+        <summary>开仓日、平仓日及该笔收益率</summary>
+        <dl>
+          {trades.map((t, i) => (
+            <div key={i}>
+              <dt>
+                {t.opened} → {t.closed}
+              </dt>
+              <dd data-tone={tone(t.percent)}>{t.percent}%</dd>
+            </div>
+          ))}
+        </dl>
+      </details>
+    </article>
+  );
+}
+function Overview() {
+  const result = useQuery({
+    queryKey: ['guest', 'board'],
+    queryFn: ({ signal }) => readBoard(signal),
+    retry: false,
+    gcTime: 0,
+    staleTime: 0,
+    refetchInterval: 30000,
+  });
+  if (result.isPending) return <p role="status">正在读取公开内容…</p>;
+  if (result.isError)
+    return (
+      <p role="alert">
+        公开内容暂不可用。
+        <button onClick={() => void result.refetch()}>重试</button>
+      </p>
+    );
+  const data = result.data;
+  return (
+    <>
+      <h1>收益概览</h1>
+      <p>
+        金额按账户原币种分别列示。日盈亏扣除出入金，日期按 UTC
+        统计。横线表示缺失，零表示当日收益为零。
+      </p>
+      {!data.accounts.length && <p>暂无公开账户。</p>}
+      <div className="guest-grid">
+        {data.accounts.map((a, i) => (
+          <Account key={i} index={i} card={a} />
+        ))}
+        {data.strategies.map((t, i) => (
+          <Strategy key={i} index={i} trades={t} />
+        ))}
+        <article>
+          <h2>公开 KOL 研究与战绩</h2>
+          {data.kol.length ? (
+            data.kol.map((post, i) => <p key={i}>{post}</p>)
+          ) : (
+            <p>暂无公开内容。</p>
+          )}
+        </article>
+        <article>
+          <h2>未来事件</h2>
+          {!data.events.length && <p>暂无已公布事件。</p>}
+          {data.events.map(([at, title], i) => (
+            <p key={i}>
+              <time dateTime={at}>{new Date(at).toLocaleString('zh-CN')}</time>{' '}
+              · {title}
+            </p>
+          ))}
+        </article>
+      </div>
+    </>
+  );
+}
+export function GuestBoard() {
+  const [open, setOpen] = useState(false);
+  const [message, setMessage] = useState('');
+  async function login(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const token = String(new FormData(event.currentTarget).get('token') ?? '');
+    event.currentTarget.reset();
+    setMessage('正在核对…');
+    try {
+      await openAdminSession(token);
+      window.location.replace('/dashboard');
+    } catch {
+      setMessage('管理会话未建立，请核对密钥或稍后重试。');
+    }
+  }
+  return (
+    <main className="guest">
+      <header>
+        <Link to="/">Fertile</Link>
+        <Link to="/blog">博客</Link>
+        <button onClick={() => setOpen(!open)}>管理</button>
+      </header>
+      {interruptedLogout() && (
+        <button
+          onClick={() => void closeAdminSession().then(() => location.reload())}
+        >
+          重试安全退出
+        </button>
+      )}
+      {open && (
+        <form autoComplete="off" onSubmit={login}>
+          <label>
+            生产机管理密钥
+            <input type="password" autoComplete="off" name="token" required />
+          </label>
+          <button>登录</button>
+          <p role="status">{message}</p>
+        </form>
+      )}
+      <Routes>
+        <Route path="/blog" element={<Blog />} />
+        <Route path="/blog/:slug" element={<BlogPost />} />
+        <Route path="*" element={<Overview />} />
+      </Routes>
+    </main>
+  );
+}
+
+function Edit({ choices, current }: Choices) {
+  const [accounts, setAccounts] = useState(current.accounts);
+  const [kol, setKol] = useState(current.kol.join('\n'));
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      await publish({
+        accounts,
+        kol: kol
+          .split('\n')
+          .map((line) => line.trim())
+          .filter(Boolean),
+      });
+      setNotice('已保存公开范围。');
+    } catch {
+      setNotice('未确认保存，请刷新核对，勿重复提交。');
+    } finally {
+      setBusy(false);
+    }
+  }
+  const ids = new Set([
+    ...Object.keys(choices),
+    ...Object.keys(current.accounts),
+  ]);
+  return (
+    <form onSubmit={submit}>
+      <h1>公开范围</h1>
+      <p>
+        每个账户分别选择。启用后游客可见匿名净值、日收益率与近期盈亏。仅勾选正在运行且允许公开已平仓收益的策略。
+      </p>
+      <fieldset disabled={busy}>
+        {[...ids].map((id) => (
+          <div key={id}>
+            <label>
+              <input
+                type="checkbox"
+                checked={Object.hasOwn(accounts, id)}
+                onChange={(e) => {
+                  const next = { ...accounts };
+                  if (e.currentTarget.checked) next[id] = [];
+                  else delete next[id];
+                  setAccounts(next);
+                }}
+              />
+              {id}
+              {!Object.hasOwn(choices, id) && '（暂不可用，可取消公开）'}
+            </label>
+            {Object.hasOwn(accounts, id) &&
+              [
+                ...new Set([
+                  ...(choices[id] ?? []),
+                  ...(current.accounts[id] ?? []),
+                ]),
+              ].map((strategy) => (
+                <label key={strategy} className="guest-nested">
+                  <input
+                    type="checkbox"
+                    checked={accounts[id].includes(strategy)}
+                    onChange={(e) => {
+                      const active = accounts[id];
+                      setAccounts({
+                        ...accounts,
+                        [id]: e.currentTarget.checked
+                          ? [...active, strategy]
+                          : active.filter((s) => s !== strategy),
+                      });
+                    }}
+                  />
+                  {strategy}
+                </label>
+              ))}
+          </div>
+        ))}
+        {!ids.size && <p>暂无可发布账户。</p>}
+        <label>
+          可公开的 KOL 内容和战绩，每行一项，最多 16
+          项。请勿填写链接、账号、行情、私人资料或策略信息。
+          <textarea
+            rows={6}
+            maxLength={3840}
+            value={kol}
+            onChange={(e) => setKol(e.currentTarget.value)}
+          />
+        </label>
+        <button type="submit">保存公开范围</button>
+      </fieldset>
+      <p role="status">{notice}</p>
+    </form>
+  );
+}
+export function PublicationPage() {
+  const load = useQuery({
+    queryKey: ['private', 'publication'],
+    queryFn: ({ signal }) => readChoices(signal),
+    gcTime: 0,
+    retry: false,
+    staleTime: 0,
+  });
+  return (
+    <main className="guest">
+      <a href="/dashboard">返回工作台</a>
+      {load.isPending ? (
+        <p>正在核对可发布项目…</p>
+      ) : load.isError ? (
+        <p>暂时无法读取公开范围。</p>
+      ) : (
+        <Edit {...load.data} />
+      )}
+    </main>
+  );
+}

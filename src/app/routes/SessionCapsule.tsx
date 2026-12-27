@@ -5,6 +5,7 @@ import {
   closeAdminSession,
   openAdminSession,
 } from '../../api/adminWeb';
+import { guestBoardEnabled } from '../../api/guest';
 import type { Product } from '../../api/generated/types.gen';
 import { useOperation } from '../../components/OperationsStates';
 import { OperationError } from '../../domain/operations';
@@ -170,6 +171,9 @@ export function SessionCapsule({ replay }: { replay: boolean }) {
             </p>
             {state === 'admin' && (
               <>
+                {guestBoardEnabled() && (
+                  <a href="/settings/publication">管理游客公开范围</a>
+                )}
                 <ul className="session-grants" aria-label="已获准能力">
                   {products?.map((product) => (
                     <li key={product}>{productLabels[product] ?? product}</li>
