@@ -311,6 +311,16 @@ function Snapshot({
   );
 }
 
+export function productionManagementUrl(protocol: string, hostname: string) {
+  if (protocol === 'https:') return '/manage/production/';
+  if (
+    protocol === 'http:' &&
+    ['localhost', '127.0.0.1', '[::1]'].includes(hostname)
+  )
+    return 'http://127.0.0.1:8091/';
+  return null;
+}
+
 export function ProductionPanel({
   adapter,
 }: {
@@ -325,6 +335,11 @@ export function ProductionPanel({
   });
   const data = snapshot.data;
   if (data?.state === 'unmanaged' || snapshot.isPending) return null;
+  const manage = productionManagementUrl(
+    window.location.protocol,
+    window.location.hostname,
+  );
+  const local = manage?.startsWith('http:');
   const stale = data?.state === 'stale';
   return (
     <section
@@ -367,20 +382,25 @@ export function ProductionPanel({
       {data && !snapshot.isError && (
         <>
           <div className="operations-actions">
-            <a
-              href="http://127.0.0.1:8091/"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              打开本机配置
-            </a>
+            {manage && (
+              <a
+                href={manage}
+                target={local ? '_blank' : undefined}
+                rel="noopener noreferrer"
+              >
+                {local ? '打开本机配置' : '管理生产机'}
+              </a>
+            )}
             <Link to="/system">系统运行与恢复水位 ↗</Link>
             <Link to="/market/radar">查看市场雷达</Link>
             <Link to="/strategies?library=studies">研究任务与结果</Link>
           </div>
           <p className="operations-source">
-            账户、存储和恢复由生产机管理。远程访问请先通过 SSH 将本机 8091
-            端口转发至生产机的 127.0.0.1:8091。
+            {local
+              ? '本机维护仅限回环地址，远程管理请使用已配置的 HTTPS 入口。'
+              : manage
+                ? '用当前会话配置连接、许可、存储和恢复。更改凭据或恢复快照时需要再次验证，实盘交易另行授权。'
+                : '远程管理需要已配置的 HTTPS 地址。'}
           </p>
         </>
       )}
