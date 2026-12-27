@@ -289,11 +289,12 @@ export const replayParameters = [
 
 export function terminalHref(path: string, search: string) {
   const current = new URLSearchParams(search);
-  const replay = new URLSearchParams();
+  const [pathname, query] = path.split('?', 2);
+  const replay = new URLSearchParams(query);
   for (const key of replayParameters) {
     if (current.get(key) === 'replay') replay.set(key, 'replay');
   }
-  return replay.size ? `${path}?${replay}` : path;
+  return replay.size ? `${pathname}?${replay}` : path;
 }
 
 export function showsSystemStatus(pathname: string) {

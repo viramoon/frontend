@@ -8,6 +8,7 @@ import { readAlertsOverview } from '../../api/notificationsWeb';
 import { webRecovery } from '../../api/recoveryWeb';
 import { readResearchCapacity } from '../../api/researchLineageWeb';
 import { readSubaccountOverview } from '../../api/subaccountsWeb';
+import { dispatcherStatusLabels } from '../../domain/research/lineage';
 import { safeCount } from '../../features/dashboard/Dashboard';
 import { useCalendarView } from './CalendarView';
 import { coverageLink } from './coverageLinks';
@@ -101,11 +102,15 @@ export default function FirstScreenAdminCards({
   market?: SystemStatus['market'];
   search: string;
 }) {
-  const hasPortfolio = products.includes('portfolio');
+  const params = new URLSearchParams(search);
+  const portfolioReplay = params.get('portfolio') === 'replay';
+  const researchReplay = params.get('research') === 'replay';
+  const calendarReplay = params.get('calendar') === 'replay';
+  const hasPortfolio = products.includes('portfolio') && !portfolioReplay;
   const hasIntegrations = products.includes('integrations');
   const hasMarket = products.includes('restricted_market_data');
   const hasNotifications = products.includes('notifications');
-  const hasResearch = products.includes('strategy_research');
+  const hasResearch = products.includes('strategy_research') && !researchReplay;
 
   const subaccounts = useQuery({
     queryKey: ['portfolio', 'web', 'subaccounts-overview'],
@@ -124,7 +129,7 @@ export default function FirstScreenAdminCards({
   const gaps = useQuery({
     queryKey: ['u4', 'web', 'quality', 0],
     queryFn: ({ signal }) => webRecovery.gaps(0, signal),
-    enabled: hasIntegrations,
+    enabled: hasMarket,
     retry: false,
   });
 
@@ -157,9 +162,17 @@ export default function FirstScreenAdminCards({
   });
 
   // Card 1: Portfolio & 3-level stop-new-orders
-  let card1Tone: Tone = hasPortfolio ? 'good' : 'locked';
-  let card1Badge = hasPortfolio ? '读取中' : '未授权 portfolio';
-  let stopSummary = '需授予组合与委托能力';
+  let card1Tone: Tone = 'locked';
+  let card1Badge = portfolioReplay
+    ? '组合回放'
+    : hasPortfolio
+      ? '读取中'
+      : '未授权 portfolio';
+  let stopSummary = portfolioReplay
+    ? '回放不读取正式子账户'
+    : hasPortfolio
+      ? '等待子账户总览'
+      : '需授予组合与委托能力';
   let activeSubsSummary = '—';
   if (hasPortfolio) {
     if (subaccounts.isError) {
@@ -209,19 +222,29 @@ export default function FirstScreenAdminCards({
       }
       stopSummary = `全局 ${globalStop ? '已停发' : '放行'} · 实体 ${safeCount(entityStops)} · 子账户 ${safeCount(subStops)}`;
       activeSubsSummary = `Paper ${safeCount(paperActive)}/${safeCount(paperTotal)} · Live ${safeCount(liveActive)}/${safeCount(liveTotal)}`;
+      if (!ov.entities.length || !['ready', 'available'].includes(ov.state)) {
+        if (!globalStop) {
+          card1Tone = 'warn';
+          card1Badge = '停单状态未知';
+        }
+        stopSummary = globalStop
+          ? '全局已停发，实体与子账户待核对'
+          : '暂无有效子账户总览';
+        activeSubsSummary = '—';
+      }
     }
   }
 
   // Card 2: Data pipeline watermarks & minute gaps
-  let card2Tone: Tone = hasIntegrations || hasMarket ? 'good' : 'locked';
-  let card2Badge = hasIntegrations || hasMarket ? '链路正常' : '未授权链路能力';
+  let card2Tone: Tone = 'locked';
+  let card2Badge = hasIntegrations || hasMarket ? '核对中' : '未授权链路能力';
   let prodRatio = hasIntegrations ? '读取中' : '需授予 integrations';
   let watermarkSummary = market
     ? market.fresh
       ? `新鲜（${safeCount(market.instrument_count)} 跟踪 / ${safeCount(market.stale_count)} 陈旧）`
       : `待恢复（陈旧 ${safeCount(market.stale_count)}）`
     : '等待公共采集状态';
-  let gapSummary = hasIntegrations ? '读取中' : '从空洞图按标的核查';
+  let gapSummary = hasMarket ? '读取中' : '需授予 restricted_market_data';
   const gapSymbols: string[] = [];
 
   if (
@@ -238,7 +261,10 @@ export default function FirstScreenAdminCards({
       card2Tone = 'warn';
       card2Badge = '部分降级';
     } else if (production.data) {
-      const services = production.data.detail?.services ?? [];
+      const services =
+        production.data.state === 'current'
+          ? (production.data.detail?.services ?? [])
+          : [];
       if (services.length > 0) {
         const running = services.filter((s) => s.state === 'running').length;
         prodRatio = `${safeCount(running)} / ${safeCount(services.length)} 服务运行`;
@@ -247,18 +273,16 @@ export default function FirstScreenAdminCards({
           card2Badge = '服务需关注';
         }
       } else {
-        prodRatio = `状态 ${production.data.state}`;
-        if (
-          production.data.state === 'stale' ||
-          production.data.state === 'invalid'
-        ) {
-          card2Tone = 'warn';
-          card2Badge = '生产快照陈旧';
-        }
+        prodRatio = '暂无有效服务快照';
+        card2Tone = 'warn';
+        card2Badge =
+          production.data.state === 'stale' ? '生产快照陈旧' : '生产状态待核对';
       }
     }
-    if (gaps.isError) {
-      gapSummary = '缺口账本暂不可读';
+  }
+  if (hasMarket) {
+    if (gaps.isError || gaps.data?.state === 'unavailable') {
+      gapSummary = gaps.isError ? '缺口账本暂不可读' : '暂无采集质量观测';
       card2Tone = 'warn';
       card2Badge = '缺口待核查';
     } else if (gaps.data) {
@@ -270,9 +294,18 @@ export default function FirstScreenAdminCards({
         const synced = cov.filter(
           (c) =>
             c.watermarks &&
-            c.watermarks.local_durable === c.watermarks.projected,
+            c.watermarks.remote_verified != null &&
+            c.watermarks.local_durable === c.watermarks.projected &&
+            c.watermarks.local_durable === c.watermarks.remote_verified,
         ).length;
         watermarkSummary = `三级水位对齐 ${safeCount(synced)}/${safeCount(cov.length)} 源`;
+        if (synced !== cov.length) {
+          card2Tone = 'warn';
+          card2Badge = '水位待核对';
+        }
+      } else {
+        card2Tone = 'warn';
+        card2Badge = '暂无水位证据';
       }
       for (const item of items) {
         const sym = gapSymbol(item.instrument_id);
@@ -286,11 +319,24 @@ export default function FirstScreenAdminCards({
       }
     }
   }
+  if (
+    card2Tone === 'locked' &&
+    (hasIntegrations || hasMarket) &&
+    (!hasIntegrations || production.data) &&
+    (!hasMarket || gaps.data)
+  ) {
+    const complete = hasIntegrations && hasMarket && market;
+    card2Badge = complete ? '链路正常' : '部分可核验';
+    card2Tone = complete ? 'good' : 'locked';
+  }
 
   // Card 3: Unacknowledged alerts, Drive backup & external dependencies
   let card3Tone: Tone = hasNotifications || hasIntegrations ? 'good' : 'locked';
-  let card3Badge =
-    hasNotifications || hasIntegrations ? '无积压异常' : '未授权通知/集成';
+  let card3Badge = hasNotifications
+    ? '无积压异常'
+    : hasIntegrations
+      ? '仅核对集成'
+      : '未授权通知/集成';
   let alertText = hasNotifications ? '读取中' : '需授予 notifications';
   let backupText = hasIntegrations ? '读取中' : '需授予 integrations';
   let depText = hasIntegrations ? '读取中' : '需授予 integrations';
@@ -304,7 +350,9 @@ export default function FirstScreenAdminCards({
       const { pendingCount, urgentPendingCount, hasMore } = alerts.data;
       alertText =
         pendingCount === 0
-          ? '0 条未确认'
+          ? hasMore
+            ? '本页无待确认项'
+            : '0 条未确认'
           : `${safeCount(pendingCount)}${hasMore ? '+' : ''} 条未确认${urgentPendingCount > 0 ? `（紧急 ${safeCount(urgentPendingCount)}）` : ''}`;
       if (urgentPendingCount > 0) {
         card3Tone = 'fault';
@@ -312,6 +360,9 @@ export default function FirstScreenAdminCards({
       } else if (pendingCount > 0) {
         card3Tone = 'warn';
         card3Badge = `待确认 ${safeCount(pendingCount)}`;
+      } else if (hasMore) {
+        card3Tone = 'warn';
+        card3Badge = '仍有告警待核对';
       }
     }
   }
@@ -329,12 +380,14 @@ export default function FirstScreenAdminCards({
         backupText = '不可用';
         if (card3Tone !== 'fault') card3Tone = b.alert ? 'fault' : 'warn';
         card3Badge = '备份不可用';
-      } else if (b.overdue || b.alert) {
+      } else if (b.overdue) {
         backupText = '水位已超期';
-        if (card3Tone !== 'fault') card3Tone = 'warn';
-        if (card3Badge === '无积压异常') card3Badge = '备份超期';
-      } else if (b.state === 'degraded') {
-        backupText = '降级可恢复';
+        if (card3Tone === 'good') {
+          card3Tone = 'warn';
+          card3Badge = '备份超期';
+        }
+      } else if (b.state === 'degraded' || b.alert) {
+        backupText = b.state === 'degraded' ? '降级可恢复' : '备份需核对';
         if (card3Tone === 'good') {
           card3Tone = 'warn';
           card3Badge = '备份降级';
@@ -360,7 +413,16 @@ export default function FirstScreenAdminCards({
           (c.latency_ms != null && c.latency_ms >= 500),
       );
       if (slowOrDown.length === 0) {
-        depText = '全部连通 (<500ms)';
+        const missing = dependencies.data.checks.filter(
+          (c) => c.state === 'unconfigured',
+        ).length;
+        depText = missing
+          ? `${safeCount(missing)} 项未配置`
+          : '全部连通 (<500ms)';
+        if (missing && card3Tone === 'good') {
+          card3Tone = 'locked';
+          card3Badge = '依赖未完整核验';
+        }
       } else {
         const labels = slowOrDown
           .slice(0, 2)
@@ -386,12 +448,29 @@ export default function FirstScreenAdminCards({
       }
     }
   }
+  if (
+    card3Tone === 'good' &&
+    ((hasNotifications && alerts.isPending) ||
+      (hasIntegrations && (backup.isPending || dependencies.isPending)))
+  ) {
+    card3Tone = 'locked';
+    card3Badge = '读取中';
+  }
 
   // Card 4: High-impact calendar & research compute queue
-  let card4Tone: Tone = hasMarket || hasResearch ? 'good' : 'locked';
-  let card4Badge =
-    hasMarket || hasResearch ? '日程与算力正常' : '未授权行情/投研';
-  let researchText = hasResearch ? '读取中' : '需授予 strategy_research';
+  let card4Tone: Tone = 'locked';
+  let card4Badge = researchReplay
+    ? '研究回放'
+    : hasResearch
+      ? '核对算力中'
+      : hasMarket
+        ? '未授权投研'
+        : '未授权行情/投研';
+  let researchText = researchReplay
+    ? '回放不读取正式算力'
+    : hasResearch
+      ? '读取中'
+      : '需授予 strategy_research';
 
   if (hasResearch) {
     if (capacity.isError) {
@@ -401,7 +480,9 @@ export default function FirstScreenAdminCards({
     } else if (capacity.data) {
       const cap = capacity.data;
       if (cap.state === 'unconfigured') {
-        researchText = '算力池未配置';
+        researchText = '研究端暂无算力快照';
+        card4Tone = 'warn';
+        card4Badge = '算力未知';
       } else if (cap.state === 'invalid') {
         researchText = '算力回执校验失败';
         card4Tone = 'fault';
@@ -409,12 +490,22 @@ export default function FirstScreenAdminCards({
       } else {
         const cu = cap.dispatcher.remainingDailyCu ?? '未提供';
         const nodes = safeCount(cap.dispatcher.onlineResearchNodes);
-        const low = cap.dispatcher.lowCuAlert;
-        const stale = cap.state === 'stale';
-        researchText = `CU ${cu}${low ? '（低配额预警）' : ''} · 24h 节点 ${nodes} 台${stale ? '（快照过期）' : ''}`;
-        if (low || stale) {
+        const { status, lowCuAlert } = cap.dispatcher;
+        researchText = `CU ${cu} · 24h 节点 ${nodes} 台`;
+        if (cap.state === 'stale') {
           card4Tone = 'warn';
-          card4Badge = low ? 'Colab 低配额预警' : '算力快照过期';
+          card4Badge = '算力快照过期';
+          researchText = '上次观测 ' + researchText;
+        } else if (cap.state !== 'current' || !cap.observedAt) {
+          card4Tone = 'warn';
+          card4Badge = '算力未知';
+          researchText = '缺少有效观测时间';
+        } else if (lowCuAlert) {
+          card4Tone = 'warn';
+          card4Badge = 'Colab 低配额预警';
+        } else {
+          card4Tone = status === 'running' ? 'good' : 'warn';
+          card4Badge = `调度器${dispatcherStatusLabels[status] ?? '状态未知'}`;
         }
       }
     }
@@ -434,7 +525,7 @@ export default function FirstScreenAdminCards({
           <>
             <Link
               to={terminalHref(
-                `${routeRegistry.portfolio.path}?portfolio=subaccounts`,
+                `${routeRegistry.portfolio.path}?${portfolioReplay ? 'view' : 'portfolio'}=subaccounts`,
                 search,
               )}
             >
@@ -519,7 +610,9 @@ export default function FirstScreenAdminCards({
         }
       >
         <Metric label="NextUp 高冲击">
-          {hasMarket ? (
+          {calendarReplay ? (
+            '回放不读取正式日历'
+          ) : hasMarket ? (
             <CalendarHighImpactSummary />
           ) : (
             '需授予 restricted_market_data'

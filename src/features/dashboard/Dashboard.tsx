@@ -209,12 +209,16 @@ function ConnectedSystemStatusStrip({
   } else if (system.data) {
     const { database, finance, market } = system.data;
     summary =
-      database.ok && finance.ok && finance.circuit === 'closed' && market.fresh
+      database.ok &&
+      finance.ok &&
+      finance.circuit === 'closed' &&
+      market.fresh &&
+      market.stale_count === 0
         ? '全链路就绪'
         : '部分服务需检查';
   }
 
-  const data = system.data;
+  const data = system.isError ? undefined : system.data;
   const dbTone = !data ? 'idle' : data.database.ok ? 'good' : 'fault';
   const financeTone = !data
     ? 'idle'

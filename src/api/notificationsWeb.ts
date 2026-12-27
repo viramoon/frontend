@@ -389,15 +389,14 @@ export function readAlertsOverview(
     const { data } = await listAlerts({
       ...options,
       signal,
-      query: { limit: 100 },
+      query: { limit: 100, unacknowledged: true },
     });
     let pendingCount = 0;
     let urgentPendingCount = 0;
     for (const item of data.items) {
       if (
         !item.acknowledged_at &&
-        item.disposition === 'pending' &&
-        item.phase !== 'recovered'
+        (item.disposition === 'pending' || item.disposition === 'in_app')
       ) {
         pendingCount++;
         if (item.severity === 'urgent') urgentPendingCount++;
