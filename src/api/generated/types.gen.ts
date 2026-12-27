@@ -324,6 +324,26 @@ export type BacktestSummary = {
     total_positions: U64;
 };
 
+/**
+ * Coverage summary. Producer identities, profiles and journal paths are never returned.
+ */
+export type BackupCoverage = {
+    age_seconds?: number | null;
+    /**
+     * Coverage is not observed, older than one hour, in the future, or the producer is degraded.
+     */
+    alert: boolean;
+    current_full_at?: OptTime;
+    current_hourly_at?: OptTime;
+    current_recoverable_at?: OptTime;
+    current_recoverable_point?: string | null;
+    /**
+     * Number of hourly points between the full point and `current_hourly_at`, inclusive of the latter.
+     */
+    hourly_chain_length: number;
+    status: CoverageStatus;
+};
+
 export type BackupState = 'disabled' | 'unavailable' | 'no_verified_point' | 'healthy' | 'degraded';
 
 export type BackupStatus = {
@@ -332,10 +352,12 @@ export type BackupStatus = {
      * Whether an enabled backup has an unavailable, degraded or overdue recovery point.
      */
     alert: boolean;
+    coverage?: null | BackupCoverage;
     /**
      * The latest T2b producer observation reported an error or invalid recovery chain.
      */
     degraded: boolean;
+    disaster_recovery?: null | DisasterRecovery;
     last_full_at?: OptTime;
     last_hourly_at?: OptTime;
     last_isolated_restore?: null | IsolatedRestore;
@@ -504,6 +526,16 @@ export type BundleRequestView = {
     strategy: BundleStrategy;
 };
 
+export type BundleSignal = {
+    instrument_id: InstrumentId;
+    reason?: string | null;
+    recipe: string;
+    replay_offset: U64Text;
+    session: string;
+    signal_ts: U64Text;
+    target_shares: DecimalText;
+};
+
 export type BundleStrategy = 'StrategyBundle';
 
 export type BundleSubmission = {
@@ -622,6 +654,19 @@ export type Check = {
     name: string;
     ok: boolean;
     required: boolean;
+};
+
+/**
+ * Phase of one finance route-group circuit breaker.
+ */
+export type CircuitPhase = 'closed' | 'open' | 'half_open';
+
+/**
+ * Snapshot of one circuit: phase plus consecutive unreachable outcomes since the last success.
+ */
+export type CircuitStatus = {
+    consecutive_failures: U32;
+    phase: CircuitPhase;
 };
 
 export type ClosedBar = {
@@ -821,6 +866,8 @@ export type CoverageDay = {
     state: string;
 };
 
+export type CoverageStatus = 'observed' | 'legacy' | 'missing';
+
 export type Create = {
     connector: Connector;
     settings: Settings;
@@ -906,6 +953,29 @@ export type DecimalObservation = {
 };
 
 export type DecimalText = string;
+
+export type DecisionAccess = {
+    derive_non_display: boolean;
+    license: Token;
+    record_local: boolean;
+    redistribute: boolean;
+};
+
+export type DecisionSignal = {
+    kind: 'sma_crossover';
+    signal: SmaSignal;
+} | {
+    kind: 'strategy_bundle';
+    signal: BundleSignal;
+};
+
+export type DecisionSignalPage = {
+    access: DecisionAccess;
+    items: Array<DecisionSignal>;
+    next_cursor?: string | null;
+    plan_sha256: string;
+    schema_version: number;
+};
 
 export type DeferReason = 'quiet_hours' | 'cooldown' | 'rate_limit';
 
@@ -1014,6 +1084,24 @@ export type DepthPermissions = {
 };
 
 export type DepthSymbol = 'QQQ' | 'AAPL' | 'MSFT' | 'NVDA' | 'AMZN' | 'GOOGL' | 'META' | 'TSLA';
+
+/**
+ * Disaster-recovery point summary. Copy, target and profile identities are never returned.
+ */
+export type DisasterRecovery = {
+    age_seconds: number;
+    /**
+     * The point is older than one hour or the producer is degraded.
+     */
+    alert: boolean;
+    /**
+     * Number of copied publication records verified for the recovery chain.
+     */
+    chain_records: number;
+    point: string;
+    recoverable_at: Time;
+    verified_at: Time;
+};
 
 export type DispatcherStatus = 'unconfigured' | 'waiting' | 'starting' | 'running' | 'recovering' | 'attention' | 'retrying' | 'disabled';
 
@@ -1580,10 +1668,24 @@ export type FillChildAllocationView = {
     sub_account_id: string;
 };
 
+/**
+ * Independent circuits for research jobs, market reads, private accounts and the live radar.
+ */
+export type FinanceCircuits = {
+    accounts: CircuitStatus;
+    market: CircuitStatus;
+    radar: RadarCircuitStatus;
+    research: CircuitStatus;
+};
+
 export type FinanceLineState = 'finance_contract_pending';
 
 export type FinanceStatus = {
+    /**
+     * Research circuit label kept for existing clients; equals `circuits.research.phase`.
+     */
     circuit: string;
+    circuits: FinanceCircuits;
     latency_ms: U64;
     ok: boolean;
 };
@@ -3503,6 +3605,18 @@ export type RadarBudget = {
 };
 
 /**
+ * Radar circuit. Without a dedicated radar socket radar reads share the market circuit.
+ */
+export type RadarCircuitStatus = {
+    consecutive_failures: U32;
+    /**
+     * True when radar reads use a dedicated Unix socket and their own circuit.
+     */
+    independent: boolean;
+    phase: CircuitPhase;
+};
+
+/**
  * Exact fixed-point Decimal string for market prices, strikes, volumes, OI, IV, and skew.
  */
 export type RadarDecimalText = string;
@@ -4203,6 +4317,22 @@ export type SilenceStatus = {
     silence?: null | Silence;
 };
 
+export type SmaSignal = {
+    channel: Token;
+    cursor: NonEmptyText;
+    decision_ts: U64Text;
+    epoch: U64Text;
+    exchange_ts: U64Text;
+    first_available_ts: U64Text;
+    instrument_id: InstrumentId;
+    license: Token;
+    product: Token;
+    replay_offset: U64Text;
+    seq: U64Text;
+    source: Token;
+    target_shares: DecimalText;
+};
+
 export type SourceObservation = {
     channel: Token;
     epoch: U64Text;
@@ -4451,6 +4581,58 @@ export type SubAccountSignalView = {
     signal_ts_ns: number;
     symbol: string;
     target_shares: number;
+};
+
+/**
+ * One idempotent operation in the execution-control audit ledger.
+ */
+export type SubaccountAuditEntry = {
+    /**
+     * allocate, bind_dry_run, bind, set_execution_mode, strategy_switch or stop_new_orders.
+     */
+    action: string;
+    /**
+     * First ledger row of the operation; stable pagination anchor.
+     */
+    audit_id: number;
+    /**
+     * Time of the latest outcome; null while the operation is still at intent.
+     */
+    completed_at?: string | null;
+    created_at: Time;
+    /**
+     * Stable outcome code for rejected and timeout_unknown operations; null otherwise.
+     */
+    error_code?: string | null;
+    http_status?: number | null;
+    idempotency_key: string;
+    /**
+     * Latest non-replay phase: intent (no outcome yet), succeeded, rejected, timeout_unknown or reconciled.
+     */
+    outcome_status: string;
+    /**
+     * Lowercase SHA-256 of the canonical request body.
+     */
+    request_sha256: string;
+    /**
+     * Sanitized entity account alias. Empty for global fences.
+     */
+    target_account_id: string;
+    /**
+     * Virtual sub-account id. Empty when the action targets the entity or a global fence.
+     */
+    target_sub_account_id: string;
+};
+
+/**
+ * Newest-first page of execution-control operations.
+ */
+export type SubaccountAuditPage = {
+    items: Array<SubaccountAuditEntry>;
+    /**
+     * Pass as `before` to read older operations; null on the last page.
+     */
+    next_before?: number | null;
 };
 
 export type Subject = 'anonymous' | 'admin';
@@ -4829,6 +5011,24 @@ export type WindowMetrics = {
     volatility_pct?: string | null;
 };
 
+export type WorkerStatus = {
+    as_of: Time;
+    /**
+     * Running jobs with a lease whose expiry is after as_of.
+     */
+    leased_running: number;
+    /**
+     * Whether the queue has been initialized.
+     */
+    queue_present: boolean;
+    queued: U32;
+    running: U32;
+    /**
+     * Running jobs with missing or expired leases. Recovery may still be fenced by a lock.
+     */
+    unleased_running: number;
+};
+
 export type MaybeDecimalWritable = null | DecimalText;
 
 export type MaybeFactorWritable = null | FactorDecimal;
@@ -4843,19 +5043,22 @@ export type MaybeU64Writable = null | U64Text;
 
 export type A = string;
 
+export type B = string;
+
 /**
  * Required except for depth book reads with an active focus.
  */
-export type B = InstrumentId;
+export type C = InstrumentId;
 
-export type C = string;
-
-export type D = number;
+export type D = string;
 
 export type E = number;
 
 export type F = number;
 
+/**
+ * 1..100, default 20
+ */
 export type G = number;
 
 export type H = number;
@@ -4868,30 +5071,34 @@ export type K = number;
 
 export type L = number;
 
-export type M = ProductToken;
+export type M = number;
 
-export type N = string;
+export type N = number;
 
-export type O = string;
+export type O = ProductToken;
 
 export type P = string;
 
-export type Q = ProductToken;
+export type Q = string;
 
 export type R = string;
 
-export type S = string;
+export type S = ProductToken;
 
 export type T = string;
 
-/**
- * Inclusive WAL cutoff. Preserve it when following next_after.
- */
 export type U = string;
 
 export type V = string;
 
+/**
+ * Inclusive WAL cutoff. Preserve it when following next_after.
+ */
 export type W = string;
+
+export type X = string;
+
+export type Y = string;
 
 /**
  * Stable idempotency key (1..128 visible ASCII characters)
@@ -4919,77 +5126,80 @@ export type D2 = string;
 export type E2 = string | null;
 
 /**
+ * Required with the session cookie: configured HTTPS origin or matching HTTP loopback origin
+ */
+export type F2 = string | null;
+
+/**
  * Configured HTTPS origin with the session cookie
  */
-export type F2 = string;
+export type G2 = string;
 
 /**
  * Required with the session cookie
- */
-export type G2 = string | null;
-
-/**
- * Required for browser sessions
  */
 export type H2 = string | null;
 
 /**
+ * Required for browser sessions
+ */
+export type I2 = string | null;
+
+/**
  * Required with the session cookie
  */
-export type I2 = string;
+export type J2 = string;
 
 /**
  * Neutral entity account alias
  */
-export type J2 = string;
-
 export type K2 = string;
 
-export type L2 = number;
+export type L2 = string;
 
-export type M2 = string;
+export type M2 = number;
+
+export type N2 = string;
 
 /**
  * Email channel ID: email
  */
-export type N2 = string;
-
 export type O2 = string;
+
+export type P2 = string;
 
 /**
  * The exclusive WAL position preceding this page. Defaults to the recent committed window.
  */
-export type P2 = string;
-
 export type Q2 = string;
 
-/**
- * Required for quotes and book, to avoid mixing channels.
- */
-export type R2 = ProductToken;
+export type R2 = string;
 
 /**
  * Required for quotes and book, to avoid mixing channels.
  */
 export type S2 = ProductToken;
 
-export type T2 = string;
+/**
+ * Required for quotes and book, to avoid mixing channels.
+ */
+export type T2 = ProductToken;
 
-export type U2 = number;
+export type U2 = string;
+
+export type V2 = number;
 
 /**
  * Confirmed broker option contract.
  */
-export type V2 = number;
+export type W2 = number;
 
 /**
  * Opaque cursor from the same contract's stream or recovery snapshot.
  */
-export type W2 = string;
+export type X2 = string;
 
-export type X = string;
-
-export type Y = string;
+export type Y2 = string;
 
 export type Z = string;
 
@@ -5157,6 +5367,50 @@ export type SubaccountOverviewResponses = {
 };
 
 export type SubaccountOverviewResponse = SubaccountOverviewResponses[keyof SubaccountOverviewResponses];
+
+export type AuditData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Exact sanitized entity account alias.
+         */
+        account_id?: string;
+        /**
+         * Exact virtual sub-account alias. An empty value is not accepted.
+         */
+        sub_account_id?: string;
+        /**
+         * One of allocate, bind_dry_run, bind, set_execution_mode, strategy_switch, stop_new_orders.
+         */
+        action?: string;
+        /**
+         * 1..100, default 50.
+         */
+        limit?: U32;
+        /**
+         * Exclusive `audit_id` upper bound taken from `next_before`.
+         */
+        before?: number;
+    };
+    url: '/api/v1/accounts/subaccounts/audit';
+};
+
+export type AuditErrors = {
+    400: ErrorBody;
+    401: ErrorBody;
+    403: ErrorBody;
+    503: ErrorBody;
+    504: ErrorBody;
+};
+
+export type AuditError = AuditErrors[keyof AuditErrors];
+
+export type AuditResponses = {
+    200: SubaccountAuditPage;
+};
+
+export type AuditResponse = AuditResponses[keyof AuditResponses];
 
 export type SubaccountEntityDetailData = {
     body?: never;
@@ -5557,7 +5811,7 @@ export type ListData = {
         /**
          * 1..100, default 20
          */
-        limit?: U32;
+        limit?: number;
         /**
          * Exclusive last id in ascending order
          */
@@ -5701,6 +5955,29 @@ export type SampleResponses = {
 
 export type SampleResponse = SampleResponses[keyof SampleResponses];
 
+export type WorkerStatusData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/backtests/worker-status';
+};
+
+export type WorkerStatusErrors = {
+    401: ErrorBody;
+    403: ErrorBody;
+    502: ErrorBody;
+    503: ErrorBody;
+    504: ErrorBody;
+};
+
+export type WorkerStatusError = WorkerStatusErrors[keyof WorkerStatusErrors];
+
+export type WorkerStatusResponses = {
+    200: WorkerStatus;
+};
+
+export type WorkerStatusResponse = WorkerStatusResponses[keyof WorkerStatusResponses];
+
 export type DetailData = {
     body?: never;
     path: {
@@ -5725,6 +6002,48 @@ export type DetailResponses = {
 };
 
 export type DetailResponse = DetailResponses[keyof DetailResponses];
+
+export type CancelData = {
+    body?: never;
+    headers?: {
+        /**
+         * Required with the session cookie: configured HTTPS origin or matching HTTP loopback origin
+         */
+        Origin?: string | null;
+        /**
+         * Required with the session cookie
+         */
+        'X-CSRF-Token'?: string | null;
+    };
+    path: {
+        /**
+         * Positive job id
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/api/v1/backtests/{id}/cancel';
+};
+
+export type CancelErrors = {
+    401: ErrorBody;
+    403: ErrorBody;
+    404: ErrorBody;
+    409: ErrorBody;
+    422: ErrorBody;
+    429: ErrorBody;
+    502: ErrorBody;
+    503: ErrorBody;
+    504: ErrorBody;
+};
+
+export type CancelError = CancelErrors[keyof CancelErrors];
+
+export type CancelResponses = {
+    200: Job;
+};
+
+export type CancelResponse = CancelResponses[keyof CancelResponses];
 
 export type BacktestReviewData = {
     body?: never;
@@ -5959,6 +6278,40 @@ export type GetBlogPostResponses = {
 };
 
 export type GetBlogPostResponse = GetBlogPostResponses[keyof GetBlogPostResponses];
+
+export type SignalsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Exclusive opaque cursor from the same published plan, 1..256 bytes
+         */
+        after?: string;
+        /**
+         * 1..100, default 20
+         */
+        limit?: number;
+    };
+    url: '/api/v1/decisions/signals';
+};
+
+export type SignalsErrors = {
+    400: ErrorBody;
+    401: ErrorBody;
+    403: ErrorBody;
+    404: ErrorBody;
+    502: ErrorBody;
+    503: ErrorBody;
+    504: ErrorBody;
+};
+
+export type SignalsError = SignalsErrors[keyof SignalsErrors];
+
+export type SignalsResponses = {
+    200: DecisionSignalPage;
+};
+
+export type SignalsResponse = SignalsResponses[keyof SignalsResponses];
 
 export type ReadEventsData = {
     body?: never;
