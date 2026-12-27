@@ -22,7 +22,17 @@ const systemStatus: SystemStatus = {
     started_at: '2026-11-02T14:00:00Z',
   },
   database: { ok: true, latency_ms: 12 },
-  finance: { ok: false, latency_ms: 48, circuit: 'half_open' },
+  finance: {
+    ok: false,
+    latency_ms: 48,
+    circuit: 'half_open',
+    circuits: {
+      research: { phase: 'half_open', consecutive_failures: 1 },
+      market: { phase: 'closed', consecutive_failures: 0 },
+      accounts: { phase: 'closed', consecutive_failures: 0 },
+      radar: { phase: 'closed', consecutive_failures: 0, independent: true },
+    },
+  },
   market: {
     state: 'degraded',
     source: 'synthetic-feed',

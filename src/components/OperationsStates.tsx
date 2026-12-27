@@ -116,13 +116,87 @@ export function CheckStatus({ outcome }: { outcome: OperationStatus }) {
   );
 }
 
+const deliveryKindLabels: Record<NonNullable<Delivery['kind']>, string> = {
+  alert: '事件首报',
+  reminder: '重复提醒',
+  recovery: '恢复通知',
+  test: '通道测试',
+  outage_digest: '故障汇总摘要',
+};
+
+const deferReasonLabels: Record<
+  NonNullable<NonNullable<Delivery['deferReason']>>,
+  string
+> = {
+  quiet_hours: '静默时段（DND）延后',
+  cooldown: '冷却窗口延后',
+  rate_limit: '频控延后',
+};
+
+const suppressionReasonLabels: Record<
+  NonNullable<NonNullable<Delivery['suppressionReason']>>,
+  string
+> = {
+  rule_disabled: '规则已停用抑制',
+  rule_changed: '规则修订变更抑制',
+  incident_recovered: '事件已恢复抑制',
+};
+
 export function DeliveryDetails({ delivery }: { delivery: Delivery }) {
   return (
     <div className="operations-delivery">
       <span className="operations-badge" data-status={delivery.status}>
         {deliveryLabels[delivery.status]}
       </span>{' '}
+      {delivery.kind &&
+        delivery.kind !== 'alert' &&
+        delivery.kind !== 'test' && (
+          <>
+            <span className="operations-badge">
+              {deliveryKindLabels[delivery.kind]}
+            </span>{' '}
+          </>
+        )}
       <UtcTime value={delivery.updatedAt} />
+      {delivery.deferReason && (
+        <p className="operations-note">
+          延后原因：{deferReasonLabels[delivery.deferReason]}
+          {delivery.availableAt && (
+            <>
+              {' '}
+              · 预计可投递 <UtcTime value={delivery.availableAt} />
+            </>
+          )}
+        </p>
+      )}
+      {delivery.suppressionReason && (
+        <p className="operations-note">
+          抑制原因：{suppressionReasonLabels[delivery.suppressionReason]}
+        </p>
+      )}
+      {(delivery.summaryId || delivery.summaryStatus) && (
+        <p className="operations-note">
+          汇总摘要
+          {delivery.summaryId ? ` #${delivery.summaryId}` : ''}
+          {delivery.summaryStatus
+            ? ` · 汇总状态：${deliveryLabels[delivery.summaryStatus]}`
+            : ''}
+          {delivery.summaryAlertId
+            ? ` · 主事件 ${delivery.summaryAlertId}`
+            : ''}
+        </p>
+      )}
+      {delivery.deferrals && delivery.deferrals.length > 0 && (
+        <ul className="operations-list">
+          {delivery.deferrals.map((deferral, index) => (
+            <li key={`${deferral.deferredAt}-${index}`}>
+              延后记录 #{index + 1} · {deferReasonLabels[deferral.reason]} ·{' '}
+              <UtcTime value={deferral.deferredAt} /> → 释放于{' '}
+              <UtcTime value={deferral.availableAt} />
+            </li>
+          ))}
+        </ul>
+      )}
       {delivery.attempts.length > 0 && (
         <ul className="operations-list">
           {delivery.attempts.map((attempt, index) => (

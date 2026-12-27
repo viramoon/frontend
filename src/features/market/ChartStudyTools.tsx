@@ -34,11 +34,13 @@ export function ChartStudyTools({
   presets,
   selected,
   onChange,
+  baseIndicators,
 }: {
   readCatalog: ReadCatalog;
   presets: boolean;
   selected: readonly ChartStudy[];
   onChange: (studies: readonly ChartStudy[]) => void;
+  baseIndicators?: readonly { id: string; sourceKind: string }[];
 }) {
   const [open, setOpen] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -190,6 +192,87 @@ export function ChartStudyTools({
         {definition && (
           <>
             <p className="market-study-description">{definition.description}</p>
+            <details className="market-study-meta">
+              <summary>指标规格与计算参数（{definition.id}）</summary>
+              <dl className="operations-fields">
+                <dt>指标名称 / 标识</dt>
+                <dd>
+                  {definition.label} · <code>{definition.id}</code>
+                </dd>
+                <dt>输出列</dt>
+                <dd>{definition.outputs.join(', ')}</dd>
+                {definition.inputs && definition.inputs.length > 0 && (
+                  <>
+                    <dt>输入序列</dt>
+                    <dd>{definition.inputs.join(', ')}</dd>
+                  </>
+                )}
+                {definition.warmup && (
+                  <>
+                    <dt>预热柱数要求 (warmup)</dt>
+                    <dd>{definition.warmup}</dd>
+                  </>
+                )}
+                {definition.price_basis && (
+                  <>
+                    <dt>价格复权基准 (price_basis)</dt>
+                    <dd>{definition.price_basis}</dd>
+                  </>
+                )}
+                {(definition.unit ||
+                  definition.decimal_places !== undefined ||
+                  definition.rounding) && (
+                  <>
+                    <dt>单位 / 精度 / 舍入</dt>
+                    <dd>
+                      {definition.unit ?? '—'} ·{' '}
+                      {definition.decimal_places !== undefined
+                        ? `${definition.decimal_places} 位小数`
+                        : '—'}{' '}
+                      · {definition.rounding ?? '—'}
+                    </dd>
+                  </>
+                )}
+                {definition.missing_bar && (
+                  <>
+                    <dt>缺柱处理</dt>
+                    <dd>{definition.missing_bar}</dd>
+                  </>
+                )}
+                {definition.seed && (
+                  <>
+                    <dt>初值种子 (seed)</dt>
+                    <dd>{definition.seed}</dd>
+                  </>
+                )}
+                {definition.reset && (
+                  <>
+                    <dt>重置周期 (reset)</dt>
+                    <dd>{definition.reset}</dd>
+                  </>
+                )}
+                {definition.ddof != null && (
+                  <>
+                    <dt>自由度修正 (ddof)</dt>
+                    <dd>{definition.ddof}</dd>
+                  </>
+                )}
+                {definition.parameters.length > 0 && (
+                  <>
+                    <dt>参数范围与默认值</dt>
+                    <dd>
+                      {definition.parameters
+                        .map(({ name, rule }) =>
+                          rule.type === 'period'
+                            ? `${parameterLabels[name] ?? name} (${name}): ${rule.min}..${rule.max}（默认 ${definition.defaults[name]}）`
+                            : `${parameterLabels[name] ?? name} (${name}): ${rule.value}`,
+                        )
+                        .join(' · ')}
+                    </dd>
+                  </>
+                )}
+              </dl>
+            </details>
             <form
               key={definition.id}
               className="market-study-form"
@@ -209,13 +292,26 @@ export function ChartStudyTools({
                       required
                     />
                   </label>
-                ) : null,
+                ) : (
+                  <p key={name} className="market-study-description">
+                    固定字面参数 {parameterLabels[name] ?? name}：
+                    <code>{rule.value}</code>
+                  </p>
+                ),
               )}
               <button type="submit" className="market-study-action">
                 添加指标
               </button>
             </form>
           </>
+        )}
+        {baseIndicators && baseIndicators.length > 0 && (
+          <p className="market-study-description">
+            基础行情指标源：
+            {baseIndicators
+              .map((item) => `${item.id} (${item.sourceKind})`)
+              .join(' · ')}
+          </p>
         )}
         {message && <p role="status">{message}</p>}
       </div>

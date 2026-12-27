@@ -24,6 +24,7 @@ import {
 import type {
   Alert as WebAlert,
   ChannelTestDelivery,
+  Delivery as WebDelivery,
   Rule as WebRule,
   SilenceRequest,
   SilenceStatus,
@@ -37,6 +38,7 @@ import {
   type ManualSilenceActions,
   type NotificationRule,
   type NotificationsAdapter,
+  type SilenceAuditView,
 } from '../domain/operations';
 import { webRecovery } from './recoveryWeb';
 
@@ -60,10 +62,39 @@ async function allPages<T>(
   return items;
 }
 
-function deliveryView(delivery: ChannelTestDelivery): Delivery {
+function deliveryView(delivery: ChannelTestDelivery | WebDelivery): Delivery {
+  const isAlertDelivery = 'kind' in delivery;
   return {
     status: delivery.status,
     updatedAt: delivery.updated_at,
+    availableAt: delivery.available_at,
+    deferReason: delivery.defer_reason ?? null,
+    deferrals: (delivery.deferrals ?? []).map((d) => ({
+      deferredAt: d.deferred_at,
+      availableAt: d.available_at,
+      reason: d.reason,
+    })),
+    ...(isAlertDelivery
+      ? {
+          kind: delivery.kind,
+          suppressionReason: delivery.suppression_reason ?? null,
+          summaryId: delivery.summary_id ?? null,
+          summaryAlertId: delivery.summary_alert_id ?? null,
+          summaryStatus: delivery.summary_status ?? null,
+          summaryAttempts: (delivery.summary_attempts ?? []).map(
+            ({ started_at, outcome }) => ({
+              startedAt: started_at,
+              outcome,
+            }),
+          ),
+          summaryDeferrals: (delivery.summary_deferrals ?? []).map((d) => ({
+            deferredAt: d.deferred_at,
+            availableAt: d.available_at,
+            reason: d.reason,
+          })),
+          replacesId: delivery.replaces_id ?? null,
+        }
+      : {}),
     attempts: delivery.attempts.map(({ started_at, outcome }) => ({
       startedAt: started_at,
       outcome,
@@ -73,28 +104,60 @@ function deliveryView(delivery: ChannelTestDelivery): Delivery {
 
 type SilenceTarget = { id: string; silenced_until?: string | null };
 type ReadSilence = (id: string) => Promise<SilenceStatus>;
+type ResolvedSilence = {
+  until: string | null;
+  audit: SilenceAuditView | null;
+};
 
-async function activeUntil(entry: SilenceTarget, read: ReadSilence) {
+function silenceAuditFromStatus(
+  response: SilenceStatus,
+): SilenceAuditView | null {
+  if (!response.silence) return null;
+  const s = response.silence;
+  return {
+    until: s.until,
+    reason: s.reason,
+    startedBy: s.started_by,
+    startedAt: s.started_at,
+    endedAt: s.ended_at ?? null,
+    endedBy: s.ended_by ?? null,
+    endAction: s.end_action ?? null,
+  };
+}
+
+async function resolveSilence(
+  entry: SilenceTarget,
+  read: ReadSilence,
+): Promise<ResolvedSilence> {
   // A null deadline is authoritative. Only older servers omit this field.
-  if (entry.silenced_until !== undefined) return entry.silenced_until;
-  const { active, silence } = await read(entry.id);
-  return active ? (silence?.until ?? null) : null;
+  if (entry.silenced_until !== undefined) {
+    return { until: entry.silenced_until, audit: null };
+  }
+  const response = await read(entry.id);
+  return {
+    until: response.active ? (response.silence?.until ?? null) : null,
+    audit: response.active ? silenceAuditFromStatus(response) : null,
+  };
 }
 
 // Limit concurrent requests to the old per-target W5 endpoint during upgrades.
 async function mapSilences<T extends SilenceTarget, View>(
   entries: T[],
   read: ReadSilence,
-  view: (entry: T, until: string | null) => View,
+  view: (entry: T, resolved: ResolvedSilence) => View,
 ) {
   if (entries.every((entry) => entry.silenced_until !== undefined))
-    return entries.map((entry) => view(entry, entry.silenced_until ?? null));
+    return entries.map((entry) =>
+      view(entry, { until: entry.silenced_until ?? null, audit: null }),
+    );
   const items: View[] = [];
   for (let index = 0; index < entries.length; index += 4) {
     const batch = entries.slice(index, index + 4);
     items.push(
       ...(await Promise.all(
-        batch.map(async (entry) => view(entry, await activeUntil(entry, read))),
+        batch.map(async (entry) =>
+          view(entry, await resolveSilence(entry, read)),
+        ),
       )),
     );
   }
@@ -183,7 +246,7 @@ function backupActivity(backup: DriveBackup | null) {
 function alertView(
   alert: WebAlert,
   backup: DriveBackup | null,
-  silencedUntil: string | null,
+  resolved: ResolvedSilence,
 ): Alert {
   const checkBackup = needsBackupStatus(alert);
   const active = checkBackup ? backupActivity(backup) : incidentActive(alert);
@@ -202,15 +265,15 @@ function alertView(
         : undefined,
     observedAt: alert.observed_at,
     acknowledgedAt: alert.acknowledged_at ?? null,
-    silencedUntil,
+    silencedUntil: resolved.until,
+    silenceAudit: resolved.audit,
+    duplicateCount: alert.duplicate_count,
+    lastDuplicateAt: alert.last_duplicate_at ?? null,
     deliveries: alert.deliveries.map(deliveryView),
   };
 }
 
-function ruleView(
-  rule: WebRule,
-  silencedUntil: string | null,
-): NotificationRule {
+function ruleView(rule: WebRule, resolved: ResolvedSilence): NotificationRule {
   return {
     id: rule.id,
     condition: rule.condition,
@@ -220,23 +283,31 @@ function ruleView(
     emailEnabled: rule.email_enabled,
     minOccurrences: rule.min_occurrences,
     cooldownSeconds: rule.cooldown_seconds ?? null,
-    silencedUntil,
+    reminderSeconds: rule.reminder_seconds ?? null,
+    silencedUntil: resolved.until,
+    silenceAudit: resolved.audit,
   };
 }
 
 export const webAlerts = {
-  list: (signal?: AbortSignal) =>
+  list: (signal?: AbortSignal, filter?: { unacknowledged?: boolean }) =>
     request(async () => {
       const alerts = await allPages((cursor) =>
-        listAlerts({ ...options, signal, query: { cursor, limit: 100 } }).then(
-          ({ data }) => data,
-        ),
+        listAlerts({
+          ...options,
+          signal,
+          query: {
+            cursor,
+            limit: 100,
+            ...(filter?.unacknowledged ? { unacknowledged: true } : {}),
+          },
+        }).then(({ data }) => data),
       );
       const backup = await backupForAlerts(alerts, signal);
       return mapSilences(
         alerts,
         (id) => readAlertSilence(id, signal),
-        (alert, until) => alertView(alert, backup, until),
+        (alert, resolved) => alertView(alert, backup, resolved),
       );
     }),
   detail: (id, signal?: AbortSignal) =>
@@ -246,11 +317,16 @@ export const webAlerts = {
         path: { id },
         signal,
       });
-      const [backup, until] = await Promise.all([
+      const [backup, resolved] = await Promise.all([
         backupForAlerts([alert], signal),
-        activeUntil(alert, (target) => readAlertSilence(target, signal)),
+        resolveSilence(alert, (target) => readAlertSilence(target, signal)),
       ]);
-      return alertView(alert, backup, until);
+      return alertView(alert, backup, resolved);
+    }),
+  readSilence: (id, signal?: AbortSignal) =>
+    request(async () => {
+      const data = await readAlertSilence(id, signal);
+      return silenceAuditFromStatus(data);
     }),
   manualSilence: manualSilence('alert'),
   acknowledge: (id) =>
@@ -298,8 +374,13 @@ export const webNotifications = {
       const { data } = await getRule({ ...options, path: { id }, signal });
       return ruleView(
         data,
-        await activeUntil(data, (target) => readRuleSilence(target, signal)),
+        await resolveSilence(data, (target) => readRuleSilence(target, signal)),
       );
+    }),
+  readRuleSilence: (id, signal?: AbortSignal) =>
+    request(async () => {
+      const data = await readRuleSilence(id, signal);
+      return silenceAuditFromStatus(data);
     }),
   manualSilence: manualSilence('rule'),
   saveRule: (id, revision, settings) =>
@@ -313,7 +394,10 @@ export const webNotifications = {
       const body = {
         condition: current.condition,
         severity: current.severity,
-        reminder_seconds: current.reminder_seconds ?? null,
+        reminder_seconds:
+          settings.reminderSeconds !== undefined
+            ? settings.reminderSeconds
+            : (current.reminder_seconds ?? null),
         enabled: settings.enabled,
         email_enabled: settings.emailEnabled,
         min_occurrences: settings.minOccurrences,

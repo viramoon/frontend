@@ -1,6 +1,14 @@
-import { privateOptions } from './adminWeb';
-import { byKey, detail, list, submit } from './generated/sdk.gen';
-import type { Job, SubmitRequest } from './generated/types.gen';
+import { adminMutationHeaders, privateOptions } from './adminWeb';
+import {
+  byKey,
+  cancel,
+  detail,
+  list,
+  submit,
+  workerStatus,
+} from './generated/sdk.gen';
+import type { Job, SubmitRequest, WorkerStatus } from './generated/types.gen';
+import { bearerAuth } from './index';
 
 export type WebJob = Omit<Job, 'id'> & { id: string };
 type WebPage = { items: WebJob[]; next_cursor?: string | null };
@@ -102,4 +110,37 @@ export async function lookupBacktest(key: string, auth?: Auth) {
     signal: AbortSignal.timeout(10_000),
   });
   return acceptedJob(data);
+}
+
+export async function readBacktestWorkerStatus(options?: {
+  bearerToken?: string;
+  signal?: AbortSignal;
+}): Promise<WorkerStatus> {
+  const token = options?.bearerToken?.trim();
+  const { data } = await workerStatus({
+    ...privateOptions,
+    ...(token ? { credentials: 'omit' as const, auth: bearerAuth(token) } : {}),
+    signal: options?.signal ?? AbortSignal.timeout(10_000),
+  });
+  return data;
+}
+
+export async function cancelBacktestJob(
+  id: string,
+  options?: { bearerToken?: string; signal?: AbortSignal },
+): Promise<WebJob> {
+  if (!isJobId(id)) throw new Error('Invalid web job ID');
+  const token = options?.bearerToken?.trim();
+  const headers = token
+    ? undefined
+    : await adminMutationHeaders('backtest_submission', options?.signal);
+  const { data } = await cancel({
+    ...http,
+    ...(token
+      ? { credentials: 'omit' as const, auth: bearerAuth(token) }
+      : { headers }),
+    path: { id: id as unknown as number },
+    signal: options?.signal ?? AbortSignal.timeout(10_000),
+  });
+  return parseJobResponse<WebJob>(data);
 }

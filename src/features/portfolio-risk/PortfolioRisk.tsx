@@ -23,6 +23,7 @@ const greekLabels = {
   gamma: 'Gamma',
   vega: 'Vega',
   theta: 'Theta',
+  rho: 'Rho',
 };
 
 function Greeks({ positions }: Pick<PortfolioSnapshot, 'positions'>) {

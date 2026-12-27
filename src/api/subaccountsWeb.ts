@@ -5,6 +5,7 @@ import {
   privateRequest,
 } from './adminWeb';
 import {
+  audit,
   executionStopNewOrders,
   subaccountAllocate,
   subaccountBindProfileOrStrategy,
@@ -25,6 +26,8 @@ import type {
   StrategySwitchView,
   SubAccountBindingResponse,
   SubAccountOverview,
+  SubaccountAuditEntry,
+  SubaccountAuditPage,
 } from './generated/types.gen';
 import { WebRequestError } from './index';
 import { OperationError } from '../domain/operations';
@@ -317,4 +320,35 @@ export function submitStopNewOrders(
       return data;
     },
   );
+}
+
+export type { SubaccountAuditEntry, SubaccountAuditPage };
+
+export function readSubaccountAudit(
+  query?: {
+    account_id?: string;
+    sub_account_id?: string;
+    action?: string;
+    limit?: number;
+    before?: number;
+  },
+  signal?: AbortSignal,
+): Promise<SubaccountAuditPage> {
+  const accountId = query?.account_id?.trim() || undefined;
+  const subAccountId = query?.sub_account_id?.trim() || undefined;
+  const action = query?.action?.trim() || undefined;
+  return privateRequest(async () => {
+    const { data } = await audit({
+      ...privateOptions,
+      signal: signal ? marketReadSignal(signal) : AbortSignal.timeout(15_000),
+      query: {
+        ...(accountId ? { account_id: accountId } : {}),
+        ...(subAccountId ? { sub_account_id: subAccountId } : {}),
+        ...(action ? { action } : {}),
+        ...(query?.limit !== undefined ? { limit: query.limit } : {}),
+        ...(query?.before !== undefined ? { before: query.before } : {}),
+      },
+    });
+    return data;
+  });
 }

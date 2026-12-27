@@ -796,7 +796,17 @@ it('uses live W4 catalogue and status routes while reading W3 mail health', asyn
   const liveSystem: SystemStatus = {
     web: { version: '0.0.0', commit: 'synthetic-web', started_at: time },
     database: { ok: true },
-    finance: { ok: true, latency_ms: 1, circuit: 'closed' },
+    finance: {
+      ok: true,
+      latency_ms: 1,
+      circuit: 'closed',
+      circuits: {
+        research: { phase: 'closed', consecutive_failures: 0 },
+        market: { phase: 'closed', consecutive_failures: 0 },
+        accounts: { phase: 'closed', consecutive_failures: 0 },
+        radar: { phase: 'closed', consecutive_failures: 0, independent: true },
+      },
+    },
     market: {
       state: 'ready',
       source: 'synthetic',

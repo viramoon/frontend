@@ -1,6 +1,5 @@
 import { lazy } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { RunWorkbench } from '../../features/research/RunWorkbench';
 import {
   researchHref,
   type ResearchAdapter,
@@ -9,6 +8,12 @@ import '../../features/research/research.css';
 import type { RunSubmission } from '../../features/research/useRunSubmission';
 import { AdminProductAccess } from './AdminProductAccess';
 import { routeRegistry } from './registry';
+
+const RunWorkbench = lazy(() =>
+  import('../../features/research/RunWorkbench').then(({ RunWorkbench }) => ({
+    default: RunWorkbench,
+  })),
+);
 
 const Backtests = lazy(() =>
   import('../../features/backtest/Backtests').then(({ Backtests }) => ({

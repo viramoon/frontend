@@ -28,7 +28,11 @@ import { MarketQuotes, TradePrints, Unavailable } from './MarketQuotes';
 import { MarketWatchlist } from './MarketWatchlist';
 import { MarketTick } from './MarketTick';
 import { gexStatusLabel, useGexLevels } from './useGexLevels';
-import { useBacktestMarkers, usePublishedHistory } from './marketChartOptions';
+import {
+  mergeMarketHistories,
+  useBacktestMarkers,
+  usePublishedHistory,
+} from './marketChartOptions';
 import { ChartStudyTools } from './ChartStudyTools';
 import {
   cryptoMarkets,
@@ -37,6 +41,7 @@ import {
   watchlistGroups,
   type CryptoMarket,
   type MarketDataAdapter,
+  type MarketHistory,
   type WatchlistGroup,
 } from '../../domain/market/marketData';
 import {
@@ -175,15 +180,67 @@ export function MarketTerminal({
     (primaryHistory && selected
       ? { instrument: selected.id, currency: selected.currency }
       : undefined);
+  const [adjustment, setAdjustment] = useState('raw');
+  const publishedEnabled =
+    chartActive && !!quoted && (studiesEnabled || adjustment !== 'raw');
   const published = usePublishedHistory(
     adapter,
     requestId,
     cryptoMarket,
     prefs.period,
-    chartActive && !!quoted && studiesEnabled,
+    publishedEnabled,
     studyRequest,
+    adjustment,
   );
-  const history = published?.history ?? primaryHistory;
+  const olderKey = `${requestId}|${cryptoMarket}|${prefs.period}|${adjustment}`;
+  const [manualOlder, setManualOlder] = useState<{
+    key: string;
+    history?: MarketHistory;
+    loading?: boolean;
+  } | null>(null);
+  const activeManualOlder =
+    !published && manualOlder?.key === olderKey ? manualOlder : undefined;
+  const history =
+    published?.history ?? activeManualOlder?.history ?? primaryHistory;
+  const loadingOlder = Boolean(
+    published?.loadingOlder || activeManualOlder?.loading,
+  );
+  async function handleLoadOlder(baseHistory: MarketHistory) {
+    if (published) {
+      await published.loadOlder(baseHistory);
+      return;
+    }
+    if (!requestId || !adapter.publishedHistory || !baseHistory.bars.length) {
+      return;
+    }
+    setManualOlder({ key: olderKey, history: baseHistory, loading: true });
+    try {
+      const older = await adapter.publishedHistory(
+        { id: requestId, cryptoMarket },
+        prefs.period,
+        {
+          indicators: studyRequest,
+          adjustment,
+          nextStart: baseHistory.nextStart ?? undefined,
+          beforeTime: baseHistory.bars[0].time,
+          signal: AbortSignal.timeout(15_000),
+        },
+      );
+      if (older && older.bars.length > 0) {
+        setManualOlder({
+          key: olderKey,
+          history: mergeMarketHistories(older, baseHistory),
+        });
+      } else {
+        setManualOlder({
+          key: olderKey,
+          history: { ...baseHistory, nextStart: null },
+        });
+      }
+    } catch {
+      setManualOlder({ key: olderKey, history: baseHistory });
+    }
+  }
   const gexControl = chartActive && !renderPanels;
   const gexInstrument =
     gexControl &&
@@ -368,6 +425,8 @@ export function MarketTerminal({
             <WebSubscriptionBudget
               quota={web.quota}
               brokerBudget={web.brokerBudget}
+              readSubscriptionCoverage={web.readSubscriptionCoverage}
+              readLatestProjectedEvent={web.readLatestProjectedEvent}
             />
           </section>
         )}
@@ -550,8 +609,11 @@ export function MarketTerminal({
               )}
               <DataBadges
                 fixture={!!adapter.fixture || quoted?.fixture}
-                replay={quoted?.replay}
-                delay={quoted?.delay}
+                replay={quoted?.replay || history?.delayTier === 'replay'}
+                delay={
+                  quoted?.delay ??
+                  (history?.delayTier === 'delayed' ? '延迟' : undefined)
+                }
               />
               <button
                 type="button"
@@ -695,6 +757,10 @@ export function MarketTerminal({
                 <p className="market-chart-provenance">
                   K 线来源 {history.source} · {history.adjustment} ·{' '}
                   {history.coverage}
+                  {history.delayTier ? ` · 时效等级 ${history.delayTier}` : ''}
+                  {history.chartCoverage
+                    ? ` · 闭合柱 ${history.chartCoverage.returnedClosedBars}/${history.chartCoverage.closedBars} (${history.chartCoverage.historyComplete ? '历史完整' : '可续载更早历史'})`
+                    : ''}
                   {history.aggregation && (
                     <>
                       {' '}
@@ -707,6 +773,20 @@ export function MarketTerminal({
                     </>
                   )}
                 </p>
+                {adapter.publishedHistory &&
+                  (Boolean(history.nextStart) ||
+                    (history.projected &&
+                      history.chartCoverage &&
+                      !history.chartCoverage.historyComplete)) && (
+                    <button
+                      type="button"
+                      className="market-control"
+                      disabled={loadingOlder}
+                      onClick={() => void handleLoadOlder(history)}
+                    >
+                      {loadingOlder ? '正在加载更早历史…' : '向左加载更早历史'}
+                    </button>
+                  )}
                 {(indicator || selectedIndicators?.length) &&
                   adapter.fixture && (
                     <p className="market-chart-provenance">指标值为合成示意</p>
@@ -761,6 +841,24 @@ export function MarketTerminal({
               <details className="market-chart-tools">
                 <summary>叠加与标记</summary>
                 <div className="market-chart-tools-popover">
+                  {web && adapter.publishedHistory && (
+                    <label className="market-field-label">
+                      除权复权基准
+                      <select
+                        aria-label="除权复权基准"
+                        value={adjustment}
+                        onChange={(event) =>
+                          setAdjustment(event.currentTarget.value)
+                        }
+                      >
+                        <option value="raw">原始不复权 (raw)</option>
+                        <option value="split">拆股复权 (split)</option>
+                        <option value="total_return">
+                          全收益复权 (total_return)
+                        </option>
+                      </select>
+                    </label>
+                  )}
                   <label className="market-field-label">
                     <input
                       type="checkbox"
@@ -780,6 +878,7 @@ export function MarketTerminal({
                         presets={technical}
                         selected={customStudies}
                         onChange={setCustomStudies}
+                        baseIndicators={web?.baseIndicators}
                       />
                     )}
                   <label className="market-field-label">
@@ -880,7 +979,7 @@ export function MarketTerminal({
                   )}
                   {studiesEnabled && web && !selectedIndicators?.length && (
                     <p className="market-chart-provenance" role="status">
-                      {published
+                      {published?.loaded
                         ? '该来源或周期暂无已发布技术指标'
                         : '正在读取技术指标…'}
                     </p>
@@ -889,7 +988,7 @@ export function MarketTerminal({
                     <p className="market-chart-provenance">
                       {benchmarkResult?.failed
                         ? '无法读取 SPY 基准'
-                        : adapter.publishedHistory && !benchmarkResult
+                        : adapter.publishedHistory && !benchmarkResult?.loaded
                           ? '正在读取 SPY 基准…'
                           : reference && comparisonBars.length > 0
                             ? `SPY 基准 · ${reference.source} · ${reference.adjustment}`

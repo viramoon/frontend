@@ -14,6 +14,7 @@ import {
   reviewStateLabels,
   subaccountPrepareBindHref,
   verificationModeLabels,
+  type CatalogFilterParams,
   type CatalogItemView,
   type LineageSnapshotView,
   type ObjectRefView,
@@ -44,9 +45,15 @@ export type ResearchLineageViewProps = {
       activeReleaseId: string | null;
       manifestDigest: string | null;
       lineageDigest: string | null;
+      nextCursor?: string | null;
       total: number;
       items: readonly CatalogItemView[];
     };
+    filters?: CatalogFilterParams;
+    onApplyFilters?: (filters: CatalogFilterParams) => void;
+    nextCursor?: string | null;
+    isLoadingMore?: boolean;
+    onLoadMore?: () => void;
     retry: () => void;
   };
   lineage: {
@@ -775,6 +782,17 @@ export function ResearchLineageView({
   const stage = researchChainByPage[currentPage];
   const upstreamCount = lineage.data?.forwardDependencies.length;
   const downstreamCount = lineage.data?.reverseConsumers.length;
+  const [kindDraft, setKindDraft] = useState(catalog.filters?.kind ?? '');
+  const [instrumentDraft, setInstrumentDraft] = useState(
+    catalog.filters?.instrument ?? '',
+  );
+  const [qualityDraft, setQualityDraft] = useState(
+    catalog.filters?.qualityStatus ?? '',
+  );
+  const [reviewDraft, setReviewDraft] = useState(
+    catalog.filters?.reviewState ?? '',
+  );
+  const nextCursor = catalog.nextCursor ?? catalog.data?.nextCursor ?? null;
 
   return (
     <section
@@ -898,7 +916,101 @@ export function ResearchLineageView({
                     })}
                   </select>
                 </label>
+                {nextCursor && catalog.onLoadMore && (
+                  <button
+                    type="button"
+                    disabled={catalog.isLoadingMore}
+                    onClick={catalog.onLoadMore}
+                  >
+                    {catalog.isLoadingMore ? '正在加载更多…' : '加载更多目录项'}
+                  </button>
+                )}
               </>
+            )}
+            {catalog.onApplyFilters && (
+              <details className="lineage-catalog-filters">
+                <summary>服务端目录筛选（类型 / 标的 / 质量 / 审核）</summary>
+                <form
+                  className="lineage-toolbar"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    catalog.onApplyFilters?.({
+                      kind: kindDraft.trim() || undefined,
+                      instrument: instrumentDraft.trim() || undefined,
+                      qualityStatus: qualityDraft || undefined,
+                      reviewState: reviewDraft || undefined,
+                    });
+                  }}
+                >
+                  <label>
+                    对象类型
+                    <select
+                      aria-label="目录筛选类型"
+                      value={kindDraft}
+                      onChange={(e) => setKindDraft(e.target.value)}
+                    >
+                      <option value="">全部类型</option>
+                      {Object.entries(objectKindLabels).map(([k, label]) => (
+                        <option key={k} value={k}>
+                          {label} ({k})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    标的筛选
+                    <input
+                      aria-label="目录筛选标的"
+                      value={instrumentDraft}
+                      onChange={(e) => setInstrumentDraft(e.target.value)}
+                      placeholder="如 SPY.ARCA"
+                    />
+                  </label>
+                  <label>
+                    质量状态
+                    <select
+                      aria-label="目录筛选质量"
+                      value={qualityDraft}
+                      onChange={(e) => setQualityDraft(e.target.value)}
+                    >
+                      <option value="">全部质量</option>
+                      {Object.entries(qualityStatusLabels).map(([k, label]) => (
+                        <option key={k} value={k}>
+                          {label} ({k})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    审核状态
+                    <select
+                      aria-label="目录筛选审核状态"
+                      value={reviewDraft}
+                      onChange={(e) => setReviewDraft(e.target.value)}
+                    >
+                      <option value="">全部审核状态</option>
+                      {Object.entries(reviewStateLabels).map(([k, label]) => (
+                        <option key={k} value={k}>
+                          {label} ({k})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button type="submit">应用目录筛选</button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setKindDraft('');
+                      setInstrumentDraft('');
+                      setQualityDraft('');
+                      setReviewDraft('');
+                      catalog.onApplyFilters?.({});
+                    }}
+                  >
+                    重置目录筛选
+                  </button>
+                </form>
+              </details>
             )}
           </div>
 
@@ -987,6 +1099,15 @@ export function ResearchLineageView({
                         <dd>
                           {lineage.data.root.visibilityPartition} ·{' '}
                           <code>{lineage.data.root.license.licenseId}</code>
+                          {lineage.data.root.license.expiresAtNs != null && (
+                            <span>
+                              {' '}
+                              · 许可到期{' '}
+                              {formatUtcNanos(
+                                lineage.data.root.license.expiresAtNs,
+                              )}
+                            </span>
+                          )}
                           {lineage.data.root.license.revoked && (
                             <span className="lineage-warn">（许可已吊销）</span>
                           )}

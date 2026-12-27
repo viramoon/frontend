@@ -203,6 +203,8 @@ export function MarketQuotes({
           <WebSubscriptionBudget
             quota={web.quota}
             brokerBudget={web.brokerBudget}
+            readSubscriptionCoverage={web.readSubscriptionCoverage}
+            readLatestProjectedEvent={web.readLatestProjectedEvent}
           />
           {web.focus !== undefined && (
             <>

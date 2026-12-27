@@ -5,6 +5,10 @@ import { InterestLink } from './InterestLink';
 import { Chain, type SelectedOptionContract } from './web/Chain';
 import { Exposure } from './web/Exposure';
 import { Flow } from './web/Flow';
+import {
+  OptionsFlowSummaryPanel,
+  OptionsHistoryBatchPanel,
+} from './web/OptionsExtraPanels';
 import { VenueDepth } from './web/VenueDepth';
 import './options.css';
 
@@ -72,25 +76,37 @@ export function WebOptions({
         </div>
       )}
       {page === 'flow' ? (
-        <Flow
-          key={flowFormKey}
-          contractId={contractId}
-          contractSummary={
-            selectedMeta && String(selectedMeta.conId) === contractId
-              ? selectedMeta.summary
-              : undefined
-          }
-          onContractChange={(val) => {
-            setContractId(val);
-            if (selectedMeta && String(selectedMeta.conId) !== val) {
-              setSelectedMeta(undefined);
+        <>
+          <Flow
+            key={flowFormKey}
+            contractId={contractId}
+            contractSummary={
+              selectedMeta && String(selectedMeta.conId) === contractId
+                ? selectedMeta.summary
+                : undefined
             }
-          }}
-        />
+            onContractChange={(val) => {
+              setContractId(val);
+              if (selectedMeta && String(selectedMeta.conId) !== val) {
+                setSelectedMeta(undefined);
+              }
+            }}
+          />
+          {!embedded && (
+            <>
+              <OptionsFlowSummaryPanel
+                defaultInstrument={instrument ?? 'SPY.ARCA'}
+                defaultConId={contractId}
+              />
+              <OptionsHistoryBatchPanel />
+            </>
+          )}
+        </>
       ) : (
         <>
           <Exposure initialInstrument={instrument} />
           <VenueDepth initialInstrument={instrument} />
+          {!embedded && <OptionsHistoryBatchPanel />}
         </>
       )}
     </section>

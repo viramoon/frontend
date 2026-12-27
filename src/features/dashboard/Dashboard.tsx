@@ -48,17 +48,46 @@ function ReadError({ title, error }: { title: string; error: unknown }) {
   );
 }
 
+export function financeCircuitSummary(finance: SystemStatus['finance']) {
+  const circuits = finance.circuits;
+  if (!circuits) {
+    return {
+      allClosed: finance.circuit === 'closed',
+      anyOpen: finance.circuit === 'open',
+      closedCount: finance.circuit === 'closed' ? 1 : 0,
+      totalCount: 1,
+    };
+  }
+  const phases = [
+    circuits.research.phase,
+    circuits.market.phase,
+    circuits.accounts.phase,
+    circuits.radar.phase,
+  ];
+  return {
+    allClosed:
+      phases.every((phase) => phase === 'closed') &&
+      finance.circuit === 'closed',
+    anyOpen:
+      phases.some((phase) => phase === 'open') || finance.circuit === 'open',
+    closedCount: phases.filter((phase) => phase === 'closed').length,
+    totalCount: phases.length,
+  };
+}
+
 function StatusCard({
   title,
   value,
   ok,
   heading: Heading,
+  footer,
   children,
 }: {
   title: string;
   value: string;
   ok: boolean;
   heading: 'h3' | 'h4';
+  footer?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -69,6 +98,7 @@ function StatusCard({
         {value}
       </div>
       <dl className="card-details">{children}</dl>
+      {footer}
     </article>
   );
 }
@@ -85,16 +115,22 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 function Services({
   data: { web, database, finance, market },
   heading,
+  standalone = false,
 }: {
   data: SystemStatus;
   heading: 'h3' | 'h4';
+  standalone?: boolean;
 }) {
+  const circuitSummary = financeCircuitSummary(finance);
+  const circuits = finance.circuits;
   return (
     <div className="status-grid">
       <StatusCard title="Web 服务" value="已响应" heading={heading} ok>
         <Row label="版本">{web.version}</Row>
         <Row label="提交">
-          <span title={web.commit}>{web.commit.slice(0, 12)}</span>
+          <span title={web.commit}>
+            {web.commit ? web.commit.slice(0, 12) : '—'}
+          </span>
         </Row>
         <Row label="启动时间">
           <StatusTimestamp value={web.started_at} />
@@ -114,7 +150,39 @@ function Services({
         title="Finance 服务"
         heading={heading}
         value={finance.ok ? '可用' : '不可用'}
-        ok={finance.ok}
+        ok={finance.ok && circuitSummary.allClosed}
+        footer={
+          circuits ? (
+            <details
+              className="finance-circuits-details"
+              open={standalone || undefined}
+            >
+              <summary className="finance-circuits-summary">
+                四路独立熔断明细（{circuitSummary.closedCount}/
+                {circuitSummary.totalCount} 闭合）
+              </summary>
+              <dl className="card-details finance-circuits-list">
+                <Row label="研究回路 (research)">
+                  {circuits.research.phase} · 连续失败{' '}
+                  {safeCount(circuits.research.consecutive_failures)}
+                </Row>
+                <Row label="行情回路 (market)">
+                  {circuits.market.phase} · 连续失败{' '}
+                  {safeCount(circuits.market.consecutive_failures)}
+                </Row>
+                <Row label="账户回路 (accounts)">
+                  {circuits.accounts.phase} · 连续失败{' '}
+                  {safeCount(circuits.accounts.consecutive_failures)}
+                </Row>
+                <Row label="雷达回路 (radar)">
+                  {circuits.radar.phase} ·{' '}
+                  {circuits.radar.independent ? '独立套接字' : '共享行情回路'} ·
+                  连续失败 {safeCount(circuits.radar.consecutive_failures)}
+                </Row>
+              </dl>
+            </details>
+          ) : null
+        }
       >
         <Row label="响应时间">{finance.latency_ms} ms</Row>
         <Row label="熔断状态">{finance.circuit}</Row>
@@ -208,10 +276,11 @@ function ConnectedSystemStatusStrip({
     summary = '状态未能更新';
   } else if (system.data) {
     const { database, finance, market } = system.data;
+    const circuitInfo = financeCircuitSummary(finance);
     summary =
       database.ok &&
       finance.ok &&
-      finance.circuit === 'closed' &&
+      circuitInfo.allClosed &&
       market.fresh &&
       market.stale_count === 0
         ? '全链路就绪'
@@ -219,14 +288,16 @@ function ConnectedSystemStatusStrip({
   }
 
   const data = system.isError ? undefined : system.data;
+  const circuitInfo = data ? financeCircuitSummary(data.finance) : null;
   const dbTone = !data ? 'idle' : data.database.ok ? 'good' : 'fault';
-  const financeTone = !data
-    ? 'idle'
-    : !data.finance.ok || data.finance.circuit === 'open'
-      ? 'fault'
-      : data.finance.circuit !== 'closed'
-        ? 'warn'
-        : 'good';
+  const financeTone =
+    !data || !circuitInfo
+      ? 'idle'
+      : !data.finance.ok || circuitInfo.anyOpen
+        ? 'fault'
+        : !circuitInfo.allClosed
+          ? 'warn'
+          : 'good';
   const marketTone = !data
     ? 'idle'
     : data.market.fresh && data.market.stale_count === 0
@@ -236,9 +307,8 @@ function ConnectedSystemStatusStrip({
         : 'warn';
   const serviceAbnormal = Boolean(
     data &&
-      (!data.database.ok ||
-        !data.finance.ok ||
-        data.finance.circuit !== 'closed'),
+      circuitInfo &&
+      (!data.database.ok || !data.finance.ok || !circuitInfo.allClosed),
   );
   const marketAbnormal = Boolean(
     data && (!data.market.fresh || data.market.stale_count > 0),
@@ -442,7 +512,11 @@ export function SystemOverview({
             <ReadError title="系统状态加载失败" error={system.error} />
           )}
           {system.isSuccess && (
-            <Services data={system.data} heading={standalone ? 'h3' : 'h4'} />
+            <Services
+              data={system.data}
+              heading={standalone ? 'h3' : 'h4'}
+              standalone={standalone}
+            />
           )}
         </section>
       )}

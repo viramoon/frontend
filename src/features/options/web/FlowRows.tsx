@@ -150,17 +150,48 @@ function ObservationEvidence({
         {budget.phase}
       </p>
       {clue.observation.kind === 'volume_increase' ? (
-        <p>
-          实测累计量差 {clue.observation.evidence.delta_contracts} ·
-          估计权利金额{' '}
-          {clue.observation.evidence.estimated_premium ?? unknownReading} ·
-          单笔规模未知
-        </p>
+        <>
+          <p>
+            实测累计量差 {clue.observation.evidence.delta_contracts} ·
+            估计权利金额{' '}
+            {clue.observation.evidence.estimated_premium ?? unknownReading} ·
+            单笔规模未知
+          </p>
+          <p>
+            累计量区间{' '}
+            {clue.observation.evidence.earlier_cumulative_volume.value}（
+            {displayDataTime(
+              clue.observation.evidence.earlier_cumulative_volume.received_at,
+            )}
+            ）→ {clue.observation.evidence.later_cumulative_volume.value}（
+            {displayDataTime(
+              clue.observation.evidence.later_cumulative_volume.received_at,
+            )}
+            ） · 比较窗口 {clue.observation.evidence.comparison.elapsed_millis}{' '}
+            ms · 基线样本{' '}
+            {clue.observation.evidence.comparison.baseline_samples}
+            {clue.observation.evidence.comparison.elevated ? ' · 放量显著' : ''}
+            {clue.observation.evidence.sampled_last_price
+              ? ` · 抽样成交价 ${clue.observation.evidence.sampled_last_price.value}${clue.observation.evidence.sampled_last_size ? ` × ${clue.observation.evidence.sampled_last_size.value}` : ''}`
+              : ''}
+          </p>
+        </>
       ) : (
-        <p>
-          实测价差 {clue.observation.evidence.spread} · 典型价差{' '}
-          {clue.observation.evidence.typical_spread}
-        </p>
+        <>
+          <p>
+            实测价差 {clue.observation.evidence.spread} · 典型价差{' '}
+            {clue.observation.evidence.typical_spread}
+          </p>
+          <p>
+            买盘 {clue.observation.evidence.bid.value} ×{' '}
+            {clue.observation.evidence.bid_size.value}（
+            {displayDataTime(clue.observation.evidence.bid.received_at)}） /
+            卖盘 {clue.observation.evidence.ask.value} ×{' '}
+            {clue.observation.evidence.ask_size.value}（
+            {displayDataTime(clue.observation.evidence.ask.received_at)}） ·
+            基线样本 {clue.observation.evidence.baseline_samples}
+          </p>
+        </>
       )}
       <CoverageEvidence coverage={coverage} />
     </>
@@ -178,6 +209,9 @@ function CoverageEvidence({
       <p>
         订阅区间 {coverage.covered.length} · 未订阅 {coverage.uncovered.length}{' '}
         · 覆盖未知 {coverage.unknown.length}
+        {coverage.last_observed_at
+          ? ` · 最近订阅观测 ${displayDataTime(coverage.last_observed_at)}`
+          : ''}
       </p>
       {coverage.uncovered.length > 0 && (
         <ul aria-label="未订阅时间段">
@@ -237,7 +271,31 @@ export function VerificationRows({
         已核验 {page.counts.verified} · 方向未知 {page.counts.unknown} ·
         不可用区间 {page.counts.unavailable_intervals} · 待核验区间{' '}
         {page.counts.pending_intervals}
+        {page.counts.pending_trade_rows !== undefined
+          ? ` · 待决逐笔 ${page.counts.pending_trade_rows}`
+          : ''}
+        {page.counts.unresolved_amendments !== undefined
+          ? ` · 未决更正 ${page.counts.unresolved_amendments}`
+          : ''}
+        {page.counts.non_trade_markers !== undefined
+          ? ` · 非成交标记 ${page.counts.non_trade_markers}`
+          : ''}
       </p>
+      {(page.max_quote_age_ms !== undefined ||
+        page.quote_start ||
+        page.multiplier ||
+        page.durable_through) && (
+        <p>
+          {page.max_quote_age_ms !== undefined
+            ? `报价最大账龄阈值 ${page.max_quote_age_ms} ms`
+            : '报价参数'}
+          {page.quote_start
+            ? ` · 报价起点 ${displayDataTime(page.quote_start)}`
+            : ''}
+          {page.multiplier ? ` · 乘数 ${page.multiplier}` : ''}
+          {page.durable_through ? ` · 持久化水位 ${page.durable_through}` : ''}
+        </p>
+      )}
       {page.trades.length === 0 ? (
         <DataState kind="empty" title="所选区间暂无核验成交" />
       ) : (
@@ -355,11 +413,21 @@ function VerificationEvidence({
           : condition.meaning.status}
       </p>
       {inference.quote && (
-        <p>
-          报价证据 {inference.quote.quote.row.bid ?? unknownReading} /{' '}
-          {inference.quote.quote.row.ask ?? unknownReading} ·{' '}
-          {inference.quote.age_ms} ms
-        </p>
+        <>
+          <p>
+            报价证据 {inference.quote.quote.row.bid ?? unknownReading} /{' '}
+            {inference.quote.quote.row.ask ?? unknownReading} ·{' '}
+            {inference.quote.age_ms} ms
+          </p>
+          <p>
+            报价挂单量{' '}
+            {inference.quote.quote.row.bid_quantity ?? unknownReading} /{' '}
+            {inference.quote.quote.row.ask_quantity ?? unknownReading} ·
+            报价时点 {displayDataTime(inference.quote.quote.row.occurred_at)}
+            {inference.quote.quote.row.bid_past_low ? ' · 买越前低' : ''}
+            {inference.quote.quote.row.ask_past_high ? ' · 卖越前高' : ''}
+          </p>
+        </>
       )}
       {link && (
         <p>

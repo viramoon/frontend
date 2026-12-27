@@ -141,6 +141,9 @@ export function RunWorkbench({
         <Link to={researchHref('/strategies', search)}>选择策略</Link>
       </header>
       {adapter.source === 'web' && <ResearchLineageView {...lineage} />}
+      {adapter.source === 'web' && adapter.workerStatus && (
+        <StrategyWorkerStatusPanel readStatus={adapter.workerStatus} />
+      )}
       <div className="backtest-columns">
         <section
           className="backtest-panel research-stack"
@@ -273,6 +276,18 @@ export function RunWorkbench({
                 request={detail.data.request}
                 submission={submission}
               />
+              {adapter.source === 'web' &&
+                adapter.cancelRun &&
+                active(detail.data.status) && (
+                  <CancelStrategyRunControl
+                    runId={id}
+                    cancelRun={adapter.cancelRun}
+                    onRefresh={() => {
+                      void detail.refetch();
+                      void list.refetch();
+                    }}
+                  />
+                )}
               {active(detail.data.status) && (
                 <p role="status" className="job-note">
                   作业状态会自动更新。
@@ -304,6 +319,200 @@ export function RunWorkbench({
         </section>
       )}
     </section>
+  );
+}
+
+function StrategyWorkerStatusPanel({
+  readStatus,
+}: {
+  readStatus: NonNullable<ResearchAdapter['workerStatus']>;
+}) {
+  const [open, setOpen] = useState(false);
+  const statusQuery = useQuery({
+    queryKey: ['research', 'web', 'worker-status'],
+    queryFn: ({ signal }) => readStatus(signal),
+    enabled: open,
+    staleTime: 5_000,
+    gcTime: 0,
+    retry: false,
+  });
+  const data = statusQuery.data;
+  return (
+    <section
+      className="backtest-panel lineage-shell"
+      aria-label="回测队列与租约态势"
+    >
+      <div className="lineage-header">
+        <div>
+          <h3>回测队列与租约态势</h3>
+          <p className="job-note">
+            队列与租约只读摘要（running = leased_running + unleased_running）。
+          </p>
+        </div>
+        <div className="backtest-actions">
+          {open && (
+            <button
+              type="button"
+              className="quiet-button"
+              disabled={statusQuery.isFetching}
+              onClick={() => void statusQuery.refetch()}
+            >
+              {statusQuery.isFetching ? '刷新中…' : '刷新态势'}
+            </button>
+          )}
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => setOpen((prev) => !prev)}
+          >
+            {open ? '收起队列态势' : '展开队列态势'}
+          </button>
+        </div>
+      </div>
+      {open && (
+        <div className="research-stack">
+          {statusQuery.isPending ? (
+            <p role="status">正在读取回测队列态势…</p>
+          ) : statusQuery.isError ? (
+            <LoadFailure
+              error={statusQuery.error}
+              retry={() => void statusQuery.refetch()}
+            >
+              回测队列态势读取失败。
+            </LoadFailure>
+          ) : data ? (
+            <>
+              <div className="lineage-toolbar">
+                <span className="status-pill">
+                  队列状态：{data.queuePresent ? '已初始化' : '未初始化'}
+                </span>
+                <span>排队中：{data.queued}</span>
+                <span>运行中：{data.running}</span>
+                <span>有效租约运行：{data.leasedRunning}</span>
+                <span>无租约/过期运行：{data.unleasedRunning}</span>
+                <span>观测时间：{data.asOf}</span>
+              </div>
+              {data.unleasedRunning > 0 && (
+                <p role="alert" className="job-message">
+                  孤儿无租约作业告警：当前有 {data.unleasedRunning}{' '}
+                  个运行中作业缺少有效租约或租约已过期（恢复可能仍受锁围栏保护）。
+                </p>
+              )}
+            </>
+          ) : null}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function CancelStrategyRunControl({
+  runId,
+  cancelRun,
+  onRefresh,
+}: {
+  runId: string;
+  cancelRun: NonNullable<ResearchAdapter['cancelRun']>;
+  onRefresh: () => void;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [timeoutPending, setTimeoutPending] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
+
+  async function confirmCancel() {
+    if (busy) return;
+    setBusy(true);
+    setErrorMessage('');
+    setTimeoutPending(false);
+    try {
+      await cancelRun(runId);
+      setConfirming(false);
+      onRefresh();
+    } catch (error) {
+      if (error instanceof WebRequestError && error.status === 504) {
+        setTimeoutPending(true);
+        setErrorMessage(
+          `取消请求网关超时（504）：结果未知，请先点击「回读核实作业状态」读取 GET /api/v1/backtests/${runId} 确认是否已取消，切勿盲目重复提交。`,
+        );
+      } else {
+        setErrorMessage(
+          error instanceof Error
+            ? `取消失败：${error.message}`
+            : '取消请求未能完成，请刷新核实状态。',
+        );
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="research-stack">
+      {!confirming ? (
+        <div className="backtest-actions">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setConfirming(true);
+              setErrorMessage('');
+            }}
+          >
+            取消作业
+          </button>
+        </div>
+      ) : (
+        <div
+          className="backtest-panel"
+          role="region"
+          aria-label={`确认取消作业 ${runId}`}
+        >
+          <p className="job-note">
+            防误触二次确认：确认取消配置回测作业 #{runId}？
+          </p>
+          <div className="backtest-actions">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void confirmCancel()}
+            >
+              {busy ? '正在取消…' : `确认取消作业 #${runId}`}
+            </button>
+            <button
+              type="button"
+              className="quiet-button"
+              disabled={busy}
+              onClick={() => {
+                setConfirming(false);
+                setErrorMessage('');
+                setTimeoutPending(false);
+              }}
+            >
+              放弃返回
+            </button>
+            {timeoutPending && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setTimeoutPending(false);
+                  setErrorMessage('');
+                  onRefresh();
+                }}
+              >
+                回读核实作业状态
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+      {errorMessage && (
+        <p role="alert" className="job-message">
+          {errorMessage}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -523,6 +732,45 @@ function Result({
           </div>
         </dl>
       </section>
+      {result.windows && result.windows.length > 0 && (
+        <details className="result-provenance">
+          <summary>多时间窗绩效明细（{result.windows.length} 个窗口）</summary>
+          <div className="result-table-wrap">
+            <table className="result-table">
+              <thead>
+                <tr>
+                  <th scope="col">窗口</th>
+                  <th scope="col">覆盖</th>
+                  <th scope="col">区间</th>
+                  <th scope="col">净值变动（%）</th>
+                  <th scope="col">CAGR（%）</th>
+                  <th scope="col">年化波动率（%）</th>
+                  <th scope="col">Sharpe</th>
+                  <th scope="col">最大回撤（%）</th>
+                  <th scope="col">换手（%）</th>
+                </tr>
+              </thead>
+              <tbody>
+                {result.windows.map((w) => (
+                  <tr key={w.window}>
+                    <th scope="row">{w.window}</th>
+                    <td>{w.coverage === 'full' ? '完整' : w.coverage}</td>
+                    <td>
+                      {w.start && w.end ? `${w.start} 至 ${w.end}` : '未提供'}
+                    </td>
+                    <td>{w.returnPct ?? '不可用'}</td>
+                    <td>{w.cagr ?? '不可用'}</td>
+                    <td>{w.volatility ?? '不可用'}</td>
+                    <td>{w.sharpe ?? '不可用'}</td>
+                    <td>{w.maxDrawdown ?? '不可用'}</td>
+                    <td>{w.turnover ?? '不可用'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
       {(!isAuditedReview || review.data?.state === 'available') && (
         <RunRelativeBenchmark
           result={result}

@@ -41,6 +41,7 @@ import { useAdminSession } from '../../hooks/useAdminProduct';
 import { Amount, Indicator, Stamp } from './AccountUI';
 import { PortfolioStopBar } from './PortfolioStopBar';
 import { SubaccountAttributionPanel } from './SubaccountAttributionPanel';
+import { SubaccountAuditLedgerPanel } from './SubaccountAuditLedgerPanel';
 import {
   syntheticSubaccountDetails,
   syntheticSubaccountOverview,
@@ -2270,6 +2271,8 @@ export function SubaccountControlCenter({
             }}
             executionTargetBadge={`当前执行管理目标：${adminEntityId}${adminSubId ? ` / ${adminSubId}` : ''}`}
           />
+
+          <SubaccountAuditLedgerPanel replay={replay} entities={entities} />
         </>
       )}
     </div>

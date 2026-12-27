@@ -10,6 +10,43 @@ import type {
 } from '../../domain/market/marketData';
 import { alignMarkers, markerWindow } from './markerAlignment';
 
+export function mergeMarketHistories(
+  older: MarketHistory,
+  newer: MarketHistory,
+): MarketHistory {
+  const byTime = new Map<
+    string,
+    { bar: ChartBar; source: 'older' | 'newer'; index: number }
+  >();
+  older.bars.forEach((bar, index) => {
+    byTime.set(bar.time, { bar, source: 'older', index });
+  });
+  newer.bars.forEach((bar, index) => {
+    byTime.set(bar.time, { bar, source: 'newer', index });
+  });
+  const ordered = [...byTime.values()].sort(
+    (left, right) => Date.parse(left.bar.time) - Date.parse(right.bar.time),
+  );
+  const indicators = newer.indicators.map((indicator, indIdx) => {
+    const olderIndicator = older.indicators[indIdx];
+    return {
+      ...indicator,
+      points: ordered.map((item) => {
+        const pts =
+          item.source === 'older' ? olderIndicator?.points : indicator.points;
+        return pts?.[item.index] ?? { status: 'undefined' as const };
+      }),
+    };
+  });
+  return {
+    ...newer,
+    bars: ordered.map((item) => item.bar),
+    indicators,
+    nextStart: older.nextStart ?? null,
+    chartCoverage: older.chartCoverage ?? newer.chartCoverage,
+  };
+}
+
 export function usePublishedHistory(
   adapter: MarketDataAdapter,
   id: string,
@@ -17,18 +54,26 @@ export function usePublishedHistory(
   period: MarketPeriod,
   enabled: boolean,
   indicators: ChartStudyRequest,
+  adjustment = 'raw',
 ) {
   const query = useMemo(
     () =>
       enabled && id
-        ? { adapter, request: { id, cryptoMarket }, period, indicators }
+        ? {
+            adapter,
+            request: { id, cryptoMarket },
+            period,
+            indicators,
+            adjustment,
+          }
         : undefined,
-    [adapter, cryptoMarket, enabled, id, indicators, period],
+    [adapter, adjustment, cryptoMarket, enabled, id, indicators, period],
   );
   const [result, setResult] = useState<{
     query: typeof query;
     history?: MarketHistory;
     failed?: boolean;
+    loadingOlder?: boolean;
   }>();
   useEffect(() => {
     if (!query?.adapter.publishedHistory) return;
@@ -36,6 +81,7 @@ export function usePublishedHistory(
     void query.adapter
       .publishedHistory(query.request, query.period, {
         indicators: query.indicators,
+        adjustment: query.adjustment,
         signal: controller.signal,
       })
       .then(
@@ -48,7 +94,60 @@ export function usePublishedHistory(
       );
     return () => controller.abort();
   }, [query]);
-  return query && result?.query === query ? result : undefined;
+
+  const activeResult = query && result?.query === query ? result : undefined;
+
+  async function loadOlder(baseHistory?: MarketHistory) {
+    const targetHistory = activeResult?.history ?? baseHistory;
+    if (!id || !adapter.publishedHistory || !targetHistory?.bars.length) return;
+    const earliest = targetHistory.bars[0].time;
+    const nextStart = targetHistory.nextStart ?? undefined;
+    const currentQuery = query ?? {
+      adapter,
+      request: { id, cryptoMarket },
+      period,
+      indicators,
+      adjustment,
+    };
+    setResult({
+      query: currentQuery,
+      history: targetHistory,
+      loadingOlder: true,
+    });
+    try {
+      const older = await adapter.publishedHistory(
+        { id, cryptoMarket },
+        period,
+        {
+          indicators,
+          adjustment,
+          nextStart,
+          beforeTime: earliest,
+          signal: AbortSignal.timeout(15_000),
+        },
+      );
+      if (older && older.bars.length > 0) {
+        setResult({
+          query: currentQuery,
+          history: mergeMarketHistories(older, targetHistory),
+        });
+      } else {
+        setResult({
+          query: currentQuery,
+          history: { ...targetHistory, nextStart: null },
+        });
+      }
+    } catch {
+      setResult({
+        query: currentQuery,
+        history: targetHistory,
+      });
+    }
+  }
+
+  return activeResult
+    ? { ...activeResult, loaded: true, loadOlder }
+    : undefined;
 }
 
 export function useBacktestMarkers(

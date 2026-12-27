@@ -3,6 +3,7 @@ import { useId, useRef, useState, type ReactNode } from 'react';
 import { WebRequestError } from '../../api';
 import { validationDiagnostic } from '../../api/researchWeb';
 import { Link, useSearchParams } from 'react-router-dom';
+import { DecisionSignalsDrawer } from '../../components/DecisionSignalsDrawer';
 import { ObjectRefCapsule } from '../../components/EntityPopover';
 import { ResearchLineageView } from '../../components/ResearchLineageView';
 import {
@@ -20,6 +21,7 @@ import {
   subaccountPrepareBindHref,
   type ObjectRefView,
 } from '../../domain/research/lineage';
+import { useDecisionSignals } from '../../hooks/useDecisionSignals';
 import { useResearchLineage } from '../../hooks/useResearchLineage';
 import { replayStrategyId } from './legacyStrategyLinks';
 import { StrategyCandidates } from './StrategyCandidates';
@@ -129,6 +131,9 @@ export function StrategyWorkbench({
     category: studies ? 'studies' : 'strategies',
     enabled: adapter.source === 'web',
   });
+  const decisionSignals = useDecisionSignals({
+    replay: adapter.source !== 'web' || Boolean(studies),
+  });
   const catalog = useQuery({
     enabled: !paper && !studies,
     networkMode: researchNetworkMode(adapter.source),
@@ -218,10 +223,16 @@ export function StrategyWorkbench({
         <>
           <PaperStrategies library={paper} />
           {adapter.source === 'web' && <ResearchLineageView {...lineage} />}
+          {adapter.source === 'web' && (
+            <DecisionSignalsDrawer {...decisionSignals} />
+          )}
         </>
       ) : (
         <>
           {adapter.source === 'web' && <ResearchLineageView {...lineage} />}
+          {adapter.source === 'web' && (
+            <DecisionSignalsDrawer {...decisionSignals} />
+          )}
           {catalog.isPending && <p role="status">正在读取策略目录…</p>}
           {catalog.isError && (
             <LoadFailure
@@ -876,6 +887,78 @@ function PlanPreview({
           </ul>
         </div>
       </div>
+      {(plan.conflictRules || plan.executionModel || plan.sourceSha256) && (
+        <details className="result-provenance">
+          <summary>执行模型与冲突裁决规则</summary>
+          <dl className="research-facts">
+            {plan.executionModel && (
+              <div>
+                <dt>执行模型标识</dt>
+                <dd>
+                  <code>{plan.executionModel}</code>
+                </dd>
+              </div>
+            )}
+            {plan.sourceSha256 && (
+              <div>
+                <dt>提交源码 SHA-256</dt>
+                <dd>
+                  <code>{plan.sourceSha256}</code>
+                </dd>
+              </div>
+            )}
+            {plan.conflictRules && (
+              <>
+                <div>
+                  <dt>决策快照 / 优先级裁决</dt>
+                  <dd>
+                    <code>{plan.conflictRules.decisionSnapshot}</code> ·{' '}
+                    <code>{plan.conflictRules.priority}</code>（同优先级{' '}
+                    <code>{plan.conflictRules.equalPriority}</code>）
+                  </dd>
+                </div>
+                <div>
+                  <dt>重复意图 / 开平冲突</dt>
+                  <dd>
+                    <code>{plan.conflictRules.duplicateIntents}</code> ·{' '}
+                    <code>{plan.conflictRules.onEntryExitCollision}</code> ·
+                    同会话重入{' '}
+                    {plan.conflictRules.sameSessionReentry ? '允许' : '禁止'}
+                  </dd>
+                </div>
+                <div>
+                  <dt>缺失输入 / 缺失成交价</dt>
+                  <dd>
+                    <code>{plan.conflictRules.missingInput}</code> ·{' '}
+                    <code>{plan.conflictRules.onMissingExecutionPrice}</code>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Sleeve 记账与阶段顺序</dt>
+                  <dd>
+                    <code>{plan.conflictRules.sleeveAccounting}</code> ·{' '}
+                    {plan.conflictRules.phaseOrder.join(' → ') || '未指定'}
+                  </dd>
+                </div>
+                <div>
+                  <dt>调仓 / 约束 / 整手余数顺序</dt>
+                  <dd>
+                    调仓{' '}
+                    {plan.conflictRules.positionChangeOrder.join(' → ') ||
+                      '未指定'}{' '}
+                    · 约束{' '}
+                    {plan.conflictRules.targetConstraintsOrder.join(' → ') ||
+                      '未指定'}{' '}
+                    · 整手{' '}
+                    {plan.conflictRules.wholeLotRemainderOrder.join(' → ') ||
+                      '未指定'}
+                  </dd>
+                </div>
+              </>
+            )}
+          </dl>
+        </details>
+      )}
     </section>
   );
 }

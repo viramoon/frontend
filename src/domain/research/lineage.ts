@@ -127,8 +127,16 @@ export type LicenseSummaryView = {
   displayAllowed: boolean;
   crossDevice: boolean;
   hostedColab: boolean;
+  expiresAtNs?: number | null;
   revoked: boolean;
   revokedReason: string | null;
+};
+
+export type CatalogFilterParams = {
+  kind?: string;
+  instrument?: string;
+  qualityStatus?: string;
+  reviewState?: string;
 };
 
 export type ArtifactMetadataView = {

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { lazy, Suspense, type ReactNode } from 'react';
+import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import type {
   PortfolioAssetClass,
@@ -107,9 +107,31 @@ function Positions({
   currency,
   replay,
 }: Pick<PortfolioSnapshot, 'positions' | 'currency'> & { replay?: boolean }) {
+  const [showGreeks, setShowGreeks] = useState(false);
+  const hasGreeks = positions.some(
+    (position) =>
+      position.greeks != null &&
+      (position.greeks.delta != null ||
+        position.greeks.gamma != null ||
+        position.greeks.theta != null ||
+        position.greeks.vega != null ||
+        position.greeks.rho != null),
+  );
   return (
     <section className="portfolio-panel" aria-labelledby="portfolio-positions">
-      <h2 id="portfolio-positions">持仓</h2>
+      <div className="portfolio-panel-head">
+        <h2 id="portfolio-positions">持仓</h2>
+        {hasGreeks && (
+          <button
+            type="button"
+            className="portfolio-toggle-btn"
+            aria-expanded={showGreeks}
+            onClick={() => setShowGreeks((prev) => !prev)}
+          >
+            {showGreeks ? '收起持仓 Greeks' : '展开持仓 Greeks'}
+          </button>
+        )}
+      </div>
       {positions.length === 0 ? (
         <p className="portfolio-note">当前快照没有持仓。</p>
       ) : (
@@ -133,6 +155,9 @@ function Positions({
                   '权重',
                   '已实现盈亏',
                   '未实现盈亏',
+                  ...(showGreeks
+                    ? ['Delta', 'Gamma', 'Theta', 'Vega', 'Rho']
+                    : []),
                 ].map((label) => (
                   <th key={label} scope="col">
                     {label}
@@ -180,6 +205,25 @@ function Positions({
                   <td>
                     <Decimal value={position.unrealized_pnl} pnl />
                   </td>
+                  {showGreeks && (
+                    <>
+                      <td>
+                        <Decimal value={position.greeks?.delta} />
+                      </td>
+                      <td>
+                        <Decimal value={position.greeks?.gamma} />
+                      </td>
+                      <td>
+                        <Decimal value={position.greeks?.theta} />
+                      </td>
+                      <td>
+                        <Decimal value={position.greeks?.vega} />
+                      </td>
+                      <td>
+                        <Decimal value={position.greeks?.rho} />
+                      </td>
+                    </>
+                  )}
                 </tr>
               ))}
             </tbody>

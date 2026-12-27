@@ -131,6 +131,7 @@ function mapCatalogItem(item: ResearchCatalogItem): CatalogItemView {
       displayAllowed: envelope.license.display_allowed,
       crossDevice: envelope.license.cross_device,
       hostedColab: envelope.license.hosted_colab,
+      expiresAtNs: envelope.license.expires_at_ns ?? null,
       revoked: envelope.license.revoked ?? false,
       revokedReason: envelope.license.revoked_reason ?? null,
     },
@@ -184,13 +185,34 @@ export async function readResearchCatalog(
     kind?: string;
     id?: string;
     instrument?: string;
+    quality_status?: string;
+    review_state?: string;
+    cursor?: string;
     limit?: number;
   } = {},
   signal?: AbortSignal,
 ) {
+  const cleanQuery: NonNullable<
+    Parameters<typeof researchCatalog>[0]
+  >['query'] = {
+    limit: query.limit ?? 50,
+    ...(query.category ? { category: query.category } : {}),
+    ...(query.kind?.trim() ? { kind: query.kind.trim() } : {}),
+    ...(query.id?.trim() ? { id: query.id.trim() } : {}),
+    ...(query.instrument?.trim()
+      ? { instrument: query.instrument.trim() }
+      : {}),
+    ...(query.quality_status?.trim()
+      ? { quality_status: query.quality_status.trim() }
+      : {}),
+    ...(query.review_state?.trim()
+      ? { review_state: query.review_state.trim() }
+      : {}),
+    ...(query.cursor ? { cursor: query.cursor } : {}),
+  };
   const { data } = await researchCatalog({
     ...privateOptions,
-    query: { limit: 50, ...query },
+    query: cleanQuery,
     signal: readSignal(signal),
   });
   return {
@@ -198,6 +220,7 @@ export async function readResearchCatalog(
     activeReleaseId: data.active_release_id ?? null,
     manifestDigest: data.manifest_digest ?? null,
     lineageDigest: data.lineage_digest ?? null,
+    nextCursor: data.next_cursor ?? null,
     total: data.total,
     items: data.items.map(mapCatalogItem),
   };

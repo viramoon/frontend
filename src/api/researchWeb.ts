@@ -3,6 +3,7 @@ import type {
   CompiledPlan,
   Diagnostic,
   Factor,
+  FactorEvaluationRound,
   FactorLeaderboardItem,
   FactorReport,
   FactorScreenerSnapshot,
@@ -13,16 +14,20 @@ import type {
   RunRequest,
   RunResult,
   RunSummary,
+  RunWindowSummary,
+  SharpeComparisonView,
 } from '../domain/research/adapter';
 import { OperationError } from '../domain/operations';
 import { runWindow } from '../domain/research/runWindow';
 import { adminMutationHeaders, privateOptions } from './adminWeb';
 import { backtestReviewSchema } from './backtestReview';
 import {
+  cancelBacktestJob,
   isJobId,
   lookupBacktest,
   readBacktestJob,
   readBacktestPage,
+  readBacktestWorkerStatus,
   submitBacktest,
   type WebJob,
 } from './backtestsWeb';
@@ -81,6 +86,27 @@ function reportedDecimal(value: unknown) {
     : null;
 }
 
+function windowsView(value: unknown): RunWindowSummary[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  return value.map((entry) => {
+    const win = object(entry);
+    const metrics = object(win.metrics);
+    return {
+      window: text(win.window) ?? text(win.label) ?? 'window',
+      coverage: text(win.coverage) ?? 'unknown',
+      start: text(win.actual_start),
+      end: text(win.actual_end),
+      riskFree: text(win.rf_source),
+      returnPct: reportedDecimal(metrics.return_pct),
+      cagr: reportedDecimal(metrics.cagr_pct),
+      volatility: reportedDecimal(metrics.volatility_pct),
+      sharpe: reportedDecimal(metrics.sharpe),
+      maxDrawdown: reportedDecimal(metrics.max_drawdown_pct),
+      turnover: reportedDecimal(metrics.turnover_pct),
+    };
+  });
+}
+
 function performanceView(value: unknown): RunPerformance | undefined {
   if (!Array.isArray(value)) return;
   const longest = value
@@ -92,6 +118,9 @@ function performanceView(value: unknown): RunPerformance | undefined {
     start: text(longest.actual_start),
     end: text(longest.actual_end),
     riskFree: text(longest.rf_source),
+    returnPct: reportedDecimal(metrics.return_pct),
+    cagr: reportedDecimal(metrics.cagr_pct),
+    volatility: reportedDecimal(metrics.volatility_pct),
     sharpe: reportedDecimal(metrics.sharpe),
     maxDrawdown: reportedDecimal(metrics.max_drawdown_pct),
     turnover: reportedDecimal(metrics.turnover_pct),
@@ -111,11 +140,31 @@ function compilePlan({ strategy, plan }: StrategyBundlePreview): CompiledPlan {
   const clock = object(spec.clock);
   const execution = object(spec.execution);
   const cash = object(object(spec.portfolio).initial_cash);
+  const cr = plan.conflict_rules;
   return {
     revision: revision(strategy),
     title: strategy.id,
     planVersion: plan.plan_version,
     engine: text(spec.engine) ?? plan.execution,
+    executionModel: plan.execution,
+    sourceSha256: plan.source_sha256,
+    conflictRules: cr
+      ? {
+          decisionSnapshot: cr.decision_snapshot,
+          duplicateIntents: cr.duplicate_intents,
+          equalPriority: cr.equal_priority,
+          missingInput: cr.missing_input,
+          onEntryExitCollision: cr.on_entry_exit_collision,
+          onMissingExecutionPrice: cr.on_missing_execution_price,
+          phaseOrder: cr.phase_order ?? [],
+          positionChangeOrder: cr.position_change_order ?? [],
+          priority: cr.priority,
+          sameSessionReentry: cr.same_session_reentry,
+          sleeveAccounting: cr.sleeve_accounting,
+          targetConstraintsOrder: cr.target_constraints_order ?? [],
+          wholeLotRemainderOrder: cr.whole_lot_remainder_order ?? [],
+        }
+      : undefined,
     bars: plan.inputs.bars.id,
     universe: plan.inputs.universe.id,
     calendar: plan.inputs.bars.calendar,
@@ -231,22 +280,39 @@ function reviewedReports(item: FactorReadItem) {
 function factorView(item: FactorReadItem): Factor {
   const { factor_id, version, state, details } = item;
   const base = { id: factor_id, version, title: factor_id, state };
-  return details.kind === 'factor'
-    ? {
-        ...base,
-        studyReports: reviewedReports(item),
-        definition: details.definition,
-        dataVersion: details.data_version,
-        availability: details.availability_rule,
-        warmupSessions: details.warmup_sessions,
-      }
-    : {
-        ...base,
-        definition: details.decision.verdict,
-        dataVersion: details.source_commit,
-        availability: details.decision.rule,
-        warmupSessions: null,
-      };
+  if (details.kind === 'factor') {
+    return {
+      ...base,
+      studyReports: reviewedReports(item),
+      definition: details.definition,
+      dataVersion: details.data_version,
+      availability: details.availability_rule,
+      warmupSessions: details.warmup_sessions,
+    };
+  }
+  const comparisons: Record<string, SharpeComparisonView> = {};
+  for (const [windowName, comp] of Object.entries(
+    details.decision.comparisons ?? {},
+  )) {
+    comparisons[windowName] = {
+      mainSharpe: comp.main_sharpe ?? null,
+      staticSharpe: comp.static_sharpe ?? null,
+      difference: comp.difference ?? null,
+      outperformance: comp.outperformance ?? null,
+      flip: comp.flip ?? null,
+    };
+  }
+  return {
+    ...base,
+    definition: details.decision.verdict,
+    dataVersion: details.source_commit,
+    availability: details.decision.rule,
+    warmupSessions: null,
+    historicalCostBps: details.decision.cost_bps,
+    historicalPassed: details.decision.passed,
+    historicalComparisons:
+      Object.keys(comparisons).length > 0 ? comparisons : undefined,
+  };
 }
 
 function evaluationView(report: FactorEvaluationItem): FactorReport {
@@ -257,6 +323,9 @@ function evaluationView(report: FactorEvaluationItem): FactorReport {
         window,
         scored_coverage,
         factor_coverage,
+        gross_information,
+        net_information,
+        redundancy,
         ic,
         quantiles,
         benchmark,
@@ -266,6 +335,33 @@ function evaluationView(report: FactorEvaluationItem): FactorReport {
         phase: window.phase,
         coverage: scored_coverage ?? null,
         factorCoverage: factor_coverage ?? null,
+        grossInformation: gross_information
+          ? {
+              count: gross_information.count,
+              mean: gross_information.mean ?? null,
+              ratio: gross_information.ratio ?? null,
+            }
+          : undefined,
+        netInformation: net_information
+          ? {
+              count: net_information.count,
+              mean: net_information.mean ?? null,
+              ratio: net_information.ratio ?? null,
+            }
+          : undefined,
+        redundancy:
+          redundancy && Object.keys(redundancy).length > 0
+            ? Object.fromEntries(
+                Object.entries(redundancy).map(([peer, dist]) => [
+                  peer,
+                  {
+                    count: dist.count,
+                    mean: dist.mean ?? null,
+                    ratio: dist.ratio ?? null,
+                  },
+                ]),
+              )
+            : undefined,
         decay: Object.entries(ic).map(([sessions, point]) => ({
           sessions: Number(sessions),
           observations: point.count,
@@ -322,6 +418,7 @@ function resultView(report: BacktestSummary): RunResult | null {
       .map(([session, value]) => ({ session, value: reportedDecimal(value) }))
       .sort((left, right) => left.session.localeCompare(right.session)),
     performance: performanceView(result.windows),
+    windows: windowsView(result.windows),
     manifest: {
       planVersion: text(manifest.plan_version) ?? '未提供',
       engine: text(object(manifest.engine).id) ?? '未提供',
@@ -451,6 +548,46 @@ export const webResearch: ResearchAdapter = {
     )
       throw new Error('Mismatched factor detail');
     return evaluationView(report.item);
+  },
+  async listFactorEvaluations(
+    { id, version, studyDataVersion, limit = 10, after },
+    signal,
+  ) {
+    const requestSignal = signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(10_000)])
+      : AbortSignal.timeout(10_000);
+    const { data } = await factorEvaluations({
+      ...privateOptions,
+      signal: requestSignal,
+      path: { id },
+      query: { version, limit, ...(after ? { after } : {}) },
+    });
+    const matches = (r: FactorEvaluationItem) =>
+      r.factor_id === id &&
+      r.version === version &&
+      !!r.evaluation_id.trim() &&
+      !!r.data_version.trim() &&
+      (studyDataVersion === undefined ||
+        (r.data_version === studyDataVersion &&
+          approvedAccess(r) &&
+          r.peer_factors.every(approvedAccess)));
+    const items: FactorEvaluationRound[] = data.items
+      .filter(matches)
+      .map((item) => ({
+        evaluationId: item.evaluation_id,
+        dataVersion: item.data_version,
+        costBps: item.cost_bps,
+        quantileCount: item.quantile_count,
+        peerFactors: item.peer_factors.map(
+          (peer) => `${peer.factor_id}@${peer.version}`,
+        ),
+        report: evaluationView(item),
+      }));
+    return {
+      asOf: data.as_of ?? null,
+      items,
+      nextCursor: data.next_cursor ?? null,
+    };
   },
   async factorScreener(
     selection,
@@ -634,5 +771,23 @@ export const webResearch: ResearchAdapter = {
         return { kind: 'missing' };
       throw error;
     }
+  },
+  async workerStatus(signal) {
+    const status = await readBacktestWorkerStatus({ signal });
+    return {
+      asOf: status.as_of,
+      queuePresent: status.queue_present,
+      queued: status.queued,
+      running: status.running,
+      leasedRunning: status.leased_running,
+      unleasedRunning: status.unleased_running,
+    };
+  },
+  async cancelRun(id) {
+    const job = await cancelBacktestJob(id);
+    if (!('source' in job.request)) {
+      throw new OperationError('invalid');
+    }
+    return summary(job, job.request);
   },
 };

@@ -95,29 +95,120 @@ function SettingsPicker({
   );
 }
 
+const adapterResults: Record<string, string> = {
+  missing_credential: '缺少凭据',
+  unsupported: '当前环境不支持该适配器探测',
+  deadline_exceeded: '适配器探测超时',
+};
+
+const localProbeResults: Record<string, string> = {
+  verified: '本机验证通过',
+  not_configured: '本机未配置',
+  invalid_file: '文件格式无效',
+  hash_mismatch: '摘要校验不匹配',
+  invalid_producer_response: '生产者响应无效',
+  tool_unavailable: '本机校验工具不可用',
+  validation_failed: '校验未通过',
+  remote_failed: '远端读回失败',
+  round_trip_mismatch: '加密往返读回不一致',
+  cleanup_failed: '探针临时文件清理失败',
+  deadline_exceeded: '本机验证超时',
+};
+
+const authKindLabels: Record<CatalogEntry['auth_kind'], string> = {
+  none: '免凭据（公共或本机受管）',
+  api_token: '只写 API 令牌（回显脱敏为 ••••••••）',
+};
+
+const feeClassLabels: Record<CatalogEntry['fee_class'], string> = {
+  free: '免费 / 已含许可',
+  unavailable: '需另行配置商业授权',
+};
+
+const testMethodLabels: Record<CatalogEntry['test_method'], string> = {
+  public_market_sample: '公共行情抽样验证',
+  authorized_read: '受权只读探测',
+  paper_market_sample: 'IBKR Paper 只读行情抽样',
+  file_validation: '本地文件与摘要核验',
+  test_email: '测试邮件投递',
+  encrypted_local_round_trip: '本地加密往返与清理演练',
+};
+
 function TestEvidenceDetails({ evidence }: { evidence: TestEvidence }) {
   if (evidence.kind === 'smtp') return <p>{attemptLabels[evidence.details]}</p>;
   if (evidence.kind === 'adapter') {
-    return (
-      <p>
-        {evidence.details === 'missing_credential'
-          ? '缺少凭据'
-          : evidence.details}
-      </p>
-    );
+    return <p>{adapterResults[evidence.details] ?? evidence.details}</p>;
   }
   if (evidence.kind === 'local') {
+    const { result, drive, research, strategy } = evidence.details;
     return (
-      <p>
-        {evidence.details.result === 'verified'
-          ? '本机验证通过'
-          : evidence.details.result}
-      </p>
+      <>
+        <p>{localProbeResults[result] ?? result}</p>
+        {drive && (
+          <dl className="operations-fields">
+            <dt>本地 Drive 演练模式</dt>
+            <dd>{drive.mode}</dd>
+            <dt>加密往返核验</dt>
+            <dd>{drive.encrypted_round_trip ? '已通过' : '未通过'}</dd>
+            <dt>探针清理状态</dt>
+            <dd>{drive.cleaned_up ? '已清理' : '未完成清理'}</dd>
+            {drive.available_bytes != null && (
+              <>
+                <dt>远端可用字节</dt>
+                <dd>
+                  <code>{drive.available_bytes}</code>
+                </dd>
+              </>
+            )}
+          </dl>
+        )}
+        {research && (
+          <dl className="operations-fields">
+            <dt>研究文件标的 / 日历</dt>
+            <dd>
+              {research.instrument} · {research.calendar}
+            </dd>
+            <dt>研究会话区间 / 观测数</dt>
+            <dd>
+              {research.first_session} 至 {research.last_session} ·{' '}
+              {research.observations} 条 · 许可 {research.license}
+            </dd>
+            <dt>源文件摘要</dt>
+            <dd>
+              <code title={research.source_sha256}>
+                {research.source_sha256.slice(0, 16)}…
+              </code>
+            </dd>
+          </dl>
+        )}
+        {strategy && (
+          <dl className="operations-fields">
+            <dt>策略计划版本 / 执行模型</dt>
+            <dd>
+              {strategy.plan_version} · <code>{strategy.execution_model}</code>
+            </dd>
+            <dt>袖套 / 因子 / 模块数</dt>
+            <dd>
+              {strategy.sleeves} / {strategy.factors} / {strategy.modules}
+            </dd>
+            <dt>编译内容摘要</dt>
+            <dd>
+              <code title={strategy.content_sha256}>
+                {strategy.content_sha256.slice(0, 16)}…
+              </code>
+            </dd>
+          </dl>
+        )}
+      </>
     );
   }
   const { result, observation } = evidence.details;
   const paper =
     observation?.details.kind === 'ibkr_paper'
+      ? observation.details.data
+      : null;
+  const crypto =
+    observation?.details.kind === 'crypto_market'
       ? observation.details.data
       : null;
   return (
@@ -126,6 +217,7 @@ function TestEvidenceDetails({ evidence }: { evidence: TestEvidence }) {
       {observation && (
         <p>
           行情观测 <UtcTime value={observation.observed_at} />
+          {observation.origin ? ` · 来源 ${observation.origin}` : ''}
         </p>
       )}
       {paper && (
@@ -136,10 +228,18 @@ function TestEvidenceDetails({ evidence }: { evidence: TestEvidence }) {
               ? '已验证'
               : '未通过验证'}
           </dd>
+          <dt>独立行情 Client ID</dt>
+          <dd>{paper.unique_market_data_client ? '已隔离' : '未隔离'}</dd>
           <dt>股票行情类型</dt>
           <dd>{paper.stock_l1_market_data_type ?? '未知'}</dd>
           <dt>期权行情类型</dt>
           <dd>{paper.option_l1_market_data_type ?? '未知'}</dd>
+          {paper.option_contract_id != null && (
+            <>
+              <dt>抽样期权 ConId</dt>
+              <dd>{paper.option_contract_id}</dd>
+            </>
+          )}
           <dt>期权 OI / Greeks</dt>
           <dd>
             {paper.option_open_interest ? '有观测' : '无观测'} /{' '}
@@ -151,6 +251,21 @@ function TestEvidenceDetails({ evidence }: { evidence: TestEvidence }) {
           <dd>
             {paper.remaining_l1_lines ?? '未知'} /{' '}
             {paper.remaining_depth_lines ?? '未知'}
+          </dd>
+        </dl>
+      )}
+      {crypto && (
+        <dl className="operations-fields">
+          <dt>加密行情快照 / 元数据</dt>
+          <dd>
+            {crypto.snapshot ? '快照已就绪' : '无快照'} /{' '}
+            {crypto.metadata ? '元数据已核对' : '无元数据'}
+          </dd>
+          <dt>价格精度小数位</dt>
+          <dd>{crypto.price_precision ?? '未知'}</dd>
+          <dt>最新行情事件时间</dt>
+          <dd>
+            <UtcTime value={crypto.event_at ?? null} />
           </dd>
         </dl>
       )}
@@ -235,9 +350,57 @@ function ManagedCard({
                 '未配置'
               )}
             </dd>
+            {active?.credential &&
+              active.credential.version !== latest.credential?.version && (
+                <>
+                  <dt>活动版本凭据</dt>
+                  <dd>
+                    •••••••• · v{active.credential.version} ·{' '}
+                    <UtcTime value={active.credential.rotatedAt} />
+                  </dd>
+                </>
+              )}
           </>
         )}
       </dl>
+      {entry && (
+        <details className="operations-catalog-details">
+          <summary>连接器目录规格与元数据</summary>
+          <dl className="operations-fields">
+            <dt>连接器代号 / 授权产品</dt>
+            <dd>
+              <code>{entry.connector}</code> · <code>{entry.product}</code>
+            </dd>
+            <dt>鉴权方式</dt>
+            <dd>{authKindLabels[entry.auth_kind]}</dd>
+            <dt>费用级别 / 自动补数</dt>
+            <dd>
+              {feeClassLabels[entry.fee_class]} ·{' '}
+              {entry.auto_backfill ? '支持自动回补' : '不自动回补'}
+            </dd>
+            <dt>测试方法</dt>
+            <dd>{testMethodLabels[entry.test_method]}</dd>
+            {entry.file_types.length > 0 && (
+              <>
+                <dt>支持文件类型</dt>
+                <dd>{entry.file_types.join(', ')}</dd>
+              </>
+            )}
+            {entry.settings_fields.length > 0 && (
+              <>
+                <dt>可配置字段</dt>
+                <dd>{entry.settings_fields.join(', ')}</dd>
+              </>
+            )}
+            {entry.credential_fields.length > 0 && (
+              <>
+                <dt>凭据槽位</dt>
+                <dd>{entry.credential_fields.join(', ')}</dd>
+              </>
+            )}
+          </dl>
+        </details>
+      )}
       {canConfigure && (
         <form
           key={latest.version}
