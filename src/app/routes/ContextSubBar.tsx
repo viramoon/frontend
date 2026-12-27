@@ -126,6 +126,8 @@ function portfolioItems(search: URLSearchParams): Item[] {
 }
 
 function riskItems(search: URLSearchParams): Item[] {
+  const replay = search.get('portfolio') === 'replay';
+  const unavailable = replay ? '需要正式账户' : undefined;
   const preorder =
     search.get('view') === 'preorder' || search.get('subaccounts') === '1';
   const base = new URLSearchParams(terminalHref('', search.toString()));
@@ -137,13 +139,19 @@ function riskItems(search: URLSearchParams): Item[] {
     {
       label: '希腊值敞口与回撤',
       query: '/portfolio/risk',
-      href: withParams(routeRegistry.portfolioRisk.path, base),
+      href: replay
+        ? undefined
+        : withParams(routeRegistry.portfolioRisk.path, base),
+      unavailable,
       current: !preorder,
     },
     {
       label: '父子双层事前风控审计',
       query: '?view=preorder',
-      href: withParams(routeRegistry.portfolioRisk.path, preorderSearch),
+      href: replay
+        ? undefined
+        : withParams(routeRegistry.portfolioRisk.path, preorderSearch),
+      unavailable,
       current: preorder,
     },
   ];

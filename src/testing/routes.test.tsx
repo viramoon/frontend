@@ -461,6 +461,47 @@ describe('终端路由', () => {
     ).not.toBeInTheDocument();
   });
 
+  it.each(['', '&view=preorder'])(
+    'keeps portfolio replay out of live risk and order controls (%s)',
+    async (view) => {
+      const requests: string[] = [];
+      vi.stubGlobal('fetch', async (request: Request) => {
+        const path = new URL(request.url).pathname;
+        requests.push(path);
+        if (path === '/api/v1/me/capabilities')
+          return Response.json({
+            subject: 'admin',
+            products: ['portfolio'],
+            csrf_token: 'synthetic',
+          });
+        return Response.json({}, { status: 503 });
+      });
+      mount(
+        '/portfolio/risk?portfolio=replay&account=DEMO' + view,
+        false,
+        false,
+      );
+      const main = within(screen.getByRole('main'));
+      expect(await main.findByText(/组合风险暂不提供合成回放/)).toBeVisible();
+      expect(main.getByRole('link', { name: '返回合成账户' })).toHaveAttribute(
+        'href',
+        '/portfolio?portfolio=replay&view=accounts',
+      );
+      expect(
+        main.getByRole('link', { name: '退出回放并查看正式组合风险' }),
+      ).toHaveAttribute('href', '/portfolio/risk');
+      const tabs = within(
+        main.getByRole('navigation', { name: '页内子工作台' }),
+      );
+      expect(tabs.queryAllByRole('link')).toHaveLength(0);
+      expect(tabs.getAllByText('需要正式账户')).toHaveLength(2);
+      expect(
+        main.queryByRole('button', { name: /停单|停止新增委托/ }),
+      ).toBeNull();
+      expect(requests).toEqual([]);
+    },
+  );
+
   it('switches the risk sub-workbench from the L3 bar without reloading', async () => {
     vi.stubGlobal('fetch', async () => Response.json({}, { status: 503 }));
     const user = userEvent.setup();

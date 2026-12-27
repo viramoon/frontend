@@ -18,7 +18,7 @@
 
 账户与组合归入期权与组合风控域，打开页面时加载模块。`/portfolio` 读取管理员账户视图。仅在有净权益历史时加载曲线模块，绘图资源下载期间仍可查看精确金额和历史表。`?portfolio=accounts` 打开分账户看板，`?portfolio=detail&account=<别名>` 打开持仓和敞口。`?portfolio=replay` 显式加载该页面的合成回放，追加 `&view=accounts` 切到多账户样例。
 
-组合风险归入期权与组合风控域。`/portfolio/risk` 单独加载该页面，使用与账户视图相同的管理员授权与只读接口。
+组合风险归入期权与组合风控域。`/portfolio/risk` 按管理员的 `portfolio` 授权读取风险与审计记录。正式页面提供三级一键停止新增委托，操作不自动撤单或平仓。导航携带 `portfolio=replay` 时，该页提示没有合成风险视图，停用两个子工作台，不读取正式账户或显示停单控件。可以返回合成账户，或选择「退出回放并查看正式组合风险」重新核验权限。
 
 `/review-journal` 在量化研究与回测域中单独加载，使用已有的 `strategy_research` 权限校验。日志在浏览器保存，配置回测 Run ID 关联打开已有作业详情。[复盘日志](../../features/review/README.md)
 
