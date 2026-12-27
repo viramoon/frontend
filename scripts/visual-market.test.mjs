@@ -1043,6 +1043,23 @@ test('mobile portfolio replay renders the equity curve and contains wide holding
       const equity = portfolio.getByRole('region', { name: '净权益曲线' });
       await equity.locator('canvas').first().waitFor();
       await equity.getByText('200000.000000000000000001 USD').waitFor();
+      const credit = equity.getByRole('link', {
+        name: 'Lightweight Charts™ by TradingView',
+      });
+      assert.ok(await credit.isVisible());
+      assert.equal(
+        await credit.getAttribute('href'),
+        'https://www.tradingview.com/',
+      );
+      const notice = equity.getByRole('link', { name: '许可与署名' });
+      assert.ok(await notice.isVisible());
+      assert.equal(
+        await notice.getAttribute('href'),
+        '/third-party/lightweight-charts/NOTICE',
+      );
+      assert.ok(
+        await equity.getByText('© 2026 TradingView, Inc.').isVisible(),
+      );
       const positions = portfolio.getByRole('region', { name: '持仓表' });
       assert.ok(
         await positions.evaluate(
@@ -1653,6 +1670,20 @@ test('mobile W5 alert and rule silence controls fit and follow keyboard order', 
       { search: '', api },
     );
   }
+});
+
+test('Lightweight Charts ships its license and the linked attribution notice', () => {
+  const folder = 'third-party/lightweight-charts/';
+  for (const file of ['LICENSE', 'NOTICE']) {
+    assert.deepEqual(
+      readFileSync(new URL(folder + file, dist)),
+      readFileSync(new URL('../public/' + folder + file, import.meta.url)),
+    );
+  }
+  assert.match(
+    readFileSync(new URL(folder + 'NOTICE', dist), 'utf8'),
+    /Copyright \(c\) 2026 TradingView, Inc\./,
+  );
 });
 
 test('analysis chart distribution retains byte-exact npm notices and licenses', () => {
