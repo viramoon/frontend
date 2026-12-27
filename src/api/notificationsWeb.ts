@@ -396,7 +396,8 @@ export function readAlertsOverview(
     for (const item of data.items) {
       if (
         !item.acknowledged_at &&
-        (item.disposition === 'pending' || item.disposition === 'in_app')
+        (item.disposition === 'pending' || item.disposition === 'in_app') &&
+        incidentActive(item) === true
       ) {
         pendingCount++;
         if (item.severity === 'urgent') urgentPendingCount++;

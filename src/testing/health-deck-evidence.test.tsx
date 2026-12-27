@@ -21,14 +21,17 @@ function mount(
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
   });
-  vi.stubGlobal('fetch', async (request: Request) => {
-    const url = new URL(request.url);
-    requests.push(url.pathname);
-    if (!Object.hasOwn(responses, url.pathname)) {
-      return Response.json({}, { status: 403 });
-    }
-    return Response.json(responses[url.pathname]);
-  });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (request: Request) => {
+      const url = new URL(request.url);
+      requests.push(url.pathname);
+      if (!Object.hasOwn(responses, url.pathname)) {
+        return Response.json({}, { status: 403 });
+      }
+      return Response.json(responses[url.pathname]);
+    }),
+  );
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
@@ -52,13 +55,20 @@ const dispatcher = {
   online_research_nodes: 0,
 };
 
-it('counts pending in-app alerts with the same unacknowledged filter as Web', async () => {
+it('filters acknowledged and recovered events from unacknowledged in-app and pending alerts', async () => {
   mount(['notifications'], {
     '/api/v1/alerts': {
       items: [
         { disposition: 'in_app', severity: 'urgent' },
         { disposition: 'in_app', acknowledged_at: '2026-11-02T15:30:00Z' },
         { disposition: 'observed' },
+        { disposition: 'pending', phase: 'recovered', severity: 'urgent' },
+        {
+          disposition: 'pending',
+          phase: 'triggered',
+          severity: 'urgent',
+          incident_active: false,
+        },
       ],
       next_cursor: null,
     },
