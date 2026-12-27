@@ -11,6 +11,20 @@ const api =
 const sensitive =
   /admin|auth|session|permission|capabilit|access|portfolio|subaccount|trading|execution|risk|recovery|integrations|paper|order|grant|chart|marker|layout|plot|style/i;
 
+// These hooks enforce access or retry rules. Replay inputs and their display
+// models also drive browser assertions even when no TSX file changes.
+const browserInputs = new Set([
+  'src/features/backtest/useSubmission.ts',
+  'src/features/market/useGexLevels.ts',
+  'src/features/market/marketPreferences.ts',
+  'src/features/options/interest/refresh.ts',
+  'src/features/options/heatmap/model.ts',
+  'src/features/radar/model.ts',
+  'src/features/research/useRunSubmission.ts',
+]);
+const replayFixture =
+  /^src\/(?:api|features)\/(?:.*\/)?(?:[^/]*fixture(?:Adapter|Yaml)?\.ts|fixtures\/.+\.ts)$/i;
+
 export function classify(diff) {
   // With rename detection disabled every change has a single path, including
   // both the deletion and addition of a move. Preserve literal newlines and tabs.
@@ -30,7 +44,12 @@ export function classify(diff) {
     )
       return 'L3';
     if (docs.test(path)) continue;
-    if (sensitive.test(path)) return 'L3';
+    if (
+      sensitive.test(path) ||
+      browserInputs.has(path) ||
+      replayFixture.test(path)
+    )
+      return 'L3';
     if (api.test(path)) {
       level = 2;
       continue;
@@ -85,7 +104,12 @@ export function plan(event, payload, sha, cwd) {
   );
 }
 
-export function summarize({ plan, verify }) {
+export function summarize({ plan, verify }, payload = {}) {
+  if (payload.action === 'edited' && !payload.changes?.base) {
+    if (plan?.result !== 'skipped' || verify?.result !== 'skipped')
+      throw new Error('Unexpected code checks for metadata edit');
+    return;
+  }
   const level = plan?.outputs?.level;
   if (plan?.result !== 'success' || !['L0', 'L1', 'L2', 'L3'].includes(level)) {
     throw new Error('Invalid plan or failed data guard');
@@ -108,9 +132,10 @@ export function summarize({ plan, verify }) {
 
 if (import.meta.main) {
   const env = process.env;
-  if (process.argv[2] === 'summary') summarize(JSON.parse(env.RESULTS));
+  const payload = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
+  if (process.argv[2] === 'summary')
+    summarize(JSON.parse(env.RESULTS), payload);
   else if (process.argv[2] === 'plan') {
-    const payload = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
     const level = plan(env.GITHUB_EVENT_NAME, payload, env.GITHUB_SHA);
     console.log('Frontend ' + level);
     appendFileSync(env.GITHUB_OUTPUT, 'level=' + level + '\n');

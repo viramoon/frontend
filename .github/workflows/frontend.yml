@@ -2,6 +2,7 @@ name: Frontend
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, edited]
   push:
     branches: [main, ha-runthrough]
   workflow_dispatch:
@@ -10,11 +11,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.repository }}-${{ github.workflow }}-${{ github.event.pull_request.number && github.run_attempt == 1 && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  group: ${{ github.repository }}-${{ github.workflow }}-${{ github.event.pull_request.number && github.run_attempt == 1 && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}-${{ github.event.action == 'edited' && !github.event.changes.base && 'metadata' || 'code' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.run_attempt == 1 }}
 
 jobs:
   plan:
+    if: github.event.action != 'edited' || github.event.changes.base
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -91,6 +93,7 @@ jobs:
         run: pnpm test:visual
 
   check:
+    name: ${{ github.event.action == 'edited' && !github.event.changes.base && 'metadata' || 'check' }}
     if: always()
     needs: [plan, verify]
     runs-on: ubuntu-latest

@@ -75,6 +75,25 @@ test('combine component, contract and sensitive changes independently of order',
   }
 });
 
+test('access checks and replay inputs require browser tests even without a TSX change', () => {
+  for (const path of [
+    'src/features/backtest/useSubmission.ts',
+    'src/features/market/useGexLevels.ts',
+    'src/features/market/marketFixture.ts',
+    'src/features/market/marketPreferences.ts',
+    'src/features/options/interest/refresh.ts',
+    'src/features/options/heatmap/model.ts',
+    'src/features/options/optionsFixture.ts',
+    'src/features/radar/model.ts',
+    'src/features/research/useRunSubmission.ts',
+    'src/features/research/fixtureAdapter.ts',
+    'src/features/research/fixtures/catalog.ts',
+    'src/api/operationsFixture.ts',
+  ])
+    assert.equal(level(path), 'L3', path);
+  assert.equal(level('src/features/research/reviewMath.ts'), 'L1');
+});
+
 function repo(t) {
   const cwd = mkdtempSync(join(tmpdir(), 'frontend-ci-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
@@ -116,6 +135,9 @@ test('real PR merge and push inspect both sides of moves, deletions and unusual 
   );
   git('update-ref', 'HEAD', merge);
   const pr = { pull_request: { base: { sha: base }, head: { sha: head } } };
+  assert.equal(plan('pull_request', pr, merge, cwd), 'L2');
+  pr.action = 'edited';
+  pr.changes = { base: { ref: { from: 'old' } } };
   assert.equal(plan('pull_request', pr, merge, cwd), 'L2');
   assert.throws(() => plan('pull_request', pr, base, cwd), /checkout/);
   pr.pull_request.base.sha = head;
@@ -193,6 +215,22 @@ test('only planned skips pass, including a fresh successful rerun after cancella
   }
 });
 
+test('only metadata edits can skip the entire code workflow', () => {
+  const skipped = {
+    plan: { result: 'skipped' },
+    verify: { result: 'skipped' },
+  };
+  for (const field of ['body', 'title']) {
+    const edit = { action: 'edited', changes: { [field]: { from: 'old' } } };
+    summarize(skipped, edit);
+    assert.throws(() =>
+      summarize({ ...skipped, plan: { result: 'failure' } }, edit),
+    );
+    edit.changes.base = { ref: { from: 'old' } };
+    assert.throws(() => summarize(skipped, edit));
+  }
+});
+
 test('workflows keep independent metadata, PR and main checks', (t) => {
   const workflow = (name) =>
     load(
@@ -203,7 +241,23 @@ test('workflows keep independent metadata, PR and main checks', (t) => {
     );
   const ci = workflow('frontend');
   const docs = workflow('docs-check');
-  assert.equal(ci.on.pull_request, null);
+  assert.deepEqual(ci.on.pull_request.types, [
+    'opened',
+    'synchronize',
+    'reopened',
+    'edited',
+  ]);
+  assert.equal(
+    ci.jobs.plan.if,
+    "github.event.action != 'edited' || github.event.changes.base",
+  );
+  for (const expression of [ci.jobs.check.name, ci.concurrency.group])
+    assert.ok(
+      expression.includes(
+        "github.event.action == 'edited' && !github.event.changes.base && 'metadata'",
+      ),
+    );
+  assert.ok(ci.jobs.check.name.includes("|| 'check'"));
   assert.ok(docs.on.pull_request.types.includes('edited'));
   assert.match(docs.concurrency.group, /metadata/);
   for (const name of [
