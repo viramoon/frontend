@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { posix } from 'node:path';
 import process from 'node:process';
+import { checkPrText } from './check-data-guard.mjs';
 
 // A child can close its own issue, but must leave each referenced parent open.
 export function checkParent(body, parent) {
@@ -17,9 +18,15 @@ export function checkParent(body, parent) {
 }
 
 export function checkPr(
-  { HEAD_REF: ref, PR_BODY: body = '', BASE_SHA: base = '' },
+  {
+    HEAD_REF: ref,
+    PR_TITLE: title = '',
+    PR_BODY: body = '',
+    BASE_SHA: base = '',
+  },
   cwd,
 ) {
+  checkPrText(title, body);
   if (!ref) throw new Error('缺少 PR 来源分支');
   if (!/\bCloses\s+#[1-9][0-9]*\b/i.test(body))
     throw new Error('PR 描述缺少 Closes #<号>');

@@ -29,6 +29,21 @@ test('the workflow entry point checks the supplied PR body', () => {
   assert.match(result.stderr, /Closes/);
 });
 
+test('edited PR title and body reject captures and market exports without echoing them', () => {
+  for (const field of ['PR_TITLE', 'PR_BODY']) {
+    for (const text of [
+      '![private](capture)',
+      '| time | bid | ask |',
+      '<video src="private">',
+    ]) {
+      assert.throws(
+        () => checkPr({ ...ordinary, [field]: body + '\n' + text }),
+        { message: 'data-guard: restricted PR metadata' },
+      );
+    }
+  }
+});
+
 test('no branch receives a Refs-only exception', () => {
   for (const branch of [
     'issue-5-multipanel-layout',

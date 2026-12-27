@@ -7,6 +7,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.repository }}-${{ github.workflow }}-${{ github.event.pull_request.number }}-${{ github.run_attempt > 1 && github.run_id || github.event.action == 'edited' && 'metadata' || 'code' }}
+  cancel-in-progress: ${{ github.event.action == 'synchronize' && github.run_attempt == 1 }}
+
 jobs:
   docs:
     name: 文档检查
@@ -34,6 +38,7 @@ jobs:
         run: node --test scripts/check-docs-pr.test.mjs
       - name: 检查 PR 说明与初始化范围
         env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
           HEAD_REF: ${{ github.head_ref }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -121,8 +126,13 @@ jobs:
               if path.suffix == ".md":
                   content = path.read_text(encoding="utf-8")
                   assert content.strip(), f"空文档: {name}"
+                  metadata = None
                   if content.startswith("---\n"):
-                      yaml.safe_load(content.split("---", 2)[1])
+                      metadata = yaml.safe_load(content.split("---", 2)[1])
+                  if path.match(".agents/skills/*/SKILL.md"):
+                      assert isinstance(metadata, dict), f"缺少 Skill 元数据: {name}"
+                      assert all(isinstance(metadata.get(k), str) and metadata[k].strip()
+                                 for k in ("name", "description")), f"无效 Skill 元数据: {name}"
                   for target in re.findall(r"\[[^\]]*\]\(([^)]+)\)", content):
                       target = target.strip().strip("<>")
                       if urlsplit(target).scheme or target.startswith("#"):

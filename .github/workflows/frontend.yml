@@ -9,15 +9,56 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.repository }}-${{ github.workflow }}-${{ github.event.pull_request.number && github.run_attempt == 1 && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.run_attempt == 1 }}
+
 jobs:
-  check:
+  plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
+    outputs:
+      level: ${{ steps.impact.outputs.level }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - id: impact
+        run: node scripts/ci-plan.mjs plan
+      - name: Install guard dependencies without build scripts
+        run: |
+          npm install --global "$(node -p 'require("./package.json").packageManager')"
+          pnpm install --prod --ignore-scripts --frozen-lockfile
+      - name: Check Git blobs for restricted data and captures
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            BASE_SHA=$(git merge-base HEAD^1 refs/remotes/origin/main)
+            node scripts/check-data-guard.mjs --staged
+          fi
+          node scripts/check-data-guard.mjs --range "$BASE_SHA" HEAD
+          node --test --test-isolation=none scripts/check-data-guard.test.mjs scripts/ci-plan.test.mjs
+
+  verify:
+    needs: plan
+    if: needs.plan.outputs.level != 'L0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      tests: ${{ steps.tests.outcome }}
+      contract: ${{ steps.contract.outcome }}
+      build: ${{ steps.build.outcome }}
+      visual: ${{ steps.visual.outcome }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
@@ -30,16 +71,38 @@ jobs:
           path: ${{ steps.store.outputs.path }}
           key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
       - run: pnpm install --frozen-lockfile
-      - name: Check Git blobs for restricted data and captures
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+      - id: contract
+        if: needs.plan.outputs.level != 'L1'
         run: |
-          node scripts/check-data-guard.mjs --range "$BASE_SHA" HEAD
-          node --test --test-isolation=none scripts/check-data-guard.test.mjs
-      - run: pnpm check:client
-      - run: pnpm typecheck
-      - run: pnpm lint
-      - run: pnpm format:check
-      - run: pnpm test
-      - run: pnpm build
-      - run: pnpm test:visual
+          git clone --single-branch --branch main --filter=blob:none --no-tags --no-checkout https://github.com/viramoon/web.git "$RUNNER_TEMP/web"
+          bash scripts/check-web-source.sh "$RUNNER_TEMP/web"
+          pnpm check:client
+      - id: tests
+        run: |
+          pnpm typecheck
+          pnpm lint
+          pnpm format:check
+          pnpm test
+      - id: build
+        if: needs.plan.outputs.level != 'L1'
+        run: pnpm build
+      - id: visual
+        if: needs.plan.outputs.level == 'L3'
+        run: pnpm test:visual
+
+  check:
+    if: always()
+    needs: [plan, verify]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: node scripts/ci-plan.mjs summary
+        env:
+          RESULTS: ${{ toJSON(needs) }}
