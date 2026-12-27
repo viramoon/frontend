@@ -217,6 +217,13 @@ export function MarketBudget({
         股票常驻 {budget.stocks} · 热点期权 {budget.hotOptions} · 期权轮换{' '}
         {budget.rotating} · 余量 {budget.reserve}
       </p>
+      {budget.phase && (
+        <p>
+          调度阶段 {budget.phase} · 期权发现
+          {budget.discoveryComplete ? '已完成' : '进行中'} · 已确认期权{' '}
+          {budget.confirmedOptions ?? 0} / 已观测 {budget.observedOptions ?? 0}
+        </p>
+      )}
     </>
   );
 }
@@ -224,7 +231,38 @@ export function MarketBudget({
 export function WebSubscriptionBudget({
   quota,
   brokerBudget,
-}: Pick<WebMarketControls, 'quota' | 'brokerBudget'>) {
+  readSubscriptionCoverage,
+  readLatestProjectedEvent,
+}: Pick<
+  WebMarketControls,
+  | 'quota'
+  | 'brokerBudget'
+  | 'readSubscriptionCoverage'
+  | 'readLatestProjectedEvent'
+>) {
+  const [conIdInput, setConIdInput] = useState('');
+  const [covStart, setCovStart] = useState('2026-11-02T14:30:00Z');
+  const [covEnd, setCovEnd] = useState('2026-11-02T15:30:00Z');
+  const [covLoading, setCovLoading] = useState(false);
+  const [covError, setCovError] = useState('');
+  const [covData, setCovData] = useState<Awaited<
+    ReturnType<NonNullable<WebMarketControls['readSubscriptionCoverage']>>
+  > | null>(null);
+
+  const [projSource, setProjSource] = useState('ibkr');
+  const [projProduct, setProjProduct] = useState('us_equities_l1');
+  const [projChannel, setProjChannel] = useState('trades');
+  const [projInstrument, setProjInstrument] = useState('SPY.ARCA');
+  const [projEpoch, setProjEpoch] = useState('1');
+  const [projSeq, setProjSeq] = useState('1');
+  const [projLoading, setProjLoading] = useState(false);
+  const [projError, setProjError] = useState('');
+  const [projData, setProjData] = useState<Awaited<
+    ReturnType<NonNullable<WebMarketControls['readLatestProjectedEvent']>>
+  > | null>(null);
+
+  const [probesOpen, setProbesOpen] = useState(false);
+
   return (
     <>
       {quota ? (
@@ -235,6 +273,183 @@ export function WebSubscriptionBudget({
         <p>暂无 Web 订阅额度读数</p>
       )}
       <MarketBudget budget={brokerBudget} />
+      {(readSubscriptionCoverage || readLatestProjectedEvent) && (
+        <details className="market-subscription-probes" open={probesOpen}>
+          <summary
+            onClick={(event) => {
+              event.preventDefault();
+              setProbesOpen((prev) => !prev);
+            }}
+          >
+            覆盖对账与投影探针
+          </summary>
+          {probesOpen && readSubscriptionCoverage && (
+            <form
+              className="market-study-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const parsed = Number(conIdInput.trim());
+                if (!Number.isInteger(parsed) || parsed <= 0) {
+                  setCovError('请输入正整数期权 ConId');
+                  return;
+                }
+                setCovLoading(true);
+                setCovError('');
+                void readSubscriptionCoverage({
+                  conId: parsed,
+                  start: covStart.trim(),
+                  end: covEnd.trim(),
+                })
+                  .then((res) => setCovData(res))
+                  .catch((err: unknown) =>
+                    setCovError(
+                      err instanceof Error ? err.message : '无法读取订阅覆盖',
+                    ),
+                  )
+                  .finally(() => setCovLoading(false));
+              }}
+            >
+              <label className="market-field-label">
+                单合约 OPRA 覆盖 ConId
+                <input
+                  aria-label="覆盖对账 ConId"
+                  value={conIdInput}
+                  onChange={(event) => setConIdInput(event.currentTarget.value)}
+                />
+              </label>
+              <label className="market-field-label">
+                覆盖起始 UTC
+                <input
+                  aria-label="覆盖起始 UTC"
+                  value={covStart}
+                  onChange={(event) => setCovStart(event.currentTarget.value)}
+                />
+              </label>
+              <label className="market-field-label">
+                覆盖结束 UTC
+                <input
+                  aria-label="覆盖结束 UTC"
+                  value={covEnd}
+                  onChange={(event) => setCovEnd(event.currentTarget.value)}
+                />
+              </label>
+              <button
+                type="submit"
+                className="market-control"
+                disabled={covLoading || !conIdInput.trim()}
+              >
+                {covLoading ? '核对中…' : '核对单合约覆盖'}
+              </button>
+              {covError && <p role="alert">{covError}</p>}
+              {covData && (
+                <p role="status">
+                  ConId #{covData.conId} · 已覆盖 {covData.covered.length} 段 ·
+                  未覆盖 {covData.uncovered.length} 段 · 未知{' '}
+                  {covData.unknown.length} 段
+                  {covData.lastObservedAt
+                    ? ` · 最近观测 ${covData.lastObservedAt}`
+                    : ''}
+                </p>
+              )}
+            </form>
+          )}
+          {probesOpen && readLatestProjectedEvent && (
+            <form
+              className="market-study-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                setProjLoading(true);
+                setProjError('');
+                void readLatestProjectedEvent({
+                  source: projSource.trim(),
+                  product: projProduct.trim(),
+                  channel: projChannel.trim(),
+                  instrumentId: projInstrument.trim(),
+                  epoch: projEpoch.trim(),
+                  seq: projSeq.trim(),
+                })
+                  .then((res) => setProjData(res))
+                  .catch((err: unknown) =>
+                    setProjError(
+                      err instanceof Error ? err.message : '无法读取投影事件',
+                    ),
+                  )
+                  .finally(() => setProjLoading(false));
+              }}
+            >
+              <label className="market-field-label">
+                投影源 (source)
+                <input
+                  aria-label="投影探针 source"
+                  value={projSource}
+                  onChange={(event) => setProjSource(event.currentTarget.value)}
+                />
+              </label>
+              <label className="market-field-label">
+                投影产品 (product)
+                <input
+                  aria-label="投影探针 product"
+                  value={projProduct}
+                  onChange={(event) =>
+                    setProjProduct(event.currentTarget.value)
+                  }
+                />
+              </label>
+              <label className="market-field-label">
+                投影通道 (channel)
+                <input
+                  aria-label="投影探针 channel"
+                  value={projChannel}
+                  onChange={(event) =>
+                    setProjChannel(event.currentTarget.value)
+                  }
+                />
+              </label>
+              <label className="market-field-label">
+                投影标的 (instrument_id)
+                <input
+                  aria-label="投影探针标的"
+                  value={projInstrument}
+                  onChange={(event) =>
+                    setProjInstrument(event.currentTarget.value)
+                  }
+                />
+              </label>
+              <label className="market-field-label">
+                Epoch / Seq
+                <input
+                  aria-label="投影探针 epoch"
+                  value={projEpoch}
+                  onChange={(event) => setProjEpoch(event.currentTarget.value)}
+                />
+              </label>
+              <label className="market-field-label">
+                序号 (seq)
+                <input
+                  aria-label="投影探针 seq"
+                  value={projSeq}
+                  onChange={(event) => setProjSeq(event.currentTarget.value)}
+                />
+              </label>
+              <button
+                type="submit"
+                className="market-control"
+                disabled={projLoading}
+              >
+                {projLoading ? '探测中…' : '探测最新投影记录'}
+              </button>
+              {projError && <p role="alert">{projError}</p>}
+              {projData && (
+                <p role="status">
+                  已投影至 seq={projData.projectedThrough} · 记录 epoch=
+                  {projData.epoch}/seq={projData.seq} ({projData.eventKind}) ·
+                  观测 {projData.asOf}
+                </p>
+              )}
+            </form>
+          )}
+        </details>
+      )}
     </>
   );
 }

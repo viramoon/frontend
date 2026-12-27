@@ -43,6 +43,13 @@ export function ExposureModelSummary({ report }: { report: ExposureReport }) {
         {report.spot?.observed_at &&
           ` @ ${displayDataTime(report.spot.observed_at)}`}
       </p>
+      {report.timing && (
+        <p className="gamma-summary">
+          时效与偏度阈值：现货上限 {report.timing.max_spot_age_seconds}s · Gamma
+          上限 {report.timing.max_gamma_age_seconds}s · 现货-Gamma 偏度上限{' '}
+          {report.timing.max_spot_gamma_skew_seconds}s
+        </p>
+      )}
     </>
   );
 }

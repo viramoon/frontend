@@ -25,7 +25,7 @@ function format({ integer, scale }: Decimal) {
   return sign + digits.slice(0, -scale) + (fraction ? `.${fraction}` : '');
 }
 
-const greekKeys = ['delta', 'gamma', 'vega', 'theta'] as const;
+const greekKeys = ['delta', 'gamma', 'vega', 'theta', 'rho'] as const;
 
 export function summarizeGreeks(positions: readonly PortfolioPosition[]) {
   const options = positions.flatMap((position) => {

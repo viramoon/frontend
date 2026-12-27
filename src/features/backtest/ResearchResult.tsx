@@ -258,6 +258,26 @@ function CoverageRow({
         {full && metrics ? (
           <>
             {metrics.return_pct}%
+            {(metrics.cagr_pct != null ||
+              metrics.volatility_pct != null ||
+              metrics.sharpe != null ||
+              metrics.turnover_pct != null) && (
+              <small>
+                {[
+                  metrics.cagr_pct != null ? `CAGR ${metrics.cagr_pct}%` : null,
+                  metrics.volatility_pct != null
+                    ? `波动率 ${metrics.volatility_pct}%`
+                    : null,
+                  metrics.sharpe != null ? `Sharpe ${metrics.sharpe}` : null,
+                  `最大回撤 ${metrics.max_drawdown_pct}%`,
+                  metrics.turnover_pct != null
+                    ? `换手 ${metrics.turnover_pct}%`
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </small>
+            )}
             {rf_source && <small>无风险利率来源 {rf_source}</small>}
           </>
         ) : (

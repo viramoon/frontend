@@ -101,12 +101,30 @@ function AlertCard({
           {severityLabels[severity]}
         </span>{' '}
         {alertPhaseText(alert)}
+        {alert.duplicateCount !== undefined && alert.duplicateCount > 0 && (
+          <>
+            {' '}
+            <span className="operations-badge">
+              重复归并 ×{alert.duplicateCount}
+            </span>
+          </>
+        )}
       </p>
       <dl className="operations-fields">
         <dt>观察时间</dt>
         <dd>
           <UtcTime value={observedAt} />
         </dd>
+        {alert.duplicateCount !== undefined &&
+          alert.duplicateCount > 0 &&
+          alert.lastDuplicateAt && (
+            <>
+              <dt>最近重复时间</dt>
+              <dd>
+                <UtcTime value={alert.lastDuplicateAt} />
+              </dd>
+            </>
+          )}
         <dt>确认状态</dt>
         <dd>
           {acknowledgedAt ? (
@@ -120,7 +138,12 @@ function AlertCard({
         <dt>静默状态</dt>
         <dd>
           {silence || adapter.manualSilence ? (
-            <SilenceStatus until={silencedUntil} />
+            <SilenceStatus
+              until={silencedUntil}
+              audit={alert.silenceAudit}
+              targetId={id}
+              loadAudit={adapter.readSilence}
+            />
           ) : (
             '主动静默待 web 接口'
           )}
@@ -225,7 +248,12 @@ function AlertTableRow({
         <span className="operations-badge" data-status={severity}>
           {severityLabels[severity]}
         </span>
-        <span className="operations-table-sub">{alertPhaseText(alert)}</span>
+        <span className="operations-table-sub">
+          {alertPhaseText(alert)}
+          {alert.duplicateCount !== undefined && alert.duplicateCount > 0
+            ? ` · 重复归并 ×${alert.duplicateCount}`
+            : ''}
+        </span>
       </td>
       <td>
         <UtcTime value={observedAt} />
@@ -242,7 +270,12 @@ function AlertTableRow({
       <td>
         <div>
           {silence || adapter.manualSilence ? (
-            <SilenceStatus until={silencedUntil} />
+            <SilenceStatus
+              until={silencedUntil}
+              audit={alert.silenceAudit}
+              targetId={id}
+              loadAudit={adapter.readSilence}
+            />
           ) : (
             '主动静默待 web 接口'
           )}
@@ -326,15 +359,21 @@ export function Alerts({
   adapter: AlertsAdapter;
   fixture?: boolean;
 }) {
+  const [onlyUnacknowledged, setOnlyUnacknowledged] = useState(false);
+  const [serverUnacknowledged, setServerUnacknowledged] = useState(false);
+  const [category, setCategory] = useState<Category | 'all'>('all');
+  const [viewMode, setViewMode] = useState<AlertViewMode>('cards');
   const alerts = useQuery({
-    queryKey: ['u4', fixture ? 'fixture' : 'web', 'alerts'],
-    queryFn: ({ signal }) => adapter.list(signal),
+    queryKey: serverUnacknowledged
+      ? ['u4', fixture ? 'fixture' : 'web', 'alerts', 'unacknowledged']
+      : ['u4', fixture ? 'fixture' : 'web', 'alerts'],
+    queryFn: ({ signal }) =>
+      adapter.list(signal, {
+        unacknowledged: serverUnacknowledged || undefined,
+      }),
     staleTime: 0,
     refetchInterval: 30_000,
   });
-  const [onlyUnacknowledged, setOnlyUnacknowledged] = useState(false);
-  const [category, setCategory] = useState<Category | 'all'>('all');
-  const [viewMode, setViewMode] = useState<AlertViewMode>('cards');
   const visible = alerts.data?.filter(
     (alert) =>
       (category === 'all' || categoryOf(alert.condition) === category) &&
@@ -409,6 +448,18 @@ export function Alerts({
               />
               只看尚未确认的持续告警
             </label>
+            {!fixture && (
+              <button
+                type="button"
+                className="refresh"
+                aria-pressed={serverUnacknowledged}
+                onClick={() => setServerUnacknowledged((prev) => !prev)}
+              >
+                {serverUnacknowledged
+                  ? '恢复拉取全部事件'
+                  : '服务端仅拉取未确认'}
+              </button>
+            )}
             <div
               className="operations-view-switch"
               role="group"

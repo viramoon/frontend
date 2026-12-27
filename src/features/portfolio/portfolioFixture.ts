@@ -97,6 +97,7 @@ export const portfolioFixture: PortfolioSnapshot = {
         gamma: '0.028000',
         theta: '-0.09100',
         vega: '0.19400',
+        rho: '0.05200',
       },
     },
   ],

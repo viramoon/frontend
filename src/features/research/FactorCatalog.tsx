@@ -233,8 +233,60 @@ export function FactorCatalog({ adapter }: { adapter: ResearchAdapter }) {
                 </dd>
               </div>
             </dl>
+            {selected.historicalComparisons && (
+              <details className="result-provenance">
+                <summary>
+                  历史窗口 Sharpe 对比检验
+                  {selected.historicalCostBps
+                    ? `（成本 ${selected.historicalCostBps} bp · ${selected.historicalPassed ? '通过' : '未通过'}）`
+                    : ''}
+                </summary>
+                <div className="result-table-wrap">
+                  <table className="result-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">窗口</th>
+                        <th scope="col">主策略 Sharpe</th>
+                        <th scope="col">静态基准 Sharpe</th>
+                        <th scope="col">差值</th>
+                        <th scope="col">跑赢 / 方向反转</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {Object.entries(selected.historicalComparisons).map(
+                        ([win, comp]) => (
+                          <tr key={win}>
+                            <th scope="row">{win}</th>
+                            <td>{digits(comp.mainSharpe)}</td>
+                            <td>{digits(comp.staticSharpe)}</td>
+                            <td>{digits(comp.difference)}</td>
+                            <td>
+                              {comp.outperformance == null
+                                ? '—'
+                                : comp.outperformance
+                                  ? '跑赢'
+                                  : '未跑赢'}
+                              {' / '}
+                              {comp.flip == null
+                                ? '—'
+                                : comp.flip
+                                  ? '方向反转'
+                                  : '同向'}
+                            </td>
+                          </tr>
+                        ),
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </details>
+            )}
           </section>
-          <Evaluation adapter={adapter} factor={selected} />
+          <Evaluation
+            key={`${selected.id}@${selected.version}`}
+            adapter={adapter}
+            factor={selected}
+          />
         </>
       ) : null}
     </section>
@@ -248,6 +300,8 @@ function Evaluation({
   adapter: ResearchAdapter;
   factor: Factor;
 }) {
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [afterCursor, setAfterCursor] = useState<string | undefined>(undefined);
   const studyDataVersion = factor.studyReports?.length
     ? factor.dataVersion
     : undefined;
@@ -269,12 +323,144 @@ function Evaluation({
         studyDataVersion,
       }),
   });
+  const historyQuery = useQuery({
+    enabled: compareOpen && Boolean(adapter.listFactorEvaluations),
+    networkMode: researchNetworkMode(adapter.source),
+    gcTime: adapter.source === 'web' ? 0 : undefined,
+    queryKey: [
+      'research',
+      adapter.source,
+      'factor-evaluations-history',
+      factor.id,
+      factor.version,
+      studyDataVersion,
+      afterCursor ?? 'first',
+    ],
+    queryFn: ({ signal }) =>
+      adapter.listFactorEvaluations!(
+        {
+          id: factor.id,
+          version: factor.version,
+          studyDataVersion,
+          limit: 10,
+          after: afterCursor,
+        },
+        signal,
+      ),
+  });
   return (
     <section
       className="backtest-panel research-stack"
       aria-labelledby="factor-evaluation"
     >
-      <h2 id="factor-evaluation">因子评价</h2>
+      <div className="panel-heading research-panel-heading">
+        <h2 id="factor-evaluation">因子评价</h2>
+        {adapter.listFactorEvaluations && (
+          <button
+            type="button"
+            className="refresh"
+            aria-expanded={compareOpen}
+            onClick={() => {
+              setCompareOpen((prev) => !prev);
+              setAfterCursor(undefined);
+            }}
+          >
+            {compareOpen ? '收起历史多轮评估' : '对比历史多轮评估'}
+          </button>
+        )}
+      </div>
+      {compareOpen && adapter.listFactorEvaluations && (
+        <section className="research-window" aria-label="历史多轮评估对比">
+          <h3>历史多轮评估对比</h3>
+          {historyQuery.isPending && <p role="status">正在读取历史多轮评估…</p>}
+          {historyQuery.isError && (
+            <LoadFailure
+              error={historyQuery.error}
+              retry={() => void historyQuery.refetch()}
+            >
+              历史多轮评估读取失败。
+            </LoadFailure>
+          )}
+          {historyQuery.isSuccess &&
+            (historyQuery.data.items.length === 0 ? (
+              <p className="job-note">当前版本暂无历史评估记录。</p>
+            ) : (
+              <>
+                {historyQuery.data.asOf && (
+                  <p className="job-note">
+                    评估快照发布时间 {historyQuery.data.asOf}
+                  </p>
+                )}
+                <div className="result-table-wrap">
+                  <table className="result-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">评估批次 ID</th>
+                        <th scope="col">数据版本</th>
+                        <th scope="col">成本 (bp)</th>
+                        <th scope="col">分位数 / 对标因子</th>
+                        <th scope="col">窗口 1日 Rank IC / 顶分位费后收益</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {historyQuery.data.items.map((round) => (
+                        <tr key={round.evaluationId}>
+                          <th scope="row">
+                            <code>{round.evaluationId}</code>
+                          </th>
+                          <td>
+                            <code>{round.dataVersion}</code>
+                          </td>
+                          <td>{round.costBps}</td>
+                          <td>
+                            {round.quantileCount} 组
+                            {round.peerFactors.length > 0
+                              ? ` · 对标 ${round.peerFactors.join(', ')}`
+                              : ''}
+                          </td>
+                          <td>
+                            {round.report.windows
+                              .map((w) => {
+                                const ic1 =
+                                  w.decay.find((d) => d.sessions === 1) ??
+                                  w.decay[0];
+                                const topQ =
+                                  w.quantiles[w.quantiles.length - 1];
+                                return `${phaseLabel[w.phase]} (${w.start}..${w.end}): IC ${digits(ic1?.rankIc ?? null)} / ${topQ ? `${topQ.name} ${digits(topQ.netReturn)}` : '—'}`;
+                              })
+                              .join('；')}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="backtest-actions">
+                  {afterCursor && (
+                    <button
+                      type="button"
+                      onClick={() => setAfterCursor(undefined)}
+                    >
+                      返回最新评估页
+                    </button>
+                  )}
+                  {historyQuery.data.nextCursor && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setAfterCursor(
+                          historyQuery.data?.nextCursor ?? undefined,
+                        )
+                      }
+                    >
+                      下一页评估轮次
+                    </button>
+                  )}
+                </div>
+              </>
+            ))}
+        </section>
+      )}
       {report.isPending && <p role="status">正在读取评价报告…</p>}
       {report.isError && (
         <LoadFailure error={report.error} retry={() => void report.refetch()}>
@@ -307,6 +493,7 @@ function EvaluationWindow({
 }: {
   window: FactorReport['windows'][number];
 }) {
+  const redundancyEntries = Object.entries(window.redundancy ?? {});
   return (
     <div className="research-window">
       <div className="panel-heading">
@@ -415,6 +602,46 @@ function EvaluationWindow({
           </table>
         </div>
       </div>
+      {(window.grossInformation ||
+        window.netInformation ||
+        redundancyEntries.length > 0) && (
+        <details className="result-provenance">
+          <summary>信息比率与截面冗余相关性</summary>
+          <dl className="research-facts">
+            {window.grossInformation && (
+              <div>
+                <dt>费前信息分布 (Gross IR)</dt>
+                <dd>
+                  均值 {digits(window.grossInformation.mean)} · IR{' '}
+                  {digits(window.grossInformation.ratio)}（观测{' '}
+                  {window.grossInformation.count}）
+                </dd>
+              </div>
+            )}
+            {window.netInformation && (
+              <div>
+                <dt>费后信息分布 (Net IR)</dt>
+                <dd>
+                  均值 {digits(window.netInformation.mean)} · IR{' '}
+                  {digits(window.netInformation.ratio)}（观测{' '}
+                  {window.netInformation.count}）
+                </dd>
+              </div>
+            )}
+            {redundancyEntries.map(([peer, dist]) => (
+              <div key={peer}>
+                <dt>
+                  冗余相关性 <code>{peer}</code>
+                </dt>
+                <dd>
+                  秩相关均值 {digits(dist.mean)} · 比率 {digits(dist.ratio)}
+                  （观测 {dist.count}）
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      )}
     </div>
   );
 }

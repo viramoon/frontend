@@ -97,20 +97,61 @@ export type DeliveryStatus =
   | 'summarized'
   | 'suppressed';
 
+export type DeliveryDeferReason = 'quiet_hours' | 'cooldown' | 'rate_limit';
+export type DeliverySuppressionReason =
+  | 'rule_disabled'
+  | 'rule_changed'
+  | 'incident_recovered';
+export type DeliveryKind =
+  | 'alert'
+  | 'reminder'
+  | 'recovery'
+  | 'test'
+  | 'outage_digest';
+
+export type DeliveryDeferralView = {
+  deferredAt: string;
+  availableAt: string;
+  reason: DeliveryDeferReason;
+};
+
+export type DeliveryAttemptView = {
+  startedAt: string;
+  outcome:
+    | 'sending'
+    | 'accepted'
+    | 'timeout'
+    | 'transient'
+    | 'rejected'
+    | 'configuration_error'
+    | 'interrupted';
+};
+
 export type Delivery = {
   status: DeliveryStatus;
   updatedAt: string;
-  attempts: readonly {
-    startedAt: string;
-    outcome:
-      | 'sending'
-      | 'accepted'
-      | 'timeout'
-      | 'transient'
-      | 'rejected'
-      | 'configuration_error'
-      | 'interrupted';
-  }[];
+  kind?: DeliveryKind;
+  availableAt?: string;
+  deferReason?: DeliveryDeferReason | null;
+  deferrals?: readonly DeliveryDeferralView[];
+  suppressionReason?: DeliverySuppressionReason | null;
+  summaryId?: string | null;
+  summaryAlertId?: string | null;
+  summaryStatus?: DeliveryStatus | null;
+  summaryAttempts?: readonly DeliveryAttemptView[];
+  summaryDeferrals?: readonly DeliveryDeferralView[];
+  replacesId?: string | null;
+  attempts: readonly DeliveryAttemptView[];
+};
+
+export type SilenceAuditView = {
+  until: string;
+  reason: string;
+  startedBy: string;
+  startedAt: string;
+  endedAt?: string | null;
+  endedBy?: string | null;
+  endAction?: 'released' | 'replaced' | null;
 };
 
 export type Alert = {
@@ -125,6 +166,9 @@ export type Alert = {
   observedAt: string;
   acknowledgedAt: string | null;
   silencedUntil: string | null;
+  silenceAudit?: SilenceAuditView | null;
+  duplicateCount?: number;
+  lastDuplicateAt?: string | null;
   deliveries: readonly Delivery[];
 };
 
@@ -134,8 +178,15 @@ export type ManualSilenceActions = {
 };
 
 export type AlertsAdapter = {
-  list(signal?: AbortSignal): Promise<readonly Alert[]>;
+  list(
+    signal?: AbortSignal,
+    filter?: { unacknowledged?: boolean },
+  ): Promise<readonly Alert[]>;
   detail?(id: string, signal?: AbortSignal): Promise<Alert>;
+  readSilence?(
+    id: string,
+    signal?: AbortSignal,
+  ): Promise<SilenceAuditView | null>;
   acknowledge(id: string): Promise<void>;
   silence?(id: string, durationMinutes: 60 | null): Promise<void>;
   manualSilence?: ManualSilenceActions;
@@ -146,6 +197,7 @@ export type RuleSettings = {
   emailEnabled: boolean;
   minOccurrences: number;
   cooldownSeconds: number | null;
+  reminderSeconds?: number | null;
 };
 
 export type NotificationRule = RuleSettings & {
@@ -154,6 +206,7 @@ export type NotificationRule = RuleSettings & {
   condition: AlertCondition;
   severity: Severity;
   silencedUntil: string | null;
+  silenceAudit?: SilenceAuditView | null;
 };
 
 export type NotificationsAdapter = {
@@ -165,6 +218,10 @@ export type NotificationsAdapter = {
     rules: readonly NotificationRule[];
   }>;
   detail?(id: string, signal?: AbortSignal): Promise<NotificationRule>;
+  readRuleSilence?(
+    id: string,
+    signal?: AbortSignal,
+  ): Promise<SilenceAuditView | null>;
   manualSilence?: ManualSilenceActions;
   saveRule(id: string, revision: number, settings: RuleSettings): Promise<void>;
   startEmailTest(idempotencyKey: string): Promise<void>;
@@ -174,17 +231,42 @@ export type NotificationsAdapter = {
   ): Promise<Delivery | null>;
 };
 
+export type DriveBackupCoverageSummary = {
+  status: 'observed' | 'legacy' | 'missing';
+  alert: boolean;
+  ageSeconds: number | null;
+  hourlyChainLength: number;
+  currentFullAt: string | null;
+  currentHourlyAt: string | null;
+  currentRecoverableAt: string | null;
+  currentRecoverablePoint: string | null;
+};
+
+export type DriveDisasterRecoverySummary = {
+  point: string;
+  recoverableAt: string;
+  verifiedAt: string;
+  ageSeconds: number;
+  chainRecords: number;
+  alert: boolean;
+};
+
 export type DriveBackupObservation = {
   state: 'verified' | 'degraded';
+  noVerifiedPoint?: boolean;
   observedAt: string | null;
   lastRecoverableAt: string | null;
+  lastRecoverablePoint?: string | null;
   lastFullAt: string | null;
   lastHourlyAt: string | null;
   lastDrill: {
     finishedAt: string;
-    passed: boolean;
+    passed?: boolean;
+    point?: string;
     recoverableAt?: string;
   } | null;
+  coverage?: DriveBackupCoverageSummary | null;
+  disasterRecovery?: DriveDisasterRecoverySummary | null;
 };
 
 export type DriveBackup =

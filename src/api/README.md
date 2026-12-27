@@ -18,6 +18,16 @@ TanStack Query 默认在 15 秒内将读取结果视为新鲜，读取失败由�
 
 `GET /api/v1/blog/posts` 返回已发布文章摘要和 `next_offset`。列表使用返回的偏移加载后续结果。`GET /api/v1/blog/posts/{slug}` 返回单篇正文，`404 blog_post_not_found` 对应统一的文章缺失状态。两项请求沿用生成客户端的同源设置，公开请求省略凭据并使用 `no-store`，页面重新进入时重新确认文章可见性。[博客页面](../features/blog/README.md) · [固定的 OpenAPI 来源](../../openapi/web.commit)
 
+## Wave 4A / 4B 补齐端点与渐进数据入口
+
+客户端按 [`openapi/web.commit`](../../openapi/web.commit) 同步生成 [`src/api/generated`](generated/README.md)，并将新生成的运维/治理端点与此前未接线的只读字段全部以按需渐进方式接入，不改变既有页面的首屏请求白名单：
+
+- **回测队列租约态势与作业取消（[backtestsWeb.ts](backtestsWeb.ts)）**：按需调用 `GET /api/v1/backtests/worker-status` 展示 `queue_present`、`queued`、`running`、`leased_running` 与 `unleased_running`（失租孤儿运行作业显式告警）；排队或运行中作业经两步确认调用 `POST /api/v1/backtests/{id}/cancel`（携带同源 `Origin` 与 `X-CSRF-Token` 或临时 Bearer），每次确认均先读取同一编号的作业，`504` 后再次确认时若已取消则不再发起写入，`job_cancelled` 显示为「作业已取消」。
+- **审批决策信号只读流水（[decisionSignalsWeb.ts](decisionSignalsWeb.ts)）**：`/trading` 与 `/strategies` 在抽屉展开且管理员会话有效时调用 `GET /api/v1/decisions/signals`（`after`、`limit`），保持 `target_shares` 与纳秒时间戳精确字符串，`404 decision_not_published` 渲染明确未发布空态。
+- **四路 Finance 熔断器与子账户控制审计台账（[subaccountsWeb.ts](subaccountsWeb.ts)）**：`SystemStatus.finance.circuits` 在首屏与 `/system` 零额外请求拆解 `research`、`market`、`accounts`、`radar` 四路熔断状态，由 `radar.independent` 区分独立与共享行情回路；`/portfolio?portfolio=subaccounts` 按需展开调用 `GET /api/v1/accounts/subaccounts/audit`（`account_id`、`sub_account_id`、`action`、`limit`、`before`）展示执行控制审计台账。序号与游标均按原始正整数文本保存和转发。
+- **系统就绪探针、逐标的时效、实时采集缺口与 Drive 灾备恢复点（[systemProbesWeb.ts](systemProbesWeb.ts)、[recoveryWeb.ts](recoveryWeb.ts)）**：`/system` 按需调用 `/healthz/ready`（兼容 200 与 503 `Health` 响应体）、`GET /api/v1/market/status` 与 `GET /api/v1/quality/finance-gaps`，并完整映射 `BackupStatus` 的 `no_verified_point`、`last_recoverable_point`、`coverage`、`disaster_recovery` 与 `last_isolated_restore.point`。
+- **行情 `1w`/复权/向左续读、期权汇总/历史批次与研究/告警扩展字段**：[marketChartWeb.ts](marketChartWeb.ts) 支持 `1w` 发布周期、`adjustment` 复权切换与基于覆盖范围的[更早 K 线续读](../features/market/README.md)，向前续页的 `next_start` 不用作更早窗口的起点；[market/index.ts](market/index.ts) 提供按需 `marketSubscriptionCoverage` 与 `marketProjectedEvent` 探针；期权页提供按需 `GET /api/v1/options/flow`（需要确认过的合约编号和时间窗口） 与 `GET /api/v1/options/history`；[researchLineageWeb.ts](researchLineageWeb.ts) 与 [researchWeb.ts](researchWeb.ts) 支持目录服务端筛选、游标分页、许可到期时间、因子历史多轮评估对比、策略 `conflict_rules` 与多窗口 `cagr_pct`/`volatility_pct`；[notificationsWeb.ts](notificationsWeb.ts) 支持 `?unacknowledged=true`、`duplicate_count`、`reminder_seconds`、DND/汇总投递明细与按需静默审计。
+
 ## 第 3 批契约差异
 
 本批 [web OpenAPI](../../openapi/web.openapi.json) 从 `fcfda737d5152518d1d77cd55a5287c7185f3fb7` 更新至 [锁定的 web main](../../openapi/web.commit) `87283ffa99ad36d1d57bdd44867741bc23eab247`。该 web 已包含锁定 finance `7b874d78501b861a9bde527a7df644f748fec2d1` 的 W14 和增加 F16 期权流的 W16。随后合入的 W15 将 finance 来源前移到包含 F15 的 `e1c77c8abe12969247817a266c3bdbd3f3efcb87`，这是配套集成应使用的 finance 提交。对比两次导出的 JSON，路径由 64 增至 67，两个既有 PUT 有变化，schema 由 294 增至 295。以下路径使用 `/api/v1` 前缀。

@@ -37,11 +37,30 @@ export type Diagnostic = {
   location?: { line: number; column: number };
 };
 
+export type ConflictRulesView = {
+  decisionSnapshot: string;
+  duplicateIntents: string;
+  equalPriority: string;
+  missingInput: string;
+  onEntryExitCollision: string;
+  onMissingExecutionPrice: string;
+  phaseOrder: readonly string[];
+  positionChangeOrder: readonly string[];
+  priority: string;
+  sameSessionReentry: boolean;
+  sleeveAccounting: string;
+  targetConstraintsOrder: readonly string[];
+  wholeLotRemainderOrder: readonly string[];
+};
+
 export type CompiledPlan = {
   revision: Revision;
   title: string;
   planVersion: string;
   engine: string;
+  executionModel?: string;
+  sourceSha256?: string;
+  conflictRules?: ConflictRulesView;
   bars: string;
   universe: string;
   calendar: string;
@@ -68,6 +87,14 @@ export type Dataset = {
   windows: DateWindow[];
 };
 
+export type SharpeComparisonView = {
+  mainSharpe: DecimalText | null;
+  staticSharpe: DecimalText | null;
+  difference: DecimalText | null;
+  outperformance: boolean | null;
+  flip: boolean | null;
+};
+
 export type Factor = Version & {
   studyReports?: string[];
   title: string;
@@ -75,6 +102,9 @@ export type Factor = Version & {
   dataVersion: string;
   availability: string;
   warmupSessions: number | string | null;
+  historicalCostBps?: DecimalText;
+  historicalPassed?: boolean;
+  historicalComparisons?: Readonly<Record<string, SharpeComparisonView>>;
   state:
     | 'research_only'
     | 'research'
@@ -151,6 +181,12 @@ export type FactorScreenerSnapshot = {
   leaderboard?: readonly FactorLeaderboardItem[];
 };
 
+export type FactorDistributionView = {
+  count: number;
+  mean: DecimalText | null;
+  ratio: DecimalText | null;
+};
+
 export type FactorReport = {
   costBps: DecimalText;
   windows: (DateWindow & {
@@ -159,6 +195,9 @@ export type FactorReport = {
     factorCoverage?: DecimalText | null;
     scored?: number;
     eligible?: number;
+    grossInformation?: FactorDistributionView;
+    netInformation?: FactorDistributionView;
+    redundancy?: Readonly<Record<string, FactorDistributionView>>;
     decay: {
       sessions: number;
       observations: number;
@@ -173,6 +212,15 @@ export type FactorReport = {
     }[];
     benchmarkNetReturn: DecimalText | null;
   })[];
+};
+
+export type FactorEvaluationRound = {
+  evaluationId: string;
+  dataVersion: string;
+  costBps: DecimalText;
+  quantileCount: number;
+  peerFactors: readonly string[];
+  report: FactorReport;
 };
 
 // Only immutable references are needed to recover a submission after a reload.
@@ -194,6 +242,23 @@ export type RunPerformance = {
   start?: string;
   end?: string;
   riskFree?: string;
+  returnPct?: DecimalText | null;
+  cagr?: DecimalText | null;
+  volatility?: DecimalText | null;
+  sharpe: DecimalText | null;
+  maxDrawdown: DecimalText | null;
+  turnover: DecimalText | null;
+};
+
+export type RunWindowSummary = {
+  window: string;
+  coverage: string;
+  start?: string;
+  end?: string;
+  riskFree?: string;
+  returnPct: DecimalText | null;
+  cagr: DecimalText | null;
+  volatility: DecimalText | null;
   sharpe: DecimalText | null;
   maxDrawdown: DecimalText | null;
   turnover: DecimalText | null;
@@ -219,6 +284,7 @@ export type RunResult = {
   reviewAvailable?: boolean;
   benchmark?: { title: string; finalEquity: DecimalText };
   performance?: RunPerformance;
+  windows?: readonly RunWindowSummary[];
   ledger: {
     session: string;
     instrument: string;
@@ -243,6 +309,15 @@ export type RunLookup = { kind: 'found'; id: string } | { kind: 'missing' };
 
 type StrategyExampleFile = { filename: string; yaml: string };
 
+export type BacktestWorkerStatusView = {
+  asOf: string;
+  queuePresent: boolean;
+  queued: number;
+  running: number;
+  leasedRunning: number;
+  unleasedRunning: number;
+};
+
 export interface ResearchAdapter {
   readonly paper?: import('./paper').PaperLibrary;
   readonly studies?: import('./studies').StudyLibrary;
@@ -265,6 +340,18 @@ export interface ResearchAdapter {
   factorReport(
     selection: Version & { studyDataVersion?: string },
   ): Promise<FactorReport | null>;
+  listFactorEvaluations?(
+    selection: Version & {
+      studyDataVersion?: string;
+      limit?: number;
+      after?: string;
+    },
+    signal?: AbortSignal,
+  ): Promise<{
+    asOf: string | null;
+    items: readonly FactorEvaluationRound[];
+    nextCursor: string | null;
+  }>;
   factorScreener?(
     selection: Version,
     signal: AbortSignal,
@@ -274,6 +361,8 @@ export interface ResearchAdapter {
   run(id: string): Promise<RunDetail | null>;
   submit(request: RunRequest, key: string): Promise<{ id: string }>;
   byKey(key: string): Promise<RunLookup>;
+  workerStatus?(signal?: AbortSignal): Promise<BacktestWorkerStatusView>;
+  cancelRun?(id: string): Promise<RunSummary>;
 }
 
 // Only the local adapter can resolve queries while the browser is offline.

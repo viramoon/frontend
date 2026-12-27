@@ -104,6 +104,21 @@ export function ExposureReadings({
           {displayDataTime(coverage.open_interest_observed.latest)}
         </p>
       )}
+      {coverage.gamma_observed && (
+        <p>
+          Gamma 观察 {displayDataTime(coverage.gamma_observed.earliest)} 至{' '}
+          {displayDataTime(coverage.gamma_observed.latest)}
+          {coverage.max_oi_gamma_skew
+            ? ` · OI/Gamma 最大时间偏度 ${coverage.max_oi_gamma_skew.secs}s ${coverage.max_oi_gamma_skew.nanos}ns`
+            : ''}
+        </p>
+      )}
+      {!coverage.gamma_observed && coverage.max_oi_gamma_skew && (
+        <p>
+          OI/Gamma 最大时间偏度 {coverage.max_oi_gamma_skew.secs}s{' '}
+          {coverage.max_oi_gamma_skew.nanos}ns
+        </p>
+      )}
       <p>
         缺失 Gamma {coverage.exclusions.missing_gamma} · 缺失 OI{' '}
         {coverage.exclusions.missing_open_interest} · 陈旧 Gamma{' '}

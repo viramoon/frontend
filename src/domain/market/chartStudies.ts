@@ -14,6 +14,16 @@ export type StudyDefinition = {
   defaults: StudyParameters;
   pane: 'price' | 'volume' | 'separate';
   outputs: readonly string[];
+  warmup?: string;
+  price_basis?: string;
+  unit?: string;
+  inputs?: readonly string[];
+  decimal_places?: number;
+  rounding?: string;
+  missing_bar?: string;
+  reset?: string | null;
+  seed?: string | null;
+  ddof?: number | null;
 };
 
 export type ChartStudy = Pick<ChartIndicator, 'id' | 'label' | 'pane'> & {

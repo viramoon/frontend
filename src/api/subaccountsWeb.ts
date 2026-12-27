@@ -5,6 +5,7 @@ import {
   privateRequest,
 } from './adminWeb';
 import {
+  audit,
   executionStopNewOrders,
   subaccountAllocate,
   subaccountBindProfileOrStrategy,
@@ -25,6 +26,7 @@ import type {
   StrategySwitchView,
   SubAccountBindingResponse,
   SubAccountOverview,
+  SubaccountAuditEntry as WireAuditEntry,
 } from './generated/types.gen';
 import { WebRequestError } from './index';
 import { OperationError } from '../domain/operations';
@@ -317,4 +319,65 @@ export function submitStopNewOrders(
       return data;
     },
   );
+}
+
+// Preserve Web's positive int64 sequences across rendering and pagination.
+// A rounded sequence could skip or repeat operations on the next page.
+export type SubaccountAuditEntry = Omit<WireAuditEntry, 'audit_id'> & {
+  audit_id: string;
+};
+export type SubaccountAuditPage = {
+  items: SubaccountAuditEntry[];
+  next_before?: string | null;
+};
+
+function auditSequence(text: string) {
+  if (!/^[1-9][0-9]{0,18}$/.test(text) || BigInt(text) > 9223372036854775807n)
+    throw new Error('Invalid audit sequence');
+  return text;
+}
+
+function parseAuditPage(body: unknown): SubaccountAuditPage {
+  if (typeof body !== 'string') throw new Error('Expected audit JSON');
+  return JSON.parse(body, (key, value, context?: { source: string }) => {
+    if (key !== 'audit_id' && key !== 'next_before') return value;
+    if (key === 'next_before' && value === null) return null;
+    if (typeof value !== 'number') throw new Error('Invalid audit sequence');
+    return auditSequence(
+      context?.source ?? (Number.isSafeInteger(value) ? String(value) : ''),
+    );
+  });
+}
+
+export function readSubaccountAudit(
+  query?: {
+    account_id?: string;
+    sub_account_id?: string;
+    action?: string;
+    limit?: number;
+    before?: string;
+  },
+  signal?: AbortSignal,
+): Promise<SubaccountAuditPage> {
+  const accountId = query?.account_id?.trim() || undefined;
+  const subAccountId = query?.sub_account_id?.trim() || undefined;
+  const action = query?.action?.trim() || undefined;
+  return privateRequest(async () => {
+    const { data } = await audit({
+      parseAs: 'text',
+      ...privateOptions,
+      signal: signal ? marketReadSignal(signal) : AbortSignal.timeout(15_000),
+      query: {
+        ...(accountId ? { account_id: accountId } : {}),
+        ...(subAccountId ? { sub_account_id: subAccountId } : {}),
+        ...(action ? { action } : {}),
+        ...(query?.limit !== undefined ? { limit: query.limit } : {}),
+        // The SDK models int64 as number but serializes query parameters as text.
+        ...(query?.before !== undefined
+          ? { before: auditSequence(query.before) as unknown as number }
+          : {}),
+      },
+    });
+    return parseAuditPage(data);
+  });
 }

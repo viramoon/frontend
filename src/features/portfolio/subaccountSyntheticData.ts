@@ -580,3 +580,37 @@ export const syntheticSubaccountDetails: Record<string, EntityAccountDetail> = {
     },
   },
 };
+
+export const syntheticSubaccountAuditPage = {
+  items: [
+    {
+      audit_id: '204',
+      action: 'stop_new_orders',
+      outcome_status: 'succeeded',
+      target_account_id: 'paper-core',
+      target_sub_account_id: 'sub-alpha',
+      idempotency_key: 'stop-synthetic-204',
+      request_sha256:
+        '9999999999999999999999999999999999999999999999999999999999999999',
+      http_status: 200,
+      error_code: null,
+      created_at: '2026-11-02T15:25:00Z',
+      completed_at: '2026-11-02T15:25:01Z',
+    },
+    {
+      audit_id: '201',
+      action: 'bind_dry_run',
+      outcome_status: 'succeeded',
+      target_account_id: 'paper-core',
+      target_sub_account_id: 'sub-alpha',
+      idempotency_key: 'bind-dry-synthetic-201',
+      request_sha256:
+        '8888888888888888888888888888888888888888888888888888888888888888',
+      http_status: 200,
+      error_code: null,
+      created_at: '2026-11-02T15:20:00Z',
+      completed_at: '2026-11-02T15:20:01Z',
+    },
+  ],
+  next_before: null,
+};

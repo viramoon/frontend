@@ -165,6 +165,39 @@ function WatermarksPanel({
                       )}
                     </dd>
                   </div>
+                  {(src.completed !== undefined ||
+                    src.pending !== undefined ||
+                    src.gaps !== undefined ||
+                    src.blocked !== undefined ||
+                    src.archived !== undefined) && (
+                    <div>
+                      <dt>分区状态计数</dt>
+                      <dd>
+                        完成 {src.completed ?? 0} · 待处理 {src.pending ?? 0} ·
+                        缺口 {src.gaps ?? 0} · 受阻 {src.blocked ?? 0} · 已归档{' '}
+                        {src.archived ?? 0}
+                      </dd>
+                    </div>
+                  )}
+                  {(src.first_day || src.last_day) && (
+                    <div>
+                      <dt>已见交易日跨度</dt>
+                      <dd>
+                        {src.first_day ?? '—'} 至 {src.last_day ?? '—'}
+                      </dd>
+                    </div>
+                  )}
+                  {src.pending_backfill_window && (
+                    <div>
+                      <dt>待回补窗口</dt>
+                      <dd>
+                        {src.pending_backfill_window.start_day} 至{' '}
+                        {src.pending_backfill_window.end_day}（待回补{' '}
+                        {src.pending_backfill_window.pending_sessions}{' '}
+                        个交易日）
+                      </dd>
+                    </div>
+                  )}
                   {causes.length > 0 && (
                     <div>
                       <dt>积压原因</dt>
@@ -214,6 +247,10 @@ function WatermarksPanel({
                   : item.archive_replicas_verified
                     ? '双副本已验'
                     : `尝试 ${item.attempt_count} 次`}
+                {item.state ? ` · ${item.state}` : ''}
+                {item.gap_class && !item.settled_sparse
+                  ? ` (${item.gap_class})`
+                  : ''}
               </button>
             ))}
           </div>

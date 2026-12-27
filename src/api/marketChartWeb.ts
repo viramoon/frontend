@@ -49,19 +49,48 @@ function projectedWindowTime(track: Track) {
   return observedAt;
 }
 
+const adjustmentLabels: Record<string, string> = {
+  raw: '未复权',
+  split: '拆股复权',
+  total_return: '全收益复权',
+};
+
+export type ProjectedChartQueryOptions = {
+  adjustment?: string;
+  nextStart?: string;
+  beforeTime?: string;
+};
+
 export async function readProjectedMarketChart(
   track: Track,
   period: MarketPeriod,
   includeIndicators: ChartStudyRequest,
   signal: AbortSignal,
+  chartOptions?: ProjectedChartQueryOptions,
 ): Promise<MarketHistory | undefined> {
-  if (period === '1w') return;
   const { instrument_id, source, product } = track.partition;
   const size = periodMilliseconds[period];
   const observed = Date.parse(projectedWindowTime(track));
   if (!Number.isFinite(observed)) return;
-  const end = new Date(observed + size).toISOString();
-  const start = new Date(observed - size * 750).toISOString();
+  const adjustment = chartOptions?.adjustment?.trim() || 'raw';
+
+  let start = new Date(observed - size * 750).toISOString();
+  let end = new Date(observed + size).toISOString();
+  const cursor = chartOptions?.nextStart;
+  if (chartOptions?.beforeTime) {
+    const before = Date.parse(chartOptions.beforeTime);
+    if (!Number.isFinite(before)) throw new Error('Invalid chart boundary');
+    // Finance paginates forward within [start, end). A later cursor belongs
+    // to the current window, never the window to its left.
+    end = chartOptions.beforeTime;
+    start =
+      cursor && Date.parse(cursor) < before
+        ? cursor
+        : new Date(before - size * 750).toISOString();
+  } else if (cursor) {
+    start = cursor;
+  }
+
   const definitions =
     includeIndicators === true ? chartPresets : includeIndicators || [];
   if (definitions.length > maxChartStudies)
@@ -75,7 +104,7 @@ export async function readProjectedMarketChart(
         source,
         product,
         timeframe: period,
-        adjustment: 'raw',
+        adjustment,
         start,
         end,
         limit: 1000,
@@ -92,7 +121,7 @@ export async function readProjectedMarketChart(
       data.series.source !== source ||
       data.series.product !== product ||
       data.series.timeframe !== period ||
-      data.series.adjustment !== 'raw' ||
+      data.series.adjustment !== adjustment ||
       data.provenance.license !== track.window.policy.license ||
       data.provenance.display !== 'authorized_display'
     )
@@ -149,9 +178,29 @@ export async function readProjectedMarketChart(
       bars,
       indicators: mapped,
       source: `${source} · ${product} · 发布 K 线`,
-      adjustment: '未复权',
-      coverage: `已返回 ${data.coverage.returned_closed_bars} 根闭合 K 线${data.coverage.returned_provisional ? '及未闭合预览' : ''} · ${data.provenance.calendar_id} · ${data.provenance.market_timezone}`,
+      adjustment: adjustmentLabels[adjustment] ?? adjustment,
+      coverage: `${data.provenance.calendar_id} · ${data.provenance.market_timezone}`,
       projected: true,
+      projectionKey: JSON.stringify([
+        instrument_id,
+        source,
+        product,
+        period,
+        adjustment,
+        data.provenance.license,
+        data.provenance.calendar_id,
+        data.provenance.market_timezone,
+      ]),
+      nextStart: data.next_start ?? null,
+      delayTier: data.provenance.delay_tier,
+      chartCoverage: {
+        closedBars: data.coverage.closed_bars,
+        returnedClosedBars: data.coverage.returned_closed_bars,
+        historyComplete: data.coverage.history_complete,
+        firstClosedOpenTs: data.coverage.first_closed_open_ts ?? null,
+        lastClosedEndTs: data.coverage.last_closed_end_ts ?? null,
+        returnedProvisional: data.coverage.returned_provisional,
+      },
     };
   } catch (error) {
     if (error instanceof WebRequestError && error.status === 404) return;

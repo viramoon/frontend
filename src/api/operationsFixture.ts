@@ -406,7 +406,13 @@ export function createOperationsFixture(
       async saveRule(
         id,
         revision,
-        { enabled, emailEnabled, minOccurrences, cooldownSeconds },
+        {
+          enabled,
+          emailEnabled,
+          minOccurrences,
+          cooldownSeconds,
+          reminderSeconds = null,
+        },
       ) {
         const rule = rules.get(id);
         if (!rule || rule.revision !== revision)
@@ -418,7 +424,11 @@ export function createOperationsFixture(
           (cooldownSeconds !== null &&
             (!Number.isInteger(cooldownSeconds) ||
               cooldownSeconds < 0 ||
-              cooldownSeconds > 2_147_483_647))
+              cooldownSeconds > 2_147_483_647)) ||
+          (reminderSeconds !== null &&
+            (!Number.isInteger(reminderSeconds) ||
+              reminderSeconds < 0 ||
+              reminderSeconds > 2_147_483_647))
         ) {
           throw new OperationError('invalid');
         }
@@ -429,6 +439,7 @@ export function createOperationsFixture(
           emailEnabled,
           minOccurrences,
           cooldownSeconds,
+          reminderSeconds,
         });
       },
       async startEmailTest(key) {

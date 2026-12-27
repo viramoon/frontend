@@ -33,7 +33,9 @@ import {
   marketIndicators,
   marketInstruments,
   marketProducts,
+  marketProjectedEvent,
   marketSubscriptionBudget,
+  marketSubscriptionCoverage,
   marketSubscriptions,
   putWatchlist,
   setMarketDepthFocus,
@@ -108,6 +110,7 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
   let message: string | undefined;
   let messageGroup: WatchlistGroup | undefined;
   let indicators: ('close' | 'volume')[] = [];
+  let baseIndicators: WebMarketControls['baseIndicators'];
   let work: AbortController | undefined;
   let catalogWork: AbortController | undefined;
   let stopStream: (() => void) | undefined;
@@ -200,7 +203,14 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
       brokerBudget = Object.values(counts).every(
         (count) => Number.isSafeInteger(count) && count >= 0,
       )
-        ? counts
+        ? {
+            ...counts,
+            phase: data.phase,
+            discoveryComplete: data.discovery_complete,
+            confirmedOptions: data.confirmed_options,
+            observedOptions: data.observed_options,
+            asOf: data.as_of,
+          }
         : 'unavailable';
     } catch (error) {
       if (signal.aborted || catalog === 'denied') return;
@@ -338,6 +348,10 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
       if (focusWriteVersion === previousFocusWriteVersion)
         focus = selectedFocus.data.instrument_id;
       indicators = indicatorsResult.data.items.map(({ id }) => id);
+      baseIndicators = indicatorsResult.data.items.map((item) => ({
+        id: item.id,
+        sourceKind: item.source_kind,
+      }));
       catalog =
         instruments.length ||
         !discovered.some((item) => item.status === 'rejected')
@@ -725,6 +739,9 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
     get brokerBudget() {
       return brokerBudget;
     },
+    get baseIndicators() {
+      return baseIndicators;
+    },
     get busy() {
       return busy;
     },
@@ -736,6 +753,68 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
     groupMessage: (id) =>
       (messageGroup === id ? message : undefined) ??
       unsupportedMessage(watchlists.get(id)),
+    async readSubscriptionCoverage({ conId, start, end }, caller) {
+      const signal = caller
+        ? lifecycle
+          ? AbortSignal.any([lifecycle.signal, caller])
+          : caller
+        : lifecycle?.signal;
+      const options = signal ? http(signal) : http(AbortSignal.timeout(15_000));
+      try {
+        const { data } = await marketSubscriptionCoverage({
+          ...options,
+          query: { con_id: conId, start, end },
+        });
+        return {
+          conId: data.con_id,
+          license: data.access.license,
+          lastObservedAt: data.last_observed_at ?? null,
+          covered: data.covered,
+          uncovered: data.uncovered,
+          unknown: data.unknown,
+        };
+      } catch (error) {
+        if (!options.signal.aborted && denied(error)) revoke();
+        throw error;
+      }
+    },
+    async readLatestProjectedEvent(
+      { source, product: prod, channel, instrumentId, epoch, seq },
+      caller,
+    ) {
+      const signal = caller
+        ? lifecycle
+          ? AbortSignal.any([lifecycle.signal, caller])
+          : caller
+        : lifecycle?.signal;
+      const options = signal ? http(signal) : http(AbortSignal.timeout(15_000));
+      try {
+        const { data } = await marketProjectedEvent({
+          ...options,
+          query: {
+            source,
+            product: prod,
+            channel,
+            instrument_id: instrumentId,
+            epoch,
+            seq,
+          },
+        });
+        return {
+          asOf: data.as_of,
+          projectedThrough: data.projected_through,
+          license: data.access.license,
+          epoch: data.record.event.epoch,
+          seq: data.record.event.seq,
+          eventKind: String(data.record.event.kind),
+          instrumentId: data.record.event.instrument_id,
+          channel: data.record.event.channel,
+        };
+      } catch (error) {
+        if (!options.signal.aborted && denied(error)) revoke();
+        throw error;
+      }
+    },
     save(instrument_ids, id = 'default') {
       // A concurrent catalog refresh can complete while mutation headers load.
       const revision = watchlists.get(id)?.revision;
@@ -840,7 +919,11 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
         throw error;
       }
     },
-    async publishedHistory(request, period, { indicators, signal: caller }) {
+    async publishedHistory(
+      request,
+      period,
+      { indicators, signal: caller, adjustment, nextStart, beforeTime },
+    ) {
       const signal = lifecycle
         ? AbortSignal.any([lifecycle.signal, caller])
         : caller;
@@ -856,11 +939,18 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
             period,
             indicators,
             http(signal).signal,
+            { adjustment, nextStart, beforeTime },
           );
           signal.throwIfAborted();
           if (published) return published;
         }
-        if (indicators) return;
+        if (
+          indicators ||
+          (adjustment && adjustment !== 'raw') ||
+          nextStart ||
+          beforeTime
+        )
+          return;
         const result = await readChartHistory(
           instrument,
           selection,

@@ -107,6 +107,15 @@ export function hasReading(
   return reading.availability === 'ready' || reading.availability === 'stale';
 }
 
+export type MarketChartCoverageDetail = {
+  closedBars: number;
+  returnedClosedBars: number;
+  historyComplete: boolean;
+  firstClosedOpenTs: string | null;
+  lastClosedEndTs: string | null;
+  returnedProvisional: boolean;
+};
+
 export type MarketHistory = {
   bars: readonly ChartBar[];
   indicators: readonly ChartIndicator[];
@@ -115,6 +124,11 @@ export type MarketHistory = {
   coverage: string;
   aggregation?: MarketPeriod;
   projected?: boolean;
+  /** Series, venue and display-policy identity of a published page. */
+  projectionKey?: string;
+  nextStart?: string | null;
+  delayTier?: 'realtime' | 'delayed' | 'replay';
+  chartCoverage?: MarketChartCoverageDetail;
 };
 
 export type MarketRequest = { id: string; cryptoMarket: CryptoMarket };
@@ -140,11 +154,36 @@ export type BrokerLineBudget = {
   rotating: number;
   reserve: number;
   total: number;
+  phase?: 'starting' | 'online' | 'reconnecting' | 'stopped';
+  discoveryComplete?: boolean;
+  confirmedOptions?: number;
+  observedOptions?: number;
+  asOf?: string;
 };
 
 export type ReplaySubscriptionBudget = BrokerLineBudget & {
   pinnedDepth: number;
   followingDepth: number;
+};
+
+export type SubscriptionCoverageProbeView = {
+  conId: number;
+  license: string;
+  lastObservedAt: string | null;
+  covered: readonly { start: string; end: string }[];
+  uncovered: readonly { start: string; end: string }[];
+  unknown: readonly { start: string; end: string }[];
+};
+
+export type ProjectedEventProbeView = {
+  asOf: string;
+  projectedThrough: string;
+  license: string;
+  epoch: string;
+  seq: string;
+  eventKind: string;
+  instrumentId: string;
+  channel: string;
 };
 
 export type WebMarketControls = {
@@ -153,11 +192,27 @@ export type WebMarketControls = {
   focus?: string | null;
   quota?: { active: number; available: number; limit: number };
   brokerBudget?: BrokerLineBudget | 'unavailable';
+  baseIndicators?: readonly { id: string; sourceKind: string }[];
   busy: boolean;
   message?: string;
   group?(id: NamedWatchlistGroup): WatchlistGroupRead;
   readGroup?(id: NamedWatchlistGroup): Promise<void>;
   groupMessage?(id: NamedWatchlistGroup): string | undefined;
+  readSubscriptionCoverage?(
+    query: { conId: number; start: string; end: string },
+    signal?: AbortSignal,
+  ): Promise<SubscriptionCoverageProbeView>;
+  readLatestProjectedEvent?(
+    query: {
+      source: string;
+      product: string;
+      channel: string;
+      instrumentId: string;
+      epoch: string;
+      seq: string;
+    },
+    signal?: AbortSignal,
+  ): Promise<ProjectedEventProbeView>;
   save(instrumentIds: readonly string[], group?: WatchlistGroup): Promise<void>;
   setFocus(instrumentId: string | null): Promise<void>;
   refresh(): void;
@@ -194,6 +249,12 @@ export interface MarketDataAdapter {
   publishedHistory?(
     request: MarketRequest,
     period: MarketPeriod,
-    options: { indicators: ChartStudyRequest; signal: AbortSignal },
+    options: {
+      indicators: ChartStudyRequest;
+      signal: AbortSignal;
+      adjustment?: string;
+      nextStart?: string;
+      beforeTime?: string;
+    },
   ): Promise<MarketHistory | undefined>;
 }

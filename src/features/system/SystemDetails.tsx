@@ -1,6 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { statusOptions } from '../../api';
+import {
+  readMarketStatusDetail,
+  readSystemReadiness,
+} from '../../api/systemProbesWeb';
 import {
   type DriveBackup,
   type OperationsAdapter,
@@ -15,6 +20,13 @@ import {
   OperationsReadState,
   UtcTime,
 } from '../../components/OperationsStates';
+import { SymbolBadge } from '../../components/SymbolBadge';
+
+const coverageStatusLabels = {
+  observed: '已观测',
+  legacy: '旧版记录',
+  missing: '缺失',
+} as const;
 
 export function DriveWatermark({ backup }: { backup: DriveBackup }) {
   if (backup.state === 'disabled' || backup.state === 'unavailable') {
@@ -42,9 +54,13 @@ export function DriveWatermark({ backup }: { backup: DriveBackup }) {
   const {
     observedAt,
     lastRecoverableAt,
+    lastRecoverablePoint,
+    noVerifiedPoint,
     lastFullAt,
     lastHourlyAt,
     lastDrill,
+    coverage,
+    disasterRecovery,
     ageSeconds,
     overdue,
   } = backup;
@@ -63,6 +79,20 @@ export function DriveWatermark({ backup }: { backup: DriveBackup }) {
         <dd>
           <UtcTime value={lastRecoverableAt} />
         </dd>
+        {lastRecoverablePoint && (
+          <>
+            <dt>最后可恢复点标识</dt>
+            <dd>
+              <code>{lastRecoverablePoint}</code>
+            </dd>
+          </>
+        )}
+        {noVerifiedPoint && (
+          <>
+            <dt>核验水位状态</dt>
+            <dd>尚未生成已核验恢复点（no_verified_point）</dd>
+          </>
+        )}
         <dt>恢复点年龄</dt>
         <dd>
           {ageSeconds !== null
@@ -85,8 +115,12 @@ export function DriveWatermark({ backup }: { backup: DriveBackup }) {
         <dd>
           {lastDrill ? (
             <>
-              {lastDrill.passed ? '通过' : '失败'} ·{' '}
-              <UtcTime value={lastDrill.finishedAt} />
+              {lastDrill.passed === undefined
+                ? `已隔离还原核验${lastDrill.point ? ` (${lastDrill.point})` : ''}`
+                : lastDrill.passed
+                  ? '通过'
+                  : '失败'}{' '}
+              · <UtcTime value={lastDrill.finishedAt} />
               {lastDrill.recoverableAt && (
                 <>
                   {' '}
@@ -98,6 +132,36 @@ export function DriveWatermark({ backup }: { backup: DriveBackup }) {
             '暂无记录'
           )}
         </dd>
+        {coverage && (
+          <>
+            <dt>恢复链覆盖摘要</dt>
+            <dd>
+              {coverageStatusLabels[coverage.status]} · 小时链长{' '}
+              {coverage.hourlyChainLength}
+              {coverage.currentRecoverablePoint
+                ? ` · 点位 ${coverage.currentRecoverablePoint}`
+                : ''}
+              {coverage.ageSeconds !== null
+                ? ` · 年龄 ${Math.floor(coverage.ageSeconds / 60)} 分 ${coverage.ageSeconds % 60} 秒`
+                : ''}
+              {coverage.alert ? ' · 需关注' : ' · 正常'}
+            </dd>
+          </>
+        )}
+        {disasterRecovery && (
+          <>
+            <dt>异地灾备副本</dt>
+            <dd>
+              <code>{disasterRecovery.point}</code> · 已核验记录{' '}
+              {disasterRecovery.chainRecords} 条 · 可恢复至{' '}
+              <UtcTime value={disasterRecovery.recoverableAt} /> · 核验于{' '}
+              <UtcTime value={disasterRecovery.verifiedAt} /> · 年龄{' '}
+              {Math.floor(disasterRecovery.ageSeconds / 60)} 分{' '}
+              {disasterRecovery.ageSeconds % 60} 秒
+              {disasterRecovery.alert ? ' · 超期或降级' : ' · 正常'}
+            </dd>
+          </>
+        )}
       </dl>
       {backup.alert && (
         <div role="alert" className="operations-feedback">
@@ -299,6 +363,192 @@ export function SystemDetails({
   );
 }
 
+function ReadinessBreakdownSection() {
+  const [open, setOpen] = useState(false);
+  const query = useQuery({
+    queryKey: ['system', 'web', 'readiness-probe'],
+    queryFn: ({ signal }) => readSystemReadiness(signal),
+    enabled: open,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  });
+
+  return (
+    <section
+      className="operations-card operations-section"
+      aria-labelledby="system-readiness-heading"
+    >
+      <div className="operations-inline-actions">
+        <h2 id="system-readiness-heading">就绪探针拆解</h2>
+        {open && (
+          <button
+            type="button"
+            className="refresh"
+            disabled={query.isFetching}
+            onClick={() => void query.refetch()}
+          >
+            {query.isFetching ? '刷新中…' : '刷新探针'}
+          </button>
+        )}
+        <button
+          type="button"
+          className="refresh"
+          aria-expanded={open}
+          onClick={() => setOpen((prev) => !prev)}
+        >
+          {open ? '收起就绪探针拆解' : '展开就绪探针拆解'}
+        </button>
+      </div>
+      {open && (
+        <>
+          {query.isPending ? (
+            <p role="status">正在读取 /healthz/ready 就绪检查项…</p>
+          ) : query.isError ? (
+            <OperationsReadState failed retry={() => void query.refetch()} />
+          ) : query.data ? (
+            <>
+              <p>
+                总体就绪状态：<code>{query.data.status}</code>（HTTP{' '}
+                {query.data.httpStatus}）
+              </p>
+              {query.data.checks.length > 0 ? (
+                <div className="result-table-wrap">
+                  <table aria-label="服务就绪探针分项表">
+                    <thead>
+                      <tr>
+                        <th>探针项</th>
+                        <th>结果</th>
+                        <th>级别</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {query.data.checks.map((check) => (
+                        <tr key={check.name}>
+                          <td>
+                            <code>{check.name}</code>
+                          </td>
+                          <td>{check.ok ? '就绪通过' : '未就绪'}</td>
+                          <td>{check.required ? '必需项' : '可选项'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p>当前未返回具体就绪检查子项。</p>
+              )}
+            </>
+          ) : null}
+        </>
+      )}
+    </section>
+  );
+}
+
+function MarketStalenessSection() {
+  const [open, setOpen] = useState(false);
+  const query = useQuery({
+    queryKey: ['system', 'web', 'market-status-detail'],
+    queryFn: ({ signal }) => readMarketStatusDetail(signal),
+    enabled: open,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  });
+
+  return (
+    <section
+      className="operations-card operations-section"
+      aria-labelledby="market-staleness-heading"
+    >
+      <div className="operations-inline-actions">
+        <h2 id="market-staleness-heading">逐标的时效与陈旧度明细</h2>
+        {open && (
+          <button
+            type="button"
+            className="refresh"
+            disabled={query.isFetching}
+            onClick={() => void query.refetch()}
+          >
+            {query.isFetching ? '刷新中…' : '刷新标的时效'}
+          </button>
+        )}
+        <button
+          type="button"
+          className="refresh"
+          aria-expanded={open}
+          onClick={() => setOpen((prev) => !prev)}
+        >
+          {open ? '收起逐标的时效明细' : '展开逐标的时效明细'}
+        </button>
+      </div>
+      {open && (
+        <>
+          {query.isPending ? (
+            <p role="status">正在读取逐标的行情采集时效…</p>
+          ) : query.isError ? (
+            <OperationsReadState failed retry={() => void query.refetch()} />
+          ) : query.data ? (
+            <>
+              <dl className="operations-fields">
+                <dt>采集总状态 / 数据源</dt>
+                <dd>
+                  {query.data.state} · {query.data.source ?? '暂无'}
+                </dd>
+                {query.data.max_age_seconds != null && (
+                  <>
+                    <dt>陈旧判定阈值</dt>
+                    <dd>{query.data.max_age_seconds} 秒</dd>
+                  </>
+                )}
+                <dt>最近更新时间</dt>
+                <dd>
+                  <UtcTime value={query.data.updated_at ?? null} />
+                </dd>
+              </dl>
+              {query.data.instruments.length > 0 ? (
+                <div className="result-table-wrap">
+                  <table aria-label="逐标的时效与陈旧度表">
+                    <thead>
+                      <tr>
+                        <th>标的</th>
+                        <th>陈旧状态</th>
+                        <th>当前滞后年龄</th>
+                        <th>最新 K 线时间</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {query.data.instruments.map((inst) => (
+                        <tr key={inst.instrument}>
+                          <td>
+                            <SymbolBadge instrument={inst.instrument} />
+                          </td>
+                          <td>{inst.stale ? '陈旧' : '新鲜'}</td>
+                          <td>
+                            {inst.age_seconds != null
+                              ? `${inst.age_seconds} 秒`
+                              : '未知'}
+                          </td>
+                          <td>
+                            <UtcTime value={inst.last_bar_at ?? null} />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p>当前暂无逐标的采集跟踪记录。</p>
+              )}
+            </>
+          ) : null}
+        </>
+      )}
+    </section>
+  );
+}
+
 export function WebSystemDetails() {
   // The overview owns polling even when the details finish loading later.
   const system = useQuery({ ...statusOptions(), enabled: false });
@@ -329,6 +579,8 @@ export function WebSystemDetails() {
           ],
         }}
       />
+      <ReadinessBreakdownSection />
+      <MarketStalenessSection />
       <section
         className="operations-card operations-section"
         aria-labelledby="system-email"
@@ -352,6 +604,14 @@ export function WebSystemDetails() {
               <dd>
                 <UtcTime value={health.last_accepted_at ?? null} />
               </dd>
+              {health.failure_since && (
+                <>
+                  <dt>连续失败始于</dt>
+                  <dd>
+                    <UtcTime value={health.failure_since} />
+                  </dd>
+                </>
+              )}
             </dl>
           </>
         ) : (

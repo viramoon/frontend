@@ -1,14 +1,22 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
-import { datasetsOptions, type Dataset, type JobStatus } from '../../api';
+import {
+  datasetsOptions,
+  WebRequestError,
+  type Dataset,
+  type JobStatus,
+} from '../../api';
+import { checkAdminSession } from '../../api/adminWeb';
 import { BacktestRunActions } from '../../components/EntityPopover';
 import { ResearchLineageView } from '../../components/ResearchLineageView';
 import { SymbolBadge } from '../../components/SymbolBadge';
 import {
+  cancelBacktestJob,
   isJobId,
   readBacktestJob,
   readBacktestPage,
+  readBacktestWorkerStatus,
   type WebJob,
 } from '../../api/backtestsWeb';
 import { parseObjectRefParams } from '../../domain/research/lineage';
@@ -38,6 +46,7 @@ const failures: Record<string, string> = {
   execution_audit_failed: '成交审计失败。结果未发布。',
   worker_lost_twice: '执行进程重复中断，已停止自动重试。',
   job_timeout: '作业超过执行时限。',
+  job_cancelled: '作业已取消。',
 };
 
 const active = (job: WebJob | undefined) =>
@@ -51,6 +60,191 @@ function QueryFailure({ retry }: { retry: () => void }) {
         重新读取
       </button>
     </div>
+  );
+}
+
+function BacktestWorkerStatusSection() {
+  const [open, setOpen] = useState(false);
+  const [bearerInput, setBearerInput] = useState('');
+  const [submittedBearer, setSubmittedBearer] = useState('');
+  const session = useAdminSession();
+
+  const needCapCheck =
+    open &&
+    !submittedBearer &&
+    !session?.signOut &&
+    session?.products === undefined;
+
+  const capQuery = useQuery({
+    queryKey: ['u4', 'web', 'backtest-worker-capabilities'],
+    queryFn: ({ signal }) => checkAdminSession(signal),
+    enabled: needCapCheck,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  });
+
+  const resolvedProducts = session
+    ? session.products
+    : capQuery.isError
+      ? undefined
+      : capQuery.data;
+  const hasAdmin = Boolean(
+    !session?.signOut &&
+      !session?.offline &&
+      !session?.failed &&
+      resolvedProducts &&
+      resolvedProducts.length > 0,
+  );
+  const canQuery =
+    open &&
+    !session?.signOut &&
+    !session?.offline &&
+    (hasAdmin || Boolean(submittedBearer));
+
+  const statusQuery = useQuery({
+    queryKey: [
+      'u4',
+      'web',
+      'backtest-worker-status',
+      hasAdmin ? 'session' : submittedBearer ? 'bearer' : 'none',
+    ],
+    queryFn: ({ signal }) =>
+      readBacktestWorkerStatus({
+        bearerToken: hasAdmin ? undefined : submittedBearer,
+        signal,
+      }),
+    enabled: canQuery,
+    staleTime: 5_000,
+    gcTime: 0,
+    retry: false,
+  });
+
+  const data = statusQuery.data;
+
+  return (
+    <section
+      className="backtest-panel lineage-shell"
+      aria-label="回测队列与租约态势"
+    >
+      <div className="lineage-header">
+        <div>
+          <h3>回测队列与租约态势</h3>
+          <p className="job-note">
+            管理员只读队列计数与租约健康（计数不代表工作进程心跳存活；running =
+            leased_running + unleased_running）。
+          </p>
+        </div>
+        <div className="backtest-actions">
+          {canQuery && (
+            <button
+              type="button"
+              className="quiet-button"
+              disabled={statusQuery.isFetching}
+              onClick={() => void statusQuery.refetch()}
+            >
+              {statusQuery.isFetching ? '刷新中…' : '刷新态势'}
+            </button>
+          )}
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => {
+              setOpen(!open);
+              setBearerInput('');
+              setSubmittedBearer('');
+            }}
+          >
+            {open ? '收起队列态势' : '展开队列态势'}
+          </button>
+        </div>
+      </div>
+
+      {open && (
+        <div className="research-stack">
+          {session?.signOut || session?.offline ? (
+            <p role="status">当前无法读取队列，请联网并核实会话。</p>
+          ) : needCapCheck && capQuery.isPending ? (
+            <p role="status">正在核对管理员会话权限…</p>
+          ) : !hasAdmin && !submittedBearer ? (
+            <form
+              className="research-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (bearerInput.trim()) {
+                  setSubmittedBearer(bearerInput.trim());
+                  setBearerInput('');
+                }
+              }}
+            >
+              <p className="job-note">
+                当前未检测到管理员会话，可通过会话胶囊登录或输入管理员令牌按需查询队列态势：
+              </p>
+              <label>
+                管理员访问令牌
+                <input
+                  type="password"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={bearerInput}
+                  onChange={(event) =>
+                    setBearerInput(event.currentTarget.value)
+                  }
+                />
+              </label>
+              <div className="backtest-actions">
+                <button type="submit" disabled={!bearerInput.trim()}>
+                  读取队列态势
+                </button>
+              </div>
+            </form>
+          ) : statusQuery.isPending ? (
+            <p role="status">正在读取回测队列态势…</p>
+          ) : statusQuery.isError ? (
+            <div className="job-message" role="alert">
+              <p>
+                队列态势读取失败：
+                {statusQuery.error instanceof Error
+                  ? statusQuery.error.message
+                  : '服务暂不可用'}
+              </p>
+              <div className="backtest-actions">
+                <button
+                  type="button"
+                  onClick={() => void statusQuery.refetch()}
+                >
+                  重试
+                </button>
+                {submittedBearer && (
+                  <button type="button" onClick={() => setSubmittedBearer('')}>
+                    重填令牌
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : data ? (
+            <>
+              <div className="lineage-toolbar">
+                <span className="status-pill">
+                  队列状态：{data.queue_present ? '已初始化' : '未初始化'}
+                </span>
+                <span>排队中：{data.queued}</span>
+                <span>运行中：{data.running}</span>
+                <span>有效租约运行：{data.leased_running}</span>
+                <span>无租约/过期运行：{data.unleased_running}</span>
+                <span>观测时间：{data.as_of}</span>
+              </div>
+              {data.unleased_running > 0 && (
+                <p role="alert" className="job-message">
+                  孤儿无租约作业告警：当前有 {data.unleased_running}{' '}
+                  个运行中作业缺少有效租约或租约已过期（恢复可能仍受锁围栏保护）。
+                </p>
+              )}
+            </>
+          ) : null}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -153,6 +347,7 @@ export function Backtests() {
         </p>
       )}
       <BacktestLineageSection />
+      <BacktestWorkerStatusSection />
       <div className="backtest-columns">
         <section className="backtest-panel" aria-labelledby="new-backtest">
           <h2 id="new-backtest">新建作业</h2>
@@ -251,7 +446,7 @@ export function Backtests() {
           {detail.isError && (
             <QueryFailure retry={() => void detail.refetch()} />
           )}
-          {detail.data && <JobDetail job={detail.data} />}
+          {!detail.isError && detail.data && <JobDetail job={detail.data} />}
         </section>
       )}
     </section>
@@ -481,6 +676,160 @@ function BacktestForm({
   );
 }
 
+function CancelJobControl({ job }: { job: WebJob }) {
+  const queryClient = useQueryClient();
+  const session = useAdminSession();
+  const [confirming, setConfirming] = useState(false);
+  const [bearer, setBearer] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [timeoutPending, setTimeoutPending] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
+  const [notice, setNotice] = useState('');
+
+  const hasSubmissionSession = Boolean(
+    !session?.signOut && session?.products?.includes('backtest_submission'),
+  );
+
+  async function refreshJob() {
+    await queryClient.invalidateQueries({ queryKey: ['backtests-web'] });
+  }
+
+  async function handleConfirmCancel() {
+    if (busy) return;
+    const token = bearer.trim();
+    if (!hasSubmissionSession && !token) {
+      setErrorMessage(
+        '当前未开启具备回测提交权限（backtest_submission）的管理员会话，请先登录会话胶囊或填写回测提交令牌。',
+      );
+      return;
+    }
+    setBusy(true);
+    setErrorMessage('');
+    setNotice('');
+    setTimeoutPending(false);
+    try {
+      await cancelBacktestJob(job.id, {
+        bearerToken: hasSubmissionSession ? undefined : token,
+      });
+      setBearer('');
+      setConfirming(false);
+      // Refresh the public view with its own anonymous read.
+      setNotice(`已取消作业 #${job.id}。`);
+      await refreshJob();
+    } catch (error) {
+      if (error instanceof WebRequestError && error.status === 504) {
+        setTimeoutPending(true);
+        setErrorMessage(
+          `取消请求网关超时（504）：结果未知，请先点击「回读核实作业状态」查询 GET /api/v1/backtests/${job.id} 确认是否已取消，切勿盲目重复提交。`,
+        );
+      } else {
+        setErrorMessage(
+          error instanceof Error
+            ? `取消失败：${error.message}`
+            : '取消请求未能完成，请稍后核实作业状态。',
+        );
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!active(job)) {
+    return notice ? (
+      <p role="status" className="job-note">
+        {notice}
+      </p>
+    ) : null;
+  }
+
+  return (
+    <div className="research-stack">
+      {!confirming ? (
+        <div className="backtest-actions">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setConfirming(true);
+              setErrorMessage('');
+            }}
+          >
+            取消作业
+          </button>
+        </div>
+      ) : (
+        <div
+          className="backtest-panel"
+          role="region"
+          aria-label={`确认取消作业 #${job.id}`}
+        >
+          <p className="job-note">
+            确认后先核对作业 #{job.id}{' '}
+            的状态。只有仍在排队或运行中的作业才会提交一次取消请求。
+          </p>
+          {!hasSubmissionSession && (
+            <label>
+              回测提交令牌
+              <input
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                disabled={busy}
+                value={bearer}
+                onChange={(event) => setBearer(event.currentTarget.value)}
+              />
+            </label>
+          )}
+          <div className="backtest-actions">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void handleConfirmCancel()}
+            >
+              {busy ? '正在取消…' : `确认取消作业 #${job.id}`}
+            </button>
+            <button
+              type="button"
+              className="quiet-button"
+              disabled={busy}
+              onClick={() => {
+                setConfirming(false);
+                setErrorMessage('');
+                setTimeoutPending(false);
+              }}
+            >
+              放弃返回
+            </button>
+            {timeoutPending && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setTimeoutPending(false);
+                  setErrorMessage('');
+                  void refreshJob();
+                }}
+              >
+                回读核实作业状态
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+      {errorMessage && (
+        <p role="alert" className="job-message">
+          {errorMessage}
+        </p>
+      )}
+      {notice && (
+        <p role="status" className="job-note">
+          {notice}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function JobDetail({ job }: { job: WebJob }) {
   const instrument =
     'instrument' in job.request ? job.request.instrument : undefined;
@@ -488,7 +837,7 @@ function JobDetail({ job }: { job: WebJob }) {
     <>
       <div className="job-detail-status">
         <span className={`job-status ${job.status}`}>
-          {statuses[job.status]}
+          {job.error === 'job_cancelled' ? '已取消' : statuses[job.status]}
         </span>
         <span>
           {instrument ? <SymbolBadge instrument={instrument} /> : '策略包'} ·{' '}
@@ -501,6 +850,7 @@ function JobDetail({ job }: { job: WebJob }) {
         isHistoricalJob
         titleHint={`历史回测作业 #${job.id}${instrument ? ` (${instrument})` : ''} 复盘`}
       />
+      <CancelJobControl key={job.id} job={job} />
       {active(job) && <p role="status">页面会自动更新此作业的状态。</p>}
       {(job.status === 'failed' || job.status === 'timed_out') && (
         <p role="alert" className="job-message">

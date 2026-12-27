@@ -39,6 +39,7 @@ function RuleCard({
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
     const cooldown = fields.get('cooldown');
+    const reminder = fields.get('reminder');
     void run(
       () =>
         adapter.saveRule(rule.id, rule.revision, {
@@ -46,6 +47,8 @@ function RuleCard({
           emailEnabled: fields.has('email'),
           minOccurrences: Number(fields.get('occurrences')),
           cooldownSeconds: cooldown === '' ? null : Number(cooldown),
+          reminderSeconds:
+            reminder === '' || reminder === null ? null : Number(reminder),
         }),
       '规则已保存。',
     );
@@ -106,6 +109,17 @@ function RuleCard({
               step={1}
             />
           </label>
+          <label>
+            重复提醒间隔（秒）
+            <input
+              type="number"
+              name="reminder"
+              defaultValue={rule.reminderSeconds ?? ''}
+              min={0}
+              max={2_147_483_647}
+              step={1}
+            />
+          </label>
           <button type="submit" className="refresh">
             保存规则
           </button>
@@ -116,7 +130,12 @@ function RuleCard({
           <dl className="operations-fields">
             <dt>静默状态</dt>
             <dd>
-              <SilenceStatus until={rule.silencedUntil} />
+              <SilenceStatus
+                until={rule.silencedUntil}
+                audit={rule.silenceAudit}
+                targetId={rule.id}
+                loadAudit={adapter.readRuleSilence}
+              />
             </dd>
           </dl>
           <ManualSilence

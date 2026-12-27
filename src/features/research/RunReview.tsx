@@ -23,6 +23,8 @@ import { runReviewQuery } from './runReviewQuery';
 import './run-review.css';
 
 const rows = [
+  { key: 'cagr', label: 'CAGR（%）' },
+  { key: 'volatility', label: '年化波动率（%）' },
   { key: 'sharpe', label: 'Sharpe' },
   { key: 'maxDrawdown', label: '最大回撤（%）' },
   { key: 'turnover', label: '换手（%）' },

@@ -1,17 +1,67 @@
-import type { FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import {
   OperationError,
   type ManualSilenceActions,
+  type SilenceAuditView,
 } from '../../domain/operations';
 import { UtcTime, type useOperation } from '../../components/OperationsStates';
 
-export function SilenceStatus({ until }: { until: string | null }) {
-  return until ? (
+export function SilenceStatus({
+  until,
+  audit,
+  targetId,
+  loadAudit,
+}: {
+  until: string | null;
+  audit?: SilenceAuditView | null;
+  targetId?: string;
+  loadAudit?: (id: string) => Promise<SilenceAuditView | null>;
+}) {
+  const [fetched, setFetched] = useState<{
+    until: string;
+    audit: SilenceAuditView | null;
+  } | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  if (!until) return '未静默';
+  const effectiveAudit =
+    audit ?? (fetched?.until === until ? fetched.audit : null);
+
+  return (
     <>
       静默至 <UtcTime value={until} />
+      {effectiveAudit ? (
+        <span>
+          {' '}
+          · 原因：{effectiveAudit.reason}（由 {effectiveAudit.startedBy} 于{' '}
+          <UtcTime value={effectiveAudit.startedAt} /> 设置）
+        </span>
+      ) : (
+        targetId &&
+        loadAudit && (
+          <>
+            {' '}
+            <button
+              type="button"
+              className="refresh"
+              disabled={loading}
+              onClick={() => {
+                setLoading(true);
+                setFailed(false);
+                void loadAudit(targetId)
+                  .then((res) => setFetched({ until, audit: res }))
+                  .catch(() => setFailed(true))
+                  .finally(() => setLoading(false));
+              }}
+            >
+              {loading ? '正在读取审计…' : '查看静默审计'}
+            </button>
+            {failed && <span role="alert"> 静默审计读取失败</span>}
+          </>
+        )
+      )}
     </>
-  ) : (
-    '未静默'
   );
 }
 

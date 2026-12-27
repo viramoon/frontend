@@ -55,12 +55,31 @@ function Holdings({
   replay?: boolean;
 }) {
   const paper = a.reconciliation;
+  const [showGreeks, setShowGreeks] = useState(false);
+  const hasGreeks = a.positions.some(
+    (p) =>
+      p.delta != null ||
+      p.gamma != null ||
+      p.theta != null ||
+      p.vega != null ||
+      p.rho != null,
+  );
   return (
     <section className="ac-panel" aria-label="持仓与对账">
       <div className="ac-row">
         <h3>
           持仓与对账 <small>{a.positions.length} 个仓位</small>
         </h3>
+        {hasGreeks && (
+          <button
+            type="button"
+            className="ac-link"
+            aria-expanded={showGreeks}
+            onClick={() => setShowGreeks((prev) => !prev)}
+          >
+            {showGreeks ? '收起持仓 Greeks' : '展开持仓 Greeks'}
+          </button>
+        )}
         {paper && (
           <button
             type="button"
@@ -107,6 +126,9 @@ function Holdings({
                   '市值',
                   '权重',
                   '未实现',
+                  ...(showGreeks
+                    ? ['Delta', 'Gamma', 'Theta', 'Vega', 'Rho']
+                    : []),
                 ].map((v) => (
                   <th key={v} scope="col">
                     {v}
@@ -158,6 +180,25 @@ function Holdings({
                   <td>
                     <Amount value={p.unrealized} exact tone />
                   </td>
+                  {showGreeks && (
+                    <>
+                      <td>
+                        <Amount value={p.delta} exact />
+                      </td>
+                      <td>
+                        <Amount value={p.gamma} exact />
+                      </td>
+                      <td>
+                        <Amount value={p.theta} exact />
+                      </td>
+                      <td>
+                        <Amount value={p.vega} exact />
+                      </td>
+                      <td>
+                        <Amount value={p.rho} exact />
+                      </td>
+                    </>
+                  )}
                 </tr>
               ))}
             </tbody>

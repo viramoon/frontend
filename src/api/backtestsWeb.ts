@@ -1,6 +1,18 @@
-import { privateOptions } from './adminWeb';
-import { byKey, detail, list, submit } from './generated/sdk.gen';
-import type { Job, SubmitRequest } from './generated/types.gen';
+import {
+  adminMutationHeaders,
+  adminWriteSignal,
+  privateOptions,
+} from './adminWeb';
+import {
+  byKey,
+  cancel,
+  detail,
+  list,
+  submit,
+  workerStatus,
+} from './generated/sdk.gen';
+import type { Job, SubmitRequest, WorkerStatus } from './generated/types.gen';
+import { bearerAuth } from './index';
 
 export type WebJob = Omit<Job, 'id'> & { id: string };
 type WebPage = { items: WebJob[]; next_cursor?: string | null };
@@ -102,4 +114,58 @@ export async function lookupBacktest(key: string, auth?: Auth) {
     signal: AbortSignal.timeout(10_000),
   });
   return acceptedJob(data);
+}
+
+export async function readBacktestWorkerStatus(options?: {
+  bearerToken?: string;
+  signal?: AbortSignal;
+}): Promise<WorkerStatus> {
+  const token = options?.bearerToken?.trim();
+  const { data } = await workerStatus({
+    ...privateOptions,
+    ...(token ? { credentials: 'omit' as const, auth: bearerAuth(token) } : {}),
+    signal: options?.signal ?? AbortSignal.timeout(10_000),
+  });
+  return data;
+}
+
+export async function cancelBacktestJob(
+  id: string,
+  options?: { bearerToken?: string; signal?: AbortSignal },
+): Promise<WebJob> {
+  if (!isJobId(id)) throw new Error('Invalid web job ID');
+  const token = options?.bearerToken?.trim();
+  const signal = AbortSignal.any([
+    adminWriteSignal(),
+    AbortSignal.timeout(10_000),
+    ...(options?.signal ? [options.signal] : []),
+  ]);
+  const headers = token
+    ? undefined
+    : await adminMutationHeaders('backtest_submission', signal);
+  const target = {
+    ...http,
+    ...(token ? { credentials: 'omit' as const, auth: bearerAuth(token) } : {}),
+    path: { id: id as unknown as number },
+    signal,
+  };
+  // Every explicit confirmation rechecks the same job, including after a
+  // previous cancellation timed out. A successful read can resolve the
+  // unknown outcome without another POST.
+  const current = parseJobResponse<WebJob>((await detail(target)).data);
+  signal.throwIfAborted();
+  if (current.id !== id) throw new Error('作业编号与请求不符，请刷新后核实。');
+  if (current.status === 'failed' && current.error === 'job_cancelled')
+    return current;
+  if (current.status !== 'queued' && current.status !== 'running')
+    throw new Error('作业已结束，请刷新后核实状态。');
+  const { data } = await cancel({ ...target, headers });
+  const updated = parseJobResponse<WebJob>(data);
+  if (
+    updated.id !== id ||
+    updated.status !== 'failed' ||
+    updated.error !== 'job_cancelled'
+  )
+    throw new Error('无法确认取消结果，请回读核实作业状态。');
+  return updated;
 }

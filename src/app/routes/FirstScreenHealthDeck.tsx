@@ -9,6 +9,7 @@ import {
 } from '../../components/OperationsStates';
 import { OperationError } from '../../domain/operations';
 import {
+  financeCircuitSummary,
   StatusTimestamp,
   SystemServicesSection,
 } from '../../features/dashboard/Dashboard';
@@ -235,7 +236,7 @@ export function FirstScreenHealthDeck({
     statusData &&
       statusData.database.ok &&
       statusData.finance.ok &&
-      statusData.finance.circuit === 'closed' &&
+      financeCircuitSummary(statusData.finance).allClosed &&
       statusData.market.fresh &&
       statusData.market.stale_count === 0,
   );
