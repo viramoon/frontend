@@ -464,6 +464,15 @@ function contentRule(path, bytes, digest, hasHistoricalProvenance) {
   }
 }
 
+export function checkPrText(...fields) {
+  for (const text of fields) {
+    const rule = contentRule('pr.md', Buffer.from(text));
+    if (rule || text.split(/\r?\n/).some((line) => isMarketExport(line))) {
+      throw new Error('data-guard: restricted PR metadata');
+    }
+  }
+}
+
 function isGeneratedContractPath(path) {
   return (
     path === 'openapi/web.openapi.json' || path.startsWith('src/api/generated/')
@@ -595,9 +604,11 @@ async function check(args) {
   }
 }
 
-try {
-  await check(process.argv.slice(2));
-} catch (error) {
-  writeSync(2, `data-guard: ${error.message}\n`);
-  process.exitCode = 2;
+if (import.meta.main !== false) {
+  try {
+    await check(process.argv.slice(2));
+  } catch (error) {
+    writeSync(2, `data-guard: ${error.message}\n`);
+    process.exitCode = 2;
+  }
 }

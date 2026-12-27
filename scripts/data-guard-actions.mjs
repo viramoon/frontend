@@ -1,5 +1,5 @@
+import { createRequire } from 'node:module';
 import { posix } from 'node:path';
-import { load } from 'js-yaml';
 
 const workflow = /^\.github\/workflows\/[^/]+\.ya?ml$/;
 const action = /(?:^|\/)action\.ya?ml$/;
@@ -15,6 +15,8 @@ function isMapping(value) {
 }
 
 export function actionReferences(path, content) {
+  // PR text checks run before the project dependencies are installed.
+  const { load } = createRequire(import.meta.url)('js-yaml');
   const document = load(content, { maxDepth: 64 });
   if (!isMapping(document)) throw new Error('Expected a YAML mapping');
   if (workflow.test(path)) {
