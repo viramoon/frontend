@@ -25,13 +25,13 @@ function CurrentAddress() {
   return <output aria-label="当前地址">{pathname + search}</output>;
 }
 
-function mount(path: string, fixture = false) {
+function mount(path: string, fixture = false, marketReplay = true) {
   const operations = fixture ? createOperationsFixture() : undefined;
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
-        <AppRoutes operations={operations} marketReplay />
+        <AppRoutes operations={operations} marketReplay={marketReplay} />
         <CurrentAddress />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -83,38 +83,52 @@ describe('终端路由', () => {
     const nav = within(screen.getByRole('navigation', { name: '主导航' }));
     expect(
       nav.getAllByRole('button').map((group) => group.textContent),
-    ).toEqual(['行情交易', '量化研究', '系统运维']);
+    ).toEqual([
+      '态势与看盘',
+      '期权与组合风控',
+      '量化研究与回测',
+      '数据链路与运维',
+    ]);
     for (const [name, paths] of [
       [
-        '行情交易',
+        '态势与看盘',
         [
           '/dashboard',
           '/trading',
           '/workspace',
-          '/portfolio',
-          '/options/flow',
-          '/options/exposure',
-          '/portfolio/risk',
+          '/market/radar',
+          '/market/coverage',
         ],
       ],
       [
-        '量化研究',
+        '期权与组合风控',
+        [
+          '/options/flow',
+          '/options/exposure',
+          '/portfolio',
+          '/portfolio/risk',
+          '/options/heatmap',
+          '/options/interest',
+        ],
+      ],
+      [
+        '量化研究与回测',
         [
           '/strategies',
           '/factors',
           '/backtests',
-          '/review-journal',
           '/research-library',
+          '/review-journal',
         ],
       ],
       [
-        '系统运维',
+        '数据链路与运维',
         [
+          '/system',
           '/alerts',
           '/calendar',
           '/settings/integrations',
           '/settings/notifications',
-          '/system',
           '/blog',
         ],
       ],
@@ -137,12 +151,12 @@ describe('终端路由', () => {
   });
 
   it.each([
-    ['/options/flow', '期权流水', '行情交易', /^观察与核验记录$/, false],
-    ['/options/exposure', '期权敞口', '行情交易', /^GEX 分布$/, false],
-    ['/factors', '因子', '量化研究', /合成因子目录和评价报告/, false],
-    ['/settings/integrations', '接口设置', '系统运维', /合成演示/, true],
-    ['/alerts', '事件', '系统运维', /合成演示/, true],
-    ['/settings/notifications', '通知设置', '系统运维', /合成演示/, true],
+    ['/options/flow', '期权流水', '期权与组合风控', /^观察与核验记录$/, false],
+    ['/options/exposure', '期权敞口', '期权与组合风控', /^GEX 分布$/, false],
+    ['/factors', '因子', '量化研究与回测', /合成因子目录和评价报告/, false],
+    ['/settings/integrations', '接口设置', '数据链路与运维', /合成演示/, true],
+    ['/alerts', '事件', '数据链路与运维', /合成演示/, true],
+    ['/settings/notifications', '通知设置', '数据链路与运维', /合成演示/, true],
   ])(
     'opens %s with Tab and Enter and renders the destination content',
     async (path, label, groupName, expectedContent, operationsFixture) => {
@@ -152,9 +166,12 @@ describe('终端路由', () => {
       mount('/unmatched-start', operationsFixture);
 
       const nav = within(screen.getByRole('navigation', { name: '主导航' }));
-      const groups = ['行情交易', '量化研究', '系统运维'].map((name) =>
-        nav.getByRole('button', { name }),
-      );
+      const groups = [
+        '态势与看盘',
+        '期权与组合风控',
+        '量化研究与回测',
+        '数据链路与运维',
+      ].map((name) => nav.getByRole('button', { name }));
       const group = nav.getByRole('button', { name: groupName });
       expect(group).toHaveAttribute('aria-expanded', 'false');
       expect(nav.queryByRole('link', { name: label })).not.toBeInTheDocument();
@@ -193,15 +210,17 @@ describe('终端路由', () => {
     },
   );
 
-  it('carries both replay flags across navigation groups and the home link', async () => {
+  it('carries every replay flag across navigation groups and the home link', async () => {
     const http = mockEmptyBlog();
     const user = userEvent.setup();
-    mount('/unmatched-start?market=replay&research=replay&unrelated=value');
+    mount(
+      '/unmatched-start?market=replay&research=replay&portfolio=replay&unrelated=value',
+    );
 
     for (const [group, name, path] of [
-      ['量化研究', '策略', '/strategies'],
-      ['行情交易', '期权敞口', '/options/exposure'],
-      ['系统运维', '博客', '/blog'],
+      ['量化研究与回测', '策略', '/strategies'],
+      ['期权与组合风控', '期权敞口', '/options/exposure'],
+      ['数据链路与运维', '博客', '/blog'],
     ]) {
       const nav = await openNavigationGroup(user, group);
       await user.click(nav.getByRole('link', { name }));
@@ -213,12 +232,13 @@ describe('终端路由', () => {
       expect(Object.fromEntries(address.searchParams)).toEqual({
         market: 'replay',
         research: 'replay',
+        portfolio: 'replay',
       });
     }
     const home = screen.getByRole('link', { name: 'Fertile 工作台首页' });
     expect(home).toHaveAttribute(
       'href',
-      '/dashboard?market=replay&research=replay',
+      '/dashboard?market=replay&research=replay&portfolio=replay',
     );
     expect(await screen.findByText('暂无文章')).toBeVisible();
     expect(http).toHaveBeenCalledOnce();
@@ -226,7 +246,7 @@ describe('终端路由', () => {
 
   it('applies a visible outline to a focused masthead link', async () => {
     mount('/unmatched-start');
-    const nav = await openNavigationGroup(userEvent.setup(), '行情交易');
+    const nav = await openNavigationGroup(userEvent.setup(), '态势与看盘');
     const link = nav.getByRole('link', { name: '仪表盘' });
 
     link.focus();
@@ -253,8 +273,8 @@ describe('终端路由', () => {
         window
           .getComputedStyle(document.documentElement)
           .getPropertyValue('--focus-ring'),
-      ).toBe('#f4d5ed');
-      expect(style.outlineColor).toBe('var(--accent)');
+      ).toBe('#a8e4f2');
+      expect(style.outlineColor).toBe('var(--focus-ring)');
       expect(style.outlineOffset).toBe('-4px');
     } finally {
       stylesheet.remove();
@@ -366,5 +386,222 @@ describe('终端路由', () => {
         ([request]) => new URL(request.url).pathname === '/api/v1/backtests/71',
       ),
     ).toBe(true);
+  });
+
+  it('exposes the L3 page sub-workbenches that previously lived only in query parameters', async () => {
+    vi.stubGlobal('fetch', async () => Response.json({}, { status: 503 }));
+    const { unmount } = mount('/strategies');
+    let bar = within(
+      await screen.findByRole('navigation', { name: '页内子工作台' }),
+    );
+    expect(bar.getByText('量化研究与回测')).toBeVisible();
+    expect(bar.getByRole('link', { name: '日线策略编译' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    // Synthetic research cannot open the private libraries; say why instead
+    // of offering a link that would only fail.
+    expect(
+      bar.queryByRole('link', { name: '分布式研究计划' }),
+    ).not.toBeInTheDocument();
+    expect(bar.queryByRole('link', { name: 'Paper 分钟策略库' })).toBeNull();
+    expect(bar.getAllByText('合成回放不提供 · 需实时管理员会话')).toHaveLength(
+      2,
+    );
+    expect(
+      within(screen.getByRole('main')).queryByRole('button', {
+        name: /交易|下单|回测|预览/,
+      }),
+    ).toBeNull();
+    unmount();
+
+    mount('/factors?view=screener');
+    bar = within(screen.getByRole('navigation', { name: '页内子工作台' }));
+    expect(
+      bar.getByRole('link', { name: '横截面综合筛选排行' }),
+    ).toHaveAttribute('aria-current', 'page');
+    expect(
+      bar.getByRole('link', { name: '因子定义与审核评估' }),
+    ).toHaveAttribute('href', '/factors');
+    cleanup();
+
+    mount('/portfolio?portfolio=replay');
+    bar = within(screen.getByRole('navigation', { name: '页内子工作台' }));
+    expect(bar.getByRole('link', { name: '账户总览与账本' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(
+      bar.getByRole('link', { name: '子账户分配与委托管控' }),
+    ).toHaveAttribute('href', '/portfolio?portfolio=replay&view=subaccounts');
+    cleanup();
+
+    mount('/portfolio/risk?view=preorder&account=DU-SYN');
+    bar = within(screen.getByRole('navigation', { name: '页内子工作台' }));
+    expect(
+      bar.getByRole('link', { name: '父子双层事前风控审计' }),
+    ).toHaveAttribute('aria-current', 'page');
+    expect(bar.getByRole('link', { name: '希腊值敞口与回撤' })).toHaveAttribute(
+      'href',
+      '/portfolio/risk?account=DU-SYN',
+    );
+    cleanup();
+
+    mount('/backtests?run=7');
+    bar = within(screen.getByRole('navigation', { name: '页内子工作台' }));
+    expect(bar.getByRole('link', { name: '配置策略回测' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    cleanup();
+
+    mount('/system');
+    expect(
+      screen.queryByRole('navigation', { name: '页内子工作台' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it.each(['', '&view=preorder'])(
+    'keeps portfolio replay out of live risk and order controls (%s)',
+    async (view) => {
+      const requests: string[] = [];
+      vi.stubGlobal('fetch', async (request: Request) => {
+        const path = new URL(request.url).pathname;
+        requests.push(path);
+        if (path === '/api/v1/me/capabilities')
+          return Response.json({
+            subject: 'admin',
+            products: ['portfolio'],
+            csrf_token: 'synthetic',
+          });
+        return Response.json({}, { status: 503 });
+      });
+      mount(
+        '/portfolio/risk?portfolio=replay&account=DEMO' + view,
+        false,
+        false,
+      );
+      const main = within(screen.getByRole('main'));
+      expect(await main.findByText(/组合风险暂不提供合成回放/)).toBeVisible();
+      expect(main.getByRole('link', { name: '返回合成账户' })).toHaveAttribute(
+        'href',
+        '/portfolio?portfolio=replay&view=accounts',
+      );
+      expect(
+        main.getByRole('link', { name: '退出回放并查看正式组合风险' }),
+      ).toHaveAttribute('href', '/portfolio/risk');
+      const tabs = within(
+        main.getByRole('navigation', { name: '页内子工作台' }),
+      );
+      expect(tabs.queryAllByRole('link')).toHaveLength(0);
+      expect(tabs.getAllByText('需要正式账户')).toHaveLength(2);
+      expect(
+        main.queryByRole('button', { name: /停单|停止新增委托/ }),
+      ).toBeNull();
+      expect(requests).toEqual([]);
+    },
+  );
+
+  it('switches the risk sub-workbench from the L3 bar without reloading', async () => {
+    vi.stubGlobal('fetch', async () => Response.json({}, { status: 503 }));
+    const user = userEvent.setup();
+    mount('/portfolio/risk');
+    const bar = within(
+      screen.getByRole('navigation', { name: '页内子工作台' }),
+    );
+    await user.click(bar.getByRole('link', { name: '父子双层事前风控审计' }));
+    expect(screen.getByLabelText('当前地址')).toHaveTextContent(
+      '/portfolio/risk?view=preorder',
+    );
+    expect(
+      bar.getByRole('link', { name: '父子双层事前风控审计' }),
+    ).toHaveAttribute('aria-current', 'page');
+    expect(
+      bar.getByRole('link', { name: '希腊值敞口与回撤' }),
+    ).not.toHaveAttribute('aria-current');
+  });
+
+  it('keeps the session capsule passive in replay and never reads capabilities on its own', async () => {
+    const requested: string[] = [];
+    vi.stubGlobal('fetch', async (request: Request) => {
+      requested.push(new URL(request.url).pathname);
+      return Response.json({}, { status: 503 });
+    });
+    const user = userEvent.setup();
+    mount('/dashboard?market=replay');
+    const capsule = screen.getByRole('button', { name: /^会话与权限 · / });
+    expect(capsule).toHaveAttribute('aria-expanded', 'false');
+    const stored = localStorage.length + sessionStorage.length;
+    await user.click(capsule);
+    const panel = within(screen.getByRole('group', { name: '会话与权限详情' }));
+    expect(panel.getByText(/合成回放预览/)).toBeVisible();
+    expect(panel.getByLabelText('管理员令牌')).toHaveAttribute(
+      'type',
+      'password',
+    );
+    await user.keyboard('{Escape}');
+    expect(capsule).toHaveAttribute('aria-expanded', 'false');
+    expect(capsule).toHaveFocus();
+    expect(requested).not.toContain('/api/v1/me/capabilities');
+    expect([...new Set(requested)].sort()).toEqual([
+      '/api/v1/backtests/sample',
+      '/api/v1/system/status',
+    ]);
+    // The capsule never writes the session or its grants to Web Storage.
+    expect(localStorage.length + sessionStorage.length).toBe(stored);
+  });
+
+  it('signs out of the admin session from the global capsule on a page without its own controls', async () => {
+    let admin = true;
+    const deletes: Request[] = [];
+    vi.stubGlobal('fetch', async (request: Request) => {
+      const url = new URL(request.url);
+      expect(url.origin).toBe(location.origin);
+      switch (url.pathname) {
+        case '/api/v1/blog/posts':
+          return Response.json({ items: [], next_offset: null });
+        case '/api/v1/me/capabilities':
+          return Response.json(
+            admin
+              ? {
+                  subject: 'admin',
+                  products: ['system', 'notifications'],
+                  csrf_token: 'synthetic',
+                }
+              : { subject: 'anonymous', products: [] },
+          );
+        case '/api/v1/admin/session':
+          expect(request.method).toBe('DELETE');
+          expect(request.headers.get('X-CSRF-Token')).toBe('synthetic');
+          deletes.push(request);
+          admin = false;
+          return new Response(null, { status: 204 });
+        default:
+          throw new Error(`Unexpected request ${url.pathname}`);
+      }
+    });
+    const user = userEvent.setup();
+    mount('/blog', false, false);
+    expect(await screen.findByText('暂无文章')).toBeVisible();
+    await user.click(
+      screen.getByRole('button', { name: '会话与权限 · 会话未核对' }),
+    );
+    const panel = within(screen.getByRole('group', { name: '会话与权限详情' }));
+    const grants = within(
+      await panel.findByRole('list', { name: '已获准能力' }),
+    );
+    expect(
+      grants.getAllByRole('listitem').map((item) => item.textContent),
+    ).toEqual(['通知告警', '系统概览']);
+    expect(
+      screen.getByRole('button', { name: '会话与权限 · 管理员在线' }),
+    ).toBeVisible();
+    await user.click(panel.getByRole('button', { name: '安全退出管理员会话' }));
+    expect(
+      await screen.findByRole('button', { name: '会话与权限 · 已退出' }),
+    ).toBeVisible();
+    expect(deletes).toHaveLength(1);
+    expect(deletes[0].credentials).toBe('same-origin');
+    expect(sessionStorage.length).toBe(0);
   });
 });

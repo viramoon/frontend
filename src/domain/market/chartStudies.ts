@@ -38,7 +38,7 @@ export const chartPresets = [
     params: { period: 20 },
     label: 'SMA (20)',
     pane: 0,
-    lines: [{ field: 'value', label: 'SMA 20', color: '#edcb87' }],
+    lines: [{ field: 'value', label: 'SMA 20', color: '#d6b56e' }],
   },
   {
     id: 'sma50',
@@ -46,7 +46,7 @@ export const chartPresets = [
     params: { period: 50 },
     label: 'SMA (50)',
     pane: 0,
-    lines: [{ field: 'value', label: 'SMA 50', color: '#b99aee' }],
+    lines: [{ field: 'value', label: 'SMA 50', color: '#a9b8f0' }],
   },
   {
     id: 'ema20',
@@ -63,9 +63,9 @@ export const chartPresets = [
     label: '布林带 (20)',
     pane: 0,
     lines: [
-      { field: 'upper', label: '上轨', color: '#bea5e0' },
-      { field: 'middle', label: '中轨', color: '#8984bc' },
-      { field: 'lower', label: '下轨', color: '#bea5e0' },
+      { field: 'upper', label: '上轨', color: '#7fb4d8' },
+      { field: 'middle', label: '中轨', color: '#5b7fa6' },
+      { field: 'lower', label: '下轨', color: '#7fb4d8' },
     ],
   },
   {
@@ -74,7 +74,7 @@ export const chartPresets = [
     params: {},
     label: 'VWAP',
     pane: 0,
-    lines: [{ field: 'value', label: 'VWAP', color: '#e9bcdf' }],
+    lines: [{ field: 'value', label: 'VWAP', color: '#8ad4e6' }],
   },
   {
     id: 'rsi14',
@@ -82,7 +82,7 @@ export const chartPresets = [
     params: { period: 14, field: 'close' },
     label: 'Wilder RSI (14)',
     pane: 2,
-    lines: [{ field: 'value', label: 'RSI', color: '#edcb87' }],
+    lines: [{ field: 'value', label: 'RSI', color: '#d6b56e' }],
   },
   {
     id: 'macd',
@@ -91,19 +91,19 @@ export const chartPresets = [
     label: 'MACD (12, 26, 9)',
     pane: 3,
     lines: [
-      { field: 'macd', label: 'MACD', color: '#e9bcdf' },
+      { field: 'macd', label: 'MACD', color: '#8ad4e6' },
       { field: 'signal', label: '信号线', color: '--chart-line-primary' },
-      { field: 'histogram', label: '柱值', color: '#83d8bd', histogram: true },
+      { field: 'histogram', label: '柱值', color: '#5fd4b3', histogram: true },
     ],
   },
 ] as const satisfies readonly ChartStudy[];
 
 const studyColors = [
   '--chart-line-primary',
-  '#b99aee',
-  '#edcb87',
-  '#83d8bd',
-  '#e9bcdf',
+  '#a9b8f0',
+  '#d6b56e',
+  '#5fd4b3',
+  '#8ad4e6',
 ] as const;
 
 const outputLabels: Readonly<Record<string, string>> = {

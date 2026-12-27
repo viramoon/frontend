@@ -570,7 +570,7 @@ it('stops on contract change, explicit stop, and route navigation', async () => 
   await streams[2].send(live(cursor('third-base'), 9002));
   expect(await screen.findByText('正在接收实时观察')).toBeVisible();
   const nav = within(screen.getByRole('navigation', { name: '主导航' }));
-  fireEvent.click(nav.getByRole('button', { name: '行情交易' }));
+  fireEvent.click(nav.getByRole('button', { name: '期权与组合风控' }));
   fireEvent.click(nav.getByRole('link', { name: '期权敞口' }));
   await waitFor(() => expect(streams[2].cancel).toHaveBeenCalledOnce());
   expect(calls.slice(0, 3).every(({ signal }) => signal.aborted)).toBe(true);

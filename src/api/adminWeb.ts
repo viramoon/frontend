@@ -191,6 +191,15 @@ export async function hasAdminProduct(product: Product, signal?: AbortSignal) {
   });
 }
 
+// Only called from an explicit user action (opening the session capsule or
+// after signing in there). Pages never mount this read on their own.
+export async function checkAdminSession(signal?: AbortSignal) {
+  return privateRequest(async () => {
+    const data = await readCapabilities(signal);
+    return data.subject === 'admin' ? [...data.products].sort() : [];
+  });
+}
+
 export async function openAdminSession(token: string) {
   const order = ++sequence;
   try {

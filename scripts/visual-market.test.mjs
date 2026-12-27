@@ -221,7 +221,7 @@ test('production routes defer non-entry pages and fetch fixtures only for replay
       assert.ok(!loaded(scripts, marketCharts));
       assert.ok(!loaded(scripts, analysisScripts));
       const nav = page.getByRole('navigation', { name: '主导航' });
-      await nav.getByRole('button', { name: '系统运维' }).click();
+      await nav.getByRole('button', { name: '数据链路与运维' }).click();
       const { promise: blogReady, resolve: releaseBlog } =
         Promise.withResolvers();
       try {
@@ -406,7 +406,7 @@ test('desktop navigation stays sticky and opens its business groups on hover', a
     '/dashboard',
     async (page) => {
       const header = page.getByRole('banner');
-      const market = header.getByRole('button', { name: '行情交易' });
+      const market = header.getByRole('button', { name: '态势与看盘' });
       await market.hover();
       const dashboard = header.getByRole('link', { name: '仪表盘' });
       await dashboard.waitFor();
@@ -468,6 +468,61 @@ test('tablet navigation uses a single row and its drawer closes on Escape or sel
     },
     { search: '?market=replay&research=replay' },
   );
+});
+
+test('four-domain panels, the session capsule and the header fit every breakpoint without overflow', async () => {
+  for (const width of [320, 390, 820, 1079, 1080, 1279, 1440]) {
+    await withOfflinePage(
+      { width, height: 900 },
+      '/dashboard',
+      async (page) => {
+        const header = page.getByRole('banner');
+        const capsule = header.getByRole('button', { name: /^会话与权限 · / });
+        await capsule.waitFor();
+        const box = await header.boundingBox();
+        assert.ok(box);
+        if (width >= 1080)
+          assert.ok(box.height <= 56, `${width}: ${box.height}`);
+        else assert.equal(box.height, 52, `${width}px header`);
+        const fits = () =>
+          page.evaluate(() => {
+            const root = globalThis.document.documentElement;
+            return root.scrollWidth <= root.clientWidth;
+          });
+        assert.ok(await fits(), `${width}px overflows`);
+        if (width >= 1080) {
+          for (const domain of [
+            '态势与看盘',
+            '期权与组合风控',
+            '量化研究与回测',
+            '数据链路与运维',
+          ]) {
+            await header.getByRole('button', { name: domain }).click();
+            const panel = header.locator('.nav-panel:not([hidden])');
+            await panel.waitFor();
+            const rect = await panel.boundingBox();
+            assert.ok(rect && rect.x >= 0 && rect.x + rect.width <= width);
+            assert.equal(
+              await panel.locator('[role="group"]').count(),
+              2,
+              `${domain} has core and deep columns`,
+            );
+            await page.keyboard.press('Escape');
+            await panel.waitFor({ state: 'hidden' });
+          }
+        }
+        await capsule.click();
+        const details = page.getByRole('group', { name: '会话与权限详情' });
+        await details.waitFor();
+        const rect = await details.boundingBox();
+        assert.ok(rect && rect.x >= 0 && rect.x + rect.width <= width);
+        assert.ok(await fits(), `${width}px capsule overflows`);
+        await page.keyboard.press('Escape');
+        await details.waitFor({ state: 'hidden' });
+      },
+      { search: '?market=replay&research=replay' },
+    );
+  }
 });
 
 test('private library reads the article and precise evidence on mobile and desktop', async () => {
@@ -1246,7 +1301,7 @@ test('desktop options routes distinguish observation, verification, hypothesis a
     const summary = page.getByRole('region', { name: '期权数据摘要' });
     for (const route of ['期权流水', '期权敞口']) {
       if (route === '期权敞口') {
-        await page.getByRole('button', { name: '行情交易' }).click();
+        await page.getByRole('button', { name: '期权与组合风控' }).click();
         await page.getByRole('link', { name: route }).click();
       }
       await page.getByRole('heading', { name: route, exact: true }).waitFor();
@@ -1680,8 +1735,8 @@ test('configured backtests render the returned equity and drawdown on desktop an
       async (page) => {
         const analysis = page.getByRole('region', { name: '净值与回撤' });
         for (const [name, stroke] of [
-          ['净值曲线', '#e9bcdf'],
-          ['回撤曲线', '#f1c588'],
+          ['净值曲线', '#8ad4e6'],
+          ['回撤曲线', '#e7bc74'],
         ]) {
           const plot = analysis.getByRole('img', { name });
           await plot
@@ -1880,7 +1935,7 @@ test('factor replay renders the published horizon chart, keeps missing values, a
       async (page) => {
         const plot = page.getByRole('img', { name: '样本外 Rank IC 衰减' });
         await plot
-          .locator('svg path[stroke="#a9e5d6"]')
+          .locator('svg path[stroke="#5fd4b3"]')
           .first()
           .waitFor({ state: 'attached' });
         await assertRendered(plot);

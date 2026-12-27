@@ -521,10 +521,16 @@ export default function AccountWorkspace({
   const urlSubaccounts =
     search.get('portfolio') === 'subaccounts' ||
     search.get('view') === 'subaccounts';
+  const urlAccounts =
+    search.get('portfolio') === 'accounts' || search.get('view') === 'accounts';
   const [activeTab, setActiveTab] = useState<'accounts' | 'subaccounts'>(
     urlSubaccounts ? 'subaccounts' : initialTab,
   );
-  const tab = urlSubaccounts ? 'subaccounts' : activeTab;
+  const tab = urlSubaccounts
+    ? 'subaccounts'
+    : urlAccounts
+      ? 'accounts'
+      : activeTab;
 
   const switchTab = (next: 'accounts' | 'subaccounts') => {
     setActiveTab(next);

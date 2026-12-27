@@ -26,9 +26,9 @@ import {
   type IndicatorPoint,
 } from '../domain/market/chart';
 
-const background = '#15172a';
-const colors = { up: '#83d8bd', down: '#f3a2bd', flat: '#b6b3ca' };
-export const comparisonColor = '#edcb87';
+const background = '#0b111e';
+const colors = { up: '#5fd4b3', down: '#e87d88', flat: '#9aaac2' };
+export const comparisonColor = '#d6b56e';
 
 export function isChartLineToken(color: string) {
   return color.startsWith('--chart-line-');
@@ -158,16 +158,16 @@ export function createMarketCanvas(
     layout: {
       attributionLogo: false,
       background: { type: ColorType.Solid, color: background },
-      textColor: '#ccc9e0',
-      panes: { separatorColor: '#3e3b58' },
+      textColor: '#b4c3d9',
+      panes: { separatorColor: '#22324d' },
     },
     grid: {
-      horzLines: { color: '#2c2e46' },
-      vertLines: { color: '#2c2e46' },
+      horzLines: { color: '#142036' },
+      vertLines: { color: '#142036' },
     },
     crosshair: { mode: CrosshairMode.Magnet },
-    leftPriceScale: { visible: Boolean(comparison), borderColor: '#44415d' },
-    rightPriceScale: { borderColor: '#44415d' },
+    leftPriceScale: { visible: Boolean(comparison), borderColor: '#2a3b58' },
+    rightPriceScale: { borderColor: '#2a3b58' },
     localization: {
       timeFormatter: (time: Time) =>
         typeof time === 'number'
@@ -175,7 +175,7 @@ export function createMarketCanvas(
           : String(time),
     },
     timeScale: {
-      borderColor: '#44415d',
+      borderColor: '#2a3b58',
       timeVisible: true,
       tickMarkFormatter: chartTimes(timeZone),
     },
