@@ -36,6 +36,22 @@ const phaseLabel = {
 const digits = (value: string | null) => value ?? '不可用';
 
 export function FactorCatalog({ adapter }: { adapter: ResearchAdapter }) {
+  const [search] = useSearchParams();
+  const { state } = useLocation();
+  // Manual corrections belong only to this reference. React also retires
+  // the previous evaluation observer when a same-page link changes target.
+  return (
+    <FactorContext
+      key={JSON.stringify({
+        ref: requestedObjectRef(search),
+        link: state?.researchLink,
+      })}
+      adapter={adapter}
+    />
+  );
+}
+
+function FactorContext({ adapter }: { adapter: ResearchAdapter }) {
   const { target, follow, lost } = useStudyLink();
   const { state } = useLocation();
   const [choice, setChoice] = useState('');

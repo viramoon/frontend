@@ -139,6 +139,7 @@ function mount({
   outcome = sample,
   execution = undefined as ((path: string) => Response) | undefined,
   catalogFailure = 0,
+  studies = undefined as ((url: URL) => Response) | undefined,
 } = {}) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
@@ -163,6 +164,7 @@ function mount({
       return Response.json({}, { status: 404 });
     requests.push(req);
     if (req.method === 'GET') {
+      if (url.pathname === root + '/studies' && studies) return studies(url);
       if (url.pathname === root + '/execution' && execution)
         return execution(url.pathname);
       if (catalogFailure)
@@ -923,3 +925,480 @@ it.each([true, false])(
     expect(writes).toHaveLength(1);
   },
 );
+
+const studyScope = '7'.repeat(64);
+const studyPath = '/strategies?library=lab&view=research';
+function published() {
+  const factor = { id: 'vol', version: '2' };
+  const result = {
+    ...sample,
+    training_periods: 151,
+    validation_periods: 48,
+    validation_sharpe: '-0.7',
+    validation_metrics: {
+      ...sample.metrics,
+      total_return: '-0.03420608',
+      sharpe: '-0.7',
+      trades: 2,
+    },
+  };
+  const trial = {
+    label: '单条件检验',
+    primary_factor: factor,
+    replayable: true,
+    result,
+    factors: [factor],
+    horizon_days: 4,
+    horizon_groups: sample.factors[0].quintiles.map((q, i) => ({
+      ...q,
+      count: i === 0 ? 9 : q.count,
+    })),
+    stops: 1,
+    path_digest: '1'.repeat(64),
+    curve: [
+      { date: '2022-12-20', total_return: '0.03', drawdown: '0' },
+      { date: '2022-12-21', total_return: '-0.03420608', drawdown: '0.06' },
+    ],
+    funnel: { periods: 48, passed_gates: 44, passed_score: 4, funded: 2 },
+    segments: [
+      {
+        start: '2022-10-01',
+        end: '2022-12-31',
+        trades: 2,
+        total_return: '-0.03420608',
+      },
+    ],
+  };
+  const block = {
+    title: '窗口压力',
+    kind: 'line',
+    description: '合成对照',
+    columns: [
+      { name: '组别', unit: 'text' },
+      { name: '原始', unit: 'percent' },
+      { name: '加费', unit: 'percent' },
+    ],
+    rows: [
+      ['一', '0.0123', ''],
+      ['二', '-0.09', '-0.13'],
+    ],
+  };
+  const feedback = {
+    framework: {
+      status: 'clear',
+      observation: '已核对方法参数',
+      impact: '',
+      follow_up: '',
+    },
+    data: {
+      status: 'issue',
+      observation: '观察期偏短',
+      impact: '对长周期解释受限',
+      follow_up: '补充时期后复查',
+    },
+  };
+  const round = {
+    feedback,
+    failure_count: 1,
+    number: 1,
+    digest: 'a'.repeat(64),
+    scope: studyScope,
+    parent: null as string | null,
+    registered_at: '2023-02-01T00:00:00Z',
+    venue: 'simulated_colab',
+    hypothesis: '方向为正',
+    expected: '验证期超过对照',
+    method: '仅用过去观测',
+    change: '',
+    counterexample: '高成本不稳定',
+    verdict: 'reject',
+    finding: '未超过对照',
+    next_step: '调整成本假设',
+    data: {
+      clock: 'public',
+      domain: '测试',
+      instrument: '示例',
+      version: '1',
+      frequency: '日线',
+      digest: 'd'.repeat(64),
+      fields: ['示例字段'],
+      as_of: '2023-01-01T00:00:00Z',
+      annual_periods: 252,
+      start: '2022-01-01',
+      end: '2022-12-31',
+      validation_start: '2022-10-01',
+      first_signal: '2022-09-30',
+      first_settlement: '2022-10-01',
+    },
+    trials: [
+      trial,
+      {
+        ...trial,
+        label: '对照组合',
+        result: { ...result, config: { ...config, threshold: '0.5' } },
+      },
+    ],
+    models: [],
+    exhibits: [block],
+  };
+  const study = {
+    id: 'trend-study',
+    title: '成本敏感性',
+    question: '收益是否稳健？',
+    documents: [{ id: 'report', version: '1' }],
+    rounds: [
+      round,
+      {
+        ...structuredClone(round),
+        number: 2,
+        parent: round.digest,
+        digest: 'b'.repeat(64),
+        change: '再检验',
+        verdict: 'inconclusive',
+        trials: [],
+      },
+    ],
+  };
+  return {
+    schema: 'strategy-studies.v1',
+    next_cursor: null as string | null,
+    scope: studyScope,
+    models: [],
+    studies: [study],
+  };
+}
+it('opens historical rounds in both directions and requires an explicit scoped rerun', async () => {
+  const ledger = published();
+  const { writes } = mount({
+    path: studyPath,
+    data: { ...catalog(), scope: studyScope },
+    studies: () => Response.json(ledger),
+  });
+  expect(await screen.findByText('收益是否稳健？')).toBeVisible();
+  expect(screen.getByText(/本机模拟 Colab/)).toBeVisible();
+  expect(screen.getByText(/没有已发布的策略回测/)).toBeVisible();
+  fireEvent.click(screen.getByText(/回看第 1 轮/));
+  expect(await screen.findByText('高成本不稳定')).toBeVisible();
+  expect(screen.getByText(/跟进第 2 轮/)).toBeVisible();
+  expect(screen.getByText('首次策略结算日')).toBeVisible();
+  expect(screen.getByText('首个验证信号日')).toBeVisible();
+  expect(screen.getByText('2022-09-30')).toBeVisible();
+  expect(screen.getByRole('img', { name: '窗口压力' })).toBeVisible();
+  expect(screen.getByRole('img', { name: '累计收益走势' })).toBeVisible();
+  expect(screen.getByText(/因子前瞻/)).toBeVisible();
+  fireEvent.click(screen.getByRole('link', { name: /2. 对照组合/ }));
+  fireEvent.click(await screen.findByText('载入参数并调试'));
+  expect(await screen.findByLabelText('入场阈值')).toHaveValue('0.5');
+  expect(screen.queryByText('启用本地信号')).toBeNull();
+  expect(writes).toHaveLength(0);
+  fireEvent.click(screen.getByText('运行回测'));
+  await waitFor(() => expect(writes).toHaveLength(1));
+  expect(writes[0].body).toMatchObject({
+    strategy_id: 'trend',
+    version: '3',
+    scope: studyScope,
+    config: { threshold: '0.5' },
+  });
+  fireEvent.click(await screen.findByText(/返回试验对照/));
+  expect(await screen.findByText('高成本不稳定')).toBeVisible();
+});
+it.each(['scope', 'custom', 'version'])(
+  'keeps mismatched or custom evidence readable without transferring a draft (%s)',
+  async (mode) => {
+    const ledger = published(),
+      round = ledger.studies[0].rounds[0];
+    if (mode === 'scope') round.scope = '0'.repeat(64);
+    if (mode === 'custom') round.trials[0].replayable = false;
+    if (mode === 'version') round.trials[0].factors[0].version = '4';
+    const { writes } = mount({
+      path: studyPath + '&study=trend-study&round=' + round.digest,
+      data: { ...catalog(), scope: studyScope },
+      studies: () => Response.json(ledger),
+    });
+    expect(await screen.findByText('高成本不稳定')).toBeVisible();
+    expect(screen.queryByText('载入参数并调试')).toBeNull();
+    expect(writes).toHaveLength(0);
+  },
+);
+it('fails closed on untrusted or malformed research results', async () => {
+  const ledger = published();
+  ledger.studies[0].rounds[1].exhibits[0].rows[0][1] = 'NaN';
+  mount({
+    path: studyPath,
+    data: { ...catalog(), scope: studyScope },
+    studies: () => Response.json(ledger),
+  });
+  expect(await screen.findByRole('alert')).toHaveTextContent('未能核实');
+  expect(screen.queryByText('高成本不稳定')).toBeNull();
+});
+
+it('displays both reviews and only requested dates when a study is aborted', async () => {
+  const ledger = published();
+  const round = ledger.studies[0].rounds[1];
+  round.verdict = 'aborted';
+  round.exhibits = [];
+  round.finding = '缺少必要样本';
+  round.feedback.data.status = 'blocked';
+  const { writes } = mount({
+    path: studyPath,
+    data: { ...catalog(), scope: studyScope },
+    studies: () => Response.json(ledger),
+  });
+  expect(await screen.findByText('缺少必要样本')).toBeVisible();
+  for (const text of [
+    '已核对方法参数',
+    '观察期偏短',
+    '对长周期解释受限',
+    '补充时期后复查',
+    '本轮执行失败 1 次',
+    '存在阻塞',
+  ])
+    expect(screen.getByText(text)).toBeVisible();
+  expect(screen.getByText(/申请范围/)).toBeVisible();
+  expect(screen.queryByText('验证切片')).toBeNull();
+  expect(screen.queryByText('载入参数并调试')).toBeNull();
+  expect(writes).toHaveLength(0);
+});
+it.each(['invalid', 'retained', 'missing', 'stale', 'valid'])(
+  'merges only consistent pages of reviewed studies (%s)',
+  async (mode) => {
+    const latest = published();
+    const prior = published();
+    const earlier = prior.studies[0].rounds[0];
+    latest.studies[0].rounds.shift();
+    latest.next_cursor = '6'.repeat(64);
+    prior.studies[0].rounds.pop();
+    if (mode === 'invalid') earlier.feedback.data.follow_up = '';
+    if (mode === 'retained') {
+      earlier.feedback.data.status = 'blocked';
+      earlier.verdict = 'retain';
+    }
+    if (mode === 'missing') earlier.feedback.framework.observation = '';
+    const calls: string[] = [];
+    const { writes } = mount({
+      path: studyPath,
+      data: { ...catalog(), scope: studyScope },
+      studies: (url) => {
+        calls.push(url.search);
+        if (!url.search) return Response.json(latest);
+        return mode === 'stale'
+          ? Response.json(
+              { error: { code: 'conflict', message: 'private' } },
+              { status: 409 },
+            )
+          : Response.json(prior);
+      },
+    });
+    fireEvent.click(await screen.findByText('加载更早的研究轮次'));
+    if (mode === 'valid') {
+      fireEvent.click(await screen.findByText(/回看第 1 轮/));
+      expect(
+        await screen.findByRole('link', { name: /1. 单条件检验/ }),
+      ).toBeVisible();
+      expect(screen.queryByText('加载更早的研究轮次')).toBeNull();
+    } else {
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        mode === 'stale' ? '研究记录已更新' : '未能核实',
+      );
+      expect(screen.queryByText('private')).toBeNull();
+      expect(screen.queryByText(/回看第 1 轮/)).toBeNull();
+    }
+    expect(calls).toEqual(['', '?cursor=' + latest.next_cursor]);
+    expect(writes).toHaveLength(0);
+  },
+);
+it('drops the private catalog on denied study access', async () => {
+  const { writes } = mount({
+    path: studyPath,
+    data: { ...catalog(), scope: studyScope },
+    studies: () =>
+      Response.json(
+        { error: { code: 'forbidden', message: 'private' } },
+        { status: 403 },
+      ),
+  });
+  expect(await screen.findByRole('alert')).toHaveTextContent('会话已失效');
+  expect(screen.queryByText('private')).toBeNull();
+  expect(screen.queryByText('版本目录')).toBeNull();
+  expect(writes).toHaveLength(0);
+});
+
+it('distinguishes a pending review, zero and no observation and identifies model uses', async () => {
+  const ledger = published();
+  const round = ledger.studies[0].rounds[1];
+  round.verdict = 'pending';
+  round.feedback.framework = {
+    status: 'pending',
+    observation: '',
+    impact: '',
+    follow_up: '',
+  };
+  round.exhibits[0].rows[0][1] = '0';
+  round.exhibits[0].kind = 'bar';
+  const model = {
+    id: 'sample-model',
+    version: '1',
+    digest: 'a'.repeat(64),
+    architecture: '合成线性模型',
+    venue: 'simulated_colab',
+    validation_loss: '0.1000000000000000000001',
+    loss_limit: '0.1',
+    meets_threshold: false,
+    strategy_id: 'trend',
+    strategy_version: '3',
+    trained_through: '2022-09-30',
+    inputs: ['示例字段'],
+    outputs: [
+      {
+        name: '风险预测',
+        role: 'risk_cap',
+        horizon: 5,
+        unit: '比例',
+        limit: '0.1',
+      },
+    ],
+  };
+  Object.assign(round, { models: [model] });
+  mount({
+    path: studyPath,
+    data: { ...catalog(), scope: studyScope },
+    studies: () => Response.json(ledger),
+  });
+  expect(await screen.findByText('待核查')).toBeVisible();
+  expect(screen.getByText(/不能当作检查通过/)).toBeVisible();
+  expect(screen.getByText(/合成线性模型/)).toBeVisible();
+  expect(screen.getByText('未达到验证阈值')).toBeVisible();
+  expect(screen.getByText('0.1000000000000000000001')).toBeVisible();
+  expect(screen.getByText(/仅供研究/)).toBeVisible();
+  fireEvent.click(screen.getByText('查看模型输入与输出用途'));
+  expect(screen.getByText(/风险上限 · 5 期/)).toBeVisible();
+  expect(screen.getByRole('img', { name: '窗口压力' })).toBeVisible();
+  fireEvent.change(screen.getByLabelText('窗口压力读数'), {
+    target: { value: '0' },
+  });
+  expect(screen.getByRole('button', { name: /原始 0.00%/ })).toBeVisible();
+  expect(screen.getByRole('button', { name: /加费 —/ })).toBeVisible();
+});
+it('keeps evidence readable without losing exact values, zero or missingness', async () => {
+  const ledger = published();
+  const e = ledger.studies[0].rounds[1].exhibits[0];
+  e.kind = 'table';
+  e.columns[2].unit = 'decimal';
+  e.rows = [
+    ['一', '0.1234567890123456789', '0.98765450000001'],
+    ['二', '', '-0.00000004'],
+    ['三', '0', '0'],
+    ['四', '-0.00011495', '1'],
+  ];
+  mount({
+    path: studyPath,
+    data: { ...catalog(), scope: studyScope },
+    studies: () => Response.json(ledger),
+  });
+  const table = within(
+    await screen.findByRole('region', { name: '窗口压力明细' }),
+  );
+  expect(table.getByText('12.35%')).toHaveAttribute('value', e.rows[0][1]);
+  expect(table.getByText('0.987655')).toBeVisible();
+  expect(table.getByText('>−0.000001')).toBeVisible();
+  expect(table.getByText('0.00%')).toBeVisible();
+  expect(table.getByText('—')).toBeVisible();
+  expect(table.queryByText(e.rows[0][1])).toBeNull();
+  const unit = screen.getByRole('combobox', { name: '窗口压力比例单位' });
+  fireEvent.change(unit, { target: { value: 'bps' } });
+  expect(table.getByText('1234.57 bp')).toHaveAttribute('value', e.rows[0][1]);
+  expect(table.getByText('−1.15 bp')).toBeVisible();
+  expect(table.getByText('0.987655')).toBeVisible();
+  const toggle = screen.getByRole('checkbox', { name: '窗口压力显示原值' });
+  fireEvent.click(toggle);
+  expect(unit).toBeDisabled();
+  expect(table.getByText(e.rows[0][1])).toBeVisible();
+  expect(table.getByText(e.rows[1][2])).toBeVisible();
+  expect(table.getAllByText('0')).toHaveLength(2);
+  expect(table.getByText('—')).toBeVisible();
+  fireEvent.click(toggle);
+  expect(unit).toBeEnabled();
+  expect(table.getByText('−1.15 bp')).toBeVisible();
+  fireEvent.change(unit, { target: { value: 'percent' } });
+  expect(table.getByText('12.35%')).toBeVisible();
+});
+it('rejects horizon counts that exceed the validation window', async () => {
+  const ledger = published();
+  ledger.studies[0].rounds[0].trials[0].horizon_days = 50;
+  mount({
+    path: studyPath,
+    data: { ...catalog(), scope: studyScope },
+    studies: () => Response.json(ledger),
+  });
+  expect(await screen.findByRole('alert')).toHaveTextContent('未能核实');
+});
+
+it.each([24, 25])('checks the full per-round exhibit limit (%s)', async (n) => {
+  const ledger = published();
+  const round = ledger.studies[0].rounds[1];
+  round.exhibits = Array.from({ length: n }, (_, i) => ({
+    ...round.exhibits[0],
+    title: '合成证据 ' + (i + 1),
+    kind: 'table',
+  }));
+  mount({
+    path: studyPath,
+    data: { ...catalog(), scope: studyScope },
+    studies: () => Response.json(ledger),
+  });
+  if (n > 24) {
+    expect(await screen.findByRole('alert')).toHaveTextContent('未能核实');
+    expect(screen.queryByText('合成证据 1')).toBeNull();
+  } else {
+    fireEvent.click(await screen.findByText('直达 24 项证据'));
+    expect(
+      screen.getByRole('link', { name: '24. 合成证据 24' }),
+    ).toHaveAttribute('href', '#lab-evidence-23');
+    expect(screen.getByRole('heading', { name: '合成证据 24' })).toBeVisible();
+  }
+});
+
+it('shows forecast-only risk roles without creating an executable strategy', async () => {
+  const ledger = published();
+  const round = ledger.studies[0].rounds[1];
+  const output = {
+    name: 'volatility',
+    role: 'forecast',
+    limit: null,
+    horizon: 5,
+    unit: 'fraction',
+  };
+  Object.assign(round, {
+    trials: [],
+    models: [
+      {
+        id: 'risk',
+        version: '1',
+        digest: '1'.repeat(64),
+        architecture: 'mlp_tabular_v1',
+        venue: 'local_worker',
+        validation_loss: '0.01',
+        loss_limit: '0.03',
+        meets_threshold: true,
+        strategy_id: null,
+        strategy_version: null,
+        trained_through: '2022-09-30',
+        inputs: ['return_1'],
+        outputs: [output],
+        effects: [{ ...output, role: 'risk_cap', limit: '0.02' }],
+      },
+    ],
+  });
+  mount({
+    path: studyPath,
+    data: { ...catalog(), scope: studyScope },
+    studies: () => Response.json(ledger),
+  });
+  fireEvent.click(await screen.findByText('查看模型输入与输出用途'));
+  expect(screen.getByText(/尚未关联策略/)).toBeVisible();
+  expect(screen.getByText(/研究对照 · 风险上限/)).toBeVisible();
+  expect(screen.getByText(/预测波动率超过 0.02/)).toBeVisible();
+  expect(
+    screen.queryByRole('button', { name: /启用策略/ }),
+  ).not.toBeInTheDocument();
+});

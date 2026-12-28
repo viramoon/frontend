@@ -72,6 +72,7 @@ function trustedUrl(raw: string) {
 function catalog(raw: unknown): LabCatalog {
   const c = raw as LabCatalog;
   ensure(c.schema === 'strategy-lab.v1' && typeof c.can_activate === 'boolean');
+  ensure(c.scope === undefined || c.scope === null || hash(c.scope));
   const d = c.dataset;
   ensure(
     d === null ||
@@ -185,14 +186,28 @@ export async function backtestLab(
   config: LabConfig,
   signal: AbortSignal,
   rows?: number,
+  scope?: string | null,
 ) {
   const options = await writeOptions(signal);
   const { data } = await strategyLabBacktest({
     ...options,
-    body: { strategy_id: s.id, version: s.version, config },
+    body: {
+      strategy_id: s.id,
+      version: s.version,
+      config,
+      ...(scope ? { scope } : {}),
+    },
   });
   options.signal.throwIfAborted();
-  const run = data as LabRun;
+  return validateLabRun(data as LabRun, s, config, rows);
+}
+
+export function validateLabRun(
+  run: LabRun,
+  s: Pick<LabStrategy, 'id' | 'version' | 'factor_ids'>,
+  config: LabConfig,
+  rows?: number,
+) {
   ensure(
     run.strategy_id === s.id &&
       run.version === s.version &&

@@ -2219,6 +2219,10 @@ export type LabAttribution = {
 
 export type LabBacktest = {
     config: LabConfig;
+    /**
+     * Bind this run to the scope returned by the catalog.
+     */
+    scope?: string;
     strategy_id: string;
     version: string;
 };
@@ -2236,10 +2240,19 @@ export type LabCatalog = {
     factors: Array<LabFactor>;
     links: Array<LabLink>;
     schema: string;
+    /**
+     * Changes on each new registration, including same-name data.
+     */
+    scope?: string | null;
     strategies: Array<LabStrategy>;
 };
 
 export type LabChannel = 'simulate' | 'paper';
+
+export type LabColumn = {
+    name: string;
+    unit: LabUnit;
+};
 
 export type LabConfig = {
     amount: string;
@@ -2302,6 +2315,16 @@ export type LabExecutionChange = {
 
 export type LabExecutionStatus = 'unbound' | 'inactive' | 'armed' | 'waiting' | 'executed' | 'blocked' | 'stopped' | 'reconcile_required';
 
+export type LabExhibit = {
+    columns: Array<LabColumn>;
+    description: string;
+    kind: LabExhibitKind;
+    rows: Array<Array<string>>;
+    title: string;
+};
+
+export type LabExhibitKind = 'table' | 'line' | 'bar' | 'metrics';
+
 export type LabFactor = {
     formula: string;
     /**
@@ -2312,6 +2335,22 @@ export type LabFactor = {
     summary: string;
     title: string;
     version: string;
+};
+
+export type LabFeedback = {
+    follow_up: string;
+    impact: string;
+    observation: string;
+    status: LabFeedbackStatus;
+};
+
+export type LabFeedbackStatus = 'pending' | 'clear' | 'issue' | 'blocked';
+
+export type LabFunnel = {
+    funded: U32;
+    passed_gates: U32;
+    passed_score: U32;
+    periods: U32;
 };
 
 export type LabLink = {
@@ -2332,6 +2371,32 @@ export type LabMetrics = {
 
 export type LabMode = 'linear' | 'sequential' | 'neural';
 
+export type LabModel = {
+    architecture: string;
+    digest: string;
+    /**
+     * Research-only counterfactual roles. Never part of an active binding.
+     */
+    effects?: Array<LabOutput>;
+    id: string;
+    inputs: Array<string>;
+    loss_limit: string;
+    meets_threshold: boolean;
+    outputs: Array<LabOutput>;
+    /**
+     * Both fields are null for a research forecast with no strategy binding.
+     */
+    strategy_id: string | null;
+    strategy_version: string | null;
+    trained_through: string;
+    /**
+     * Huber loss on the validation sample. Passing is not execution approval.
+     */
+    validation_loss: string;
+    venue: LabVenue;
+    version: string;
+};
+
 export type LabNetwork = {
     activation: LabActivation;
     bias: Array<string>;
@@ -2340,7 +2405,23 @@ export type LabNetwork = {
     weights: Array<Array<string>>;
 };
 
+export type LabOutput = {
+    horizon: U32;
+    limit: string | null;
+    name: string;
+    role: LabOutputRole;
+    unit: string;
+};
+
+export type LabOutputRole = 'forecast' | 'score' | 'feature' | 'risk_cap' | 'risk_filter';
+
 export type LabPhase = 'entry' | 'stop' | 'close';
+
+export type LabPoint = {
+    date: string;
+    drawdown: string;
+    total_return: string;
+};
 
 export type LabQuintile = {
     bucket: U32;
@@ -2376,6 +2457,59 @@ export type LabResult = {
     version: string;
 };
 
+export type LabRound = {
+    change: string;
+    counterexample: string;
+    data: LabSample;
+    digest: string;
+    exhibits?: Array<LabExhibit>;
+    expected: string;
+    failure_count: U32;
+    feedback: LabRoundFeedback;
+    finding: string;
+    hypothesis: string;
+    method: string;
+    models: Array<LabModel>;
+    next_step: string;
+    number: U32;
+    parent: string | null;
+    registered_at: string;
+    scope: string;
+    trials: Array<LabTrial>;
+    venue: LabVenue;
+    verdict: LabVerdict;
+};
+
+export type LabRoundFeedback = {
+    data: LabFeedback;
+    framework: LabFeedback;
+};
+
+export type LabSample = {
+    annual_periods: U32;
+    as_of: string;
+    clock: LabVisibilityClock;
+    digest: string;
+    domain: string;
+    end: string;
+    fields: Array<string>;
+    first_settlement?: string | null;
+    first_signal?: string | null;
+    first_target?: string | null;
+    frequency: string;
+    instrument: string;
+    start: string;
+    validation_start: string;
+    version: string;
+};
+
+export type LabSegment = {
+    end: string;
+    start: string;
+    total_return: string;
+    trades: U32;
+};
+
 export type LabSelection = {
     config: LabConfig;
     run_id: string;
@@ -2394,6 +2528,56 @@ export type LabStrategy = {
     title: string;
     version: string;
 };
+
+export type LabStudies = {
+    models: Array<LabModel>;
+    next_cursor: string | null;
+    schema: string;
+    scope: string | null;
+    studies: Array<LabStudy>;
+};
+
+export type LabStudy = {
+    documents: Array<LabStudyRef>;
+    id: string;
+    question: string;
+    rounds: Array<LabRound>;
+    title: string;
+};
+
+export type LabStudyRef = {
+    id: string;
+    version: string;
+};
+
+export type LabTrial = {
+    curve: Array<LabPoint>;
+    factors: Array<LabStudyRef>;
+    funnel: LabFunnel;
+    horizon_days: number;
+    horizon_groups: [
+        LabQuintile,
+        LabQuintile,
+        LabQuintile,
+        LabQuintile,
+        LabQuintile
+    ];
+    label: string;
+    path_digest: string;
+    primary_factor: LabStudyRef;
+    replayable: boolean;
+    result: LabResult;
+    segments: Array<LabSegment>;
+    stops: U32;
+};
+
+export type LabUnit = 'text' | 'decimal' | 'percent' | 'count' | 'date' | 'bps';
+
+export type LabVenue = 'local_worker' | 'hosted_colab' | 'simulated_colab';
+
+export type LabVerdict = 'pending' | 'reject' | 'revise' | 'retain' | 'inconclusive' | 'aborted';
+
+export type LabVisibilityClock = 'public' | 'recorded';
 
 export type LibraryCard = {
     as_of_ns: string;
@@ -10682,6 +10866,38 @@ export type StrategyLabExecutionStopResponses = {
 };
 
 export type StrategyLabExecutionStopResponse = StrategyLabExecutionStopResponses[keyof StrategyLabExecutionStopResponses];
+
+export type StrategyLabStudiesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Opaque lowercase SHA-256 cursor from the preceding page of this ledger. Expired cursors return 409.
+         */
+        cursor?: string;
+    };
+    url: '/api/v1/strategy-lab/studies';
+};
+
+export type StrategyLabStudiesErrors = {
+    401: ErrorBody;
+    403: ErrorBody;
+    404: ErrorBody;
+    409: ErrorBody;
+    422: ErrorBody;
+    429: ErrorBody;
+    502: ErrorBody;
+    503: ErrorBody;
+    504: ErrorBody;
+};
+
+export type StrategyLabStudiesError = StrategyLabStudiesErrors[keyof StrategyLabStudiesErrors];
+
+export type StrategyLabStudiesResponses = {
+    200: LabStudies;
+};
+
+export type StrategyLabStudiesResponse = StrategyLabStudiesResponses[keyof StrategyLabStudiesResponses];
 
 export type MarketStreamData = {
     body?: never;

@@ -9,7 +9,7 @@ import {
   within,
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { Link, MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import type {
   BacktestSummary,
@@ -159,6 +159,7 @@ function mount(
   path: string,
   mock: (req: Request, url: URL) => Response | Promise<Response>,
   admin = true,
+  targets: string[] = [],
 ) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
@@ -191,6 +192,11 @@ function mount(
     ...render(
       <QueryClientProvider client={client}>
         <MemoryRouter initialEntries={[path]}>
+          {targets.map((to, i) => (
+            <Link key={i} to={to}>
+              跳至对象 {i}
+            </Link>
+          ))}
           <AppRoutes />
         </MemoryRouter>
       </QueryClientProvider>,
@@ -829,4 +835,152 @@ it('reports a web catalog failure for a legacy link while registration is unknow
   );
   expect(screen.queryByText('Fixture · 合成示例')).toBeNull();
   expect(unexpected).toEqual([]);
+});
+
+it.each([false, true])(
+  'requires a fresh preview for a new pinned strategy and submits only its ID (delayed=%s)',
+  async (delayed) => {
+    const next = {
+      ...revision,
+      id: 'synthetic.two',
+      content_sha256: 'd'.repeat(64),
+    };
+    const href =
+      '/strategies?ref_kind=strategy_template&ref_id=' +
+      next.id +
+      '&ref_version=' +
+      next.version +
+      '&ref_digest=sha256%3A';
+    const posted: string[] = [];
+    let release!: () => void;
+    const delayedPreview = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let notifyStarted!: () => void;
+    const requestStarted = new Promise<void>((resolve) => {
+      notifyStarted = resolve;
+    });
+    mount(
+      '/strategies',
+      async (req, url) => {
+        const path = url.pathname;
+        if (path === root + '/strategies')
+          return Response.json({ items: [revision, next] });
+        if (path.includes('/' + revision.id + '/versions/')) {
+          notifyStarted();
+          if (delayed) await delayedPreview;
+          return Response.json(preview);
+        }
+        if (path.includes('/' + next.id + '/versions/'))
+          return Response.json({
+            ...preview,
+            strategy: next,
+            plan: { ...preview.plan, content_sha256: next.content_sha256 },
+          });
+        if (path === root + '/backtests' && req.method === 'POST')
+          posted.push((await req.json()).source.id);
+        return failure(404, 'not_found');
+      },
+      true,
+      [href + next.content_sha256, href + 'a'.repeat(64)],
+    );
+    const select = await screen.findByLabelText('登记版本');
+    if (delayed) {
+      fireEvent.change(select, {
+        target: { value: next.id + '@' + next.version },
+      });
+      fireEvent.change(select, {
+        target: { value: revision.id + '@' + revision.version },
+      });
+    }
+    fireEvent.click(screen.getByText('预览登记版本'));
+    await requestStarted;
+    if (!delayed) {
+      await screen.findByRole('region', { name: '编译预览' });
+      fireEvent.change(screen.getByLabelText('开始日（UTC）'), {
+        target: { value: start.slice(0, 10) },
+      });
+    }
+    fireEvent.click(screen.getByText('跳至对象 0'));
+    await waitFor(() =>
+      expect(screen.getByLabelText('登记版本')).toHaveValue(
+        next.id + '@' + next.version,
+      ),
+    );
+    release();
+    expect(screen.queryByText('提交配置回测')).toBeNull();
+    fireEvent.click(screen.getByText('预览登记版本'));
+    const fresh = await screen.findByRole('region', { name: '编译预览' });
+    expect(fresh).toHaveTextContent(next.id);
+    fireEvent.change(screen.getByLabelText('开始日（UTC）'), {
+      target: { value: start.slice(0, 10) },
+    });
+    fireEvent.change(screen.getByLabelText('结束日（UTC，不含）'), {
+      target: { value: end.slice(0, 10) },
+    });
+    fireEvent.click(screen.getByText('提交配置回测'));
+    await waitFor(() => expect(posted).toEqual([next.id]));
+    fireEvent.click(screen.getByText('跳至对象 1'));
+    expect(
+      await screen.findByText('未找到链接中的版本，请重新选择'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('提交配置回测')).toBeNull();
+  },
+);
+it('retires a manual factor choice when a link points to another version or a missing one', async () => {
+  const a = 'alpha.mom',
+    b = 'alpha.rev';
+  const rows = [a, b].map((factor_id) => ({
+    factor_id,
+    version: '1.0.0',
+    state: 'backtest_selectable',
+    selectable_for_backtest: true,
+    tradable: false,
+    access: {
+      derive_non_display: true,
+      license: 'synthetic',
+      record_local: false,
+      redistribute: false,
+    },
+    details: {
+      kind: 'factor',
+      asset_scope: ['cash_equity'],
+      availability_rule: 'session_close',
+      data_version: 'synthetic',
+      definition: '定义 ' + factor_id,
+      history: [],
+      missing_policy: 'skip',
+      parameters: {},
+      unit: 'ratio',
+      warmup_sessions: '20',
+    },
+  }));
+  const href =
+    '/factors?ref_kind=factor_definition&ref_id=' + a + '&ref_version=';
+  const reads: string[] = [];
+  mount(
+    '/factors',
+    (_req, url) => {
+      if (url.pathname === root + '/factors')
+        return Response.json({ items: rows });
+      if (url.pathname.endsWith('/evaluations')) {
+        reads.push(url.pathname);
+        return Response.json({ items: [] });
+      }
+      return failure(404, 'not_found');
+    },
+    true,
+    [href + '1.0.0', href + '2.0.0'],
+  );
+  fireEvent.change(await screen.findByLabelText('因子版本'), {
+    target: { value: b + '@1.0.0' },
+  });
+  expect(await screen.findByText('定义 ' + b)).toBeVisible();
+  fireEvent.click(screen.getByText('跳至对象 0'));
+  expect(await screen.findByText('定义 ' + a)).toBeVisible();
+  expect(screen.getByLabelText('因子版本')).toHaveValue(a + '@1.0.0');
+  await waitFor(() => expect(reads.at(-1)).toContain(a));
+  fireEvent.click(screen.getByText('跳至对象 1'));
+  expect(await screen.findByText(/未找到链接中的因子版本/)).toBeVisible();
+  expect(screen.queryByText('定义 ' + a)).toBeNull();
 });

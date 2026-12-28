@@ -36,6 +36,7 @@ export type LabStrategy = LabEntry & {
 };
 export type LabCatalog = {
   schema: 'strategy-lab.v1';
+  scope?: string | null;
   documents: LabDocument[];
   factors: LabFactor[];
   strategies: LabStrategy[];
@@ -74,7 +75,7 @@ export type LabRun = Saved & {
   validation_sharpe: Metric;
 };
 export type LabKind = 'strategy' | 'document' | 'factor';
-export function labRef(kind: LabKind, item: LabEntry) {
+export function labRef(kind: LabKind, item: Pick<LabEntry, 'id' | 'version'>) {
   return kind + ':' + item.id + '@' + item.version;
 }
 export function labHref(ref: string) {
@@ -154,18 +155,26 @@ export function configError(c: LabConfig, n: number) {
 }
 // Convert decimal strings directly into display units. Never round inputs for POST.
 export function metricText(value: Metric, percent = true) {
+  return displayUnits(value, percent ? 10000n : 100n, percent ? '%' : '');
+}
+
+export function basisPointsText(value: Metric) {
+  return displayUnits(value, 1000000n, ' bp');
+}
+
+function displayUnits(value: Metric, multiplier: bigint, suffix: string) {
   if (value === null) return '—';
   const [whole, part = ''] = value.replace(/^-/, '').split('.');
   const denominator = 10n ** BigInt(part.length);
-  const numerator = BigInt(whole + part) * (percent ? 10000n : 100n);
+  const numerator = BigInt(whole + part) * multiplier;
   const rounded = (numerator + denominator / 2n) / denominator;
   const sign = value.startsWith('-') && numerator > 0n ? '−' : '';
   if (numerator > 0n && rounded === 0n)
-    return (sign ? '>−0.01' : '<0.01') + (percent ? '%' : '');
+    return (sign ? '>−0.01' : '<0.01') + suffix;
   return (
     sign +
     (String(rounded / 100n) + '.' + String(rounded % 100n).padStart(2, '0')) +
-    (percent ? '%' : '')
+    suffix
   );
 }
 function magnitudes(values: Metric[]) {
@@ -229,4 +238,34 @@ export function parameterChanges(
     );
   }
   return changes;
+}
+
+// SVG coordinates only. Use one signed integer scale for returns and another
+// for drawdown. The zero line and the selected readings use the same range.
+export function pathPlot(values: string[], width = values.length) {
+  const signed = magnitudes(values).map((n, i) =>
+    values[i].startsWith('-') ? -n : n,
+  );
+  const lo = signed.reduce((a, b) => (a < b ? a : b), 0n);
+  const hi = signed.reduce((a, b) => (a > b ? a : b), 0n);
+  const y = (n: bigint) => {
+    if (hi === lo) return '60';
+    const milli = 8000n + ((hi - n) * 104000n) / (hi - lo);
+    return String(milli / 1000n) + '.' + String(milli % 1000n).padStart(3, '0');
+  };
+  const points = signed.map((n, i) => ({
+    x:
+      width === 1
+        ? '300'
+        : String(
+            8n + (BigInt(i % width) * 584n) / BigInt(Math.max(1, width - 1)),
+          ),
+    y: y(n),
+  }));
+  return {
+    zero: y(0n),
+    points,
+    lower: values[signed.indexOf(lo)] ?? '0',
+    upper: values[signed.indexOf(hi)] ?? '0',
+  };
 }

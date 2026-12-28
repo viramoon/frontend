@@ -1,0 +1,308 @@
+.ledger-nav,
+.ledger-segments {
+  display: flex;
+  align-items: stretch;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+.ledger-nav a,
+.ledger-nav button {
+  min-width: 0;
+  display: block;
+  max-width: 100%;
+  text-decoration: none;
+  color: var(--muted);
+  padding: 0.5rem 0.86rem;
+  background: var(--surface-recessed);
+  border: 1px solid var(--line);
+  border-radius: 0.42rem;
+}
+.ledger-nav a:is([aria-current], :focus-visible),
+.ledger-nav [aria-pressed='true'] {
+  color: var(--accent-soft);
+  border-color: var(--accent);
+  background: var(--market-control-highlight);
+}
+.ledger-nav [aria-pressed='false'] {
+  opacity: 0.62;
+}
+.ledger-nav button:disabled {
+  opacity: 1;
+}
+.ledger :is(h2, h3, h4) {
+  font-size: 1.1rem;
+  letter-spacing: 0.01em;
+}
+.ledger .lab-panel > h3 {
+  line-height: 1.55;
+}
+.ledger .lab-panel p {
+  line-height: 1.85;
+  white-space: pre-wrap;
+  max-width: 82ch;
+}
+.ledger .lab-panel a,
+.ledger details summary {
+  color: var(--accent-soft);
+  text-underline-offset: 3px;
+}
+.ledger-verdict {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.86rem;
+  color: var(--gold-bright);
+  background: var(--surface-recessed);
+  border: 1px solid currentColor;
+  border-radius: 1.1rem;
+  padding: 0.25rem 0.8rem;
+}
+.ledger-review {
+  display: grid;
+  gap: 0.75rem;
+  align-content: start;
+  justify-items: start;
+  padding: 1rem;
+  background: var(--surface-recessed);
+  border-radius: 0.38rem;
+}
+.ledger-clear {
+  color: var(--accent-soft);
+}
+.ledger-aborted,
+.ledger-blocked,
+.ledger-reject {
+  color: var(--alert-ink);
+}
+.ledger-retain {
+  color: var(--accent-soft);
+}
+.ledger-verification {
+  border-inline-start: 3px solid var(--gold-bright);
+}
+.ledger .ledger-summary {
+  border-inline-start: 3px solid var(--accent);
+}
+.ledger-grid,
+.ledger-kpis,
+.ledger-flow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.8rem;
+}
+.ledger-flow,
+.ledger-kpis {
+  padding: 0;
+  margin: 0;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  list-style: none;
+}
+.ledger-flow li,
+.ledger-kpis > div,
+.ledger-segments > div {
+  min-width: 0;
+  display: grid;
+  gap: 0.32rem;
+  padding: 0.8rem;
+  background: var(--surface-recessed);
+  border-radius: 0.38rem;
+}
+.ledger-flow li {
+  position: relative;
+  align-content: start;
+  border-top: 2px solid var(--badge-border);
+}
+.ledger-flow li:not(:last-child)::after {
+  content: '→';
+  position: absolute;
+  inset-inline-end: 0.65rem;
+  top: 0.6rem;
+  color: var(--accent);
+}
+.ledger :is(dt, small) {
+  font-size: 0.82rem;
+  color: var(--chart-muted-ink);
+}
+.ledger dd,
+.ledger-segments strong,
+.ledger-flow strong,
+.ledger-trace data {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  font-size: clamp(1rem, 1.45vw, 1.4rem);
+  color: var(--ink);
+  margin: 0;
+}
+.ledger-segments > div {
+  flex: 1 1 12rem;
+}
+.ledger :is(code, data) {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.ledger details code,
+.ledger-table small,
+.ledger-nav a small {
+  display: block;
+}
+.ledger :is(td, th) {
+  font-variant-numeric: tabular-nums;
+}
+.ledger details summary {
+  cursor: pointer;
+  padding: 0.5rem 0;
+}
+.ledger :is(details, summary, select, label) {
+  min-width: 0;
+  max-width: 100%;
+}
+.ledger-table {
+  max-height: 25rem;
+  overflow: auto;
+}
+.ledger-table table {
+  width: 100%;
+  table-layout: auto;
+  border-collapse: collapse;
+}
+.ledger-table :is(th, td) {
+  min-width: 7rem;
+  max-width: 24rem;
+  padding: 0.58rem 0.7rem;
+  border-bottom: 1px solid var(--line);
+  text-align: start;
+  vertical-align: top;
+}
+.ledger-table thead {
+  position: sticky;
+  top: 0;
+  background: var(--surface-recessed);
+}
+.ledger-display {
+  display: flex;
+  align-items: center;
+  gap: 0.1rem 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.4rem;
+}
+.ledger-display select {
+  width: auto;
+  font-size: 0.85rem;
+  padding: 0.38rem 0.6rem;
+  background: var(--surface-recessed);
+  border: 1px solid var(--line);
+  border-radius: 0.35rem;
+  color: var(--ink);
+}
+.ledger-number {
+  white-space: nowrap;
+}
+.ledger .ledger-precision {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  cursor: pointer;
+  color: var(--chart-muted-ink);
+  font-size: 0.85rem;
+  min-height: 2.5rem;
+}
+.ledger .ledger-precision input {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.ledger-evidence-table thead {
+  z-index: 2;
+}
+.ledger-evidence-table :is(th, td) {
+  min-width: 5.4rem;
+}
+.ledger-evidence-table.ledger-exact :is(th, td) {
+  min-width: 8rem;
+}
+.ledger-evidence-table :is(th, td):first-child {
+  position: sticky;
+  left: 0;
+  min-width: 7.1rem;
+  max-width: min(12rem, 36vw);
+  background: var(--surface-recessed);
+  box-shadow: inset -1px 0 var(--line);
+  z-index: 1;
+}
+.ledger-trace {
+  display: grid;
+  gap: 0.65rem;
+  margin: 0;
+  min-width: 0;
+}
+.ledger-trace svg {
+  display: block;
+  width: 100%;
+  height: 9.5rem;
+  color: var(--accent-soft);
+  overflow: visible;
+}
+.ledger-trace:nth-child(2) svg {
+  color: var(--gold-bright);
+}
+.ledger-trace input[type='range'] {
+  width: 100%;
+  min-height: 1.7rem;
+  padding: 0;
+  accent-color: var(--accent);
+  cursor: ew-resize;
+}
+.ledger-trace .trace-zero {
+  stroke: var(--badge-border);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.ledger-multi svg {
+  height: clamp(12rem, 26vw, 20rem);
+}
+.ledger-multi figcaption {
+  display: grid;
+  gap: 0.7rem;
+}
+.ledger-trials a {
+  flex: 1 1 13rem;
+}
+@media (max-width: 900px) {
+  .ledger-kpis,
+  .ledger-flow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ledger-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ledger .lab-directory {
+    position: static;
+  }
+  .ledger .lab-list {
+    max-height: 12rem;
+    overflow: auto;
+  }
+  .ledger-flow li:nth-child(2)::after {
+    content: '↓';
+  }
+  .ledger-nav {
+    gap: 0.36rem;
+  }
+  .ledger-nav :is(a, button) {
+    padding: 0.52rem 0.64rem;
+  }
+}
+
+.ledger-review h4 {
+  margin: 0;
+}
+.ledger-shortcuts {
+  align-items: start;
+}
+.ledger-shortcuts details[open] {
+  flex-basis: 100%;
+}
+.ledger :is(.ledger-evidence, #lab-trials, #lab-feedback) {
+  scroll-margin-top: 5rem;
+}
