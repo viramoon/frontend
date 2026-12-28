@@ -209,3 +209,20 @@ it('updates a single strategy group and preserves the existing replay groups in 
   expect(readReplayWatchlist('default')).toEqual(['SPY.ARCA']);
   expect(http).not.toHaveBeenCalled();
 });
+
+it('keeps a dated future intact in shortcuts and omits unrelated option destinations', async () => {
+  const user = userEvent.setup();
+  mount('/market/radar', <SymbolBadge instrument="6E-20261218" />);
+  expect(screen.getByRole('link', { name: '6E-20261218' })).toHaveAttribute(
+    'href',
+    '/market/coverage?symbol=6E-20261218',
+  );
+  await user.click(
+    screen.getByRole('button', { name: '6E-20261218 快捷操作' }),
+  );
+  expect(screen.getByRole('link', { name: '市场雷达' })).toHaveAttribute(
+    'href',
+    '/market/radar?symbol=6E-20261218',
+  );
+  expect(screen.queryByRole('link', { name: /期权|持仓对比|GEX/ })).toBeNull();
+});

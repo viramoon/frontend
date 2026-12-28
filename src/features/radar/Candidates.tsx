@@ -18,6 +18,7 @@ import {
   type RadarSelection,
   type RadarLink,
 } from './model';
+import { futureExpiry, isOptionRoot } from '../../domain/market/reference';
 import { SymbolBadge } from '../../components/SymbolBadge';
 import { Empty, InterestLink, RowDetail, ScrollTable } from './Common';
 
@@ -215,28 +216,30 @@ function Detail({
           查看信号与调度 ›
         </Link>
       </section>
-      <section>
-        <h3>
-          期权成交 <small>{observed && instant(r.flow_at) + ' ET'}</small>
-        </h3>
-        <dl>
-          <RowDetail
-            label="0DTE 已见张数"
-            value={observed ? exact(r.zero_volume) : '—'}
-          />
-          <RowDetail
-            label="全部期限估算权利金"
-            value={observed ? '$' + exact(r.gross_premium) : '—'}
-          />
-        </dl>
-        {r.expiring && <Series row={r} link={link} />}
-        <div className="rd-symbol-row">
-          <SymbolBadge instrument={r.symbol} />
-          <Link to={link({ view: 'tape', symbol: r.symbol })}>
-            查看 {r.symbol} 大单 ›
-          </Link>
-        </div>
-      </section>
+      {!futureExpiry(r.symbol) && (
+        <section>
+          <h3>
+            期权成交 <small>{observed && instant(r.flow_at) + ' ET'}</small>
+          </h3>
+          <dl>
+            <RowDetail
+              label="0DTE 已见张数"
+              value={observed ? exact(r.zero_volume) : '—'}
+            />
+            <RowDetail
+              label="全部期限估算权利金"
+              value={observed ? '$' + exact(r.gross_premium) : '—'}
+            />
+          </dl>
+          {r.expiring && <Series row={r} link={link} />}
+          <div className="rd-symbol-row">
+            <SymbolBadge instrument={r.symbol} />
+            <Link to={link({ view: 'tape', symbol: r.symbol })}>
+              查看 {r.symbol} 大单 ›
+            </Link>
+          </div>
+        </section>
+      )}
       <LevelOne row={r} />
       <Hits row={r} link={link} />
     </div>
@@ -445,7 +448,7 @@ export function Candidates({
                       </small>
                     </td>
                     <td>
-                      {r.alert_count > 0 ? (
+                      {r.alert_count > 0 && isOptionRoot(r.symbol) ? (
                         <Link
                           to={link({ view: 'tape', symbol: r.symbol })}
                           aria-label={
@@ -485,7 +488,7 @@ export function Candidates({
                   : '未找到匹配候选'
           }
         >
-          {symbol && (
+          {symbol && isOptionRoot(symbol) && (
             <>
               未入池标的仍可能有
               <Link to={link({ view: 'tape', symbol })}>期权大单</Link>。{' '}

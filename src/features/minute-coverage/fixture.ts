@@ -4,9 +4,26 @@ import type {
   CoverageDay,
   MinuteCoverage,
 } from '../../api/generated/types.gen';
+import { futureExpiry, marketStatistic } from '../../domain/market/reference';
 import { type Query, replayDay, shift } from './model';
 
-function syntheticBar(minute: number, asset: string): CoverageBar {
+function syntheticBar(
+  minute: number,
+  asset: string,
+  symbol: string,
+): CoverageBar {
+  if (symbol === 'TICK-NYSE' || symbol === 'TICK-NASD') {
+    const value = String((minute % 5) - 2);
+    return {
+      minute,
+      open: value,
+      high: '2',
+      low: '-2',
+      close: value,
+      volume: null,
+      trades: null,
+    };
+  }
   const digits = asset === 'option' ? '2' : '128';
   const price = (p: number) => digits + '.' + String(p).padStart(2, '0');
   const base = 20 + ((minute * 13) % 45);
@@ -22,11 +39,13 @@ function syntheticBar(minute: number, asset: string): CoverageBar {
 }
 
 export function sample(q: Query): MinuteCoverage {
+  const expiry = futureExpiry(q.symbol);
   const asset = q.expiry
     ? 'option'
-    : q.symbol.startsWith('VX-')
+    : expiry
       ? 'future'
-      : ['SPX', 'VIX', 'NDX', 'RUT', 'XSP', 'VVIX'].includes(q.symbol)
+      : marketStatistic(q.symbol) ||
+          ['SPX', 'VIX', 'NDX', 'RUT', 'XSP', 'VVIX', 'INDU'].includes(q.symbol)
         ? 'index'
         : 'equity';
   const days: CoverageDay[] = [];
@@ -35,23 +54,31 @@ export function sample(q: Query): MinuteCoverage {
   for (let d = q.start; d <= q.end; d = shift(d, 1)) {
     const day: CoverageDay = {
       session_date: d,
-      start_minute: 570,
+      start_minute: asset === 'future' ? 0 : 570,
       minutes: '',
       state: 'closed',
     };
     days.push(day);
-    if ([0, 6].includes(new Date(d).getUTCDay()) || d === '2025-11-27')
+    if (
+      [0, 6].includes(new Date(d).getUTCDay()) ||
+      (asset !== 'future' && d === '2025-11-27')
+    )
       continue;
     if (
       (q.expiry && (d > q.expiry || (morning && d === q.expiry))) ||
-      (asset === 'future' && d.replaceAll('-', '') >= q.symbol.slice(3))
+      (expiry && d >= expiry)
     ) {
       day.state = 'outside';
       continue;
     }
     const current = d === replayDay;
     const n = Number(d.slice(-2));
-    const length = d === '2025-11-28' ? 210 : 390;
+    const length =
+      asset === 'future'
+        ? (['2025-11-27', '2025-11-28'].includes(d) ? 19 : 23) * 60
+        : d === '2025-11-28'
+          ? 210
+          : 390;
     const codes = Array<string>(length).fill(
       current && asset === 'option' ? 'p' : 'b',
     );
@@ -60,7 +87,7 @@ export function sample(q: Query): MinuteCoverage {
       codes.fill('n', 29, 35);
       codes.fill('r', 116, 123);
       codes.fill('w', 246, 257);
-      codes.fill('f', 257);
+      codes.fill('f', asset === 'future' ? 1247 : 257);
       day.state = 'retry';
       day.reason = 'pacing';
     } else if (n % 11 === 0) {
@@ -87,7 +114,7 @@ export function sample(q: Query): MinuteCoverage {
     if (q.detail === d)
       codes.forEach((c, i) => {
         if (c === 'b' || c === 'p')
-          bars.push(syntheticBar(day.start_minute + i, asset));
+          bars.push(syntheticBar(day.start_minute + i, asset, q.symbol));
       });
   }
   return {

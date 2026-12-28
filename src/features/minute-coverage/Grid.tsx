@@ -10,7 +10,8 @@ import type {
   MinuteCoverage,
 } from '../../api/generated/types.gen';
 import {
-  clock,
+  minuteLabel,
+  priorEvening,
   counts,
   dateLabel,
   dayStateLabel,
@@ -39,10 +40,12 @@ export function Strip({
   day,
   width,
   minute,
+  offset = 0,
 }: {
   day: CoverageDay;
   width: number;
   minute?: number;
+  offset?: number;
 }) {
   // One path per status keeps long windows inexpensive, even for illiquid series.
   const paths = new Map<string, string>();
@@ -52,11 +55,11 @@ export function Strip({
       key,
       (paths.get(key) ?? '') +
         'M' +
-        (s.start - day.start_minute) +
+        (s.start - day.start_minute + offset) +
         ' 0h' +
         (s.end - s.start) +
         'v1H' +
-        (s.start - day.start_minute) +
+        (s.start - day.start_minute + offset) +
         'Z',
     );
   }
@@ -72,10 +75,13 @@ export function Strip({
         ))}
       </svg>
       {minute !== undefined &&
+        minute >= day.start_minute &&
         minute < day.start_minute + day.minutes.length && (
           <i
             style={{
-              left: ((minute - day.start_minute + 0.5) * 100) / width + '%',
+              left:
+                ((minute - day.start_minute + offset + 0.5) * 100) / width +
+                '%',
             }}
           />
         )}
@@ -87,12 +93,13 @@ export function atMinute(
   el: Element,
   day: CoverageDay,
   width: number,
+  offset = 0,
 ) {
   const rect = el.getBoundingClientRect();
   const step = Math.floor(
     ((event.clientX - rect.left) * width) / Math.max(1, rect.width),
   );
-  return day.start_minute + Math.max(0, Math.min(width - 1, step));
+  return day.start_minute - offset + Math.max(0, Math.min(width - 1, step));
 }
 
 export function Summary({ data }: { data: MinuteCoverage }) {
@@ -149,12 +156,13 @@ export function Summary({ data }: { data: MinuteCoverage }) {
 
 type Position = { date: string; minute: number };
 type Props = {
+  future: boolean;
   days: CoverageDay[];
   selected: CoverageDay;
   minute: number;
   pick: (day: CoverageDay, minute?: number) => void;
 };
-export function Grid({ days, selected, minute, pick }: Props) {
+export function Grid({ days, selected, minute, pick, future }: Props) {
   const [hover, setHover] = useState<Position>();
   const [only, setOnly] = useState(false);
   const rows = useRef<HTMLDivElement>(null);
@@ -181,8 +189,18 @@ export function Grid({ days, selected, minute, pick }: Props) {
       area.scrollLeft +=
         cursor.left - (label.right + box.left + area.clientWidth) / 2;
   }, [selected.session_date, only, minute]);
-  const first = selected.start_minute;
-  const width = Math.max(1, 960 - first, ...days.map((d) => d.minutes.length));
+  const extended = future && days.some((d) => d.start_minute === 0);
+  // Mixed windows can include older VX receipts at 09:30. Align their
+  // existing wall-clock coordinates under the same overnight axis.
+  function offset(d: CoverageDay) {
+    return extended && d.start_minute !== 0 ? priorEvening + d.start_minute : 0;
+  }
+  const first = extended ? 0 : selected.start_minute;
+  const width = Math.max(
+    1,
+    extended ? 23 * 60 : 960 - first,
+    ...days.map((d) => offset(d) + d.minutes.length),
+  );
   const last = first + width;
   const ticks = [first];
   const step = width > 720 ? 180 : width > 420 ? 120 : 60;
@@ -192,6 +210,11 @@ export function Grid({ days, selected, minute, pick }: Props) {
   const focus = hover && view.find((d) => d.session_date === hover.date);
   const active = focus ?? selected;
   const m = focus && hover ? hover.minute : minute;
+  const label = (minute: number) =>
+    minuteLabel(
+      minute - active.start_minute + offset(active) + first,
+      extended,
+    );
   const span = segments(active).find((s) => s.start <= m && s.end > m);
   return (
     <section className="mc-panel mc-grid" aria-label="交易日分钟空洞图">
@@ -234,7 +257,7 @@ export function Grid({ days, selected, minute, pick }: Props) {
                   transform: `translateX(${i === 0 ? 0 : i === ticks.length - 1 ? -100 : -50}%)`,
                 }}
               >
-                {clock(t)}
+                {minuteLabel(t, extended)}
               </b>
             ))}
           </span>
@@ -250,7 +273,7 @@ export function Grid({ days, selected, minute, pick }: Props) {
           const plot = (event: MouseEvent<HTMLButtonElement>) => {
             const el = event.currentTarget.querySelector('.mc-strip');
             if (el && el.contains(event.target as Node))
-              return atMinute(event, el, d, width);
+              return atMinute(event, el, d, width, offset(d));
           };
           const summary = dayStateLabel(d);
           const countText = totals.bars + ' / ' + totals.total;
@@ -276,7 +299,10 @@ export function Grid({ days, selected, minute, pick }: Props) {
               }}
               onClick={(e) => {
                 const t = e.detail === 0 ? undefined : plot(e);
-                if (t !== undefined && t >= d.start_minute + d.minutes.length) {
+                if (
+                  t !== undefined &&
+                  (t < d.start_minute || t >= d.start_minute + d.minutes.length)
+                ) {
                   setHover({ date: id, minute: t });
                   return;
                 }
@@ -289,6 +315,7 @@ export function Grid({ days, selected, minute, pick }: Props) {
                 <Strip
                   day={d}
                   width={width}
+                  offset={offset(d)}
                   minute={focus === d ? m : current ? minute : undefined}
                 />
               ) : (
@@ -304,13 +331,15 @@ export function Grid({ days, selected, minute, pick }: Props) {
         {span ? (
           <>
             <b>
-              {clock(span.start)}–{clock(span.end)}
+              {label(span.start)}–{label(span.end)}
             </b>
             · {labels[span.code]} · {span.end - span.start} 分钟
           </>
+        ) : active.minutes.length && m < active.start_minute ? (
+          <>{label(m)} · 当日未开市</>
         ) : active.minutes.length &&
           m >= active.start_minute + active.minutes.length ? (
-          <>{clock(m)} · 当日已收市</>
+          <>{label(m)} · 当日已收市</>
         ) : (
           dayStateLabel(active)
         )}

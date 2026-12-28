@@ -1,3 +1,7 @@
+import {
+  isOptionRoot,
+  validMarketRoot as validRoot,
+} from '../../domain/market/reference';
 import type {
   BoardState,
   FeedState,
@@ -138,13 +142,7 @@ export type RadarQuery = NonNullable<MarketRadarData['query']>;
 export type InterestQuery = MarketRadarInterestData['query'];
 export const pageSize = 25;
 
-export function validRoot(value: string) {
-  return (
-    /^[A-Z][A-Z0-9.-]{0,23}$/u.test(value) &&
-    !value.includes('..') &&
-    !/^(?:DU|U)[0-9]+$/u.test(value)
-  );
-}
+export { validRoot };
 function validDate(v: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/u.test(v) || v < '2000-01-01') return false;
   const d = new Date(v + 'T00:00:00Z');
@@ -175,7 +173,7 @@ export function replayOiDates(q: InterestQuery) {
 
 export function checkInterest(q: InterestQuery, replay = false) {
   const { root, expiry, session_date: day, compare_date: prior } = q;
-  if (!validRoot(root)) return '请输入实际期权根，例如 SPXW。';
+  if (!isOptionRoot(root)) return '请输入实际期权根，例如 SPXW。';
   if (
     !validDate(expiry) ||
     (day != null && !validDate(day)) ||
@@ -244,6 +242,7 @@ export function radarSelection(
     params.has(k),
   );
   if (view === 'tape') {
+    if (symbol && !isOptionRoot(symbol)) return null;
     if (
       ['offset', 'scope', 'root', 'compare_date', 'before'].some((k) =>
         params.has(k),

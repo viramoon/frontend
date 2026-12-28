@@ -117,7 +117,7 @@ web 行情和合成回放都保留十进制源字符串。图表仅在传入 Lig
 
 ## 管理员连接检查
 
-`/settings/integrations` 在管理员鉴权成功后经 [`integrationsWeb`](../src/api/integrationsWeb.ts) 每 30 秒通过同源 `GET /api/v1/system/production` 读取生产机摘要。非受管环境隐藏面板。未初始化、读失败、格式非法和过期分开展示，不把上次记录当成在线信号。历史区间仅为已见日期的边界，完整性还要看待处理、缺口和授权限制。HTTPS 持有者点击「管理生产机」，在同站 `/manage/production/` 复用 Web 会话，修改凭据、更新采集或恢复需重新验证。需要 Web 和主机服务同时接入受控配置通道。通过生产摘要响应头 `X-Fertile-Production-Console: v1` 判断同站通道是否接入。受管 HTTPS 站点缺少该响应头时隐藏管理跳转。旧版未启用游客看板的服务与 HTTP 回环维护保留固定本机 8091 跳转，其他明文远程地址无管理跳转。生产机、市场雷达和研究任务沿用各自的权限检查。
+`/settings/integrations` 在管理员鉴权成功后经 [`integrationsWeb`](../src/api/integrationsWeb.ts) 每 30 秒通过同源 `GET /api/v1/system/production` 读取生产机摘要。非受管环境隐藏面板。未初始化、读失败、格式非法和过期分开展示，不把上次记录当成在线信号。历史区间仅为已见日期的边界，完整性还要看待处理、缺口和授权限制。只有存在实际缺口和有效样本的 IBKR 行情可直接打开底层分钟覆盖。缺少样本时保留缺口数，期权、成交流与宏观来源按原始口径展示，不使用默认股票代替。HTTPS 持有者点击「管理生产机」，在同站 `/manage/production/` 复用 Web 会话，修改凭据、更新采集或恢复需重新验证。需要 Web 和主机服务同时接入受控配置通道。通过生产摘要响应头 `X-Fertile-Production-Console: v1` 判断同站通道是否接入。受管 HTTPS 站点缺少该响应头时隐藏管理跳转。旧版未启用游客看板的服务与 HTTP 回环维护保留固定本机 8091 跳转，其他明文远程地址无管理跳转。生产机、市场雷达和研究任务沿用各自的权限检查。
 
 系统页 `/system` 通过现有 `integrations` 管理员权限展示行情 API、券商 API、Google Drive、IBKR 和 ThetaData。前端只使用生成的 web 客户端读取 `GET /api/v1/system/dependencies`。服务端选择目标、测量时间并处理超时。页面不保存外部地址与凭据。
 

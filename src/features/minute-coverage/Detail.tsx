@@ -5,6 +5,10 @@ import type {
 } from '../../api/generated/types.gen';
 import {
   clock,
+  minuteLabel,
+  priorEvening,
+  coverageMinute,
+  shift,
   dayStateLabel,
   formatDueMs,
   gap,
@@ -42,6 +46,8 @@ export function Detail({
   const option = data.asset === 'option';
   const start = day.start_minute;
   const end = start + width;
+  const extended = data.asset === 'future' && start === 0;
+  const label = (minute: number) => minuteLabel(minute, extended);
   const code = day.minutes[minute - start];
   const bar = data.bars.find((b) => b.minute === minute);
   const ranges = segments(day).filter((s) => gap(s.code));
@@ -162,9 +168,18 @@ export function Detail({
       )}
       {width > 0 ? (
         <div className="mc-inspect">
+          {extended && (
+            <p className="mc-note">
+              纽约日期{' '}
+              {minute < priorEvening
+                ? shift(day.session_date, -1)
+                : day.session_date}{' '}
+              · 交易时段从前日 18:00 开始
+            </p>
+          )}
           <div className="mc-subhead">
             <strong>
-              {clock(minute)}–{clock(minute + 1)}
+              {label(minute)}–{label(minute + 1)}
             </strong>
             <span>
               <i className={'mc-dot mc-' + group(code)} />
@@ -176,7 +191,7 @@ export function Detail({
             <input
               type="range"
               aria-label="选择纽约分钟"
-              aria-valuetext={clock(minute) + ' ' + labels[code]}
+              aria-valuetext={label(minute) + ' ' + labels[code]}
               step={1}
               min={start}
               max={end - 1}
@@ -196,11 +211,14 @@ export function Detail({
               aria-label="定位分钟"
               type="time"
               step={60}
-              min={clock(start)}
-              max={clock(end - 1)}
-              value={clock(minute)}
+              min={clock(start, extended)}
+              max={clock(end - 1, extended)}
+              value={clock(minute, extended)}
               onChange={(e) => {
-                const value = e.currentTarget.valueAsNumber / 60000;
+                const value = coverageMinute(
+                  e.currentTarget.valueAsNumber / 60000,
+                  extended,
+                );
                 if (Number.isInteger(value) && value >= start && value < end)
                   move(value);
               }}
@@ -247,7 +265,7 @@ export function Detail({
               >
                 <span>
                   <i className={'mc-dot mc-' + group(s.code)} />
-                  {clock(s.start)}–{clock(s.end)}
+                  {label(s.start)}–{label(s.end)}
                 </span>
                 <span>{labels[s.code]}</span>
                 <b>{s.end - s.start} 分</b>

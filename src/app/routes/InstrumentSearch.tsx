@@ -4,7 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useAdminProduct } from '../../hooks/useAdminProduct';
 import { OperationError } from '../../domain/operations';
 import type { MarketInstrument } from '../../domain/market/marketData';
-import { validRoot } from '../../features/radar/model';
+import { isOptionRoot, validMarketRoot } from '../../domain/market/reference';
 import { useSearchMarket } from './MarketSession';
 import { routeRegistry, terminalHref } from './registry';
 import { instrumentHref } from './symbolNavigation';
@@ -167,7 +167,9 @@ function SearchItems({ replay, choose }: { replay: boolean; choose: Choose }) {
     ? normalized.slice(command.length).trim().toUpperCase()
     : '';
   const direct = screen || !!command;
-  const invalid = symbol !== '' && !validRoot(symbol);
+  const invalid =
+    symbol !== '' &&
+    !(command === 'heatmap' ? isOptionRoot(symbol) : validMarketRoot(symbol));
   const flow = /^flow(?:\s|$)/u.test(normalized);
   const interest = /^(?:oi|0dte)(?:\s|$)/u.test(normalized);
   const term =

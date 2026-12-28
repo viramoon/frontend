@@ -1,3 +1,4 @@
+import { isOptionRoot } from '../../../domain/market/reference';
 import type {
   MarketRadarHeatmapData,
   MarketRadarPrintsData,
@@ -98,13 +99,7 @@ export const pairs = {
 } as const;
 export const seed = 'option-evidence-v1';
 export const syntheticDate = '2026-11-19';
-export function rootOk(s: string) {
-  return (
-    /^[A-Z][A-Z0-9.-]{0,23}$/u.test(s) &&
-    !s.includes('..') &&
-    !/^(?:DU|U)\d+$/u.test(s)
-  );
-}
+export { isOptionRoot as rootOk } from '../../../domain/market/reference';
 export function centerOk(s: string) {
   return (
     /^\d{1,9}(?:\.\d{1,3})?$/u.test(s) &&
@@ -148,7 +143,7 @@ export function selection(
   const view = params.get('view') ?? 'chain';
   if (
     ['root', 'session_date', 'view'].some((k) => params.getAll(k).length > 1) ||
-    !rootOk(root) ||
+    !isOptionRoot(root) ||
     !sessionDate(day) ||
     day < '2012-01-01' ||
     day > today ||

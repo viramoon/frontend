@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import {
   type Change,
+  lastSession,
+  type DateLimits,
   type Query,
   first,
   period,
@@ -13,13 +15,18 @@ import {
 export function Controls({
   query: q,
   change,
-  until,
+  limits,
 }: {
   query: Query;
   change: Change;
-  until: string;
+  limits: DateLimits;
 }) {
   const [option, setOption] = useState(!!q.expiry);
+  const [symbol, setSymbol] = useState(q.symbol);
+  const until = lastSession(limits, q.symbol);
+  const maxDate = option
+    ? limits.regular
+    : lastSession(limits, symbol.trim().toUpperCase());
   const [issue, setIssue] = useState('');
   const previous = period(q, -1, until);
   const next = period(q, 1, until);
@@ -42,7 +49,7 @@ export function Controls({
           }
         : {}),
     };
-    const message = validate(candidate, until);
+    const message = validate(candidate, lastSession(limits, candidate.symbol));
     setIssue(message);
     if (!message) {
       if (start !== q.start || end !== q.end)
@@ -81,7 +88,8 @@ export function Controls({
             name="symbol"
             autoComplete="off"
             spellCheck={false}
-            defaultValue={q.symbol}
+            value={symbol}
+            onChange={(e) => setSymbol(e.target.value)}
             maxLength={24}
           />
         </label>
@@ -122,7 +130,7 @@ export function Controls({
             name="start"
             type="date"
             min={first}
-            max={until}
+            max={maxDate}
             defaultValue={q.start}
           />
         </label>
@@ -132,7 +140,7 @@ export function Controls({
             name="end"
             type="date"
             min={first}
-            max={until}
+            max={maxDate}
             defaultValue={q.end}
           />
         </label>

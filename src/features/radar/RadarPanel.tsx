@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { isOptionRoot } from '../../domain/market/reference';
 import { useSnapshotExpired } from '../../hooks/useSnapshotExpired';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -89,9 +90,11 @@ export function RadarPanel(props: Props) {
             </Link>
           )}
           {replay ? (
-            <Link className="rd-back" to={receipts(selection.symbol)}>
-              IBKR 持仓量时间轴 ↗
-            </Link>
+            (!selection.symbol || isOptionRoot(selection.symbol)) && (
+              <Link className="rd-back" to={receipts(selection.symbol)}>
+                IBKR 持仓量时间轴 ↗
+              </Link>
+            )
           ) : (
             <Link className="rd-back" to={link({ scope: 'expiring' })}>
               聚焦 0DTE ↗
@@ -141,7 +144,13 @@ export function RadarPanel(props: Props) {
                 ? selection
                 : {
                     view: v,
-                    symbol: v === 'oi' ? undefined : selection.symbol,
+                    symbol:
+                      v === 'oi' ||
+                      (v === 'tape' &&
+                        selection.symbol &&
+                        !isOptionRoot(selection.symbol))
+                        ? undefined
+                        : selection.symbol,
                   },
             )}
             aria-current={v === view ? 'page' : undefined}
@@ -179,7 +188,10 @@ function Lookup({
     const symbol = String(new FormData(e.currentTarget).get('symbol') ?? '')
       .trim()
       .toUpperCase();
-    if (symbol && !validRoot(symbol)) {
+    if (
+      symbol &&
+      !(selection.view === 'tape' ? isOptionRoot(symbol) : validRoot(symbol))
+    ) {
       setInvalid(true);
       return;
     }
@@ -340,6 +352,7 @@ function Monitor({
             <Candidates selection={selection} page={page} link={link} />
           )}
           {!replay &&
+            (!symbol || isOptionRoot(symbol)) &&
             (page.ib === 'disabled' ? (
               <Link className="rd-back" to={receipts(symbol)}>
                 IBKR 持仓量接收时间轴 ↗

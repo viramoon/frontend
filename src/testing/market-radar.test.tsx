@@ -798,3 +798,26 @@ it('separates live breadth, signed tick statistics and the time of the last trad
   expect(table.getByText('一档行情')).toHaveTextContent('10:00:00 ET');
   expect(table.getByText('123.44999999999999999 / 10')).toBeVisible();
 });
+
+it('keeps numeric futures exact across radar and coverage while leaving option roots separate', async () => {
+  const parse = (s: string) => radarSelection(new URLSearchParams(s));
+  expect(parse('symbol=6e-20261218')?.symbol).toBe('6E-20261218');
+  for (const symbol of [
+    '6E-20260229',
+    '6E-202612',
+    '6F-20261218',
+    '6E',
+    'ES-20260231',
+  ])
+    expect(parse('symbol=' + symbol)).toBeNull();
+  expect(parse('view=tape&symbol=6E-20261218')).toBeNull();
+  expect(parse('view=oi&root=ES-20261218&expiry=2026-12-18')).toBeNull();
+  const { fetch } = mount('?market=replay&symbol=6E-20261218');
+  const link = await screen.findByRole('link', { name: '分钟覆盖 ↗' });
+  expect(link).toHaveAttribute(
+    'href',
+    '/market/coverage?market=replay&symbol=6E-20261218',
+  );
+  expect(screen.queryByRole('link', { name: /期权热力图/ })).toBeNull();
+  expect(fetch).not.toHaveBeenCalled();
+});

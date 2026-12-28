@@ -9,7 +9,7 @@ import type {
 } from '../../api/generated/types.gen';
 import type { WebIntegrationsAdapter } from '../../api/integrationsWeb';
 import { UtcTime } from '../../components/OperationsStates';
-import { SymbolBadge } from '../../components/SymbolBadge';
+import { gapSamples } from '../../domain/market/reference';
 import './production.css';
 
 const components: Record<ProductionComponent, string> = {
@@ -172,7 +172,10 @@ function Snapshot({
               </thead>
               <tbody>
                 {coverage.map((row) => {
-                  const firstGapSymbol = row.sample_gap_symbols?.[0] ?? 'SPY';
+                  const firstGapSymbol =
+                    row.product === 'ibkr' && row.gaps > 0
+                      ? gapSamples(row.sample_gap_symbols, true)[0]
+                      : undefined;
                   return (
                     <tr key={row.product}>
                       <th scope="row">{products[row.product]}</th>
@@ -186,7 +189,7 @@ function Snapshot({
                       <td
                         className={row.gaps ? 'operations-feedback' : undefined}
                       >
-                        {row.gaps > 0 ? (
+                        {firstGapSymbol ? (
                           <Link
                             to={`/market/coverage?symbol=${encodeURIComponent(firstGapSymbol)}`}
                           >
@@ -219,7 +222,8 @@ function Snapshot({
               const causes = Object.entries(row.backlog_by_cause ?? {}).filter(
                 ([, n]) => n > 0,
               );
-              const gapSymbols = row.sample_gap_symbols ?? [];
+              const ib = row.product === 'ibkr';
+              const gapSymbols = gapSamples(row.sample_gap_symbols, ib);
               return (
                 <article
                   key={row.product}
@@ -282,18 +286,27 @@ function Snapshot({
                       </dd>
                     </div>
                     <div>
-                      <dt>缺口样本下钻</dt>
+                      <dt>{ib ? '缺口样本下钻' : '缺口样本'}</dt>
                       <dd className="production-gap-links">
                         {gapSymbols.length ? (
-                          gapSymbols.map((sym) => (
-                            <SymbolBadge
-                              key={sym}
-                              instrument={sym}
-                              primaryHref={`/market/coverage?symbol=${encodeURIComponent(sym)}`}
-                            />
-                          ))
+                          ib && row.gaps > 0 ? (
+                            gapSymbols.map((sym) => (
+                              <Link
+                                key={sym}
+                                to={`/market/coverage?symbol=${encodeURIComponent(sym)}`}
+                              >
+                                {sym}
+                              </Link>
+                            ))
+                          ) : (
+                            <span>{gapSymbols.join('、')}</span>
+                          )
                         ) : (
-                          <span>无缺口样本</span>
+                          <span>
+                            {row.gaps
+                              ? '已记录缺口，暂无可用样本'
+                              : '无缺口样本'}
+                          </span>
                         )}
                       </dd>
                     </div>

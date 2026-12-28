@@ -13,11 +13,13 @@ import {
   type SymbolDestination,
 } from '../domain/market/symbolNavigation';
 import {
+  extractTickerRoot,
   isInstrumentId,
   isNavigableSymbol,
   isReplayInstrumentId,
   resolveCanonicalInstrument,
 } from '../domain/market/watchlist';
+import { futureExpiry, marketStatistic } from '../domain/market/reference';
 import { SymbolActionsContext } from './symbolActions';
 import './symbol-badge.css';
 
@@ -118,6 +120,17 @@ function RouterSymbolBadge({
     return menuOnly ? null : <code>{label}</code>;
   }
 
+  const root = extractTickerRoot(instrument);
+  const reference = futureExpiry(root) || marketStatistic(root);
+  const bareReference = reference && !isInstrumentId(instrument);
+  const destinations = reference
+    ? symbolMenuActions.filter(
+        ([destination]) =>
+          !['flow', 'interest', 'heatmap', 'exposure'].includes(destination) &&
+          (!bareReference ||
+            ['radar', 'coverage', 'review'].includes(destination)),
+      )
+    : symbolMenuActions;
   const hint = { replay: effectiveReplay, contractId };
   const href = (destination: SymbolDestination) =>
     actions
@@ -222,7 +235,7 @@ function RouterSymbolBadge({
           </button>
         ) : (
           <Link
-            to={primaryHref ?? href('chart')}
+            to={primaryHref ?? href(bareReference ? 'coverage' : 'chart')}
             title={primaryTitle}
             onClick={(event) => event.stopPropagation()}
           >
@@ -255,7 +268,7 @@ function RouterSymbolBadge({
             onKeyDown={handleMenuKeyDown}
             onClick={(event) => event.stopPropagation()}
           >
-            {actions && (
+            {actions && !bareReference && (
               <button
                 type="button"
                 disabled={pending || !canWatchlist}
@@ -269,7 +282,7 @@ function RouterSymbolBadge({
                 加入默认自选
               </button>
             )}
-            {symbolMenuActions.map(([destination, text, ariaLabel]) => (
+            {destinations.map(([destination, text, ariaLabel]) => (
               <Link
                 key={destination}
                 to={href(destination)}
