@@ -26,7 +26,7 @@
 | `/backtests` | 历史工作台通过 `?job=` 查看均线作业（含子窗口 CAGR、波动率、Sharpe、最大回撤与换手）；配置工作台使用 `?view=strategy` 查看作业、策略版本 `StrategyRefCapsule` 及按键找回，两套工作台均支持按需查看队列与租约态势（`GET /api/v1/backtests/worker-status`，高亮孤儿失租运行作业）与排队/运行中作业的两步确认取消（`POST /api/v1/backtests/{id}/cancel`），并提供一键「在行情终端 K 线叠加成交 ↗」与「带参预填写入复盘日志 ↗」。 | 配置作业依赖 W2b 与 finance 固定的回放输入，提交、取消与原键确认遵循幂等与 504 回读规则 |
 | `/review-journal` | 通过研究管理员权限访问浏览器内的复盘日志，支持从 URL 查询参数（`?run=`、`?instrument=`、`?fill=`、`?title=`）在内存中预填草稿（用户显式点击保存前零 Web Storage 写入），已保存行情引用接入 `SymbolBadge`。 | 记录按浏览器和站点保存，回测关联打开现有配置回测详情 |
 | `/research-library` | 研究与战绩按策略研究和 KOL 战绩分组，结构化目录摘要卡片提供「查看卡片血缘」与「跳至研究计划 ↗」，支持分节阅读、原表定位、逐行核验、单序列走势和同版研究卡回链。 | 管理员通过同源 Web 读取私有快照，全程零 Web Storage 写入 |
-| `/settings/integrations` | 置顶「数据采集供给链」脉络条与 `/system` 双向互跳；通过 W4 目录和版本接口管理草稿、凭据、候选测试（含本地 Drive/研究/策略预览与行情样本证据明细）、启用和回滚；另经 [`integrationsWeb`](../src/api/integrationsWeb.ts) 展示受管生产机的采集、覆盖与归档进度，缺口样本标的接入 `SymbolBadge`。 | 生产机摘要读取 `GET /api/v1/system/production`；凭据掩码不落前端缓存或 DOM；账户、许可、存储和恢复向导只跳转到本机回环服务 `http://127.0.0.1:8091/` |
+| `/settings/integrations` | 置顶「数据采集供给链」脉络条与 `/system` 双向互跳；通过 W4 目录和版本接口管理草稿、凭据、候选测试（含本地 Drive/研究/策略预览与行情样本证据明细）、启用和回滚；另经 [`integrationsWeb`](../src/api/integrationsWeb.ts) 展示受管生产机的采集、覆盖与归档进度，缺口样本标的接入 `SymbolBadge`。 | 生产机摘要读取 `GET /api/v1/system/production`；凭据掩码不落前端缓存或 DOM；HTTPS 下通过同站 `/manage/production/` 管理账户、许可、存储和恢复 |
 | `/alerts` | 置顶「数据采集供给链」脉络条与 `/settings/notifications` 双向互跳；区分业务与运维告警，支持「卡片视图 / 紧凑表格」切换、服务端未确认拉取（`?unacknowledged=true`）、重复归并计数（`duplicate_count`）、DND 静默延后/故障汇总摘要投递明细、行内渐进静默与按需静默审计（`reason`/`started_by`/`started_at`）及直达调查链接（`alertInvestigationLinks`）。 | Drive 持续告警由 W4 恢复水位核验 |
 | `/calendar` | 私有行情权限内展示规则日历与外部候选事件时间表。Next Up 在仪表盘按现有自选和可读持仓筛出高冲击事件。 | 规则日历和外部事件由 web 独立提供，账户未接通时仅使用自选；`?calendar=replay` 支持合成回放 |
 | `/settings/notifications` | 置顶「数据采集供给链」脉络条与 `/alerts` 双向互跳；通过 W3 读取和更新规则（含 `reminder_seconds` 重复提醒间隔与直达监控面板链接）并测试邮件，通过 W5 设置、解除通知规则静默或按需核验静默审计。 | 收件地址与 SMTP 配置由 web 部署管理 |
@@ -109,7 +109,7 @@ web 行情和合成回放都保留十进制源字符串。图表仅在传入 Lig
 
 ## 管理员连接检查
 
-`/settings/integrations` 在管理员鉴权成功后经 [`integrationsWeb`](../src/api/integrationsWeb.ts) 每 30 秒通过同源 `GET /api/v1/system/production` 读取生产机摘要。非受管环境隐藏面板。未初始化、读失败、格式非法和过期分开展示，不把上次记录当成在线信号。历史区间仅为已见日期的边界，完整性还要看待处理、缺口和授权限制。页面不请求本机配置服务，账户、数据许可、历史存储与恢复向导只允许跳转到固定本机回环地址（`http://127.0.0.1:8091/`，远程管理需先建立 SSH 本机端口转发）。生产机、市场雷达和研究任务沿用各自的权限检查。
+`/settings/integrations` 在管理员鉴权成功后经 [`integrationsWeb`](../src/api/integrationsWeb.ts) 每 30 秒通过同源 `GET /api/v1/system/production` 读取生产机摘要。非受管环境隐藏面板。未初始化、读失败、格式非法和过期分开展示，不把上次记录当成在线信号。历史区间仅为已见日期的边界，完整性还要看待处理、缺口和授权限制。HTTPS 持有者点击「管理生产机」，在同站 `/manage/production/` 复用 Web 会话，修改凭据、更新采集或恢复需重新验证。需要 Web 和主机服务同时接入受控配置通道。通过生产摘要响应头 `X-Fertile-Production-Console: v1` 判断同站通道是否接入。旧服务与 HTTP 回环维护保留固定本机 8091 跳转，其他明文远程地址无管理跳转。生产机、市场雷达和研究任务沿用各自的权限检查。
 
 系统页 `/system` 通过现有 `integrations` 管理员权限展示行情 API、券商 API、Google Drive、IBKR 和 ThetaData。前端只使用生成的 web 客户端读取 `GET /api/v1/system/dependencies`。服务端选择目标、测量时间并处理超时。页面不保存外部地址与凭据。
 
