@@ -1,5 +1,5 @@
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { readChannelPermit } from '../../api/channelPermit';
 import { privateOptions } from '../../api/adminWeb';
@@ -714,16 +714,27 @@ export function SubaccountControlCenter({
         })),
       ];
 
-  const adminEntity =
-    entities.find((e) => e.account_id === selectedAdminEntity) ?? entities[0];
+  // Pin the initial choice once. Refreshes may reorder or remove accounts.
+  // Never silently move an execution draft to another entity or subaccount.
+  const selectedEntity = selectedAdminEntity
+    ? entities.find((e) => e.account_id === selectedAdminEntity)
+    : entities[0];
+  const adminSub = selectedAdminSub
+    ? selectedEntity?.sub_accounts.find(
+        (s) => s.sub_account_id === selectedAdminSub,
+      )
+    : selectedEntity?.sub_accounts[0];
+  const missingSub = Boolean(
+    selectedAdminSub && selectedAdminSub !== ':entity:' && !adminSub,
+  );
+  const adminEntity = missingSub ? undefined : selectedEntity;
   const adminEntityId = adminEntity?.account_id ?? '';
-  const adminSub =
-    selectedAdminSub === ':entity:'
-      ? undefined
-      : (adminEntity?.sub_accounts.find(
-          (s) => s.sub_account_id === selectedAdminSub,
-        ) ?? adminEntity?.sub_accounts[0]);
   const adminSubId = adminSub?.sub_account_id ?? '';
+  useEffect(() => {
+    if (!selectedEntity) return;
+    if (!selectedAdminEntity) setSelectedAdminEntity(selectedEntity.account_id);
+    if (!selectedAdminSub) setSelectedAdminSub(adminSubId || ':entity:');
+  }, [selectedAdminEntity, selectedAdminSub, selectedEntity, adminSubId]);
 
   // Form 1: Virtual Sub-Account Allocation
   const [allocMode, setAllocMode] = useState<'fixed' | 'ratios'>('fixed');
@@ -783,7 +794,7 @@ export function SubaccountControlCenter({
       adminSubId,
     ],
     queryFn: ({ signal }) =>
-      readChannelPermit(adminEntity.environment, adminEntityId, signal),
+      readChannelPermit(adminEntity?.environment ?? '', adminEntityId, signal),
     enabled:
       managed && adminTab === 'mode' && targetExecMode === 'execution_enabled',
     gcTime: 0,
@@ -791,7 +802,10 @@ export function SubaccountControlCenter({
     retry: false,
     refetchInterval: 10000,
   });
-  const permit = permitQuery.isError ? null : permitQuery.data;
+  const permit =
+    permitQuery.isError || permitQuery.isPaused || permitQuery.isFetching
+      ? null
+      : permitQuery.data;
 
   // Form 4: Safe Strategy Switch FSM
   const [switchNewStrategyId, setSwitchNewStrategyId] = useState('breakout_v3');
@@ -814,6 +828,19 @@ export function SubaccountControlCenter({
   const [pending504, setPending504] = useState<PendingMutation | null>(null);
   const [verifying504, setVerifying504] = useState(false);
 
+  function chooseTarget(account: string, sub: string) {
+    if (busyAction || pending504) return;
+    setSelectedAdminEntity(account);
+    setSelectedAdminSub(sub);
+    setTargetExecMode('disabled');
+    setLiveGrantRef('');
+    setLiveGrantExpiresNsText('');
+    setStatusMessage(null);
+    setActionError(null);
+    setBindingReceipt(null);
+    setSwitchSnapshot(null);
+  }
+
   async function refreshAll() {
     if (replay) return;
     await queryClient.invalidateQueries({
@@ -831,6 +858,7 @@ export function SubaccountControlCenter({
     fn: (key: string) => Promise<void>,
     existingKey?: string,
   ) {
+    if (pending504 && !existingKey) return;
     if (replay) {
       setStatusMessage(
         `合成回放模式仅演示界面交互，未发起真实写请求（${label}）。`,
@@ -936,8 +964,9 @@ export function SubaccountControlCenter({
       : [];
 
   // Precheck values for execution_enabled confirmation card
-  const precheckRiskProfile =
-    adminSub?.risk_profile ?? adminEntity?.risk_profile ?? null;
+  const precheckRiskProfile = adminSub
+    ? adminSub.risk_profile
+    : adminEntity?.risk_profile;
   const precheckCapital =
     adminSub?.allocated_capital ?? adminEntity?.verified_capital ?? '0';
 
@@ -1136,10 +1165,7 @@ export function SubaccountControlCenter({
                 detail={detailsByEntity[ent.account_id]}
                 replay={replay}
                 isAdminSelected={ent.account_id === adminEntityId}
-                onSelectAdminTarget={(eId, sId) => {
-                  setSelectedAdminEntity(eId);
-                  setSelectedAdminSub(sId);
-                }}
+                onSelectAdminTarget={chooseTarget}
               />
             ))}
           </div>
@@ -1160,8 +1186,10 @@ export function SubaccountControlCenter({
                 <p className="ac-muted">
                   当前执行管理目标：
                   <strong data-testid="active-execution-target">
-                    {adminEntityId}
-                    {adminSubId ? ` / ${adminSubId}` : '（实体账户级）'}
+                    {adminEntityId
+                      ? adminEntityId +
+                        (adminSubId ? ` / ${adminSubId}` : '（实体账户级）')
+                      : '原目标不可用，请重新选择'}
                   </strong>{' '}
                   · 复用受信任管理员会话与 CSRF 校验，无需上传 JSON 或手工改文件
                 </p>
@@ -1171,12 +1199,15 @@ export function SubaccountControlCenter({
                   管理目标实体账户
                   <select
                     aria-label="管理目标实体账户"
-                    value={adminEntityId}
-                    onChange={(e) => {
-                      setSelectedAdminEntity(e.currentTarget.value);
-                      setSelectedAdminSub('');
-                    }}
+                    value={selectedEntity?.account_id ?? ''}
+                    disabled={Boolean(busyAction || pending504)}
+                    onChange={(e) => chooseTarget(e.currentTarget.value, '')}
                   >
+                    {!selectedEntity && (
+                      <option value="" disabled>
+                        请选择实体账户
+                      </option>
+                    )}
                     {entities.map((ent) => (
                       <option key={ent.account_id} value={ent.account_id}>
                         {ent.account_id} ({ent.environment.toUpperCase()})
@@ -1188,26 +1219,31 @@ export function SubaccountControlCenter({
                   管理目标虚拟子账户
                   <select
                     aria-label="管理目标虚拟子账户"
-                    value={
-                      selectedAdminSub === ':entity:' ? ':entity:' : adminSubId
+                    value={missingSub ? '' : adminSubId || ':entity:'}
+                    disabled={
+                      !selectedEntity || Boolean(busyAction || pending504)
                     }
-                    onChange={(e) => setSelectedAdminSub(e.currentTarget.value)}
+                    onChange={(e) =>
+                      chooseTarget(
+                        selectedEntity!.account_id,
+                        e.currentTarget.value,
+                      )
+                    }
                   >
-                    {adminEntity?.sub_accounts.length ? (
-                      <option value=":entity:">实体账户级</option>
-                    ) : null}
-                    {adminEntity?.sub_accounts.length ? (
-                      adminEntity.sub_accounts.map((sub) => (
-                        <option
-                          key={sub.sub_account_id}
-                          value={sub.sub_account_id}
-                        >
-                          {sub.sub_account_id}
-                        </option>
-                      ))
-                    ) : (
-                      <option value="">尚无子账户</option>
+                    {missingSub && (
+                      <option value="" disabled>
+                        请选择目标
+                      </option>
                     )}
+                    <option value=":entity:">实体账户级</option>
+                    {selectedEntity?.sub_accounts.map((sub) => (
+                      <option
+                        key={sub.sub_account_id}
+                        value={sub.sub_account_id}
+                      >
+                        {sub.sub_account_id}
+                      </option>
+                    ))}
                   </select>
                 </label>
               </div>
@@ -1264,7 +1300,11 @@ export function SubaccountControlCenter({
                   <button
                     type="button"
                     className="ac-primary"
-                    disabled={!pending504.readVerified || busyAction !== null}
+                    disabled={
+                      !pending504.readVerified ||
+                      busyAction !== null ||
+                      pending504.targetAccountId !== adminEntityId
+                    }
                     onClick={() =>
                       void pending504.retry(pending504.idempotencyKey)
                     }
@@ -1825,7 +1865,7 @@ export function SubaccountControlCenter({
                           adminEntity.account_id,
                           'mode',
                           async (key) => {
-                            await submitSubaccountExecutionMode(
+                            const receipt = await submitSubaccountExecutionMode(
                               adminEntity.account_id,
                               {
                                 mode: targetExecMode,
@@ -1836,6 +1876,22 @@ export function SubaccountControlCenter({
                               },
                               key,
                             );
+                            const observed = adminSubId
+                              ? receipt.sub_accounts.find(
+                                  (sub) => sub.sub_account_id === adminSubId,
+                                )
+                              : receipt;
+                            if (
+                              receipt.account_id !== adminEntityId ||
+                              receipt.environment !== adminEntity.environment ||
+                              observed?.execution_enabled !== false ||
+                              observed.execution_mode !== targetExecMode
+                            ) {
+                              setStatusMessage(
+                                '尚未确认目标账户生效，请回读并核对风控，不要重复提交。',
+                              );
+                              return;
+                            }
                             setStatusMessage(
                               `已将 ${adminEntity.account_id}${adminSubId ? ` / ${adminSubId}` : ''} 切换为 ${executionModeLabel(targetExecMode)}。`,
                             );
@@ -1991,6 +2047,16 @@ export function SubaccountControlCenter({
                                 adminEntity.account_id,
                                 'arm',
                                 async (key) => {
+                                  if (
+                                    managed &&
+                                    (!permit ||
+                                      (permit.expiry &&
+                                        Date.parse(permit.expiry) <=
+                                          Date.now()))
+                                  ) {
+                                    void permitQuery.refetch();
+                                    throw new OperationError('forbidden');
+                                  }
                                   const ttlMin = Math.min(
                                     480,
                                     Math.max(

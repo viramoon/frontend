@@ -115,7 +115,7 @@ export function normalizeSubaccountError(
       error.code ??
       (status === 401 || status === 403
         ? 'forbidden'
-        : status === 504
+        : status === 504 || status == null
           ? 'finance_timeout_read_before_retry'
           : 'request_failed');
     const serverMsg = error.detail?.message;

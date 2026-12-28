@@ -54,6 +54,7 @@ export async function readChannelPermit(
   accountId: string,
   signal: AbortSignal,
 ) {
+  signal = AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
   const headers = await adminMutationHeaders('portfolio', signal);
   const response = await client.post({
     ...privateOptions,
