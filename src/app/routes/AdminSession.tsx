@@ -5,6 +5,7 @@ import {
 } from '@tanstack/react-query';
 import { useContext, useLayoutEffect, useState, type ReactNode } from 'react';
 import { statusOptions } from '../../api';
+import { guestBoardEnabled } from '../../api/guest';
 import {
   observeAdminSession,
   observeLogout,
@@ -27,7 +28,12 @@ function privateQuery({
   queryKey: QueryKey;
 }) {
   return (
-    ((group === 'research' || group === 'u4' || group === 'portfolio') &&
+    ((group === 'research' ||
+      group === 'u4' ||
+      group === 'portfolio' ||
+      group === 'portfolio-risk' ||
+      group === 'system' ||
+      group === 'trading') &&
       source === 'web') ||
     group === 'options-web' ||
     group === 'market-calendar' ||
@@ -98,7 +104,7 @@ export function AdminSession({ children }: { children: ReactNode }) {
       }
     };
     const subscription = observeAdminSession(receive);
-    const stopLogout = observeLogout();
+    const stopLogout = guestBoardEnabled() ? undefined : observeLogout();
     const stopOperational = observeOperationalEvents((event) => {
       if (event.kind === 'job') {
         void client.invalidateQueries({ queryKey: ['backtests-web'] });

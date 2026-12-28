@@ -1,8 +1,14 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocation } from 'react-router-dom';
-import { interruptedLogout, observeAdminSession } from '../../api/adminWeb';
-import { readAudience, guestBoardEnabled } from '../../api/guest';
+import {
+  checkAdminSession,
+  interruptedLogout,
+  observeAdminSession,
+  observeLogout,
+  type SignOut,
+} from '../../api/adminWeb';
+import { guestBoardEnabled } from '../../api/guest';
 import { GuestBoard, PublicationPage } from './GuestBoard';
 
 const Workspace = lazy(async () => ({
@@ -13,65 +19,67 @@ export function Audience() {
   const { pathname } = useLocation();
   const client = useQueryClient();
   const [view, setView] = useState<'guest' | 'holder' | 'pending'>('pending');
+  const [generation, setGeneration] = useState(0);
+  const [logout, setLogout] = useState<SignOut | undefined>(interruptedLogout);
   useEffect(() => {
-    let active = true;
-    let generation = 0;
     let current: typeof view = 'pending';
+    let locked = interruptedLogout();
     let pending: AbortController | undefined;
-    function hide() {
-      generation++;
-      pending?.abort();
+
+    function enter(next: 'guest' | 'holder') {
+      if (next === current && next === 'guest') return;
+      // The shared observer emits only changed grants or a replaced session.
+      // Discard React form state too, even if both sessions are holders.
       client.clear();
-      current = 'guest';
-      setView('guest');
+      current = next;
+      setGeneration((n) => n + 1);
+      setView(next);
     }
-    async function verify() {
-      if (interruptedLogout()) {
+    function hide() {
+      pending?.abort();
+      listener.suspend();
+      enter('guest');
+    }
+    function verify() {
+      if (locked || !navigator.onLine) {
         hide();
         return;
       }
-      const stamp = ++generation;
       pending?.abort();
       pending = new AbortController();
-      try {
-        const role = await readAudience(
-          AbortSignal.any([pending.signal, AbortSignal.timeout(8000)]),
-        );
-        if (!active || stamp !== generation) return;
-        if (role !== current) client.clear();
-        current = role;
-        setView(role);
-      } catch {
-        if (active && stamp === generation) hide();
-      }
+      // Successful and failed checks both notify the observer, in request order.
+      void checkAdminSession(pending.signal).catch(() => undefined);
     }
-    void verify();
     const listener = observeAdminSession((event) => {
-      if (
-        event.kind === 'logout' ||
-        (event.kind === 'check' && !event.products?.length)
-      )
+      if (event.kind === 'logout') {
+        locked = event.status;
+        setLogout(locked);
         hide();
-      else if (event.kind === 'recheck') void verify();
+      } else if (event.kind === 'check' && !locked) {
+        enter(event.holder && event.products?.length ? 'holder' : 'guest');
+      } else if (event.kind === 'recheck') verify();
     });
+    const stopLogout = observeLogout();
+    verify();
     const timer = window.setInterval(() => {
-      if (current === 'holder') void verify();
+      if (current === 'holder') verify();
     }, 10000);
-    const focus = () => {
-      void verify();
-    };
     const restore = (event: PageTransitionEvent) => {
       if (event.persisted) window.location.reload();
     };
-    window.addEventListener('focus', focus);
+    window.addEventListener('offline', hide);
+    window.addEventListener('online', verify);
+    window.addEventListener('focus', verify);
     window.addEventListener('pageshow', restore);
     window.addEventListener('pagehide', hide);
     return () => {
-      active = false;
       pending?.abort();
+      stopLogout?.();
       listener.stop();
       window.clearInterval(timer);
-      window.removeEventListener('focus', focus);
+      window.removeEventListener('offline', hide);
+      window.removeEventListener('online', verify);
+      window.removeEventListener('focus', verify);
       window.removeEventListener('pageshow', restore);
       window.removeEventListener('pagehide', hide);
     };
@@ -82,12 +90,12 @@ export function Audience() {
         正在核对访问权限…
       </p>
     );
-  if (view === 'guest') return <GuestBoard />;
+  if (view === 'guest') return <GuestBoard logout={logout} />;
   if (view === 'holder' && pathname === '/settings/publication')
-    return <PublicationPage />;
+    return <PublicationPage key={generation} />;
   return (
     <Suspense fallback={<p className="guest">正在打开工作台…</p>}>
-      <Workspace />
+      <Workspace key={generation} />
     </Suspense>
   );
 }

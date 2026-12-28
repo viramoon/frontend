@@ -1,14 +1,15 @@
-import { useState, type FormEvent } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { Link, Route, Routes } from 'react-router-dom';
-import { Blog, BlogPost } from '../../features/blog/Blog';
+import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link, Route, Routes, useLocation } from 'react-router-dom';
+import { RouteErrorBoundary } from '../../components/RouteErrorBoundary';
 import {
   closeAdminSession,
-  interruptedLogout,
+  type SignOut,
   openAdminSession,
 } from '../../api/adminWeb';
 import {
   publish,
+  publicationChannel,
   readBoard,
   readChoices,
   type Choices,
@@ -16,6 +17,15 @@ import {
   type Exit,
 } from '../../api/guest';
 import './guest.css';
+
+const Blog = lazy(() =>
+  import('../../features/blog/Blog').then(({ Blog }) => ({ default: Blog })),
+);
+const BlogPost = lazy(() =>
+  import('../../features/blog/Blog').then(({ BlogPost }) => ({
+    default: BlogPost,
+  })),
+);
 
 type Point = { label: string; percent: string | null };
 
@@ -106,6 +116,7 @@ function Account({ card, index }: { card: GuestCard; index: number }) {
               (day.percent === null ? '无数据' : day.percent + '%')
             }
           >
+            <time dateTime={day.day}>{day.day.slice(5)}</time>
             {day.percent === null ? '—' : day.percent + '%'}
           </span>
         ))}
@@ -153,6 +164,16 @@ function Strategy({ trades, index }: { trades: Exit[]; index: number }) {
   );
 }
 function Overview() {
+  const client = useQueryClient();
+  useEffect(() => {
+    if (!window.BroadcastChannel) return;
+    const notice = new BroadcastChannel(publicationChannel);
+    notice.onmessage = ({ data }) => {
+      if (data === 'changed')
+        void client.resetQueries({ queryKey: ['guest', 'board'], exact: true });
+    };
+    return () => notice.close();
+  }, [client]);
   const result = useQuery({
     queryKey: ['guest', 'board'],
     queryFn: ({ signal }) => readBoard(signal),
@@ -161,6 +182,8 @@ function Overview() {
     staleTime: 0,
     refetchInterval: 30000,
   });
+  if (result.isPaused)
+    return <p role="status">网络离线，请恢复连接后核对公开内容。</p>;
   if (result.isPending) return <p role="status">正在读取公开内容…</p>;
   if (result.isError)
     return (
@@ -207,18 +230,25 @@ function Overview() {
     </>
   );
 }
-export function GuestBoard() {
+export function GuestBoard({ logout }: { logout?: SignOut }) {
+  const location = useLocation();
+  const [pending, setPending] = useState(false);
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState('');
   async function login(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const token = String(new FormData(event.currentTarget).get('token') ?? '');
+    if (pending || logout === 'pending' || logout === 'failed') return;
+    const token = String(
+      new FormData(event.currentTarget).get('token') ?? '',
+    ).trim();
     event.currentTarget.reset();
+    setPending(true);
     setMessage('正在核对…');
     try {
       await openAdminSession(token);
       window.location.replace('/dashboard');
     } catch {
+      setPending(false);
       setMessage('管理会话未建立，请核对密钥或稍后重试。');
     }
   }
@@ -227,16 +257,18 @@ export function GuestBoard() {
       <header>
         <Link to="/">Fertile</Link>
         <Link to="/blog">博客</Link>
-        <button onClick={() => setOpen(!open)}>管理</button>
-      </header>
-      {interruptedLogout() && (
         <button
-          onClick={() => void closeAdminSession().then(() => location.reload())}
+          disabled={logout === 'pending' || logout === 'failed'}
+          onClick={() => setOpen(!open)}
         >
-          重试安全退出
+          管理
         </button>
+      </header>
+      {logout === 'pending' && <p role="status">正在安全退出…</p>}
+      {logout === 'failed' && (
+        <button onClick={() => void closeAdminSession()}>重试安全退出</button>
       )}
-      {open && (
+      {open && !pending && logout !== 'failed' && logout !== 'pending' && (
         <form autoComplete="off" onSubmit={login}>
           <label>
             生产机管理密钥
@@ -246,11 +278,16 @@ export function GuestBoard() {
           <p role="status">{message}</p>
         </form>
       )}
-      <Routes>
-        <Route path="/blog" element={<Blog />} />
-        <Route path="/blog/:slug" element={<BlogPost />} />
-        <Route path="*" element={<Overview />} />
-      </Routes>
+      {pending && <p role="status">正在核对…</p>}
+      <RouteErrorBoundary resetKey={location.key}>
+        <Suspense fallback={<p role="status">正在读取文章…</p>}>
+          <Routes>
+            <Route path="/blog" element={<Blog />} />
+            <Route path="/blog/:slug" element={<BlogPost />} />
+            <Route path="*" element={<Overview />} />
+          </Routes>
+        </Suspense>
+      </RouteErrorBoundary>
     </main>
   );
 }
@@ -260,9 +297,12 @@ function Edit({ choices, current }: Choices) {
   const [kol, setKol] = useState(current.kol.join('\n'));
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const [uncertain, setUncertain] = useState(false);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy || uncertain) return;
     setBusy(true);
+    setNotice('正在保存…');
     try {
       await publish({
         accounts,
@@ -274,6 +314,7 @@ function Edit({ choices, current }: Choices) {
       setNotice('已保存公开范围。');
     } catch {
       setNotice('未确认保存，请刷新核对，勿重复提交。');
+      setUncertain(true);
     } finally {
       setBusy(false);
     }
@@ -288,7 +329,7 @@ function Edit({ choices, current }: Choices) {
       <p>
         每个账户分别选择。启用后游客可见匿名净值、日收益率与近期盈亏。仅勾选正在运行且允许公开已平仓收益的策略。
       </p>
-      <fieldset disabled={busy}>
+      <fieldset disabled={busy || uncertain}>
         {[...ids].map((id) => (
           <div key={id}>
             <label>
@@ -345,6 +386,11 @@ function Edit({ choices, current }: Choices) {
         <button type="submit">保存公开范围</button>
       </fieldset>
       <p role="status">{notice}</p>
+      {uncertain && (
+        <button type="button" onClick={() => window.location.reload()}>
+          重新核对公开范围
+        </button>
+      )}
     </form>
   );
 }
@@ -358,7 +404,10 @@ export function PublicationPage() {
   });
   return (
     <main className="guest">
-      <a href="/dashboard">返回工作台</a>
+      <header>
+        <a href="/dashboard">返回工作台</a>
+        <button onClick={() => void closeAdminSession()}>安全退出</button>
+      </header>
       {load.isPending ? (
         <p>正在核对可发布项目…</p>
       ) : load.isError ? (

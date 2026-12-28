@@ -57,6 +57,10 @@
   grid-template-columns: repeat(auto-fit, minmax(58px, 1fr));
   gap: 4px;
 }
+.guest-heat time {
+  display: block;
+  font-size: 11px;
+}
 .guest-heat span {
   font-size: 12px;
   letter-spacing: -0.4px;

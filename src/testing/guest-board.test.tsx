@@ -127,3 +127,75 @@ it('allows the holder to revoke publication and hides the picks on expiry', asyn
   expect(await screen.findByText('暂无公开账户。')).toBeVisible();
   expect(screen.queryByText('selected')).toBeNull();
 });
+
+it('drops the private editor and its draft when the holder session is replaced or goes offline', async () => {
+  let session = 'one';
+  vi.stubGlobal('fetch', async (req: Request) => {
+    const path = new URL(req.url).pathname;
+    if (path === '/api/v1/me/capabilities')
+      return Response.json({
+        subject: 'admin',
+        products: ['portfolio'],
+        csrf_token: session,
+      });
+    if (path === '/manage/publication')
+      return Response.json({
+        choices: { [session]: [] },
+        current: { accounts: {}, kol: [] },
+      });
+    if (path === '/public/board')
+      return Response.json({
+        accounts: [],
+        strategies: [],
+        events: [],
+        kol: [],
+      });
+    throw new Error('Unexpected request');
+  });
+  const cache = mount('/settings/publication');
+  fireEvent.click(await screen.findByLabelText('one'));
+  cache.setQueryData(['trading', 'web', 'private'], 'private');
+  session = 'two';
+  fireEvent.focus(window);
+  expect(await screen.findByLabelText('two')).not.toBeChecked();
+  expect(screen.queryByLabelText('one')).toBeNull();
+  expect(cache.getQueryData(['trading', 'web', 'private'])).toBeUndefined();
+  fireEvent(window, new Event('offline'));
+  expect(
+    await screen.findByText('网络离线，请恢复连接后核对公开内容。'),
+  ).toBeVisible();
+  expect(screen.queryByLabelText('two')).toBeNull();
+  session = 'three';
+  fireEvent(window, new Event('online'));
+  expect(await screen.findByLabelText('three')).not.toBeChecked();
+});
+
+it('confirms an interrupted opt-out by reading the saved scope without a second write', async () => {
+  let saves = 0;
+  let reads = 0;
+  vi.stubGlobal('fetch', async (req: Request) => {
+    const path = new URL(req.url).pathname;
+    if (path === '/api/v1/me/capabilities')
+      return Response.json({
+        subject: 'admin',
+        products: ['portfolio'],
+        csrf_token: 'one',
+      });
+    if (path !== '/manage/publication') throw new Error('Unexpected request');
+    if (req.method === 'PUT') {
+      saves++;
+      return Response.json({}, { status: 504 });
+    }
+    reads++;
+    return Response.json({
+      choices: { selected: [] },
+      current: { accounts: saves ? {} : { selected: [] }, kol: [] },
+    });
+  });
+  mount('/settings/publication');
+  fireEvent.click(await screen.findByLabelText('selected'));
+  fireEvent.click(screen.getByRole('button', { name: '保存公开范围' }));
+  expect(await screen.findByText('已保存公开范围。')).toBeVisible();
+  expect(saves).toBe(1);
+  expect(reads).toBe(2);
+});
