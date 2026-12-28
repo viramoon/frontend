@@ -311,8 +311,15 @@ function Snapshot({
   );
 }
 
-export function productionManagementUrl(protocol: string, hostname: string) {
-  if (protocol === 'https:') return '/manage/production/';
+export function productionManagementUrl(
+  protocol: string,
+  hostname: string,
+  sameSiteManagement = true,
+) {
+  if (protocol === 'https:')
+    return sameSiteManagement
+      ? '/manage/production/'
+      : 'http://127.0.0.1:8091/';
   if (
     protocol === 'http:' &&
     ['localhost', '127.0.0.1', '[::1]'].includes(hostname)
@@ -338,6 +345,7 @@ export function ProductionPanel({
   const manage = productionManagementUrl(
     window.location.protocol,
     window.location.hostname,
+    data?.sameSiteManagement === true,
   );
   const local = manage?.startsWith('http:');
   const stale = data?.state === 'stale';
@@ -397,7 +405,7 @@ export function ProductionPanel({
           </div>
           <p className="operations-source">
             {local
-              ? '本机维护仅限回环地址，远程管理请使用已配置的 HTTPS 入口。'
+              ? '当前服务未提供同站配置入口。本机维护仅限回环地址，远程操作请先升级并配置 HTTPS 管理通道。'
               : manage
                 ? '用当前会话配置连接、许可、存储和恢复。更改凭据或恢复快照时需要再次验证，实盘交易另行授权。'
                 : '远程管理需要已配置的 HTTPS 地址。'}
