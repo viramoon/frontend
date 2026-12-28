@@ -2344,6 +2344,51 @@ export type LabFeedback = {
     status: LabFeedbackStatus;
 };
 
+export type LabFeedbackCategory = 'framework' | 'data';
+
+export type LabFeedbackGroup = {
+    category: LabFeedbackCategory;
+    code: string;
+    follow_up: string;
+    id: string;
+    impact: string;
+    observation: string;
+    occurrences: U32;
+    priority: U32;
+    refs: Array<LabFeedbackRef>;
+    reproduce: string;
+    status: LabFeedbackGroupStatus;
+    studies: U32;
+    workaround: string;
+};
+
+export type LabFeedbackGroupStatus = 'resumed' | 'blocked' | 'issue' | 'pending';
+
+export type LabFeedbackKind = 'sdk' | 'descriptive' | 'interruption';
+
+export type LabFeedbackRef = {
+    kind: LabFeedbackKind;
+    linked: boolean;
+    round: U32;
+    study: string;
+};
+
+export type LabFeedbackReport = {
+    blocked: U32;
+    clear: U32;
+    failures: U32;
+    group_count: U32;
+    groups: Array<LabFeedbackGroup>;
+    issue: U32;
+    pending: U32;
+    records: U32;
+    resumed: U32;
+    rounds: U32;
+    schema: string;
+    transfer_count: U32;
+    transfers: Array<LabMarketTransfer>;
+};
+
 export type LabFeedbackStatus = 'pending' | 'clear' | 'issue' | 'blocked';
 
 export type LabFunnel = {
@@ -2358,6 +2403,15 @@ export type LabLink = {
     from: string;
     relation: string;
     to: string;
+};
+
+export type LabMarketTransfer = {
+    code: string;
+    expires_at: U64;
+    request: string;
+    required: U32;
+    state: LabTransferState;
+    verified: U32;
 };
 
 export type LabMetrics = {
@@ -2549,6 +2603,8 @@ export type LabStudyRef = {
     id: string;
     version: string;
 };
+
+export type LabTransferState = 'pending' | 'ready' | 'blocked';
 
 export type LabTrial = {
     curve: Array<LabPoint>;
@@ -10866,6 +10922,33 @@ export type StrategyLabExecutionStopResponses = {
 };
 
 export type StrategyLabExecutionStopResponse = StrategyLabExecutionStopResponses[keyof StrategyLabExecutionStopResponses];
+
+export type StrategyLabFeedbackData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/strategy-lab/feedback';
+};
+
+export type StrategyLabFeedbackErrors = {
+    401: ErrorBody;
+    403: ErrorBody;
+    404: ErrorBody;
+    409: ErrorBody;
+    422: ErrorBody;
+    429: ErrorBody;
+    502: ErrorBody;
+    503: ErrorBody;
+    504: ErrorBody;
+};
+
+export type StrategyLabFeedbackError = StrategyLabFeedbackErrors[keyof StrategyLabFeedbackErrors];
+
+export type StrategyLabFeedbackResponses = {
+    200: LabFeedbackReport;
+};
+
+export type StrategyLabFeedbackResponse = StrategyLabFeedbackResponses[keyof StrategyLabFeedbackResponses];
 
 export type StrategyLabStudiesData = {
     body?: never;

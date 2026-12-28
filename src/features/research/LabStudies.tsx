@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import type {
   Ledger,
   Study,
@@ -468,10 +468,23 @@ const reviewLabels = {
   blocked: '存在阻塞',
 };
 function Review({ round: r }: { round: Round }) {
+  const section = useRef<HTMLElement>(null);
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash !== '#lab-feedback') return;
+    section.current?.focus({ preventScroll: true });
+    section.current?.scrollIntoView?.({ block: 'start' });
+  }, [hash, r.digest]);
   return (
-    <section className="lab-panel" id="lab-feedback" tabIndex={-1}>
+    <section
+      className="lab-panel"
+      id="lab-feedback"
+      tabIndex={-1}
+      ref={section}
+    >
       <div className="lab-heading">
         <h3>框架与数据反馈</h3>
+        <Link to="/strategies?library=lab&view=feedback">查看全部研究反馈</Link>
         <small>本轮执行失败 {r.failure_count} 次</small>
       </div>
       <p className="lab-muted">
@@ -541,10 +554,15 @@ export function StudyReader({
   const rounds = s?.rounds.slice().sort((a, b) => b.number - a.number) ?? [];
   const r = p.has('round')
     ? rounds.find((r) => r.digest === p.get('round'))
-    : rounds[0];
+    : p.has('number')
+      ? rounds.find((r) => String(r.number) === p.get('number'))
+      : rounds[0];
   const pos = Number(p.get('trial') ?? '1') - 1;
   const valid =
-    ['study', 'round', 'trial'].every((k) => p.getAll(k).length <= 1) &&
+    (!p.has('number') || (p.has('study') && !p.has('round'))) &&
+    ['study', 'round', 'trial', 'number'].every(
+      (k) => p.getAll(k).length <= 1,
+    ) &&
     (!p.has('trial') ||
       (p.get('trial') === String(pos + 1) &&
         !!r?.trials[pos] &&
@@ -592,7 +610,7 @@ export function StudyReader({
           </button>
         )}
       </aside>
-      {!s || !valid || (!r && p.has('round')) ? (
+      {!s || !valid || (!r && (p.has('round') || p.has('number'))) ? (
         <p role="status" className="lab-panel">
           {p.has('study') || !valid
             ? page.hasNext
