@@ -1,3 +1,4 @@
+import { guestBoardEnabled } from '../../api/guest';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type {
@@ -342,11 +343,16 @@ export function ProductionPanel({
   });
   const data = snapshot.data;
   if (data?.state === 'unmanaged' || snapshot.isPending) return null;
-  const manage = productionManagementUrl(
-    window.location.protocol,
-    window.location.hostname,
-    data?.sameSiteManagement === true,
-  );
+  const manage =
+    guestBoardEnabled() &&
+    !data?.sameSiteManagement &&
+    window.location.protocol === 'https:'
+      ? null
+      : productionManagementUrl(
+          window.location.protocol,
+          window.location.hostname,
+          data?.sameSiteManagement === true,
+        );
   const local = manage?.startsWith('http:');
   const stale = data?.state === 'stale';
   return (

@@ -1,0 +1,124 @@
+.guest {
+  width: min(1140px, 100%);
+  margin: auto;
+  padding: clamp(16px, 4vw, 52px);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.guest header {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 16px;
+}
+.guest header a:first-child {
+  margin-right: auto;
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--gold-bright);
+  text-decoration: none;
+}
+.guest .guest-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr));
+  gap: 18px;
+}
+.guest article,
+.guest form,
+.guest fieldset {
+  padding: 18px;
+  background: var(--surface-raised);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  min-width: 0;
+}
+.guest h2 {
+  font-size: 18px;
+  margin: 0 0 10px;
+}
+.guest h3,
+.guest p,
+.guest time {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.guest .guest-amount {
+  font: 600 clamp(22px, 3vw, 35px) var(--mono);
+}
+.guest .guest-curve {
+  display: block;
+  width: 100%;
+  margin: 8px auto;
+}
+.guest .guest-heat {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(58px, 1fr));
+  gap: 4px;
+}
+.guest-heat time {
+  display: block;
+  font-size: 11px;
+}
+.guest-heat span {
+  font-size: 12px;
+  letter-spacing: -0.4px;
+  text-align: center;
+  background: var(--surface-raised);
+  padding: 4px;
+  border-radius: 4px;
+}
+.guest [data-tone='gain'] {
+  color: var(--color-up);
+}
+.guest [data-tone='loss'] {
+  color: var(--color-down);
+}
+.guest [data-tone='missing'] {
+  color: var(--muted);
+}
+.guest-heat [data-tone='gain'] {
+  background: rgb(95 212 179 / 12%);
+}
+.guest-heat [data-tone='loss'] {
+  background: rgb(245 100 114 / 14%);
+}
+.guest dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  padding: 5px;
+}
+.guest dd {
+  margin: 0;
+  font-family: var(--mono);
+}
+.guest input,
+.guest button,
+.guest textarea {
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px;
+  background: var(--surface-raised);
+}
+.guest button {
+  color: var(--accent);
+  cursor: pointer;
+  padding-inline: 16px;
+}
+.guest form label,
+.guest form textarea,
+.guest input[type='password'] {
+  display: block;
+  margin: 12px 0;
+  max-width: 100%;
+}
+.guest form label.guest-nested {
+  margin-left: 22px;
+}
+.guest form textarea {
+  width: 100%;
+}

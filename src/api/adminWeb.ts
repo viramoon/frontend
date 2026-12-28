@@ -24,6 +24,7 @@ export type SessionEvent =
       products?: Product[];
       product?: Product;
       loginScope: object;
+      holder: boolean;
     }
   | SessionChange;
 type AccessEvent =
@@ -93,7 +94,13 @@ export function observeAdminSession(receive: (event: SessionEvent) => void) {
       loginScope = {};
     }
     grants = next;
-    receive({ kind: 'check', products, product, loginScope });
+    receive({
+      kind: 'check',
+      products,
+      product,
+      loginScope,
+      holder: data?.subject === 'admin' && Boolean(data.csrf_token),
+    });
   };
   observers.add(observer);
   return {
@@ -191,8 +198,8 @@ export async function hasAdminProduct(product: Product, signal?: AbortSignal) {
   });
 }
 
-// Only called from an explicit user action (opening the session capsule or
-// after signing in there). Pages never mount this read on their own.
+// Also used at the managed entry so it observes the same login generation
+// as page checks, without persisting or returning the CSRF token.
 export async function checkAdminSession(signal?: AbortSignal) {
   return privateRequest(async () => {
     const data = await readCapabilities(signal);

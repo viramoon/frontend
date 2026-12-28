@@ -8,6 +8,7 @@ import {
   type JobStatus,
 } from '../../api';
 import { checkAdminSession } from '../../api/adminWeb';
+import { guestBoardEnabled } from '../../api/guest';
 import { BacktestRunActions } from '../../components/EntityPopover';
 import { ResearchLineageView } from '../../components/ResearchLineageView';
 import { SymbolBadge } from '../../components/SymbolBadge';
@@ -313,6 +314,7 @@ export function Backtests() {
       window.removeEventListener('offline', sync);
     };
   }, []);
+  const managed = guestBoardEnabled();
   const catalog = useQuery(datasetsOptions());
   const requestedInstrument = search.get('instrument');
   const prepared = catalog.data?.items.find(
@@ -320,14 +322,14 @@ export function Backtests() {
   );
   const list = useQuery({
     queryKey: ['backtests-web', 'page', cursor],
-    queryFn: ({ signal }) => readBacktestPage(cursor, signal),
+    queryFn: ({ signal }) => readBacktestPage(cursor, signal, managed),
     refetchInterval: 5_000,
   });
   const id = search.get('job') ?? '';
   const selected = isJobId(id);
   const detail = useQuery({
     queryKey: ['backtests-web', 'job', id],
-    queryFn: ({ signal }) => readBacktestJob(id, signal),
+    queryFn: ({ signal }) => readBacktestJob(id, signal, managed),
     enabled: selected,
     refetchInterval: (query) => (active(query.state.data) ? 2_000 : false),
   });
