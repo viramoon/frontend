@@ -1279,6 +1279,49 @@ it('distinguishes a pending review, zero and no observation and identifies model
   expect(screen.getByRole('button', { name: /原始 0.00%/ })).toBeVisible();
   expect(screen.getByRole('button', { name: /加费 —/ })).toBeVisible();
 });
+it('keeps evidence readable without losing exact values, zero or missingness', async () => {
+  const ledger = published();
+  const e = ledger.studies[0].rounds[1].exhibits[0];
+  e.kind = 'table';
+  e.columns[2].unit = 'decimal';
+  e.rows = [
+    ['一', '0.1234567890123456789', '0.98765450000001'],
+    ['二', '', '-0.00000004'],
+    ['三', '0', '0'],
+    ['四', '-0.00011495', '1'],
+  ];
+  mount({
+    path: studyPath,
+    data: { ...catalog(), scope: studyScope },
+    studies: () => Response.json(ledger),
+  });
+  const table = within(
+    await screen.findByRole('region', { name: '窗口压力明细' }),
+  );
+  expect(table.getByText('12.35%')).toHaveAttribute('value', e.rows[0][1]);
+  expect(table.getByText('0.987655')).toBeVisible();
+  expect(table.getByText('>−0.000001')).toBeVisible();
+  expect(table.getByText('0.00%')).toBeVisible();
+  expect(table.getByText('—')).toBeVisible();
+  expect(table.queryByText(e.rows[0][1])).toBeNull();
+  const unit = screen.getByRole('combobox', { name: '窗口压力比例单位' });
+  fireEvent.change(unit, { target: { value: 'bps' } });
+  expect(table.getByText('1234.57 bp')).toHaveAttribute('value', e.rows[0][1]);
+  expect(table.getByText('−1.15 bp')).toBeVisible();
+  expect(table.getByText('0.987655')).toBeVisible();
+  const toggle = screen.getByRole('checkbox', { name: '窗口压力显示原值' });
+  fireEvent.click(toggle);
+  expect(unit).toBeDisabled();
+  expect(table.getByText(e.rows[0][1])).toBeVisible();
+  expect(table.getByText(e.rows[1][2])).toBeVisible();
+  expect(table.getAllByText('0')).toHaveLength(2);
+  expect(table.getByText('—')).toBeVisible();
+  fireEvent.click(toggle);
+  expect(unit).toBeEnabled();
+  expect(table.getByText('−1.15 bp')).toBeVisible();
+  fireEvent.change(unit, { target: { value: 'percent' } });
+  expect(table.getByText('12.35%')).toBeVisible();
+});
 it('rejects horizon counts that exceed the validation window', async () => {
   const ledger = published();
   ledger.studies[0].rounds[0].trials[0].horizon_days = 50;

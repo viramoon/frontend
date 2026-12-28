@@ -1,12 +1,38 @@
 import { useState } from 'react';
 import type { Exhibit, Model, Trial } from '../../api/labStudiesWeb';
-import { metricText, pathPlot } from '../../domain/research/strategyLab';
+import {
+  basisPointsText,
+  metricText,
+  pathPlot,
+} from '../../domain/research/strategyLab';
 
 type Unit = Exhibit['columns'][number]['unit'];
+
+// Round the decimal text itself. Very small values keep their direction.
+function compactDecimal(v: string) {
+  const [whole, fraction = ''] = v.replace(/^-/, '').split('.');
+  if (fraction.length <= 6) return v;
+  const negative = v.startsWith('-');
+  const digits =
+    BigInt(whole + fraction.slice(0, 6)) + (fraction[6] >= '5' ? 1n : 0n);
+  if (!digits && /[1-9]/.test(fraction))
+    return negative ? '>−0.000001' : '<0.000001';
+  const rounded = digits.toString().padStart(7, '0');
+  const decimals = rounded.slice(-6).replace(/0+$/, '');
+  return (
+    (negative && digits ? '−' : '') +
+    rounded.slice(0, -6) +
+    (decimals ? '.' + decimals : '')
+  );
+}
 function reading(v: string, unit: Unit) {
   if (!v) return '—';
   if (unit === 'percent') return metricText(v);
-  return unit === 'bps' ? v + ' bp' : v;
+  if (unit === 'bps') return compactDecimal(v) + ' bp';
+  if (unit === 'decimal') return compactDecimal(v);
+  if (unit === 'text' && /^[a-f0-9]{64}$/.test(v))
+    return v.slice(0, 8) + '…' + v.slice(-6);
+  return v;
 }
 
 // Keep every original decimal in the table. SVG coordinates are calculated
@@ -103,39 +129,92 @@ function EvidenceTable({
   rows,
   title,
 }: Pick<Exhibit, 'columns' | 'rows' | 'title'>) {
+  const [exact, setExact] = useState(false);
+  const [unit, setUnit] = useState('percent');
+  const hasRatio = columns.some((c) => c.unit === 'percent');
+  const canExpand = rows.some((row) =>
+    row.some((v, j) => v && reading(v, columns[j].unit) !== v),
+  );
+  const renderValue = (value: string, u: Unit) => {
+    if (!value) return '—';
+    if (exact) return value;
+    return u === 'percent' && unit === 'bps'
+      ? basisPointsText(value)
+      : reading(value, u);
+  };
   return (
-    <div
-      className="ledger-table"
-      tabIndex={0}
-      role="region"
-      aria-label={title + '原值'}
-    >
-      <table>
-        <thead>
-          <tr>
-            {columns.map((c, i) => (
-              <th key={i} scope="col">
-                {c.name}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row, i) => (
-            <tr key={i}>
-              {row.map((v, j) => (
-                <td key={j}>
-                  <data title={v} value={v}>
-                    {reading(v, columns[j].unit)}
-                  </data>
-                  {v && columns[j].unit === 'percent' && <small>{v}</small>}
-                </td>
+    <>
+      {canExpand && (
+        <div className="ledger-display">
+          {hasRatio && (
+            <select
+              aria-label={title + '比例单位'}
+              value={unit}
+              onChange={(e) => setUnit(e.currentTarget.value)}
+              disabled={exact}
+            >
+              <option value="percent">百分比 %</option>
+              <option value="bps">基点 bp</option>
+            </select>
+          )}
+          <label className="ledger-precision">
+            <input
+              type="checkbox"
+              checked={exact}
+              onChange={(e) => setExact(e.target.checked)}
+              aria-label={title + '显示原值'}
+            />
+            显示原值
+            {exact && hasRatio && '（比例按小数显示）'}
+          </label>
+        </div>
+      )}
+      <div
+        className={
+          'ledger-table ledger-evidence-table' + (exact ? ' ledger-exact' : '')
+        }
+        tabIndex={0}
+        role="region"
+        aria-label={title + '明细'}
+      >
+        <table>
+          <thead>
+            <tr>
+              {columns.map((c, i) => (
+                <th key={i} scope="col">
+                  {c.name}
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            {rows.map((row, i) => (
+              <tr key={i}>
+                {row.map((v, j) => {
+                  const u = columns[j].unit,
+                    shown = renderValue(v, u);
+                  return (
+                    <td key={j}>
+                      <data
+                        title={v}
+                        value={v}
+                        className={
+                          u !== 'text' && shown.length <= 14
+                            ? 'ledger-number'
+                            : undefined
+                        }
+                      >
+                        {shown}
+                      </data>
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
 export function Evidence({

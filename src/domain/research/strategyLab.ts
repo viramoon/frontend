@@ -155,18 +155,26 @@ export function configError(c: LabConfig, n: number) {
 }
 // Convert decimal strings directly into display units. Never round inputs for POST.
 export function metricText(value: Metric, percent = true) {
+  return displayUnits(value, percent ? 10000n : 100n, percent ? '%' : '');
+}
+
+export function basisPointsText(value: Metric) {
+  return displayUnits(value, 1000000n, ' bp');
+}
+
+function displayUnits(value: Metric, multiplier: bigint, suffix: string) {
   if (value === null) return '—';
   const [whole, part = ''] = value.replace(/^-/, '').split('.');
   const denominator = 10n ** BigInt(part.length);
-  const numerator = BigInt(whole + part) * (percent ? 10000n : 100n);
+  const numerator = BigInt(whole + part) * multiplier;
   const rounded = (numerator + denominator / 2n) / denominator;
   const sign = value.startsWith('-') && numerator > 0n ? '−' : '';
   if (numerator > 0n && rounded === 0n)
-    return (sign ? '>−0.01' : '<0.01') + (percent ? '%' : '');
+    return (sign ? '>−0.01' : '<0.01') + suffix;
   return (
     sign +
     (String(rounded / 100n) + '.' + String(rounded % 100n).padStart(2, '0')) +
-    (percent ? '%' : '')
+    suffix
   );
 }
 function magnitudes(values: Metric[]) {

@@ -177,6 +177,59 @@
   top: 0;
   background: var(--surface-recessed);
 }
+.ledger-display {
+  display: flex;
+  align-items: center;
+  gap: 0.1rem 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.4rem;
+}
+.ledger-display select {
+  width: auto;
+  font-size: 0.85rem;
+  padding: 0.38rem 0.6rem;
+  background: var(--surface-recessed);
+  border: 1px solid var(--line);
+  border-radius: 0.35rem;
+  color: var(--ink);
+}
+.ledger-number {
+  white-space: nowrap;
+}
+.ledger .ledger-precision {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  cursor: pointer;
+  color: var(--chart-muted-ink);
+  font-size: 0.85rem;
+  min-height: 2.5rem;
+}
+.ledger .ledger-precision input {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.ledger-evidence-table thead {
+  z-index: 2;
+}
+.ledger-evidence-table :is(th, td) {
+  min-width: 5.4rem;
+}
+.ledger-evidence-table.ledger-exact :is(th, td) {
+  min-width: 8rem;
+}
+.ledger-evidence-table :is(th, td):first-child {
+  position: sticky;
+  left: 0;
+  min-width: 7.1rem;
+  max-width: min(12rem, 36vw);
+  background: var(--surface-recessed);
+  box-shadow: inset -1px 0 var(--line);
+  z-index: 1;
+}
 .ledger-trace {
   display: grid;
   gap: 0.65rem;

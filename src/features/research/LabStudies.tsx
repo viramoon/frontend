@@ -513,6 +513,14 @@ function Review({ round: r }: { round: Round }) {
   );
 }
 
+function studySummary(study: Study) {
+  const trials = study.rounds.reduce((n, r) => n + r.trials.length, 0);
+  const parts = [study.rounds.length + ' 轮'];
+  if (trials) parts.push(trials + ' 组策略试验');
+  if (study.rounds.some((r) => r.models.length)) parts.push('含模型研究');
+  return parts.join(' · ');
+}
+
 export type StudyPage = { hasNext: boolean; busy: boolean; more: () => void };
 export function StudyReader({
   ledger,
@@ -571,10 +579,7 @@ export function StudyReader({
               to={studiesHref(a)}
             >
               <strong>{a.title}</strong>
-              <span>
-                {a.rounds.length} 轮 ·{' '}
-                {a.rounds.reduce((n, r) => n + r.trials.length, 0)} 组试验
-              </span>
+              <span>{studySummary(a)}</span>
             </Link>
           ))}
           {!found.length && (
