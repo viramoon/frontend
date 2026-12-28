@@ -1,4 +1,5 @@
 import { Link, useLocation } from 'react-router-dom';
+import { useAdminSession } from '../../hooks/useAdminProduct';
 import { navigationDomain, routeRegistry, terminalHref } from './registry';
 
 type Item = {
@@ -30,7 +31,9 @@ function strategyItems(search: URLSearchParams, replay: boolean): Item[] {
       label: '日线策略编译',
       query: '/strategies',
       href: href(),
-      current: replay || (library !== 'studies' && library !== 'paper'),
+      current:
+        replay ||
+        (library !== 'studies' && library !== 'paper' && library !== 'lab'),
     },
     {
       label: '分布式研究计划',
@@ -40,7 +43,7 @@ function strategyItems(search: URLSearchParams, replay: boolean): Item[] {
       unavailable: replay ? notice : undefined,
     },
     {
-      label: 'Paper 分钟策略库',
+      label: '分钟策略库',
       query: '?library=paper',
       href: replay ? undefined : href('paper'),
       current: !replay && library === 'paper',
@@ -165,6 +168,7 @@ export function ContextSubBar({ researchReplay }: { researchReplay: boolean }) {
   const { pathname, search: query } = useLocation();
   const search = new URLSearchParams(query);
   const path = pathname.replace(/\/$/, '').toLowerCase();
+  const session = useAdminSession();
   const items =
     path === routeRegistry.strategies.path
       ? strategyItems(search, researchReplay)
@@ -179,6 +183,24 @@ export function ContextSubBar({ researchReplay }: { researchReplay: boolean }) {
               : undefined;
   const context = navigationDomain(path);
   if (!items || !context) return null;
+  if (
+    !researchReplay &&
+    session?.products?.includes('strategy_research') &&
+    [
+      routeRegistry.strategies.path,
+      routeRegistry.factors.path,
+      routeRegistry.backtests.path,
+    ].some((route) => path === route)
+  ) {
+    items.push({
+      label: '策略实验室',
+      query: '?library=lab',
+      href: '/strategies?library=lab',
+      current:
+        path === routeRegistry.strategies.path &&
+        search.get('library') === 'lab',
+    });
+  }
   return (
     <nav className="context-bar" aria-label="页内子工作台">
       <p className="context-trail">

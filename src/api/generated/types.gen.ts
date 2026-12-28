@@ -2183,6 +2183,218 @@ export type L1Sample = {
     value: DecimalText;
 };
 
+export type LabActivate = {
+    /**
+     * Explicit confirmation for local signal selection only.
+     */
+    confirm: boolean;
+    run_id: string;
+    strategy_id: string;
+    version: string;
+};
+
+export type LabActivation = 'tanh' | 'relu';
+
+export type LabActive = {
+    run_id: string;
+    status: string;
+    strategy_id: string;
+    version: string;
+};
+
+export type LabAttribution = {
+    /**
+     * Training p20, p40, p60, p80 in ascending order. Ties go to the lower bucket.
+     */
+    cutpoints?: [
+        string,
+        string,
+        string,
+        string
+    ];
+    id: string;
+    p95_drawdown?: string | null;
+    quintiles: Array<LabQuintile>;
+};
+
+export type LabBacktest = {
+    config: LabConfig;
+    strategy_id: string;
+    version: string;
+};
+
+export type LabBest = {
+    config: LabConfig;
+    run_id: string;
+    validation_sharpe?: string | null;
+};
+
+export type LabCatalog = {
+    can_activate: boolean;
+    dataset?: null | LabDataset;
+    documents: Array<LabDocument>;
+    factors: Array<LabFactor>;
+    links: Array<LabLink>;
+    schema: string;
+    strategies: Array<LabStrategy>;
+};
+
+export type LabChannel = 'simulate' | 'paper';
+
+export type LabConfig = {
+    amount: string;
+    cost_bps: string;
+    gates: Array<string>;
+    initial_cash: string;
+    mode: LabMode;
+    neural: LabNetwork;
+    percent: string;
+    sizing: LabSizing;
+    stop_loss: string;
+    threshold: string;
+    weights: Array<string>;
+};
+
+export type LabDataset = {
+    annual_periods: U32;
+    end: string;
+    id: string;
+    rows: U32;
+    start: string;
+    version: string;
+};
+
+export type LabDocument = {
+    body?: string;
+    id: string;
+    summary: string;
+    title: string;
+    url?: string;
+    version: string;
+};
+
+export type LabExecution = {
+    binding_revision: string | null;
+    channel: null | LabChannel;
+    enabled: boolean;
+    last_receipt: null | LabReceipt;
+    ready: boolean;
+    run_id: string | null;
+    status: LabExecutionStatus;
+    strategy_id: string | null;
+    version: string | null;
+};
+
+export type LabExecutionChange = {
+    /**
+     * The revision observed immediately before confirmation.
+     */
+    binding_revision: string;
+    /**
+     * Echo the observed host channel. This is not a channel selector.
+     */
+    channel: LabChannel;
+    confirm: boolean;
+    run_id: string;
+    strategy_id: string;
+    version: string;
+};
+
+export type LabExecutionStatus = 'unbound' | 'inactive' | 'armed' | 'waiting' | 'executed' | 'blocked' | 'stopped' | 'reconcile_required';
+
+export type LabFactor = {
+    formula: string;
+    /**
+     * True when this factor can filter a strategy but cannot set its direction.
+     */
+    gate_only?: boolean;
+    id: string;
+    summary: string;
+    title: string;
+    version: string;
+};
+
+export type LabLink = {
+    anchor?: string;
+    from: string;
+    relation: string;
+    to: string;
+};
+
+export type LabMetrics = {
+    annual_return?: string | null;
+    max_drawdown?: string | null;
+    p95_drawdown?: string | null;
+    sharpe?: string | null;
+    total_return?: string | null;
+    trades: U32;
+};
+
+export type LabMode = 'linear' | 'sequential' | 'neural';
+
+export type LabNetwork = {
+    activation: LabActivation;
+    bias: Array<string>;
+    output: Array<string>;
+    output_bias: string;
+    weights: Array<Array<string>>;
+};
+
+export type LabPhase = 'entry' | 'stop' | 'close';
+
+export type LabQuintile = {
+    bucket: U32;
+    count: U32;
+    mean_return?: string | null;
+};
+
+export type LabReceipt = {
+    /**
+     * UTC nanoseconds, transmitted as text without rounding.
+     */
+    at_ns: string;
+    date: string;
+    phase: LabPhase;
+    status: LabReceiptStatus;
+};
+
+export type LabReceiptStatus = 'simulated' | 'filled' | 'unchanged' | 'blocked' | 'pending';
+
+export type LabResult = {
+    config: LabConfig;
+    factors: Array<LabAttribution>;
+    metrics: LabMetrics;
+    run_id: string;
+    strategy_id: string;
+    training_periods?: number;
+    /**
+     * Validation-only performance. Negative returns and Sharpe ratios retain their sign.
+     */
+    validation_metrics?: LabMetrics;
+    validation_periods?: number;
+    validation_sharpe?: string | null;
+    version: string;
+};
+
+export type LabSelection = {
+    config: LabConfig;
+    run_id: string;
+};
+
+export type LabSizing = 'fixed_amount' | 'fixed_percent' | 'kelly' | 'half_kelly';
+
+export type LabStrategy = {
+    active?: null | LabSelection;
+    best?: null | LabBest;
+    config: LabConfig;
+    factor_ids: Array<string>;
+    id: string;
+    ready: boolean;
+    summary: string;
+    title: string;
+    version: string;
+};
+
 export type LibraryCard = {
     as_of_ns: string;
     baseline: string;
@@ -10209,6 +10421,267 @@ export type StrategyVersionResponses = {
 };
 
 export type StrategyVersionResponse = StrategyVersionResponses[keyof StrategyVersionResponses];
+
+export type StrategyLabCatalogData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/strategy-lab';
+};
+
+export type StrategyLabCatalogErrors = {
+    401: ErrorBody;
+    403: ErrorBody;
+    422: ErrorBody;
+    429: ErrorBody;
+    502: ErrorBody;
+    503: ErrorBody;
+    504: ErrorBody;
+};
+
+export type StrategyLabCatalogError = StrategyLabCatalogErrors[keyof StrategyLabCatalogErrors];
+
+export type StrategyLabCatalogResponses = {
+    200: LabCatalog;
+};
+
+export type StrategyLabCatalogResponse = StrategyLabCatalogResponses[keyof StrategyLabCatalogResponses];
+
+export type StrategyLabActivateData = {
+    body: LabActivate;
+    headers: {
+        /**
+         * Stable idempotency key (1..128 visible ASCII characters)
+         */
+        'Idempotency-Key': string;
+        /**
+         * Required with the session cookie: configured HTTPS origin or matching HTTP loopback origin. With a bearer, if sent, must match the configured HTTPS origin
+         */
+        Origin?: string | null;
+        /**
+         * Required with the session cookie
+         */
+        'X-CSRF-Token'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/strategy-lab/activate';
+};
+
+export type StrategyLabActivateErrors = {
+    401: ErrorBody;
+    403: ErrorBody;
+    404: ErrorBody;
+    409: ErrorBody;
+    413: ErrorBody;
+    422: ErrorBody;
+    429: ErrorBody;
+    502: ErrorBody;
+    503: ErrorBody;
+    504: ErrorBody;
+};
+
+export type StrategyLabActivateError = StrategyLabActivateErrors[keyof StrategyLabActivateErrors];
+
+export type StrategyLabActivateResponses = {
+    200: LabActive;
+};
+
+export type StrategyLabActivateResponse = StrategyLabActivateResponses[keyof StrategyLabActivateResponses];
+
+export type StrategyLabBacktestData = {
+    body: LabBacktest;
+    headers: {
+        /**
+         * Stable idempotency key (1..128 visible ASCII characters)
+         */
+        'Idempotency-Key': string;
+        /**
+         * Required with the session cookie: configured HTTPS origin or matching HTTP loopback origin. With a bearer, if sent, must match the configured HTTPS origin
+         */
+        Origin?: string | null;
+        /**
+         * Required with the session cookie
+         */
+        'X-CSRF-Token'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/strategy-lab/backtest';
+};
+
+export type StrategyLabBacktestErrors = {
+    401: ErrorBody;
+    403: ErrorBody;
+    404: ErrorBody;
+    409: ErrorBody;
+    413: ErrorBody;
+    422: ErrorBody;
+    429: ErrorBody;
+    502: ErrorBody;
+    503: ErrorBody;
+    504: ErrorBody;
+};
+
+export type StrategyLabBacktestError = StrategyLabBacktestErrors[keyof StrategyLabBacktestErrors];
+
+export type StrategyLabBacktestResponses = {
+    200: LabResult;
+};
+
+export type StrategyLabBacktestResponse = StrategyLabBacktestResponses[keyof StrategyLabBacktestResponses];
+
+export type StrategyLabDeactivateData = {
+    body: LabActivate;
+    headers: {
+        /**
+         * Stable idempotency key (1..128 visible ASCII characters)
+         */
+        'Idempotency-Key': string;
+        /**
+         * Required with the session cookie: configured HTTPS origin or matching HTTP loopback origin. With a bearer, if sent, must match the configured HTTPS origin
+         */
+        Origin?: string | null;
+        /**
+         * Required with the session cookie
+         */
+        'X-CSRF-Token'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/strategy-lab/deactivate';
+};
+
+export type StrategyLabDeactivateErrors = {
+    401: ErrorBody;
+    403: ErrorBody;
+    404: ErrorBody;
+    409: ErrorBody;
+    413: ErrorBody;
+    422: ErrorBody;
+    429: ErrorBody;
+    502: ErrorBody;
+    503: ErrorBody;
+    504: ErrorBody;
+};
+
+export type StrategyLabDeactivateError = StrategyLabDeactivateErrors[keyof StrategyLabDeactivateErrors];
+
+export type StrategyLabDeactivateResponses = {
+    200: LabActive;
+};
+
+export type StrategyLabDeactivateResponse = StrategyLabDeactivateResponses[keyof StrategyLabDeactivateResponses];
+
+export type StrategyLabExecutionData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/strategy-lab/execution';
+};
+
+export type StrategyLabExecutionErrors = {
+    401: ErrorBody;
+    403: ErrorBody;
+    409: ErrorBody;
+    422: ErrorBody;
+    429: ErrorBody;
+    502: ErrorBody;
+    503: ErrorBody;
+    504: ErrorBody;
+};
+
+export type StrategyLabExecutionError = StrategyLabExecutionErrors[keyof StrategyLabExecutionErrors];
+
+export type StrategyLabExecutionResponses = {
+    200: LabExecution;
+};
+
+export type StrategyLabExecutionResponse = StrategyLabExecutionResponses[keyof StrategyLabExecutionResponses];
+
+export type StrategyLabExecutionStartData = {
+    body: LabExecutionChange;
+    headers: {
+        /**
+         * Stable idempotency key (1..128 visible ASCII characters)
+         */
+        'Idempotency-Key': string;
+        /**
+         * Required with the session cookie: configured HTTPS origin or matching HTTP loopback origin. With a bearer, if sent, must match the configured HTTPS origin
+         */
+        Origin?: string | null;
+        /**
+         * Required with the session cookie
+         */
+        'X-CSRF-Token'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/strategy-lab/execution/start';
+};
+
+export type StrategyLabExecutionStartErrors = {
+    401: ErrorBody;
+    403: ErrorBody;
+    404: ErrorBody;
+    409: ErrorBody;
+    413: ErrorBody;
+    422: ErrorBody;
+    429: ErrorBody;
+    502: ErrorBody;
+    503: ErrorBody;
+    504: ErrorBody;
+};
+
+export type StrategyLabExecutionStartError = StrategyLabExecutionStartErrors[keyof StrategyLabExecutionStartErrors];
+
+export type StrategyLabExecutionStartResponses = {
+    200: LabExecution;
+};
+
+export type StrategyLabExecutionStartResponse = StrategyLabExecutionStartResponses[keyof StrategyLabExecutionStartResponses];
+
+export type StrategyLabExecutionStopData = {
+    body: LabExecutionChange;
+    headers: {
+        /**
+         * Stable idempotency key (1..128 visible ASCII characters)
+         */
+        'Idempotency-Key': string;
+        /**
+         * Required with the session cookie: configured HTTPS origin or matching HTTP loopback origin. With a bearer, if sent, must match the configured HTTPS origin
+         */
+        Origin?: string | null;
+        /**
+         * Required with the session cookie
+         */
+        'X-CSRF-Token'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/strategy-lab/execution/stop';
+};
+
+export type StrategyLabExecutionStopErrors = {
+    401: ErrorBody;
+    403: ErrorBody;
+    404: ErrorBody;
+    409: ErrorBody;
+    413: ErrorBody;
+    422: ErrorBody;
+    429: ErrorBody;
+    502: ErrorBody;
+    503: ErrorBody;
+    504: ErrorBody;
+};
+
+export type StrategyLabExecutionStopError = StrategyLabExecutionStopErrors[keyof StrategyLabExecutionStopErrors];
+
+export type StrategyLabExecutionStopResponses = {
+    200: LabExecution;
+};
+
+export type StrategyLabExecutionStopResponse = StrategyLabExecutionStopResponses[keyof StrategyLabExecutionStopResponses];
 
 export type MarketStreamData = {
     body?: never;

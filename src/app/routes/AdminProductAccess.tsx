@@ -27,7 +27,8 @@ function replayGuidanceHref(
     product === 'strategy_research' &&
     /^\/(?:strategies|factors|backtests)(?:\/|$)/i.test(pathname) &&
     params.get('library') !== 'studies' &&
-    params.get('library') !== 'paper'
+    params.get('library') !== 'paper' &&
+    params.get('library') !== 'lab'
   ) {
     params.set('research', 'replay');
     return `${pathname}?${params.toString()}`;

@@ -405,6 +405,8 @@ describe('终端路由', () => {
       bar.queryByRole('link', { name: '分布式研究计划' }),
     ).not.toBeInTheDocument();
     expect(bar.queryByRole('link', { name: 'Paper 分钟策略库' })).toBeNull();
+    expect(bar.queryByRole('link', { name: '分钟策略库' })).toBeNull();
+    expect(bar.queryByRole('link', { name: '策略实验室' })).toBeNull();
     expect(bar.getAllByText('合成回放不提供 · 需实时管理员会话')).toHaveLength(
       2,
     );

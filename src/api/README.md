@@ -2,6 +2,8 @@
 
 [index.ts](index.ts) 配置唯一的 Hey API 客户端，baseUrl 取页面 origin。replay 或 paper 等运行模式由服务端决定。生成文件位于 [generated](generated/README.md)，来源和校验方法见 [构建说明](../../docs/build.md#更新生成客户端)。
 
+[策略实验室](strategyLabWeb.ts)使用同一生成客户端的 `strategyLabCatalog`、`strategyLabBacktest`、`strategyLabActivate`、`strategyLabDeactivate` 和三个 `strategyLabExecution*` 操作。提交前复核研究权限与 CSRF 令牌，每次新操作分配唯一幂等键。网络异常不自动重放变更。回测须匹配策略版本、完整十进制配置、因子集合与五档分组。验证段指标、训练与验证期数须同时出现或同时省略。启停信号后回读目录。启停执行须回传主机已核准的通道、绑定修订号和精确回测版本，核对新修订号并再次读取执行状态。切换会话时中止请求，拒绝授权后撤下私有视图。
+
 离线浏览器用例读取本地构建，并拦截模拟的系统状态、示例回测、管理员能力检查、W8 敞口和场所深度响应。[浏览器测试边界](../../docs/data-guard.md#浏览器测试)
 
 仪表盘使用 `statusOptions` 和 `sampleOptions` 获取系统与示例摘要。历史回测工作台读取公共目录、列表与详情。历史和配置回测的列表都请求 `include_summary=false`，报告在查看详情或比较选中的作业时读取。历史提交与原键确认携带临时 Bearer 令牌，配置回测使用管理会话。两种工作台都用同一 `Idempotency-Key` 提交和确认。[作业请求](backtestsWeb.ts)

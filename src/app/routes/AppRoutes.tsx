@@ -71,6 +71,7 @@ const FactorCatalog = lazy(() =>
     default: FactorCatalog,
   })),
 );
+const StrategyLab = lazy(() => import('../../features/research/StrategyLab'));
 const BacktestRoute = lazy(() => import('./BacktestRoute'));
 
 const loadOperationsRoutes = () => import('./OperationsRoutes');
@@ -371,10 +372,13 @@ function TerminalRoutes({
     optionInterest: <InterestRoute replay={replay} />,
     optionFlow: <OptionsMarketRoute replay={replay} page="flow" />,
     optionExposure: <OptionsMarketRoute replay={replay} page="exposure" />,
-    strategies: researchAccess(
-      '策略',
-      <StrategyWorkbench adapter={research} submission={submission} />,
-    ),
+    strategies:
+      guarded && params.get('library') === 'lab'
+        ? researchAccess('策略实验室', <StrategyLab />)
+        : researchAccess(
+            '策略',
+            <StrategyWorkbench adapter={research} submission={submission} />,
+          ),
     strategyDetail: (
       <StrategyDetail
         adapter={research}
