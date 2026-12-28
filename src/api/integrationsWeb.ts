@@ -56,7 +56,9 @@ export type ManagedChange =
   | { kind: 'disable' };
 
 export type WebIntegrationsAdapter = {
-  production(signal?: AbortSignal): Promise<ProductionStatus>;
+  production(
+    signal?: AbortSignal,
+  ): Promise<ProductionStatus & { sameSiteManagement?: boolean }>;
   list(signal?: AbortSignal): Promise<{
     catalog: readonly CatalogEntry[];
     items: readonly ManagedIntegration[];
@@ -174,9 +176,17 @@ async function changeIntegration(
 
 export const webIntegrations: WebIntegrationsAdapter = {
   production: (signal) =>
-    privateRequest(
-      async () => (await productionStatus({ ...privateOptions, signal })).data,
-    ),
+    privateRequest(async () => {
+      const { data, response } = await productionStatus({
+        ...privateOptions,
+        signal,
+      });
+      return {
+        ...data,
+        sameSiteManagement:
+          response.headers.get('x-fertile-production-console') === 'v1',
+      };
+    }),
   list: (signal) =>
     privateRequest(async () => {
       const [catalogResult, integrations] = await Promise.all([
