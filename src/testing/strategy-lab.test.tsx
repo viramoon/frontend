@@ -139,6 +139,7 @@ function mount({
   outcome = sample,
   execution = undefined as ((path: string) => Response) | undefined,
   catalogFailure = 0,
+  feedback = undefined as ((url: URL) => Response) | undefined,
   studies = undefined as ((url: URL) => Response) | undefined,
 } = {}) {
   const client = new QueryClient({
@@ -164,6 +165,7 @@ function mount({
       return Response.json({}, { status: 404 });
     requests.push(req);
     if (req.method === 'GET') {
+      if (url.pathname === root + '/feedback' && feedback) return feedback(url);
       if (url.pathname === root + '/studies' && studies) return studies(url);
       if (url.pathname === root + '/execution' && execution)
         return execution(url.pathname);
@@ -1401,4 +1403,216 @@ it('shows forecast-only risk roles without creating an executable strategy', asy
   expect(
     screen.queryByRole('button', { name: /启用策略/ }),
   ).not.toBeInTheDocument();
+});
+
+const reviewsPath = '/strategies?library=lab&view=feedback';
+function reviewReport() {
+  return {
+    schema: 'lab-feedback.v1',
+    rounds: 1,
+    records: 2,
+    failures: 1,
+    blocked: 0,
+    clear: 2,
+    resumed: 1,
+    issue: 1,
+    pending: 0,
+    group_count: 2,
+    transfer_count: 1,
+    groups: [
+      {
+        id: 'b'.repeat(64),
+        category: 'data',
+        status: 'issue',
+        priority: 3,
+        occurrences: 1,
+        studies: 1,
+        refs: [{ kind: 'sdk', study: 'trend-study', round: 1, linked: true }],
+        observation: '观察期偏短',
+        impact: '对长周期解释受限',
+        follow_up: '补充时期后复查',
+        code: 'short.window',
+        reproduce: '查看观察期',
+        workaround: '缩短窗口',
+      },
+      {
+        id: 'c'.repeat(64),
+        category: 'framework',
+        status: 'resumed',
+        priority: 4,
+        occurrences: 1,
+        studies: 1,
+        refs: [
+          {
+            kind: 'interruption',
+            study: 'trend-study',
+            round: 1,
+            linked: false,
+          },
+        ],
+        observation: '研究已暂停过',
+        impact: '无法计算',
+        follow_up: '检查进度',
+        code: 'io.pause',
+        reproduce: '',
+        workaround: '',
+      },
+    ],
+    transfers: [
+      {
+        request: 'd'.repeat(64),
+        state: 'pending',
+        code: 'missing',
+        required: 3,
+        verified: 1,
+        expires_at: 4_000_000_000,
+      },
+    ],
+  };
+}
+it('reports pending market sessions and filters interruption history without reading the catalog', async () => {
+  const report = reviewReport();
+  const { requests, writes } = mount({
+    path: reviewsPath,
+    catalogFailure: 503,
+    feedback: () => Response.json(report),
+  });
+  expect(await screen.findByText('观察期偏短')).toBeVisible();
+  expect(screen.getByText(/1 轮研究 · 2 条核查记录/)).toBeVisible();
+  expect(screen.getByText('已登记待补交易日')).toBeVisible();
+  expect(screen.getByRole('progressbar')).toHaveAttribute('value', '1');
+  expect(screen.getByRole('progressbar')).toHaveAttribute('max', '3');
+  expect(screen.getByText(/同轮研究已继续/)).toBeVisible();
+  expect(screen.getByText(/第 1 轮 · 中断记录/).closest('a')).toBeNull();
+  expect(requests.map((r) => new URL(r.url).pathname)).toEqual([
+    root + '/feedback',
+  ]);
+  expect(requests[0].cache).toBe('no-store');
+  fireEvent.change(screen.getByLabelText('反馈类别'), {
+    target: { value: 'framework' },
+  });
+  expect(screen.queryByText('观察期偏短')).toBeNull();
+  fireEvent.change(screen.getByLabelText('问题组状态'), {
+    target: { value: 'blocked' },
+  });
+  expect(screen.getByText('没有符合筛选条件的问题。')).toBeVisible();
+  fireEvent.click(screen.getByText('重置筛选'));
+  fireEvent.change(screen.getByLabelText('搜索反馈'), {
+    target: { value: 'short.window' },
+  });
+  expect(screen.getByText('缩短窗口')).toBeVisible();
+  expect(screen.queryByText('研究已暂停过')).toBeNull();
+  Object.assign(report.transfers[0], {
+    state: 'ready',
+    code: 'verified',
+    verified: 3,
+  });
+  fireEvent.click(screen.getByText('刷新反馈'));
+  expect(await screen.findByText(/研究端仍需复验/)).toBeVisible();
+  expect(writes).toEqual([]);
+});
+it('opens the exact linked round and returns to feedback without exporting a journal', async () => {
+  const { writes } = mount({
+    path: reviewsPath,
+    data: { ...catalog(), scope: studyScope },
+    feedback: () => Response.json(reviewReport()),
+    studies: () => Response.json(published()),
+  });
+  fireEvent.click(
+    await screen.findByRole('link', { name: 'trend-study · 第 1 轮' }),
+  );
+  expect(await screen.findByText('高成本不稳定')).toBeVisible();
+  expect(document.getElementById('lab-feedback')).toHaveFocus();
+  fireEvent.click(screen.getByRole('link', { name: '查看全部研究反馈' }));
+  expect(await screen.findByText('研究已暂停过')).toBeVisible();
+  expect(writes).toEqual([]);
+});
+it.each(['0', '3', '01', '2&number=1', '2&round=' + 'b'.repeat(64)])(
+  'does not fall through from an invalid feedback reference %s',
+  async (number) => {
+    mount({
+      path: studyPath + '&study=trend-study&number=' + number,
+      data: { ...catalog(), scope: studyScope },
+      studies: () => Response.json(published()),
+    });
+    expect(
+      await screen.findByText(/链接指向的研究、轮次或试验无法核对/),
+    ).toBeVisible();
+    expect(screen.queryByText('高成本不稳定')).toBeNull();
+  },
+);
+it.each(['counts', 'link', 'ready', 'text', 'priority'])(
+  'rejects inconsistent feedback %s',
+  async (kind) => {
+    const report = reviewReport();
+    if (kind === 'counts') report.blocked = 1;
+    if (kind === 'link') report.groups[1].refs[0].linked = true;
+    if (kind === 'ready')
+      Object.assign(report.transfers[0], { state: 'ready', code: 'verified' });
+    if (kind === 'text')
+      report.groups[1].observation = 'https://private.invalid';
+    if (kind === 'priority') report.groups[0].priority = 2;
+    mount({ path: reviewsPath, feedback: () => Response.json(report) });
+    expect(await screen.findByText(/补采进度未能核验/)).toBeVisible();
+    expect(screen.queryByText('观察期偏短')).toBeNull();
+  },
+);
+it('hides cached feedback after losing read permission', async () => {
+  let allowed = true;
+  mount({
+    path: reviewsPath,
+    feedback: () =>
+      allowed
+        ? Response.json(reviewReport())
+        : Response.json({ error: { code: 'forbidden' } }, { status: 403 }),
+  });
+  await screen.findByText('观察期偏短');
+  allowed = false;
+  fireEvent.click(screen.getByText('刷新反馈'));
+  await waitFor(() => expect(screen.queryByText('观察期偏短')).toBeNull());
+});
+it('keeps the feedback route private', async () => {
+  const { requests } = mount({
+    path: reviewsPath,
+    admin: false,
+    feedback: () => Response.json(reviewReport()),
+  });
+  expect(await screen.findByText('此页面需要 web 管理员会话。')).toBeVisible();
+  expect(requests).toEqual([]);
+});
+
+it('keeps an empty ledger distinct from reviewed success and marks stale progress for confirmation', async () => {
+  const report = reviewReport();
+  Object.assign(report, {
+    rounds: 0,
+    records: 0,
+    clear: 0,
+    issue: 0,
+    resumed: 0,
+    failures: 0,
+    group_count: 0,
+    groups: [],
+  });
+  report.transfers[0].expires_at = 1;
+  mount({ path: reviewsPath, feedback: () => Response.json(report) });
+  expect(await screen.findByText(/暂无反馈记录/)).toBeVisible();
+  expect(screen.getByText('已到期，待确认')).toBeVisible();
+  Object.assign(report, {
+    rounds: 1,
+    records: 1,
+    clear: 2,
+    transfers: [],
+    transfer_count: 0,
+  });
+  fireEvent.click(screen.getByText('刷新反馈'));
+  expect(await screen.findByText('已核查的记录均通过。')).toBeVisible();
+  expect(screen.getByText('暂无纯数据请求记录。')).toBeVisible();
+});
+it('does not report a blocked market request as missing or ready', async () => {
+  const report = reviewReport();
+  Object.assign(report.transfers[0], { state: 'blocked', code: 'permission' });
+  mount({ path: reviewsPath, feedback: () => Response.json(report) });
+  expect(await screen.findByText('缺少有效的采集或开发许可')).toBeVisible();
+  expect(screen.queryByText('已登记待补交易日')).toBeNull();
+  expect(screen.queryByText('已发布')).toBeNull();
 });

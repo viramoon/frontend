@@ -36,6 +36,7 @@ import {
   type FactorNames,
 } from './LabResults';
 import { ParameterComparison } from './LabComparison';
+import { LabFeedback } from './LabFeedback';
 import { LabExecution } from './LabExecution';
 import { LabTuning } from './LabTuning';
 import './strategy-lab.css';
@@ -797,16 +798,18 @@ export default function StrategyLab() {
   const [refreshing, setRefreshing] = useState(false);
   const [writing, setWriting] = useState(false);
   const [cleared, showCleared] = useState(false);
+  const feedback = params.get('view') === 'feedback';
   const query = useQuery({
     queryKey,
     queryFn: ({ signal }) => readLab(signal),
-    enabled: !locked,
+    enabled: !locked && !feedback,
     retry: false,
     gcTime: 0,
     refetchOnWindowFocus: false,
   });
   const research = params.get('view') === 'research';
   const shouldRead =
+    !feedback &&
     !!query.data &&
     !query.isError &&
     !locked &&
@@ -867,7 +870,7 @@ export default function StrategyLab() {
           params.get('view') !== 'execution' && (
             <nav aria-label="实验室视图" className="ledger-nav">
               <Link
-                aria-current={!research ? 'page' : undefined}
+                aria-current={!research && !feedback ? 'page' : undefined}
                 to="/strategies?library=lab"
               >
                 版本目录
@@ -878,10 +881,17 @@ export default function StrategyLab() {
               >
                 研究记录
               </Link>
+              <Link
+                aria-current={feedback ? 'page' : undefined}
+                to="/strategies?library=lab&view=feedback"
+              >
+                研究反馈
+              </Link>
             </nav>
           )}
         {!locked &&
           !deniedStudies &&
+          !feedback &&
           !research &&
           !denied(query.error) &&
           (params.get('view') === 'execution' ? (
@@ -898,6 +908,7 @@ export default function StrategyLab() {
             <Link to={executionHref()}>执行设置与回执 →</Link>
           ))}
         {c?.dataset &&
+          !feedback &&
           !research &&
           !deniedStudies &&
           !locked &&
@@ -909,7 +920,7 @@ export default function StrategyLab() {
               {c.dataset.start} — {c.dataset.end}
             </span>
           )}
-        {!locked && params.get('view') !== 'execution' && (
+        {!locked && !feedback && params.get('view') !== 'execution' && (
           <button
             type="button"
             title="重新读取目录，清除试算与对照，保留同版策略的编辑参数"
@@ -923,6 +934,7 @@ export default function StrategyLab() {
         )}
       </header>
       {cleared &&
+        !feedback &&
         !locked &&
         !query.isError &&
         params.get('view') !== 'execution' && (
@@ -932,6 +944,8 @@ export default function StrategyLab() {
         )}
       {locked || deniedStudies ? (
         <p role="alert">当前会话已失效，请重新登录后再打开。</p>
+      ) : feedback ? (
+        <LabFeedback revoke={revoke} />
       ) : query.isError ? (
         <>
           <p role="alert">{explain(query.error)}</p>
