@@ -20,6 +20,9 @@ import { coverageLink } from '../app/routes/coverageLinks';
 import { sample } from '../features/minute-coverage/fixture';
 import {
   clock,
+  dateLimits,
+  coverageMinute,
+  lastSession,
   counts,
   period,
   replayDay,
@@ -373,4 +376,189 @@ it('rejects responses for a different contract even on a successful transport', 
     await screen.findByText(/返回的标的或日期与所选条件不一致/),
   ).toBeVisible();
   expect(screen.queryByRole('region', { name: '交易日分钟空洞图' })).toBeNull();
+});
+
+it('separates dated contract families from options and retains signed index bars', () => {
+  for (const root of [
+    'VX',
+    'VXM',
+    'ES',
+    'NQ',
+    'RTY',
+    'SOFR',
+    '6E',
+    'YM',
+    'ZN',
+    'ZB',
+    'GC',
+    'CL',
+  ]) {
+    const symbol = root + '-20261218';
+    expect(selection(new URLSearchParams({ symbol }), replayDay)?.symbol).toBe(
+      symbol,
+    );
+    expect(sample({ ...base, symbol }).asset).toBe('future');
+    expect(validate({ ...base, symbol, ...contract }, replayDay)).not.toBe('');
+    expect(
+      selection(new URLSearchParams({ symbol: root + '-20260229' }), replayDay),
+    ).toBeUndefined();
+  }
+  for (const symbol of [
+    'INDU',
+    'TICK-NASD',
+    'TRIN-NYSE',
+    'AD-NASD',
+    'VOL-NYSE',
+  ]) {
+    const data = sample({ ...base, symbol });
+    expect(data.asset).toBe('index');
+    expect(data.bars[0].volume).toBeNull();
+    if (symbol === 'TICK-NASD') {
+      expect(data.bars[0].open).toBe('-2');
+      expect(data.bars[2].open).toBe('0');
+    }
+  }
+  expect(coverageMinute(18 * 60, true)).toBe(0);
+  expect(coverageMinute(0, true)).toBe(360);
+  expect(clock(1380, true)).toBe('17:00');
+  expect(clock(1140, true)).toBe('13:00');
+  expect(clock(570, false)).toBe('09:30');
+});
+
+it('advances only the futures date ceiling at 18:00 in New York across both offsets', () => {
+  for (const [date, utc] of [
+    ['2026-07-02', 22],
+    ['2026-11-19', 23],
+  ] as const) {
+    const boundary = Date.parse(date + 'T' + utc + ':00:00Z');
+    const before = dateLimits(false, new Date(boundary - 1));
+    const after = dateLimits(false, new Date(boundary));
+    expect(lastSession(before, '6E-20261218')).toBe(date);
+    expect(lastSession(after, '6E-20261218')).toBe(shift(date, 1));
+    expect(lastSession(after, 'SPY')).toBe(date);
+    expect(lastSession(after, 'TICK-NYSE')).toBe(date);
+  }
+});
+
+it('positions extended futures at the prior evening, across midnight and at the actual close', async () => {
+  const { fetch } = mount(
+    path + '?market=replay&symbol=6E-20261218&start=2026-11-16&end=2026-11-16',
+  );
+  await grid();
+  expect(screen.queryByRole('link', { name: /期权热力图/ })).toBeNull();
+  expect(detail().getByLabelText('定位分钟')).toHaveValue('18:00');
+  expect(detail().getByLabelText('定位分钟')).toHaveAttribute('max', '16:59');
+  expect(detail().getByText(/纽约日期 2026-11-15/)).toBeVisible();
+  input('定位分钟', '23:59');
+  expect(detail().getByText('前日 23:59–00:00')).toBeVisible();
+  select('后一分钟');
+  expect(detail().getByText(/纽约日期 2026-11-16/)).toBeVisible();
+  expect(detail().getByLabelText('定位分钟')).toHaveValue('00:00');
+  expect(detail().getByRole('slider')).toHaveValue('360');
+  input('定位分钟', '16:59');
+  expect(detail().getByRole('button', { name: '后一分钟' })).toBeDisabled();
+  input('定位分钟', '17:00');
+  expect(detail().getByLabelText('定位分钟')).toHaveValue('16:59');
+  input('标的代码', 'VXM-20261218');
+  input('开始日期', '2025-11-28');
+  input('结束日期', '2025-11-28');
+  select('查询覆盖');
+  await grid();
+  expect(detail().getByLabelText('定位分钟')).toHaveAttribute('max', '12:59');
+  expect(detail().getByRole('slider')).toHaveAttribute('max', '1139');
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it('aligns legacy VX cash sessions inside the new overnight grid without changing ledger offsets', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-11-19T19:00:00Z'));
+  const q = {
+    ...base,
+    symbol: 'VX-20261216',
+    start: '2026-11-16',
+    end: '2026-11-17',
+    detail: '2026-11-16',
+  };
+  mount(path + '?' + new URLSearchParams(q), () => {
+    const page = sample(q);
+    page.days[0].start_minute = 570;
+    page.days[0].minutes = 'b'.repeat(390);
+    page.bars = page.bars.filter((b) => b.minute >= 570 && b.minute < 960);
+    return Response.json(page);
+  });
+  await grid();
+  expect(detail().getByLabelText('定位分钟')).toHaveValue('09:30');
+  const row = screen.getByRole('button', { name: /2026-11-16 .*已过 390/ });
+  const strip = row.querySelector('.mc-strip')!;
+  vi.spyOn(strip, 'getBoundingClientRect').mockReturnValue(
+    new DOMRect(0, 0, 1380, 12),
+  );
+  fireEvent.mouseMove(strip, { clientX: 10 });
+  expect(screen.getByText(/前日 18:10 · 当日未开市/)).toBeVisible();
+  fireEvent.click(strip, { clientX: 990, detail: 1 });
+  expect(detail().getByLabelText('定位分钟')).toHaveValue('10:30');
+  expect(detail().getByRole('slider')).toHaveValue('630');
+});
+
+it('rechecks the active session date at 18:00 and narrows IB gap navigation back to the stock date', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-11-19T22:59:59Z'));
+  const { calls } = mount(path + '?symbol=6E-20261218', (url) => {
+    const q = Object.fromEntries(url.searchParams) as Query;
+    const page = sample(q);
+    return Response.json({
+      ...page,
+      watermarks: {
+        source: 'ib',
+        gaps: 1,
+        sample_gap_symbols: ['INDU'],
+      },
+    });
+  });
+  await grid();
+  expect(calls[0].searchParams.get('end')).toBe('2026-11-19');
+  vi.setSystemTime(new Date('2026-11-19T23:00:00Z'));
+  fireEvent.focus(window);
+  await waitFor(() =>
+    expect(calls.at(-1)?.searchParams.get('end')).toBe('2026-11-20'),
+  );
+  await grid();
+  select('INDU');
+  await waitFor(() =>
+    expect(calls.at(-1)?.searchParams.get('symbol')).toBe('INDU'),
+  );
+  expect(calls.at(-1)?.searchParams.get('end')).toBe('2026-11-19');
+  expect(calls.at(-1)?.searchParams.get('detail')).toBe('2026-11-19');
+});
+
+it('keeps option gap samples informational and displays extended settled sparse minute counts', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-11-19T19:00:00Z'));
+  const q = { ...base, symbol: 'ES-20261218' };
+  const page = sample(q);
+  page.days[2].receipt = {
+    settled_sparse: true,
+    settled_sparse_detail: {
+      observed_minutes: 6,
+      expected_minutes: 1380,
+      confirmations: 2,
+    },
+    archive_replicas_verified: false,
+    research_snapshot_published: false,
+    attempt_count: 2,
+  };
+  mount(path + '?' + new URLSearchParams(q), () =>
+    Response.json({
+      ...page,
+      watermarks: {
+        source: 'options',
+        gaps: 1,
+        sample_gap_symbols: ['SPXW'],
+      },
+    }),
+  );
+  await grid();
+  expect(screen.getByText('实测 6 / 应采 1380 分钟 · 2 次确认')).toBeVisible();
+  expect(screen.getByText('SPXW')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'SPXW' })).toBeNull();
 });

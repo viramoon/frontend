@@ -768,3 +768,37 @@ it.each([
     expect(unexpected).toEqual([]);
   },
 );
+
+it('links only actual IBKR gap samples and keeps other products out of stock coverage', async () => {
+  const row = hostSnapshot.detail!.coverage[0];
+  const detail = {
+    ...hostSnapshot.detail!,
+    coverage: [
+      {
+        ...row,
+        product: 'ibkr',
+        sample_gap_symbols: ['6E-20260229', '6E-20261218', 'INDU'],
+      },
+      { ...row, product: 'theta', sample_gap_symbols: ['SPXW'] },
+      { ...row, product: 'macro', sample_gap_symbols: ['MACRO'] },
+      { ...row, product: 'flow' },
+    ],
+  };
+  productionPage(() => Response.json({ ...hostSnapshot, detail }));
+  const panel = within(await screen.findByRole('region', { name: '生产机' }));
+  const links = panel
+    .getAllByRole('link')
+    .map((a) => a.getAttribute('href'))
+    .filter((url) => url?.startsWith('/market/coverage'));
+  expect(links).toEqual([
+    '/market/coverage?symbol=6E-20261218',
+    '/market/coverage?symbol=6E-20261218',
+    '/market/coverage?symbol=INDU',
+  ]);
+  expect(panel.getByText('SPXW')).toBeVisible();
+  expect(panel.getByText('MACRO')).toBeVisible();
+  expect(panel.getByText('已记录缺口，暂无可用样本')).toBeVisible();
+  expect(
+    within(panel.getByRole('row', { name: /期权流/ })).getByText('5'),
+  ).toBeVisible();
+});

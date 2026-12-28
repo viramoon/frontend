@@ -1,4 +1,5 @@
 import { Link, useSearchParams } from 'react-router-dom';
+import { isOptionRoot } from '../../domain/market/reference';
 import { RadarPanel } from '../../features/radar/RadarPanel';
 import {
   radarSearch,
@@ -37,7 +38,12 @@ export default function RadarRoute({ replay }: { replay: boolean }) {
   }
   const page = selection ? (
     <RadarPanel
-      {...{ selection, replay, link, receipts, heatmap }}
+      {...{ selection, replay, link, receipts }}
+      heatmap={
+        selection.symbol && !isOptionRoot(selection.symbol)
+          ? undefined
+          : heatmap
+      }
       coverage={coverageLink(
         base.toString(),
         replay,

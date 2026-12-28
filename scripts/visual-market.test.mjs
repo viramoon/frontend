@@ -2649,3 +2649,65 @@ for (const width of [320, 1440]) {
     },
   );
 }
+
+test('dated futures keep the previous evening and midnight distinct across radar and minute coverage', async () => {
+  for (const width of [320, 1440]) {
+    await withOfflinePage(
+      { width, height: 900 },
+      '/market/coverage',
+      async (page) => {
+        const detail = page.getByRole('complementary', { name: '分钟明细' });
+        const time = detail.getByLabel('定位分钟');
+        const slider = detail.getByRole('slider');
+        await slider.press('Home');
+        assert.equal(await time.inputValue(), '18:00');
+        await detail.getByText(/纽约日期 2026-11-15/).waitFor();
+        await time.fill('23:59');
+        assert.equal(await slider.inputValue(), '359');
+        await slider.press('ArrowRight');
+        assert.equal(await time.inputValue(), '00:00');
+        await detail.getByText(/纽约日期 2026-11-16/).waitFor();
+        await slider.press('End');
+        assert.equal(await time.inputValue(), '16:59');
+        assert.equal(
+          await page
+            .locator('.mc-header')
+            .getByRole('link', { name: /期权热力图/ })
+            .count(),
+          0,
+        );
+        assert.ok(
+          await page.evaluate(
+            () =>
+              globalThis.document.documentElement.scrollWidth <=
+              globalThis.innerWidth,
+          ),
+        );
+        await page.keyboard.press('Control+k');
+        const dialog = page.getByRole('dialog', { name: '搜索行情标的' });
+        const input = dialog.getByRole('combobox');
+        await input.fill('gaps 6E-20260229');
+        await dialog.getByText(/单个有效标的代码/).waitFor();
+        await input.fill('radar 6e-20261218');
+        await input.press('Enter');
+        const link = page.getByRole('link', { name: '分钟覆盖 ↗' });
+        await link.waitFor();
+        assert.equal(
+          new URL(page.url()).searchParams.get('symbol'),
+          '6E-20261218',
+        );
+        await link.click();
+        await detail.waitFor();
+        assert.equal(
+          new URL(page.url()).searchParams.get('symbol'),
+          '6E-20261218',
+        );
+        assert.equal(await time.getAttribute('max'), '16:59');
+      },
+      {
+        search:
+          '?market=replay&symbol=6E-20261218&start=2026-11-16&end=2026-11-16',
+      },
+    );
+  }
+});

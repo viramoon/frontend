@@ -1,3 +1,8 @@
+import {
+  futureExpiry,
+  marketStatistic,
+  validMarketRoot,
+} from '../../domain/market/reference';
 import type {
   CoverageDay,
   MarketMinuteCoverageData,
@@ -10,9 +15,19 @@ export const first = '2007-01-01';
 export const replayDay = '2026-11-19';
 const dayMs = 86_400_000;
 const timeZone = 'America/New_York';
-export function today(replay: boolean) {
-  if (replay) return replayDay;
-  return new Intl.DateTimeFormat('sv-SE', { timeZone }).format(new Date());
+export function dateLimits(replay: boolean, now = new Date()) {
+  if (replay) return { regular: replayDay, future: replayDay };
+  const regular = new Intl.DateTimeFormat('sv-SE', { timeZone }).format(now);
+  const hour = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hour: '2-digit',
+    hourCycle: 'h23',
+  }).format(now);
+  return { regular, future: hour >= '18' ? shift(regular, 1) : regular };
+}
+export type DateLimits = ReturnType<typeof dateLimits>;
+export function lastSession(limits: DateLimits, symbol: string) {
+  return futureExpiry(symbol) ? limits.future : limits.regular;
 }
 export function asOf(value: string) {
   return new Intl.DateTimeFormat('zh-CN', {
@@ -35,23 +50,31 @@ export function dateLabel(date: string) {
     '日一二三四五六'[new Date(date).getUTCDay()]
   );
 }
-export function clock(minute: number) {
-  return [Math.floor(minute / 60), minute % 60]
+// Extended futures use offsets from 18:00 ET on the previous date. Older
+// VX receipts retain wall-clock minutes, just like stocks and options.
+export const priorEvening = 6 * 60;
+export function clock(minute: number, extended = false) {
+  const local = extended ? (minute + 18 * 60) % 1440 : minute;
+  return [Math.floor(local / 60), local % 60]
     .map((m) => String(m).padStart(2, '0'))
     .join(':');
 }
-export function validSymbol(value: string) {
-  return /^(?!D?U\d+$)(?!.*\.\.)[A-Z][A-Z0-9.-]{0,23}$/.test(value);
+export function minuteLabel(minute: number, extended: boolean) {
+  return (
+    (extended && minute < priorEvening ? '前日 ' : '') + clock(minute, extended)
+  );
+}
+export function coverageMinute(local: number, extended: boolean) {
+  return extended ? (local + priorEvening) % 1440 : local;
 }
 export function validate(q: Query, until: string) {
-  if (!validSymbol(q.symbol)) return '请填写有效的标的代码或期权根。';
+  if (!validMarketRoot(q.symbol))
+    return '请填写有效的标的代码或期权根，定月期货须包含 YYYYMMDD 格式的准确到期日。';
   if (
-    q.symbol.startsWith('VX-') &&
-    (q.expiry !== undefined ||
-      !/^VX-\d{8}$/.test(q.symbol) ||
-      !sessionDate(q.symbol.replace(/^VX-(\d{4})(\d\d)(\d\d)$/, '$1-$2-$3')))
+    q.expiry !== undefined &&
+    (futureExpiry(q.symbol) || marketStatistic(q.symbol))
   )
-    return 'VX 期货请按 VX-YYYYMMDD 输入准确的到期日。';
+    return '期货合约或市场统计不能用作期权根。';
   if (
     q.expiry !== undefined ||
     q.right !== undefined ||

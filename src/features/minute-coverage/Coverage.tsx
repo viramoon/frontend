@@ -19,9 +19,16 @@ import type {
 } from '../../api/generated/types.gen';
 import { CausalLineageBar } from '../../components/CausalLineageBar';
 import { UtcTime } from '../../components/OperationsStates';
+import {
+  futureExpiry,
+  gapSamples,
+  validMarketRoot,
+} from '../../domain/market/reference';
 import { SymbolBadge } from '../../components/SymbolBadge';
 import {
   asOf,
+  lastSession,
+  type DateLimits,
   formatDueMs,
   reasons,
   watermarkSources,
@@ -35,7 +42,7 @@ import './coverage.css';
 
 type Props = {
   query: Query;
-  until: string;
+  limits: DateLimits;
   replay: boolean;
   change: Change;
   radar: string;
@@ -82,7 +89,13 @@ function WatermarksPanel({
   change: Change;
 }) {
   const gapSymbols = [
-    ...new Set(sources.flatMap((s) => s.sample_gap_symbols ?? [])),
+    ...new Set(
+      sources.flatMap((s) =>
+        s.source === 'ib' && !q.expiry && s.gaps > 0
+          ? gapSamples(s.sample_gap_symbols, true)
+          : [],
+      ),
+    ),
   ];
   if (!sources.length && !partitions.length) return null;
   return (
@@ -121,6 +134,10 @@ function WatermarksPanel({
               ([, n]) => n > 0,
             );
             const retryDue = formatDueMs(src.next_retry_due_ms);
+            const samples = gapSamples(
+              src.sample_gap_symbols,
+              src.source === 'ib',
+            );
             return (
               <article key={src.source} className="mc-watermark-card">
                 <h3>{watermarkSources[src.source] ?? src.source}</h3>
@@ -179,6 +196,12 @@ function WatermarksPanel({
                       </dd>
                     </div>
                   )}
+                  {src.gaps > 0 && (src.source !== 'ib' || !samples.length) && (
+                    <div>
+                      <dt>缺口样本</dt>
+                      <dd>{samples.join('、') || '暂无可用样本'}</dd>
+                    </div>
+                  )}
                   {(src.first_day || src.last_day) && (
                     <div>
                       <dt>已见交易日跨度</dt>
@@ -228,17 +251,7 @@ function WatermarksPanel({
                   item.symbol === q.symbol && item.session_date === q.detail
                 }
                 onClick={() => {
-                  const nextStart =
-                    item.session_date < q.start ? item.session_date : q.start;
-                  const nextEnd =
-                    item.session_date > q.end ? item.session_date : q.end;
-                  change({
-                    ...q,
-                    symbol: item.symbol,
-                    start: nextStart,
-                    end: nextEnd,
-                    detail: item.session_date,
-                  });
+                  change({ ...q, detail: item.session_date });
                 }}
               >
                 {item.symbol} · {item.session_date} ·{' '}
@@ -301,6 +314,7 @@ function Dashboard({
       <Summary data={data} />
       <div className="mc-layout">
         <Grid
+          future={data.asset === 'future'}
           days={data.days}
           selected={selected}
           minute={minute}
@@ -324,7 +338,7 @@ function Dashboard({
 }
 export function Coverage({
   query: q,
-  until,
+  limits,
   replay,
   change,
   radar,
@@ -333,6 +347,7 @@ export function Coverage({
 }: Props) {
   const [auto, setAuto] = useState(true);
   const [watermarksRequested, setWatermarksRequested] = useState(false);
+  const until = lastSession(limits, q.symbol);
   const realtime = q.end === until && !replay;
   const read = useQuery<MinuteCoverage, unknown>({
     queryKey: ['options-web', 'coverage', replay ? 'replay' : 'live', q],
@@ -422,7 +437,14 @@ export function Coverage({
   const sources =
     watermarksQuery.data?.sources ??
     (data?.watermarks ? [data.watermarks] : []);
-  const partitions = watermarksQuery.data?.partitions ?? [];
+  const partitions = (watermarksQuery.data?.partitions ?? []).filter(
+    (p) =>
+      p.source === (q.expiry ? 'options' : 'ib') &&
+      p.symbol === q.symbol &&
+      validMarketRoot(p.symbol) &&
+      p.session_date >= q.start &&
+      p.session_date <= q.end,
+  );
   const name = q.expiry
     ? [q.symbol, q.expiry, q.strike, q.right === 'C' ? 'Call' : 'Put'].join(
         ' · ',
@@ -476,7 +498,7 @@ export function Coverage({
         key={'controls:' + scope}
         query={q}
         change={change}
-        until={until}
+        limits={limits}
       />
       <div className="mc-refresh">
         <span>
@@ -568,7 +590,9 @@ export function Coverage({
       <p className="mc-note">
         {q.expiry
           ? '按确切合约核对一分钟 OHLCV。未平仓量按日发布，逐笔和 Greeks 不参与本页覆盖统计。'
-          : '仅核对美股现金交易时段。VX 需指定到期日，不含期货夜盘。指数不提供股票成交量。'}
+          : futureExpiry(q.symbol)
+            ? '按指定到期合约和纽约交易日核对。扩展时段从前日 18:00 起算，旧版 VX 常规时段仍从 09:30 起算。'
+            : '股票按美股现金交易时段核对。指数不提供股票成交量。期货请填合约代码和准确到期日，如 ES-YYYYMMDD。'}
       </p>
     </section>
   );

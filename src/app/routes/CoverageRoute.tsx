@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { isOptionRoot } from '../../domain/market/reference';
 import { Coverage } from '../../features/minute-coverage/Coverage';
 import {
   selection,
-  today,
+  dateLimits,
+  lastSession,
   type Query,
 } from '../../features/minute-coverage/model';
 import { AdminProductAccess } from './AdminProductAccess';
@@ -12,10 +14,15 @@ import { routeRegistry, terminalHref } from './registry';
 
 export default function CoverageRoute({ replay }: { replay: boolean }) {
   const [params, setParams] = useSearchParams();
-  const [liveDate, setLiveDate] = useState(() => today(false));
+  const [liveDates, setLiveDates] = useState(() => dateLimits(false));
   useEffect(() => {
     if (replay) return;
-    const check = () => setLiveDate(today(false));
+    const check = () => {
+      const next = dateLimits(false);
+      setLiveDates((old) =>
+        old.regular === next.regular && old.future === next.future ? old : next,
+      );
+    };
     check();
     const handle = window.setInterval(check, 30_000);
     window.addEventListener('focus', check);
@@ -26,7 +33,8 @@ export default function CoverageRoute({ replay }: { replay: boolean }) {
       document.removeEventListener('visibilitychange', check);
     };
   }, [replay]);
-  const until = replay ? today(true) : liveDate;
+  const limits = replay ? dateLimits(true) : liveDates;
+  const until = lastSession(limits, (params.get('symbol') ?? '').toUpperCase());
   const selected = selection(params, until);
   const query =
     selected && !selected.expiry
@@ -41,16 +49,28 @@ export default function CoverageRoute({ replay }: { replay: boolean }) {
   }
   function change(next: Query, replace = false) {
     const dest = new URLSearchParams(base);
-    for (const [k, v] of Object.entries(next))
+    // A futures window after 18:00 may extend one date beyond a stock
+    // selected from the source's gap samples.
+    const last = lastSession(limits, next.symbol);
+    const bounded =
+      next.end > last
+        ? {
+            ...next,
+            start: next.start > last ? last : next.start,
+            end: last,
+            detail: next.detail > last ? last : next.detail,
+          }
+        : next;
+    for (const [k, v] of Object.entries(bounded))
       if (v !== undefined) dest.set(k, v);
     if (!next.expiry) dest.set('symbol', cashSymbol(next.symbol));
     setParams(dest, { replace, preventScrollReset: true });
   }
   const page = query ? (
     <Coverage
-      {...{ until, query, change, replay }}
+      {...{ limits, query, change, replay }}
       heatmap={
-        !query.symbol.startsWith('VX-') && query.detail >= '2012-01-01'
+        isOptionRoot(query.symbol) && query.detail >= '2012-01-01'
           ? link(routeRegistry.optionHeatmap.path, {
               root: query.symbol,
               session_date: query.detail,
