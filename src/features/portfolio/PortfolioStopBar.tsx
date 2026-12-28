@@ -52,18 +52,15 @@ export function PortfolioStopBar({
     (e) => e.account_id === effectiveEntity,
   );
   const effectiveSub =
-    subInput.trim() ||
-    defaultSubAccountId ||
-    selectedEntityObj?.sub_accounts[0]?.sub_account_id ||
-    '';
+    subInput.trim() || selectedEntityObj?.sub_accounts[0]?.sub_account_id || '';
 
   async function fireStop(
     scope: 'sub_account' | 'entity' | 'global',
     action: 'trigger' | 'clear' = 'trigger',
-    reuseKey?: string,
+    retry?: NonNullable<typeof pendingRetry>,
   ) {
     setError(null);
-    if (scope === 'entity' && !effectiveEntity) {
+    if (!retry && scope === 'entity' && !effectiveEntity) {
       setError(
         normalizeSubaccountError(new Error('invalid'), {
           targetAccountId: undefined,
@@ -71,7 +68,11 @@ export function PortfolioStopBar({
       );
       return;
     }
-    if (scope === 'sub_account' && (!effectiveEntity || !effectiveSub)) {
+    if (
+      !retry &&
+      scope === 'sub_account' &&
+      (!effectiveEntity || !effectiveSub)
+    ) {
       setError(
         normalizeSubaccountError(new Error('invalid'), {
           targetAccountId: effectiveEntity || undefined,
@@ -79,7 +80,7 @@ export function PortfolioStopBar({
       );
       return;
     }
-    const body: GatewayStopNewOrdersRequest = {
+    const body: GatewayStopNewOrdersRequest = retry?.body ?? {
       scope,
       action,
       allow_close_only: allowCloseOnly,
@@ -107,7 +108,8 @@ export function PortfolioStopBar({
       return;
     }
 
-    const key = reuseKey ?? createSubaccountIdempotencyKey(`stop-${scope}`);
+    const key =
+      retry?.idempotencyKey ?? createSubaccountIdempotencyKey(`stop-${scope}`);
     setBusyScope(`${action}-${scope}`);
     try {
       const receipt = await submitStopNewOrders(body, key);
@@ -138,7 +140,11 @@ export function PortfolioStopBar({
     setVerifying(true);
     try {
       await readSubaccountOverview();
-      setPendingRetry({ ...pendingRetry, readVerified: true });
+      setPendingRetry((current) =>
+        current === pendingRetry
+          ? { ...pendingRetry, readVerified: true }
+          : current,
+      );
       onSettled?.();
     } catch (err) {
       setError(normalizeSubaccountError(err));
@@ -287,6 +293,13 @@ export function PortfolioStopBar({
           <strong>504 超时待核实（先回读再同键重试）</strong>
           <p>{pendingRetry.error.message}</p>
           <p>
+            原停单范围 {pendingRetry.body.account_id ?? '全局'}{' '}
+            {pendingRetry.body.sub_account_id ?? ''} ·{' '}
+            {pendingRetry.body.allow_close_only
+              ? '允许减仓平仓'
+              : '禁止一切新单'}
+          </p>
+          <p>
             原幂等键：<code>{pendingRetry.idempotencyKey}</code>
           </p>
           <div className="ac-row">
@@ -309,7 +322,7 @@ export function PortfolioStopBar({
                     | 'global',
                   (pendingRetry.body.action as 'trigger' | 'clear') ??
                     'trigger',
-                  pendingRetry.idempotencyKey,
+                  pendingRetry,
                 )
               }
             >

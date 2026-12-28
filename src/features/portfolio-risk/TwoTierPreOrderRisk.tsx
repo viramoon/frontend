@@ -62,10 +62,10 @@ export function RiskStopNewOrdersBar({
 
   async function trigger(
     scope: 'sub_account' | 'entity' | 'global',
-    reuseKey?: string,
+    retry?: NonNullable<typeof pending504>,
   ) {
     setError(null);
-    const body: GatewayStopNewOrdersRequest = {
+    const body: GatewayStopNewOrdersRequest = retry?.body ?? {
       scope,
       action: 'trigger',
       allow_close_only: allowCloseOnly,
@@ -75,7 +75,7 @@ export function RiskStopNewOrdersBar({
       sub_account_id: scope === 'sub_account' ? effectiveSub || null : null,
     };
     const key =
-      reuseKey ?? createSubaccountIdempotencyKey(`risk-stop-${scope}`);
+      retry?.key ?? createSubaccountIdempotencyKey(`risk-stop-${scope}`);
     setBusy(scope);
     try {
       const resp = await submitStopNewOrders(body, key);
@@ -100,7 +100,9 @@ export function RiskStopNewOrdersBar({
     if (!pending504) return;
     try {
       await readSubaccountOverview();
-      setPending504({ ...pending504, verified: true });
+      setPending504((current) =>
+        current === pending504 ? { ...pending504, verified: true } : current,
+      );
       onSettled?.();
     } catch (err) {
       setError(normalizeSubaccountError(err));
@@ -220,6 +222,11 @@ export function RiskStopNewOrdersBar({
         <div className="risk-alert" role="alert">
           <strong>504 停单响应超时：请先回读核实再原键重试</strong>
           <p>{pending504.error.message}</p>
+          <p>
+            原停单范围 {pending504.body.account_id ?? '全局'}{' '}
+            {pending504.body.sub_account_id ?? ''} ·{' '}
+            {pending504.body.allow_close_only ? '允许减仓平仓' : '禁止一切新单'}
+          </p>
           <div className="risk-actions">
             <button type="button" onClick={() => void verify504()}>
               1. 先回读核实当前状态
@@ -230,7 +237,7 @@ export function RiskStopNewOrdersBar({
               onClick={() =>
                 void trigger(
                   pending504.body.scope as 'sub_account' | 'entity' | 'global',
-                  pending504.key,
+                  pending504,
                 )
               }
             >

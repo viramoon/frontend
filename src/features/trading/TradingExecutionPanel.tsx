@@ -118,10 +118,10 @@ function AuthorizedTradingExecutionBar() {
 
   async function fireStop(
     scope: 'sub_account' | 'entity' | 'global',
-    reuseKey?: string,
+    retry?: NonNullable<typeof pending504>,
   ) {
     setStopError(null);
-    const body: GatewayStopNewOrdersRequest = {
+    const body: GatewayStopNewOrdersRequest = retry?.body ?? {
       scope,
       action: 'trigger',
       allow_close_only: true,
@@ -131,7 +131,7 @@ function AuthorizedTradingExecutionBar() {
       sub_account_id: scope === 'sub_account' ? effectiveStopSub || null : null,
     };
     const key =
-      reuseKey ?? createSubaccountIdempotencyKey(`trading-stop-${scope}`);
+      retry?.key ?? createSubaccountIdempotencyKey(`trading-stop-${scope}`);
     setBusyStop(scope);
     try {
       const resp = await submitStopNewOrders(body, key);
@@ -286,12 +286,34 @@ function AuthorizedTradingExecutionBar() {
         <div className="tr-exec-alert" role="alert">
           <strong>504 停单请求超时：请先回读核实再以原幂等键重试</strong>
           <p className="tr-exec-muted">{pending504.error.message}</p>
+          <p>
+            原停单范围 {pending504.body.account_id ?? '全局'}{' '}
+            {pending504.body.sub_account_id ?? ''} ·{' '}
+            {pending504.body.allow_close_only ? '允许减仓平仓' : '禁止一切新单'}
+          </p>
           <div className="tr-exec-actions">
             <button
               type="button"
               onClick={() =>
-                void readSubaccountOverview().then(() =>
-                  setPending504({ ...pending504, verified: true }),
+                void readSubaccountOverview().then(
+                  () =>
+                    setPending504((current) =>
+                      current === pending504
+                        ? { ...pending504, verified: true }
+                        : current,
+                    ),
+                  () =>
+                    setPending504((current) =>
+                      current === pending504
+                        ? {
+                            ...pending504,
+                            verified: false,
+                            error: normalizeSubaccountError(
+                              new Error('unavailable'),
+                            ),
+                          }
+                        : current,
+                    ),
                 )
               }
             >
@@ -303,7 +325,7 @@ function AuthorizedTradingExecutionBar() {
               onClick={() =>
                 void fireStop(
                   pending504.body.scope as 'sub_account' | 'entity' | 'global',
-                  pending504.key,
+                  pending504,
                 )
               }
             >

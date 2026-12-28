@@ -806,3 +806,82 @@ describe('multi-account & virtual subaccount workspace, risk, 3-tier stop & attr
     expect(stopScopes).toContain('trading:sub_account');
   });
 });
+
+it.each([
+  ['account=missing', '实体'],
+  ['account=paper-core&subaccount=missing', '虚拟'],
+])('does not apply %s to a different account', async (query, kind) => {
+  const { calls } = mountRoute(
+    '/portfolio?portfolio=subaccounts&tab=mode&' + query,
+  );
+  expect(
+    await screen.findByTestId('active-execution-target'),
+  ).toHaveTextContent('原目标不可用');
+  expect(screen.queryByText('开启委托（需核对预检摘要）')).toBeNull();
+  const account = screen.getByLabelText(
+    kind === '虚拟' ? '管理目标虚拟子账户' : '管理目标实体账户',
+  );
+  fireEvent.change(account, {
+    target: { value: kind === '实体' ? 'paper-core' : 'alpha-intraday' },
+  });
+  expect(screen.getByTestId('active-execution-target')).toHaveTextContent(
+    'paper-core / alpha-intraday',
+  );
+  expect(calls.every((c) => c.method === 'GET')).toBe(true);
+});
+
+it.each([
+  ['/portfolio?portfolio=subaccounts', '停单目标实体账户'],
+  ['/portfolio/risk?view=preorder', '风险页停单实体账户'],
+  ['/trading?execution=1', '交易页停单实体账户'],
+])(
+  'reconciles the original target and payload after a lost stop response on %s',
+  async (route, selection) => {
+    const sent: CapturedCall[] = [];
+    mountRoute(route, {
+      products: ['portfolio'],
+      handler(call) {
+        if (call.pathname === '/api/v1/accounts/subaccounts')
+          return Response.json(syntheticSubaccountOverview);
+        if (call.pathname.startsWith('/api/v1/accounts/subaccounts/'))
+          return Response.json(
+            syntheticSubaccountDetails[call.pathname.split('/')[5]],
+          );
+        if (call.pathname === '/api/v1/execution/stop-new-orders') {
+          sent.push(call);
+          return Response.json({}, { status: 504 });
+        }
+        return Response.json({}, { status: 404 });
+      },
+    });
+    const target = await screen.findByLabelText(selection);
+    if (selection === '风险页停单实体账户') {
+      fireEvent.change(target, { target: { value: 'paper-core' } });
+      fireEvent.change(screen.getByLabelText('风险页停单虚拟子账户'), {
+        target: { value: 'alpha-intraday' },
+      });
+    }
+    fireEvent.click(
+      screen.getByRole('button', { name: '按虚拟子账户停止新增委托' }),
+    );
+    const retry = await screen.findByRole('button', {
+      name: '2. 以原幂等键对账重试',
+    });
+    expect(retry).toBeDisabled();
+    fireEvent.change(target, { target: { value: 'live-main' } });
+    fireEvent.click(
+      screen.getByRole('button', { name: '1. 先回读核实当前状态' }),
+    );
+    await waitFor(() => expect(retry).toBeEnabled());
+    fireEvent.click(retry);
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[0].body).toMatchObject({
+      account_id: 'paper-core',
+      sub_account_id: 'alpha-intraday',
+    });
+    expect(sent[1].body).toEqual(sent[0].body);
+    expect(sent[1].headers.get('Idempotency-Key')).toBe(
+      sent[0].headers.get('Idempotency-Key'),
+    );
+  },
+);
