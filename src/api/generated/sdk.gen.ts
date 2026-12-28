@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, ServerSentEventsResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AccountActivityData, AccountActivityErrors, AccountActivityResponses, AccountOverviewData, AccountOverviewErrors, AccountOverviewResponses, AckAlertData, AckAlertErrors, AckAlertResponses, ActivateData, ActivateErrors, ActivateResponses, AuditData, AuditErrors, AuditResponses, BacktestReviewBarsData, BacktestReviewBarsErrors, BacktestReviewBarsResponses, BacktestReviewBlockedData, BacktestReviewBlockedErrors, BacktestReviewBlockedResponses, BacktestReviewData, BacktestReviewErrors, BacktestReviewFillsData, BacktestReviewFillsErrors, BacktestReviewFillsResponses, BacktestReviewResponses, BackupStatusData, BackupStatusErrors, BackupStatusResponses, ByKeyData, ByKeyErrors, ByKeyResponses, CancelData, CancelErrors, CancelResponses, CapabilitiesData, CapabilitiesResponses, CatalogData, CatalogErrors, CatalogResponses, CreateData, CreateErrors, CreateResponses, CreateSessionData, CreateSessionErrors, CreateSessionResponses, DatasetsData, DatasetsErrors, DatasetsResponses, DeleteAlertSilenceData, DeleteAlertSilenceErrors, DeleteAlertSilenceResponses, DeleteCredentialData, DeleteCredentialErrors, DeleteCredentialResponses, DeleteRuleSilenceData, DeleteRuleSilenceErrors, DeleteRuleSilenceResponses, DeleteSessionData, DeleteSessionErrors, DeleteSessionResponses, DependencyHealthData, DependencyHealthErrors, DependencyHealthResponses, DetailData, DetailErrors, DetailResponses, ExecutionStopNewOrdersData, ExecutionStopNewOrdersErrors, ExecutionStopNewOrdersResponses, ExternalCalendarData, ExternalCalendarErrors, ExternalCalendarResponses, FactorEvaluationData, FactorEvaluationErrors, FactorEvaluationResponses, FactorEvaluationsData, FactorEvaluationsErrors, FactorEvaluationsResponses, FactorListData, FactorListErrors, FactorListResponses, FactorScreenerData, FactorScreenerErrors, FactorScreenerResponses, GetAlertData, GetAlertErrors, GetAlertResponses, GetAlertSilenceData, GetAlertSilenceErrors, GetAlertSilenceResponses, GetBlogPostData, GetBlogPostErrors, GetBlogPostResponses, GetChannelTestData, GetChannelTestErrors, GetChannelTestResponses, GetIntegrationData, GetIntegrationErrors, GetIntegrationResponses, GetMarketDepthFocusData, GetMarketDepthFocusErrors, GetMarketDepthFocusResponses, GetPortfolioData, GetPortfolioErrors, GetPortfolioResponses, GetRuleData, GetRuleErrors, GetRuleResponses, GetRuleSilenceData, GetRuleSilenceErrors, GetRuleSilenceResponses, GetScopedTestData, GetScopedTestErrors, GetScopedTestResponses, GetTestData, GetTestErrors, GetTestResponses, GetWatchlistData, GetWatchlistErrors, GetWatchlistResponses, HeadEventsData, HeadEventsErrors, HeadEventsResponses, List2Data, List2Errors, List2Responses, ListAlertsData, ListAlertsErrors, ListAlertsResponses, ListBlogPostsData, ListBlogPostsErrors, ListBlogPostsResponses, ListData, ListErrors, ListResponses, ListRulesData, ListRulesErrors, ListRulesResponses, ListStudiesData, ListStudiesErrors, ListStudiesResponses, LiveData, LiveResponses, MarketBarsData, MarketBarsErrors, MarketBarsResponses, MarketBookData, MarketBookErrors, MarketBookResponses, MarketCalendarData, MarketCalendarErrors, MarketCalendarResponses, MarketChartData, MarketChartErrors, MarketChartIndicatorsData, MarketChartIndicatorsErrors, MarketChartIndicatorsResponses, MarketChartResponses, MarketDerivativesData, MarketDerivativesErrors, MarketDerivativesResponses, MarketFinanceGapsData, MarketFinanceGapsErrors, MarketFinanceGapsResponses, MarketIndicatorsData, MarketIndicatorsErrors, MarketIndicatorsResponses, MarketIndicatorValuesData, MarketIndicatorValuesErrors, MarketIndicatorValuesResponses, MarketInstrumentsData, MarketInstrumentsErrors, MarketInstrumentsResponses, MarketMinuteCoverageData, MarketMinuteCoverageErrors, MarketMinuteCoverageResponses, MarketPartitionListData, MarketPartitionListErrors, MarketPartitionListResponses, MarketPartitionRecordsData, MarketPartitionRecordsErrors, MarketPartitionRecordsResponses, MarketProductsData, MarketProductsErrors, MarketProductsResponses, MarketProjectedEventData, MarketProjectedEventErrors, MarketProjectedEventResponses, MarketQuotesData, MarketQuotesErrors, MarketQuotesResponses, MarketRadarAlertsData, MarketRadarAlertsErrors, MarketRadarAlertsResponses, MarketRadarData, MarketRadarErrors, MarketRadarHeatmapData, MarketRadarHeatmapErrors, MarketRadarHeatmapResponses, MarketRadarInterestData, MarketRadarInterestErrors, MarketRadarInterestResponses, MarketRadarOptionOverlayData, MarketRadarOptionOverlayErrors, MarketRadarOptionOverlayResponses, MarketRadarPrintsData, MarketRadarPrintsErrors, MarketRadarPrintsResponses, MarketRadarReconciliationData, MarketRadarReconciliationErrors, MarketRadarReconciliationResponses, MarketRadarResponses, MarketRadarWatermarksData, MarketRadarWatermarksErrors, MarketRadarWatermarksResponses, MarketStatusData, MarketStatusErrors, MarketStatusResponses, MarketStreamData, MarketStreamErrors, MarketSubscriptionBudgetData, MarketSubscriptionBudgetErrors, MarketSubscriptionBudgetResponses, MarketSubscriptionCoverageData, MarketSubscriptionCoverageErrors, MarketSubscriptionCoverageResponses, MarketSubscriptionsData, MarketSubscriptionsErrors, MarketSubscriptionsResponses, MarketTradesData, MarketTradesErrors, MarketTradesResponses, MarketVenueDepthData, MarketVenueDepthErrors, MarketVenueDepthResponses, MarketWalData, MarketWalErrors, MarketWalResponses, MarketWatermarksData, MarketWatermarksErrors, MarketWatermarksResponses, OptionsChainData, OptionsChainErrors, OptionsChainResponses, OptionsExposureData, OptionsExposureErrors, OptionsExposureResponses, OptionsFlowData, OptionsFlowErrors, OptionsFlowObservationsData, OptionsFlowObservationsErrors, OptionsFlowObservationsResponses, OptionsFlowResponses, OptionsFlowSnapshotData, OptionsFlowSnapshotErrors, OptionsFlowSnapshotResponses, OptionsFlowSseData, OptionsFlowSseErrors, OptionsFlowSseResponse, OptionsFlowSseResponses, OptionsFlowVerificationData, OptionsFlowVerificationErrors, OptionsFlowVerificationResponses, OptionsFlowWsData, OptionsFlowWsErrors, OptionsHistoryData, OptionsHistoryErrors, OptionsHistoryResponses, OptionsOpenInterestData, OptionsOpenInterestErrors, OptionsOpenInterestResponses, PaperStrategyVersionData, PaperStrategyVersionErrors, PaperStrategyVersionResponses, PaperStrategyVersionsData, PaperStrategyVersionsErrors, PaperStrategyVersionsResponses, ProductionStatusData, ProductionStatusErrors, ProductionStatusResponses, PutAlertSilenceData, PutAlertSilenceErrors, PutAlertSilenceResponses, PutCredentialData, PutCredentialErrors, PutCredentialResponses, PutRuleData, PutRuleErrors, PutRuleResponses, PutRuleSilenceData, PutRuleSilenceErrors, PutRuleSilenceResponses, PutWatchlistData, PutWatchlistErrors, PutWatchlistResponses, QualityGapsData, QualityGapsErrors, QualityGapsResponses, ReadEventsData, ReadEventsErrors, ReadEventsResponse, ReadEventsResponses, ReadyData, ReadyErrors, ReadyResponses, RegisterData, RegisterErrors, RegisterPaperStrategyData, RegisterPaperStrategyErrors, RegisterPaperStrategyResponses, RegisterResponses, ResearchCapacityData, ResearchCapacityErrors, ResearchCapacityResponses, ResearchCatalogData, ResearchCatalogErrors, ResearchCatalogResponses, ResearchLibraryData, ResearchLibraryErrors, ResearchLibraryResponses, ResearchLibrarySummaryData, ResearchLibrarySummaryErrors, ResearchLibrarySummaryResponses, ResearchLineageData, ResearchLineageErrors, ResearchLineageResponses, RollbackData, RollbackErrors, RollbackResponses, SampleData, SampleErrors, SampleResponses, SetMarketDepthFocusData, SetMarketDepthFocusErrors, SetMarketDepthFocusResponses, SignalsData, SignalsErrors, SignalsResponses, StartChannelTestData, StartChannelTestErrors, StartChannelTestResponses, StartTestData, StartTestErrors, StartTestResponses, StatusData, StatusResponses, StrategyVersionData, StrategyVersionErrors, StrategyVersionResponses, StrategyVersionsData, StrategyVersionsErrors, StrategyVersionsResponses, SubaccountAllocateData, SubaccountAllocateErrors, SubaccountAllocateResponses, SubaccountBindProfileOrStrategyData, SubaccountBindProfileOrStrategyErrors, SubaccountBindProfileOrStrategyResponses, SubaccountEntityDetailData, SubaccountEntityDetailErrors, SubaccountEntityDetailResponses, SubaccountOverviewData, SubaccountOverviewErrors, SubaccountOverviewResponses, SubaccountSetExecutionModeData, SubaccountSetExecutionModeErrors, SubaccountSetExecutionModeResponses, SubaccountStrategySwitchData, SubaccountStrategySwitchErrors, SubaccountStrategySwitchResponses, SubmitData, SubmitErrors, SubmitResponses, UpdateData, UpdateErrors, UpdateResponses, ValidatePaperStrategyData, ValidatePaperStrategyErrors, ValidatePaperStrategyResponses, ValidateStrategyData, ValidateStrategyErrors, ValidateStrategyResponses, WorkerStatusData, WorkerStatusErrors, WorkerStatusResponses } from './types.gen';
+import type { AccountActivityData, AccountActivityErrors, AccountActivityResponses, AccountOverviewData, AccountOverviewErrors, AccountOverviewResponses, AckAlertData, AckAlertErrors, AckAlertResponses, ActivateData, ActivateErrors, ActivateResponses, AuditData, AuditErrors, AuditResponses, BacktestReviewBarsData, BacktestReviewBarsErrors, BacktestReviewBarsResponses, BacktestReviewBlockedData, BacktestReviewBlockedErrors, BacktestReviewBlockedResponses, BacktestReviewData, BacktestReviewErrors, BacktestReviewFillsData, BacktestReviewFillsErrors, BacktestReviewFillsResponses, BacktestReviewResponses, BackupStatusData, BackupStatusErrors, BackupStatusResponses, ByKeyData, ByKeyErrors, ByKeyResponses, CancelData, CancelErrors, CancelResponses, CapabilitiesData, CapabilitiesResponses, CatalogData, CatalogErrors, CatalogResponses, CreateData, CreateErrors, CreateResponses, CreateSessionData, CreateSessionErrors, CreateSessionResponses, DatasetsData, DatasetsErrors, DatasetsResponses, DeleteAlertSilenceData, DeleteAlertSilenceErrors, DeleteAlertSilenceResponses, DeleteCredentialData, DeleteCredentialErrors, DeleteCredentialResponses, DeleteRuleSilenceData, DeleteRuleSilenceErrors, DeleteRuleSilenceResponses, DeleteSessionData, DeleteSessionErrors, DeleteSessionResponses, DependencyHealthData, DependencyHealthErrors, DependencyHealthResponses, DetailData, DetailErrors, DetailResponses, ExecutionStopNewOrdersData, ExecutionStopNewOrdersErrors, ExecutionStopNewOrdersResponses, ExternalCalendarData, ExternalCalendarErrors, ExternalCalendarResponses, FactorEvaluationData, FactorEvaluationErrors, FactorEvaluationResponses, FactorEvaluationsData, FactorEvaluationsErrors, FactorEvaluationsResponses, FactorListData, FactorListErrors, FactorListResponses, FactorScreenerData, FactorScreenerErrors, FactorScreenerResponses, GetAlertData, GetAlertErrors, GetAlertResponses, GetAlertSilenceData, GetAlertSilenceErrors, GetAlertSilenceResponses, GetBlogPostData, GetBlogPostErrors, GetBlogPostResponses, GetChannelTestData, GetChannelTestErrors, GetChannelTestResponses, GetIntegrationData, GetIntegrationErrors, GetIntegrationResponses, GetMarketDepthFocusData, GetMarketDepthFocusErrors, GetMarketDepthFocusResponses, GetPortfolioData, GetPortfolioErrors, GetPortfolioResponses, GetRuleData, GetRuleErrors, GetRuleResponses, GetRuleSilenceData, GetRuleSilenceErrors, GetRuleSilenceResponses, GetScopedTestData, GetScopedTestErrors, GetScopedTestResponses, GetTestData, GetTestErrors, GetTestResponses, GetWatchlistData, GetWatchlistErrors, GetWatchlistResponses, HeadEventsData, HeadEventsErrors, HeadEventsResponses, List2Data, List2Errors, List2Responses, ListAlertsData, ListAlertsErrors, ListAlertsResponses, ListBlogPostsData, ListBlogPostsErrors, ListBlogPostsResponses, ListData, ListErrors, ListResponses, ListRulesData, ListRulesErrors, ListRulesResponses, ListStudiesData, ListStudiesErrors, ListStudiesResponses, LiveData, LiveResponses, MarketBarsData, MarketBarsErrors, MarketBarsResponses, MarketBookData, MarketBookErrors, MarketBookResponses, MarketCalendarData, MarketCalendarErrors, MarketCalendarResponses, MarketChartData, MarketChartErrors, MarketChartIndicatorsData, MarketChartIndicatorsErrors, MarketChartIndicatorsResponses, MarketChartResponses, MarketDerivativesData, MarketDerivativesErrors, MarketDerivativesResponses, MarketFinanceGapsData, MarketFinanceGapsErrors, MarketFinanceGapsResponses, MarketIndicatorsData, MarketIndicatorsErrors, MarketIndicatorsResponses, MarketIndicatorValuesData, MarketIndicatorValuesErrors, MarketIndicatorValuesResponses, MarketInstrumentsData, MarketInstrumentsErrors, MarketInstrumentsResponses, MarketMinuteCoverageData, MarketMinuteCoverageErrors, MarketMinuteCoverageResponses, MarketPartitionListData, MarketPartitionListErrors, MarketPartitionListResponses, MarketPartitionRecordsData, MarketPartitionRecordsErrors, MarketPartitionRecordsResponses, MarketProductsData, MarketProductsErrors, MarketProductsResponses, MarketProjectedEventData, MarketProjectedEventErrors, MarketProjectedEventResponses, MarketQuotesData, MarketQuotesErrors, MarketQuotesResponses, MarketRadarAlertsData, MarketRadarAlertsErrors, MarketRadarAlertsResponses, MarketRadarData, MarketRadarErrors, MarketRadarHeatmapData, MarketRadarHeatmapErrors, MarketRadarHeatmapResponses, MarketRadarInterestData, MarketRadarInterestErrors, MarketRadarInterestResponses, MarketRadarOptionOverlayData, MarketRadarOptionOverlayErrors, MarketRadarOptionOverlayResponses, MarketRadarPrintsData, MarketRadarPrintsErrors, MarketRadarPrintsResponses, MarketRadarReconciliationData, MarketRadarReconciliationErrors, MarketRadarReconciliationResponses, MarketRadarResponses, MarketRadarWatermarksData, MarketRadarWatermarksErrors, MarketRadarWatermarksResponses, MarketStatusData, MarketStatusErrors, MarketStatusResponses, MarketStreamData, MarketStreamErrors, MarketSubscriptionBudgetData, MarketSubscriptionBudgetErrors, MarketSubscriptionBudgetResponses, MarketSubscriptionCoverageData, MarketSubscriptionCoverageErrors, MarketSubscriptionCoverageResponses, MarketSubscriptionsData, MarketSubscriptionsErrors, MarketSubscriptionsResponses, MarketTradesData, MarketTradesErrors, MarketTradesResponses, MarketVenueDepthData, MarketVenueDepthErrors, MarketVenueDepthResponses, MarketWalData, MarketWalErrors, MarketWalResponses, MarketWatermarksData, MarketWatermarksErrors, MarketWatermarksResponses, OptionsChainData, OptionsChainErrors, OptionsChainResponses, OptionsExposureData, OptionsExposureErrors, OptionsExposureResponses, OptionsFlowData, OptionsFlowErrors, OptionsFlowObservationsData, OptionsFlowObservationsErrors, OptionsFlowObservationsResponses, OptionsFlowResponses, OptionsFlowSnapshotData, OptionsFlowSnapshotErrors, OptionsFlowSnapshotResponses, OptionsFlowSseData, OptionsFlowSseErrors, OptionsFlowSseResponse, OptionsFlowSseResponses, OptionsFlowVerificationData, OptionsFlowVerificationErrors, OptionsFlowVerificationResponses, OptionsFlowWsData, OptionsFlowWsErrors, OptionsHistoryData, OptionsHistoryErrors, OptionsHistoryResponses, OptionsOpenInterestData, OptionsOpenInterestErrors, OptionsOpenInterestResponses, PaperStrategyVersionData, PaperStrategyVersionErrors, PaperStrategyVersionResponses, PaperStrategyVersionsData, PaperStrategyVersionsErrors, PaperStrategyVersionsResponses, ProductionStatusData, ProductionStatusErrors, ProductionStatusResponses, PutAlertSilenceData, PutAlertSilenceErrors, PutAlertSilenceResponses, PutCredentialData, PutCredentialErrors, PutCredentialResponses, PutRuleData, PutRuleErrors, PutRuleResponses, PutRuleSilenceData, PutRuleSilenceErrors, PutRuleSilenceResponses, PutWatchlistData, PutWatchlistErrors, PutWatchlistResponses, QualityGapsData, QualityGapsErrors, QualityGapsResponses, ReadEventsData, ReadEventsErrors, ReadEventsResponse, ReadEventsResponses, ReadyData, ReadyErrors, ReadyResponses, RegisterData, RegisterErrors, RegisterPaperStrategyData, RegisterPaperStrategyErrors, RegisterPaperStrategyResponses, RegisterResponses, ResearchCapacityData, ResearchCapacityErrors, ResearchCapacityResponses, ResearchCatalogData, ResearchCatalogErrors, ResearchCatalogResponses, ResearchLibraryData, ResearchLibraryErrors, ResearchLibraryResponses, ResearchLibrarySummaryData, ResearchLibrarySummaryErrors, ResearchLibrarySummaryResponses, ResearchLineageData, ResearchLineageErrors, ResearchLineageResponses, RollbackData, RollbackErrors, RollbackResponses, SampleData, SampleErrors, SampleResponses, SetMarketDepthFocusData, SetMarketDepthFocusErrors, SetMarketDepthFocusResponses, SignalsData, SignalsErrors, SignalsResponses, StartChannelTestData, StartChannelTestErrors, StartChannelTestResponses, StartTestData, StartTestErrors, StartTestResponses, StatusData, StatusResponses, StrategyLabActivateData, StrategyLabActivateErrors, StrategyLabActivateResponses, StrategyLabBacktestData, StrategyLabBacktestErrors, StrategyLabBacktestResponses, StrategyLabCatalogData, StrategyLabCatalogErrors, StrategyLabCatalogResponses, StrategyLabDeactivateData, StrategyLabDeactivateErrors, StrategyLabDeactivateResponses, StrategyLabExecutionData, StrategyLabExecutionErrors, StrategyLabExecutionResponses, StrategyLabExecutionStartData, StrategyLabExecutionStartErrors, StrategyLabExecutionStartResponses, StrategyLabExecutionStopData, StrategyLabExecutionStopErrors, StrategyLabExecutionStopResponses, StrategyVersionData, StrategyVersionErrors, StrategyVersionResponses, StrategyVersionsData, StrategyVersionsErrors, StrategyVersionsResponses, SubaccountAllocateData, SubaccountAllocateErrors, SubaccountAllocateResponses, SubaccountBindProfileOrStrategyData, SubaccountBindProfileOrStrategyErrors, SubaccountBindProfileOrStrategyResponses, SubaccountEntityDetailData, SubaccountEntityDetailErrors, SubaccountEntityDetailResponses, SubaccountOverviewData, SubaccountOverviewErrors, SubaccountOverviewResponses, SubaccountSetExecutionModeData, SubaccountSetExecutionModeErrors, SubaccountSetExecutionModeResponses, SubaccountStrategySwitchData, SubaccountStrategySwitchErrors, SubaccountStrategySwitchResponses, SubmitData, SubmitErrors, SubmitResponses, UpdateData, UpdateErrors, UpdateResponses, ValidatePaperStrategyData, ValidatePaperStrategyErrors, ValidatePaperStrategyResponses, ValidateStrategyData, ValidateStrategyErrors, ValidateStrategyResponses, WorkerStatusData, WorkerStatusErrors, WorkerStatusResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -1343,6 +1343,117 @@ export const strategyVersion = <ThrowOnError extends boolean = false>(options: O
         }],
     url: '/api/v1/strategies/{id}/versions/{version}',
     ...options
+});
+
+/**
+ * Private strategy catalog. Activation selects local signals only. No orders are submitted.
+ */
+export const strategyLabCatalog = <ThrowOnError extends boolean = false>(options?: Options<StrategyLabCatalogData, ThrowOnError>): RequestResult<StrategyLabCatalogResponses, StrategyLabCatalogErrors, ThrowOnError> => (options?.client ?? client).get<StrategyLabCatalogResponses, StrategyLabCatalogErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }, {
+            in: 'cookie',
+            name: '__Host-web_admin_session',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/strategy-lab',
+    ...options
+});
+
+/**
+ * Select one verified result for local signals. Requires explicit confirmation. Never authorizes or submits broker orders.
+ */
+export const strategyLabActivate = <ThrowOnError extends boolean = false>(options: Options<StrategyLabActivateData, ThrowOnError>): RequestResult<StrategyLabActivateResponses, StrategyLabActivateErrors, ThrowOnError> => (options.client ?? client).post<StrategyLabActivateResponses, StrategyLabActivateErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }, {
+            in: 'cookie',
+            name: '__Host-web_admin_session',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/strategy-lab/activate',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Compare a versioned strategy using Finance's configured offline data. Decimal values use text.
+ */
+export const strategyLabBacktest = <ThrowOnError extends boolean = false>(options: Options<StrategyLabBacktestData, ThrowOnError>): RequestResult<StrategyLabBacktestResponses, StrategyLabBacktestErrors, ThrowOnError> => (options.client ?? client).post<StrategyLabBacktestResponses, StrategyLabBacktestErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }, {
+            in: 'cookie',
+            name: '__Host-web_admin_session',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/strategy-lab/backtest',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Stop the specified active local signal. Requires explicit confirmation. Never authorizes or submits broker orders.
+ */
+export const strategyLabDeactivate = <ThrowOnError extends boolean = false>(options: Options<StrategyLabDeactivateData, ThrowOnError>): RequestResult<StrategyLabDeactivateResponses, StrategyLabDeactivateErrors, ThrowOnError> => (options.client ?? client).post<StrategyLabDeactivateResponses, StrategyLabDeactivateErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }, {
+            in: 'cookie',
+            name: '__Host-web_admin_session',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/strategy-lab/deactivate',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Read the host binding, current execution state and last receipt. Local research signals are independent.
+ */
+export const strategyLabExecution = <ThrowOnError extends boolean = false>(options?: Options<StrategyLabExecutionData, ThrowOnError>): RequestResult<StrategyLabExecutionResponses, StrategyLabExecutionErrors, ThrowOnError> => (options?.client ?? client).get<StrategyLabExecutionResponses, StrategyLabExecutionErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }, {
+            in: 'cookie',
+            name: '__Host-web_admin_session',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/strategy-lab/execution',
+    ...options
+});
+
+/**
+ * Start a pre-approved host binding. The confirmation is not an order or a grant.
+ */
+export const strategyLabExecutionStart = <ThrowOnError extends boolean = false>(options: Options<StrategyLabExecutionStartData, ThrowOnError>): RequestResult<StrategyLabExecutionStartResponses, StrategyLabExecutionStartErrors, ThrowOnError> => (options.client ?? client).post<StrategyLabExecutionStartResponses, StrategyLabExecutionStartErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }, {
+            in: 'cookie',
+            name: '__Host-web_admin_session',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/strategy-lab/execution/start',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Stop the matching host binding. Does not cancel orders or liquidate positions.
+ */
+export const strategyLabExecutionStop = <ThrowOnError extends boolean = false>(options: Options<StrategyLabExecutionStopData, ThrowOnError>): RequestResult<StrategyLabExecutionStopResponses, StrategyLabExecutionStopErrors, ThrowOnError> => (options.client ?? client).post<StrategyLabExecutionStopResponses, StrategyLabExecutionStopErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }, {
+            in: 'cookie',
+            name: '__Host-web_admin_session',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/strategy-lab/execution/stop',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
 });
 
 /**

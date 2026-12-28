@@ -1,0 +1,76 @@
+.lab-execution {
+  display: grid;
+  gap: var(--lab-gap);
+}
+.lab-execution h2 {
+  margin-bottom: 0.45rem;
+  font-size: 1.4rem;
+}
+.lab-execution-grid {
+  display: grid;
+  gap: var(--lab-gap);
+  grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
+  align-items: start;
+}
+.lab-binding {
+  grid-row: span 2;
+}
+.lab-execution .lab-panel {
+  padding: clamp(0.9rem, 1.8vw, 1.8rem);
+}
+.lab-execution .lab-panel h3 {
+  font-size: 1rem;
+}
+.lab-facts > div {
+  display: grid;
+  grid-template-columns: minmax(5.75rem, 22%) minmax(0, 1fr);
+  gap: 0.8rem;
+  align-items: baseline;
+  padding: 0.9rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.lab-facts dt {
+  color: var(--chart-muted-ink);
+  font-size: 0.85rem;
+}
+.lab-facts dd {
+  font-family: var(--mono);
+}
+.lab-facts code {
+  color: var(--badge-ink);
+  font-size: 0.86rem;
+}
+.lab-execution-status > strong {
+  color: var(--accent-soft);
+  font-weight: 550;
+  font-size: 1.3rem;
+}
+.lab-execution-status > strong.lab-attention {
+  color: var(--gold-bright);
+}
+.lab-last-receipt .lab-heading strong {
+  color: var(--accent-soft);
+  font-size: 1.1rem;
+}
+.lab-execution-status > button {
+  justify-self: start;
+  padding-inline: 1.45rem;
+}
+@media (width < 845px) {
+  .lab-execution-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lab-binding {
+    grid-row: auto;
+  }
+}
+@media (width < 475px) {
+  .lab-facts > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.2rem;
+    padding: 0.7rem 0;
+  }
+  .lab-execution-status > button {
+    width: 100%;
+  }
+}

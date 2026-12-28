@@ -720,7 +720,7 @@ function PaperLibraryView({
       aria-label="Paper 分钟策略"
     >
       <p className="job-note">
-        登记仅保存到本机。启用发布后，独立进程会同步到私有云盘。运行前需要固定版本和单独授权，此页面无法启动交易。
+        该库仅供分钟级模拟交易。登记仅保存到本机。启用发布后，独立进程会同步到私有云盘。运行前需要固定版本和单独授权，此页面无法启动交易。
       </p>
       <div className="paper-workspace">
         <section className="backtest-panel research-stack">
