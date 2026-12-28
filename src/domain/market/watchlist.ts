@@ -1,5 +1,9 @@
 export const watchlistLimit = 64;
 
+export function localPreferenceNotice(target: '自选' | '焦点' | '分组') {
+  return `${target}已保存，采集范围未改变。请在生产机配置中管理订阅。`;
+}
+
 export function isInstrumentId(id: string) {
   return /^(?=[A-Z0-9_.-]{1,96}\.[A-Z0-9][A-Z0-9_-]{0,31}(?![\s\S]))[A-Z0-9][A-Z0-9_-]*(?:\.[A-Z0-9][A-Z0-9_-]*)+$/u.test(
     id,

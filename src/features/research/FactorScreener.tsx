@@ -308,8 +308,10 @@ function ScreenerResults({
     setFeedback(undefined);
     setBusy(true);
     try {
-      await addToWatchlist(instruments);
-      setFeedback({ text: `已同步 ${instruments.length} 个标的到默认自选。` });
+      const notice = await addToWatchlist(instruments);
+      setFeedback({
+        text: notice || `已同步 ${instruments.length} 个标的到默认自选。`,
+      });
     } catch (error) {
       setFeedback({
         text: error instanceof Error ? error.message : '自选同步失败，请重试。',

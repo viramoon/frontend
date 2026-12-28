@@ -13,12 +13,12 @@ type SymbolActions = {
     instrument: string,
     hint?: SymbolHint,
   ): string;
-  addToWatchlist(instrumentIds: readonly string[]): Promise<void>;
+  addToWatchlist(instrumentIds: readonly string[]): Promise<string | void>;
   syncWatchlist(group: {
     id: string;
     label: string;
     instrumentIds: readonly string[];
-  }): Promise<void>;
+  }): Promise<string | void>;
   strategyGroups: readonly StrategyWatchlist[];
   replayList(id: string): readonly string[] | undefined;
   writeReplayList(id: string, instrumentIds: readonly string[]): void;

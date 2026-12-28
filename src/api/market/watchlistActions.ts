@@ -4,6 +4,7 @@ import {
   privateOptions,
   requestStatus,
 } from '../adminWeb';
+import { WebRequestError } from '../index';
 import { getWatchlist, putWatchlist } from '../generated/sdk.gen';
 import { OperationError } from '../../domain/operations';
 
@@ -21,8 +22,9 @@ function savedStatus(
   response?: Response,
 ) {
   if (data.unsupported_instrument_ids?.length) return 'subscription-rejected';
-  if (response?.headers.get('x-finance-subscription-state') === 'disabled')
-    return 'subscription-disabled';
+  const state = response?.headers.get('x-finance-subscription-state');
+  if (state === 'local-only') return 'local-only';
+  if (state === 'disabled') return 'subscription-disabled';
   return 'saved';
 }
 
@@ -70,7 +72,10 @@ export async function updateWatchlist(
       const status = requestStatus(error);
       if (status === 409)
         throw new Error('自选已在其他页面更新，请核对后重试。');
-      if (status !== 502 && status !== 503 && status !== 504) throw error;
+      const lostResponse =
+        error instanceof WebRequestError && status === undefined;
+      if (!lostResponse && status !== 502 && status !== 503 && status !== 504)
+        throw error;
       // A PUT may already have been accepted. Never verify it with a
       // replacement session or imply that switching sessions undid it.
       if (owner?.aborted)

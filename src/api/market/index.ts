@@ -20,6 +20,7 @@ import {
   type BookState,
 } from '../../domain/market/orderBook';
 import type { WatchlistRadarSeries } from '../../domain/market/watchlistRadar';
+import { localPreferenceNotice } from '../../domain/market/watchlist';
 import { OperationError } from '../../domain/operations';
 import {
   adminMutationHeaders,
@@ -646,6 +647,7 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
         !signal.aborted &&
         error instanceof WebRequestError &&
         (error.code === 'subscription_demand_invalid' ||
+          error.status === undefined ||
           error.status === 502 ||
           error.status === 503 ||
           error.status === 504)
@@ -832,10 +834,9 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
           });
           if (!signal.aborted && catalog === 'ready') {
             acceptWatchlist(id, data);
-            if (
-              response.headers.get('x-finance-subscription-state') ===
-              'disabled'
-            )
+            const state = response.headers.get('x-finance-subscription-state');
+            if (state === 'local-only') message = localPreferenceNotice('自选');
+            else if (state === 'disabled')
               message = '自选已保存，行情采集未启用。';
           }
         },
@@ -861,10 +862,10 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
               : { action: 'clear' },
           });
           applyFocus(data.instrument_id, signal);
-          if (
-            !signal.aborted &&
-            response.headers.get('x-finance-subscription-state') === 'disabled'
-          )
+          if (signal.aborted || catalog === 'denied') return;
+          const state = response.headers.get('x-finance-subscription-state');
+          if (state === 'local-only') message = localPreferenceNotice('焦点');
+          else if (state === 'disabled')
             message = '焦点已保存，行情采集未启用。';
         },
         async (signal) => {

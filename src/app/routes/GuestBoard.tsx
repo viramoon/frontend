@@ -6,6 +6,7 @@ import {
   closeAdminSession,
   type SignOut,
   openAdminSession,
+  requestStatus,
 } from '../../api/adminWeb';
 import {
   publish,
@@ -292,7 +293,10 @@ export function GuestBoard({ logout }: { logout?: SignOut }) {
   );
 }
 
-function Edit({ choices, current }: Choices) {
+function Edit({ choices, current, etag }: Choices) {
+  // A background refetch can update the available choices, but must never
+  // assign its new version to a draft based on an older publication.
+  const [version, setVersion] = useState(etag);
   const [accounts, setAccounts] = useState(current.accounts);
   const [kol, setKol] = useState(current.kol.join('\n'));
   const [notice, setNotice] = useState('');
@@ -301,19 +305,40 @@ function Edit({ choices, current }: Choices) {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || uncertain) return;
+    const lines = kol
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean);
+    if (
+      lines.length > 16 ||
+      lines.some(
+        (line) => [...line].length > 240 || /\p{Cc}|:\/\/|[<>]/u.test(line),
+      )
+    ) {
+      setNotice(
+        'KOL 内容最多 16 项，每项最多 240 个字符。请去掉链接、尖括号或控制字符。',
+      );
+      return;
+    }
+    if (
+      Object.keys(accounts).length > 24 ||
+      Object.values(accounts).some((items) => items.length > 32)
+    ) {
+      setNotice('最多公开 24 个账户，每个账户最多 32 项策略。');
+      return;
+    }
     setBusy(true);
     setNotice('正在保存…');
     try {
-      await publish({
-        accounts,
-        kol: kol
-          .split('\n')
-          .map((line) => line.trim())
-          .filter(Boolean),
-      });
+      const next = await publish({ accounts, kol: lines }, version);
+      setVersion(next);
       setNotice('已保存公开范围。');
-    } catch {
-      setNotice('未确认保存，请刷新核对，勿重复提交。');
+    } catch (error) {
+      setNotice(
+        requestStatus(error) === 409
+          ? '公开范围已在其他页面更新，请重新核对。'
+          : '未确认保存，请刷新核对，勿重复提交。',
+      );
       setUncertain(true);
     } finally {
       setBusy(false);
@@ -374,11 +399,10 @@ function Edit({ choices, current }: Choices) {
         ))}
         {!ids.size && <p>暂无可发布账户。</p>}
         <label>
-          可公开的 KOL 内容和战绩，每行一项，最多 16
-          项。请勿填写链接、账号、行情、私人资料或策略信息。
+          可公开的 KOL 内容和战绩，每行一项，最多 16 项，每项最多 240
+          个字符。请勿填写链接、账号、行情、私人资料或策略信息。
           <textarea
             rows={6}
-            maxLength={3840}
             value={kol}
             onChange={(e) => setKol(e.currentTarget.value)}
           />

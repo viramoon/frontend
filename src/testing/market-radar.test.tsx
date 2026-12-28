@@ -724,3 +724,77 @@ it('allows live-line moves without the optional scanner and explains missing boa
     limit: '25',
   });
 });
+
+it('separates live breadth, signed tick statistics and the time of the last trade from level one', async () => {
+  const page = replayRadar({});
+  const row = { ...page.rows[0], state: 'live', price: null, quote_ms: null };
+  const updated_ms = 36000000;
+  const quote_ms = 35990000;
+  const rows = [
+    {
+      ...row,
+      symbol: 'AD-NYSE',
+      l1: { updated_ms, advancing: '1024', declining: '0', unchanged: null },
+    },
+    {
+      ...row,
+      symbol: 'VOL-NASD',
+      l1: {
+        updated_ms,
+        advancing: '9007199254740993',
+        declining: '120',
+        unchanged: '36',
+      },
+    },
+    {
+      ...row,
+      symbol: 'TICK-NASD',
+      price: '-33',
+      quote_ms,
+      l1: { updated_ms, last: '-33' },
+    },
+    {
+      ...row,
+      symbol: 'TICK-NYSE',
+      price: '0',
+      quote_ms,
+      l1: { updated_ms, last: '0' },
+    },
+    {
+      ...row,
+      symbol: 'SYNTH',
+      price: '123.450',
+      quote_ms,
+      l1: {
+        updated_ms,
+        last: '123.450',
+        bid: '123.44999999999999999',
+        bid_size: '10',
+      },
+    },
+  ];
+  mount('', () => Response.json({ ...page, rows }));
+  const table = within(await pool());
+  click('AD-NYSE');
+  expect(table.getByText('市场宽度 · 家数')).toHaveTextContent('10:00:00 ET');
+  expect(table.getByText('1,024')).toBeVisible();
+  expect(table.getByText('下跌').parentElement).toHaveTextContent('下跌0');
+  expect(table.getByText('持平').parentElement).toHaveTextContent('持平—');
+  expect(table.queryByText('买价 / 量')).toBeNull();
+  click('VOL-NASD');
+  expect(table.getByText('市场宽度 · 成交量')).toBeVisible();
+  expect(table.getByText('9,007,199,254,740,993')).toBeVisible();
+  expect(table.getByRole('row', { name: /TICK-NASD/ })).toHaveTextContent(
+    '-33',
+  );
+  click('TICK-NYSE');
+  expect(table.getByText('最新读数').parentElement).toHaveTextContent(
+    '最新读数0',
+  );
+  expect(table.getByRole('row', { name: /SYNTH/ })).toHaveTextContent(
+    '09:59:50',
+  );
+  click('SYNTH');
+  expect(table.getByText('一档行情')).toHaveTextContent('10:00:00 ET');
+  expect(table.getByText('123.44999999999999999 / 10')).toBeVisible();
+});

@@ -50,6 +50,94 @@ function Series({ row, link }: { row: RadarRow; link: RadarLink }) {
     </div>
   );
 }
+function breadthUnit(symbol: string) {
+  if (symbol === 'AD-NYSE' || symbol === 'AD-NASD') return '家数';
+  if (symbol === 'VOL-NYSE' || symbol === 'VOL-NASD') return '成交量';
+}
+
+function isReading(symbol: string) {
+  return /^(TICK|TRIN)-(NYSE|NASD)$/u.test(symbol);
+}
+
+function Quote({ row }: { row: RadarRow }) {
+  const unit = breadthUnit(row.symbol);
+  if (unit)
+    return (
+      <>
+        {'涨跌平' + unit}
+        <small className="rd-sub">{instant(row.l1?.updated_ms)}</small>
+      </>
+    );
+  return (
+    <>
+      {exact(row.price)}
+      <small className="rd-sub">
+        {isReading(row.symbol) ? '统计 ' : ''}
+        {instant(row.quote_ms)}
+      </small>
+    </>
+  );
+}
+
+function LevelOne({ row }: { row: RadarRow }) {
+  const book = row.l1;
+  const unit = breadthUnit(row.symbol);
+  if (unit)
+    return (
+      <section>
+        <h3>
+          市场宽度 · {unit}{' '}
+          <small>{book && instant(book.updated_ms) + ' ET'}</small>
+        </h3>
+        <dl>
+          <RowDetail label="上涨" value={exact(book?.advancing)} />
+          <RowDetail label="下跌" value={exact(book?.declining)} />
+          <RowDetail label="持平" value={exact(book?.unchanged)} />
+        </dl>
+      </section>
+    );
+  if (isReading(row.symbol))
+    return (
+      <section>
+        <h3>
+          市场统计{' '}
+          <small>{row.quote_ms != null && instant(row.quote_ms) + ' ET'}</small>
+        </h3>
+        <dl>
+          <RowDetail label="最新读数" value={exact(row.price)} />
+        </dl>
+      </section>
+    );
+  if (!book) return null;
+  return (
+    <section>
+      <h3>
+        一档行情 <small>{instant(book.updated_ms)} ET</small>
+      </h3>
+      <dl>
+        <RowDetail
+          label="买价 / 量"
+          value={exact(book.bid) + ' / ' + exact(book.bid_size)}
+        />
+        <RowDetail
+          label="卖价 / 量"
+          value={exact(book.ask) + ' / ' + exact(book.ask_size)}
+        />
+        <RowDetail
+          label="成交价 / 量"
+          value={exact(book.last) + ' / ' + exact(book.last_size)}
+        />
+        <RowDetail
+          label="累计量 / 增量"
+          value={
+            exact(book.cumulative_volume) + ' / ' + exact(book.volume_delta)
+          }
+        />
+      </dl>
+    </section>
+  );
+}
+
 function Detail({
   row: r,
   link,
@@ -61,6 +149,12 @@ function Detail({
 }) {
   const d = r.premarket;
   const m = r.latest;
+  if (breadthUnit(r.symbol) || isReading(r.symbol))
+    return (
+      <div className="rd-expanded">
+        <LevelOne row={r} />
+      </div>
+    );
   const observed = page.theta !== 'disabled' && r.flow_at != null;
   return (
     <div className="rd-expanded">
@@ -143,6 +237,7 @@ function Detail({
           </Link>
         </div>
       </section>
+      <LevelOne row={r} />
       <Hits row={r} link={link} />
     </div>
   );
@@ -219,7 +314,7 @@ export function Candidates({
                 </>
               )}
               <th>线路状态</th>
-              <th>底层价</th>
+              <th>底层价 / 统计</th>
               {scan ? null : zero ? (
                 <>
                   <th>实际期权根 · 到期日</th>
@@ -308,8 +403,7 @@ export function Candidates({
                     <td
                       className={r.state === 'live' ? 'rd-bright' : 'rd-muted'}
                     >
-                      {exact(r.price)}
-                      <small className="rd-sub">{instant(r.quote_ms)}</small>
+                      <Quote row={r} />
                     </td>
                     {scan ? null : zero ? (
                       <>

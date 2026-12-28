@@ -154,8 +154,8 @@ function RouterSymbolBadge({
     setPending(true);
     setMessage('');
     try {
-      await actions.addToWatchlist([resolvedWatchlistId]);
-      setMessage('已加入默认自选。');
+      const notice = await actions.addToWatchlist([resolvedWatchlistId]);
+      setMessage(notice || '已加入默认自选。');
     } catch (error) {
       setMessage(error instanceof Error ? error.message : '暂时无法更新自选。');
     } finally {

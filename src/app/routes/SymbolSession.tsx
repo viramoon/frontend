@@ -13,6 +13,7 @@ import { SymbolActionsContext } from '../../components/symbolActions';
 import {
   isReplayInstrumentId,
   isStrategyWatchlist,
+  localPreferenceNotice,
   resolveCanonicalInstrument,
   watchlistMembers,
   type StrategyWatchlist,
@@ -64,7 +65,7 @@ export function SymbolSession({
   const mode = replay ? 'replay' : 'live';
   const [groups, setGroups] = useState(readGroups);
   const [, notifyReplay] = useReducer((revision: number) => revision + 1, 0);
-  const pending = useRef<{ owner?: AbortSignal; tail: Promise<void> }>({
+  const pending = useRef<{ owner?: AbortSignal; tail: Promise<unknown> }>({
     tail: Promise.resolve(),
   });
 
@@ -95,7 +96,7 @@ export function SymbolSession({
     notifyReplay();
   }, []);
 
-  function enqueue(work: (owner?: AbortSignal) => Promise<void>) {
+  function enqueue<T>(work: (owner?: AbortSignal) => Promise<T>) {
     const owner = replay ? undefined : adminWriteSignal();
     const previous = pending.current;
     const tail = previous.owner === owner ? previous.tail : Promise.resolve();
@@ -119,6 +120,7 @@ export function SymbolSession({
           owner,
         );
         if (!owner?.aborted) market?.refresh();
+        if (result === 'local-only') return localPreferenceNotice('自选');
         if (result === 'subscription-unconfirmed')
           throw new Error('自选已保存，订阅需求未获确认。');
         if (result === 'subscription-rejected')
@@ -167,6 +169,7 @@ export function SymbolSession({
         register({ id, label });
         void market?.readGroup?.(id);
       }
+      if (result === 'local-only') return localPreferenceNotice('分组');
       if (result === 'subscription-unconfirmed')
         throw new Error('分组已保存，订阅需求未获确认。');
       if (result === 'subscription-rejected')
