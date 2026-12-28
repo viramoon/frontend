@@ -300,6 +300,7 @@ export function StrategyWorkbench({
             ) : (
               <>
                 <CompileForm
+                  key={JSON.stringify({ urlObjectRef })}
                   adapter={adapter}
                   registered={catalog.data.filter(
                     (strategy) => strategy.kind === 'backtest',
@@ -391,7 +392,8 @@ function CompileForm({
   const [fromEditor, setFromEditor] = useState(false);
   const [draggingFile, setDraggingFile] = useState(false);
   const [compiling, setCompiling] = useState(false);
-  const [compilation, setCompilation] = useState<Compilation>();
+  const [compiled, setCompilation] = useState<Compilation>();
+  const [registeredPreview, setRegisteredPreview] = useState(false);
   const queryClient = useQueryClient();
   const [failed, setFailed] = useState('');
   const [upload, setUpload] = useState<string>();
@@ -405,6 +407,16 @@ function CompileForm({
     : urlObjectRef === undefined
       ? registered[0]
       : registered.find((option) => matchesStrategyRef(option, urlObjectRef));
+  const stalePreview =
+    registeredPreview &&
+    compiled?.kind === 'compiled' &&
+    (!strategy ||
+      strategy.kind !== 'backtest' ||
+      strategy.id !== compiled.plan.revision.id ||
+      strategy.version !== compiled.plan.revision.version ||
+      (!!strategy.contentSha256 &&
+        strategy.contentSha256 !== compiled.plan.revision.contentSha256));
+  const compilation = stalePreview ? undefined : compiled;
   const examples = adapter.source === 'fixture' ? adapter.examples : undefined;
   const fixtureFile = strategy && examples?.forVersion(strategy);
   const errorFile = examples?.invalidYaml;
@@ -429,6 +441,7 @@ function CompileForm({
 
   async function compile(type: 'registered' | 'upload' | 'editor') {
     reset();
+    setRegisteredPreview(type === 'registered');
     setFromEditor(type === 'editor');
     setCompiling(true);
     try {
@@ -731,6 +744,9 @@ function CompileForm({
           </div>
         )}
       </section>
+      {stalePreview && (
+        <p role="alert">预览与当前登记版本不匹配，请重新核验。</p>
+      )}
       {compilation?.kind === 'compiled' && (
         <>
           <PlanPreview

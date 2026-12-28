@@ -36,6 +36,7 @@ export type LabStrategy = LabEntry & {
 };
 export type LabCatalog = {
   schema: 'strategy-lab.v1';
+  scope?: string | null;
   documents: LabDocument[];
   factors: LabFactor[];
   strategies: LabStrategy[];
@@ -74,7 +75,7 @@ export type LabRun = Saved & {
   validation_sharpe: Metric;
 };
 export type LabKind = 'strategy' | 'document' | 'factor';
-export function labRef(kind: LabKind, item: LabEntry) {
+export function labRef(kind: LabKind, item: Pick<LabEntry, 'id' | 'version'>) {
   return kind + ':' + item.id + '@' + item.version;
 }
 export function labHref(ref: string) {
@@ -229,4 +230,34 @@ export function parameterChanges(
     );
   }
   return changes;
+}
+
+// SVG coordinates only. Use one signed integer scale for returns and another
+// for drawdown. The zero line and the selected readings use the same range.
+export function pathPlot(values: string[], width = values.length) {
+  const signed = magnitudes(values).map((n, i) =>
+    values[i].startsWith('-') ? -n : n,
+  );
+  const lo = signed.reduce((a, b) => (a < b ? a : b), 0n);
+  const hi = signed.reduce((a, b) => (a > b ? a : b), 0n);
+  const y = (n: bigint) => {
+    if (hi === lo) return '60';
+    const milli = 8000n + ((hi - n) * 104000n) / (hi - lo);
+    return String(milli / 1000n) + '.' + String(milli % 1000n).padStart(3, '0');
+  };
+  const points = signed.map((n, i) => ({
+    x:
+      width === 1
+        ? '300'
+        : String(
+            8n + (BigInt(i % width) * 584n) / BigInt(Math.max(1, width - 1)),
+          ),
+    y: y(n),
+  }));
+  return {
+    zero: y(0n),
+    points,
+    lower: values[signed.indexOf(lo)] ?? '0',
+    upper: values[signed.indexOf(hi)] ?? '0',
+  };
 }

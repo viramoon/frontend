@@ -1,0 +1,849 @@
+import { useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import type {
+  Ledger,
+  Study,
+  Round,
+  Trial,
+  Reference,
+} from '../../api/labStudiesWeb';
+import {
+  labHref,
+  labRef,
+  labModes,
+  labSizes,
+  metricText,
+  parameterChanges,
+  type LabCatalog,
+  type LabStrategy,
+} from '../../domain/research/strategyLab';
+import { LabResults, type FactorNames } from './LabResults';
+import { Evidence, ModelSummary, ValidationPath } from './LabEvidence';
+import './lab-studies.css';
+
+const verdict = {
+  pending: '待评议',
+  retain: '保留假设',
+  reject: '未通过',
+  revise: '需要修订',
+  inconclusive: '证据不足',
+  aborted: '已中止',
+};
+const venues = {
+  local_worker: '本地计算',
+  simulated_colab: '本机模拟 Colab · 未在云端验收',
+  hosted_colab: '托管 Colab',
+};
+const strategyRef = (t: Trial) =>
+  labRef('strategy', { id: t.result.strategy_id, version: t.result.version });
+const ident = (r: Reference) => r.id + ' · v' + r.version;
+const same = (a: Reference, b: Reference) =>
+  a.id === b.id && a.version === b.version;
+const stamp = (s: string) => s.replace('T', ' ').replace(/Z$/, ' UTC');
+export function studiesHref(s?: Study, r?: Round, i?: number) {
+  const params = new URLSearchParams({ library: 'lab', view: 'research' });
+  if (s) params.set('study', s.id);
+  if (r) params.set('round', r.digest);
+  if (i !== undefined) params.set('trial', String(i + 1));
+  return '/strategies?' + params;
+}
+
+export function RelatedStudies({
+  ledger,
+  object,
+  catalog,
+}: {
+  ledger: Ledger;
+  object: string;
+  catalog: LabCatalog;
+}) {
+  const links = ledger.studies.flatMap((s) => {
+    if (s.documents.some((d) => labRef('document', d) === object))
+      return [{ title: s.title, context: '研究依据', url: studiesHref(s) }];
+    return s.rounds.flatMap((r) => {
+      const i = r.trials.findIndex(
+        (t) =>
+          t.replayable &&
+          (strategyRef(t) === object ||
+            t.factors.some((f) => labRef('factor', f) === object)),
+      );
+      return i < 0
+        ? []
+        : [
+            {
+              title: s.title,
+              context: '第 ' + r.number + ' 轮 · ' + verdict[r.verdict],
+              url: studiesHref(s, r, i),
+            },
+          ];
+    });
+  });
+  const models =
+    ledger.scope && ledger.scope === catalog.scope
+      ? ledger.models.filter(
+          (m) =>
+            m.strategy_id !== null &&
+            m.strategy_version !== null &&
+            labRef('strategy', {
+              id: m.strategy_id,
+              version: m.strategy_version,
+            }) === object,
+        )
+      : [];
+  return (
+    <>
+      {links.length > 0 && (
+        <nav aria-label="关联研究" className="lab-links">
+          {links.map((l) => (
+            <Link key={l.url} to={l.url}>
+              <small>研究记录 · {l.context}</small>
+              <strong>{l.title} ↗</strong>
+            </Link>
+          ))}
+        </nav>
+      )}
+      <ModelSummary models={models} current />
+    </>
+  );
+}
+
+function resolve(c: LabCatalog, t: Trial) {
+  const key = strategyRef(t);
+  const strategy = c.strategies.find((s) => labRef('strategy', s) === key);
+  const names: FactorNames = new Map();
+  if (!t.replayable) return { names };
+  for (const f of t.factors) {
+    const item = c.factors.find((v) => same(f, v));
+    if (!item) continue;
+    names.set(f.id, {
+      title: item.title + ' · v' + f.version,
+      ref: labRef('factor', f),
+      gateOnly: item.gate_only === true,
+    });
+  }
+  const valid =
+    strategy &&
+    strategy.factor_ids.length === t.factors.length &&
+    strategy.factor_ids.every((id, i) => {
+      const factor = names.get(id);
+      if (!factor || id !== t.factors[i].id) return false;
+      const refs = c.links.filter(
+        (l) =>
+          l.from === key &&
+          l.relation === 'uses' &&
+          l.to.startsWith('factor:' + id + '@'),
+      );
+      return refs.length
+        ? refs.every((l) => l.to === factor.ref)
+        : c.factors.filter((v) => v.id === id).length === 1;
+    });
+  return { names, strategy: valid ? strategy : undefined };
+}
+
+type LoadTrial = (
+  s: LabStrategy,
+  t: Trial,
+  names: FactorNames,
+  back: string,
+) => void;
+
+function TrialCompare({
+  round: r,
+  index,
+  catalog: c,
+}: {
+  round: Round;
+  index: number;
+  catalog: LabCatalog;
+}) {
+  const [base, setBase] = useState(index === 0 ? 1 : 0);
+  const t = r.trials[index],
+    a = t.result,
+    b = r.trials[base];
+  const conf = a.config;
+  const factorNames = t.factors.map((f) => ident(f));
+  const aligned =
+    b &&
+    b.factors.length === t.factors.length &&
+    t.factors.every((f, i) => same(f, b.factors[i]));
+  const changes = aligned
+    ? parameterChanges(b.result.config, conf, factorNames)
+    : [];
+  const label = (trial: Trial) =>
+    trial.label + ' · ' + labModes[trial.result.config.mode];
+  return (
+    <section className="lab-panel">
+      <h3>参数与对照</h3>
+      <div className="ledger-grid">
+        <div>
+          <small>组合与仓位</small>
+          <p>
+            {labModes[conf.mode]} · {labSizes[conf.sizing]}
+            {conf.sizing === 'fixed_percent'
+              ? ' ' + metricText(conf.percent)
+              : conf.sizing === 'fixed_amount'
+                ? ' ' + conf.amount
+                : ''}
+          </p>
+        </div>
+        <div>
+          <small>阈值与成本</small>
+          <p>
+            入场 {conf.threshold} · 止损 {metricText(conf.stop_loss)} · 单边{' '}
+            {conf.cost_bps} bp
+          </p>
+        </div>
+      </div>
+      <p className="lab-muted">
+        初始资金 {conf.initial_cash}。
+        {conf.mode === 'neural' ? '手工神经网络，参数由实验指定。' : ''}
+        不同策略的交易成本、资金与因子可能不同。
+      </p>
+      <div className="ledger-table">
+        <table>
+          <thead>
+            <tr>
+              <th>输入因子与版本</th>
+              <th>权重</th>
+              <th>筛选门槛</th>
+            </tr>
+          </thead>
+          <tbody>
+            {t.factors.map((f, i) => {
+              const found = t.replayable && c.factors.find((v) => same(v, f));
+              return (
+                <tr key={i}>
+                  <th scope="row">
+                    {found ? (
+                      <Link to={labHref(labRef('factor', f))}>
+                        {found.title} · v{found.version} ↗
+                      </Link>
+                    ) : (
+                      ident(f)
+                    )}
+                  </th>
+                  <td>{conf.mode === 'neural' ? '按节点' : conf.weights[i]}</td>
+                  <td>
+                    {conf.mode === 'sequential' ? conf.gates[i] : '未使用'}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {b ? (
+        <>
+          <label>
+            选择对照{' '}
+            <select
+              value={base}
+              onChange={(e) => setBase(Number(e.target.value))}
+            >
+              {r.trials.map(
+                (v, i) =>
+                  i !== index && (
+                    <option key={i} value={i}>
+                      {i + 1}. {label(v)}
+                    </option>
+                  ),
+              )}
+            </select>
+          </label>
+          <table className="lab-periods">
+            <thead>
+              <tr>
+                <th>验证期</th>
+                <th>对照</th>
+                <th>当前</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(
+                [
+                  ['累计收益', 'total_return'],
+                  ['夏普', 'sharpe'],
+                  ['最大回撤', 'max_drawdown'],
+                  ['成交笔数', 'trades'],
+                ] as const
+              ).map(([title, key]) => (
+                <tr key={key}>
+                  <th scope="row">{title}</th>
+                  {[b.result, a].map((v, i) => (
+                    <td key={i}>
+                      {key === 'trades'
+                        ? v.validation_metrics.trades
+                        : metricText(
+                            v.validation_metrics[key],
+                            key !== 'sharpe',
+                          )}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {aligned ? (
+            changes.length ? (
+              <details open={changes.length <= 5}>
+                <summary>参数变化 · {changes.length} 项</summary>
+                {changes.map((d, i) => (
+                  <p key={i}>
+                    {d.name} {d.before} → {d.after}
+                  </p>
+                ))}
+              </details>
+            ) : (
+              <p>两组的已记录参数相同。</p>
+            )
+          ) : (
+            <p>
+              输入因子或顺序不同，不逐项比较权重。对照输入为{' '}
+              {b.factors.map(ident).join('、')}。
+            </p>
+          )}
+        </>
+      ) : (
+        <p className="lab-muted">本轮只有一组试验，暂无同样本对照。</p>
+      )}
+    </section>
+  );
+}
+
+function TrialView({
+  round: r,
+  study: s,
+  index,
+  catalog: c,
+  scope,
+  load,
+}: {
+  round: Round;
+  study: Study;
+  index: number;
+  catalog: LabCatalog;
+  scope: Ledger['scope'];
+  load: LoadTrial;
+}) {
+  const t = r.trials[index];
+  const { names, strategy } = resolve(c, t);
+  const ready =
+    strategy?.ready && c.dataset && scope === r.scope && scope === c.scope;
+  const f = t.funnel,
+    run = t.result,
+    m = run.validation_metrics;
+  const msg = !t.replayable
+    ? '定制研究或未获准复跑。仅保留本轮证据。'
+    : !scope || scope !== r.scope || scope !== c.scope
+      ? '当前样本与登记范围不一致。历史结果可读，请勿跨样本复跑。'
+      : !strategy
+        ? '目录缺少对应策略或精确因子版本，仅展示历史记录。'
+        : '当前开发样本或策略尚未就绪。';
+  return (
+    <>
+      <section className="lab-panel ledger-summary">
+        <div className="lab-heading">
+          <h3>{t.label}</h3>
+          {strategy ? (
+            <Link to={labHref(strategyRef(t))}>
+              {strategy.title} · v{strategy.version} ↗
+            </Link>
+          ) : (
+            <span>
+              {run.strategy_id} · v{run.version}
+            </span>
+          )}
+        </div>
+        <dl className="ledger-kpis">
+          {[
+            ['验证期收益', metricText(m.total_return)],
+            ['验证期夏普', metricText(m.sharpe, false)],
+            ['最大回撤', metricText(m.max_drawdown)],
+            ['成交 / 止损', m.trades + ' / ' + t.stops],
+          ].map(([l, v]) => (
+            <div key={l}>
+              <dt>{l}</dt>
+              <dd>{v}</dd>
+            </div>
+          ))}
+        </dl>
+        {ready && strategy ? (
+          <div className="lab-heading">
+            <button
+              className="lab-primary"
+              type="button"
+              onClick={() => load(strategy, t, names, studiesHref(s, r, index))}
+            >
+              载入参数并调试
+            </button>
+            <small>需要手动运行新回测，不会启用信号或执行。</small>
+          </div>
+        ) : (
+          <p className="lab-disabled">{msg}</p>
+        )}
+        <details>
+          <summary>核对运行与样本摘要</summary>
+          <small>运行</small>
+          <code>{run.run_id}</code>
+          <small>样本绑定</small>
+          <code>{r.scope}</code>
+          <small>数据</small>
+          <code>{r.data.digest}</code>
+        </details>
+      </section>
+      <ValidationPath trial={t} />
+      <section className="lab-panel">
+        <h3>验证期筛选过程</h3>
+        <p className="lab-muted">
+          从左到右逐层筛选，先核对前提，再检查分数，最后按仓位和资金条件建仓。0
+          表示没有符合条件的观测，长横线表示没有读数。
+        </p>
+        <ol className="ledger-flow">
+          {[
+            ['可用期数', f.periods],
+            ['通过前提', f.passed_gates],
+            ['通过评分', f.passed_score],
+            ['实际建仓', f.funded],
+          ].map(([l, v]) => (
+            <li key={l}>
+              <small>{l}</small>
+              <strong>{v}</strong>
+            </li>
+          ))}
+        </ol>
+        <p className="lab-muted">
+          {f.passed_gates === 0
+            ? '所有观测均被前提条件排除。'
+            : f.passed_score === 0
+              ? '没有观测满足评分条件。'
+              : f.funded === 0
+                ? '有符合条件的信号，未形成有效仓位。'
+                : '通过评分后有 ' + (f.passed_score - f.funded) + ' 期未建仓。'}
+          止损触发 {t.stops} 次。
+        </p>
+      </section>
+      <TrialCompare round={r} index={index} catalog={c} />
+      <section className="lab-panel">
+        <h3>因子前瞻 · {t.horizon_days} 日</h3>
+        <p>{ident(t.primary_factor)} 按训练期边界分组</p>
+        <p className="lab-muted">
+          次日开盘到第 {t.horizon_days}{' '}
+          日收盘的标的原始收益。窗口可重叠，只用于描述信号，不能视为策略收益。没有完整窗口时不计入。
+        </p>
+        <table className="lab-periods">
+          <thead>
+            <tr>
+              <th>分组</th>
+              <th>有效窗口</th>
+              <th>平均收益</th>
+            </tr>
+          </thead>
+          <tbody>
+            {t.horizon_groups.map((q) => (
+              <tr key={q.bucket}>
+                <th>Q{q.bucket}</th>
+                <td>{q.count}</td>
+                <td title={q.mean_return ?? ''}>
+                  {metricText(q.mean_return ?? null)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {t.horizon_groups.every((q) => !q.count) && (
+          <p>没有完整的前瞻窗口，方向未知。</p>
+        )}
+      </section>
+      <section className="lab-panel">
+        <LabResults run={run} names={names} />
+      </section>
+    </>
+  );
+}
+
+const reviewLabels = {
+  pending: '待核查',
+  clear: '已核查，未发现问题',
+  issue: '发现问题',
+  blocked: '存在阻塞',
+};
+function Review({ round: r }: { round: Round }) {
+  return (
+    <section className="lab-panel" id="lab-feedback" tabIndex={-1}>
+      <div className="lab-heading">
+        <h3>框架与数据反馈</h3>
+        <small>本轮执行失败 {r.failure_count} 次</small>
+      </div>
+      <p className="lab-muted">
+        执行失败次数统计本轮重试或中止前的失败。待核查表示尚无意见，不能当作检查通过。
+      </p>
+      <div className="ledger-grid">
+        {(['framework', 'data'] as const).map((key) => {
+          const note = r.feedback[key];
+          return (
+            <div className="ledger-review" key={key}>
+              <h4>{key === 'framework' ? '研究框架' : '研究数据'}</h4>
+              <strong className={'ledger-verdict ledger-' + note.status}>
+                {reviewLabels[note.status]}
+              </strong>
+              {note.status === 'pending' ? (
+                <p>尚未提交核查意见。</p>
+              ) : (
+                <>
+                  <p>{note.observation}</p>
+                  {note.impact && (
+                    <div>
+                      <small>影响</small>
+                      <p>{note.impact}</p>
+                    </div>
+                  )}
+                  {note.follow_up && (
+                    <div>
+                      <small>后续处理</small>
+                      <p>{note.follow_up}</p>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+export type StudyPage = { hasNext: boolean; busy: boolean; more: () => void };
+export function StudyReader({
+  ledger,
+  catalog,
+  load,
+  page,
+}: {
+  ledger: Ledger;
+  catalog: LabCatalog;
+  load: LoadTrial;
+  page: StudyPage;
+}) {
+  const [p] = useSearchParams();
+  const [filter, find] = useState('');
+  const s = p.has('study')
+    ? ledger.studies.find((s) => s.id === p.get('study'))
+    : ledger.studies[0];
+  const rounds = s?.rounds.slice().sort((a, b) => b.number - a.number) ?? [];
+  const r = p.has('round')
+    ? rounds.find((r) => r.digest === p.get('round'))
+    : rounds[0];
+  const pos = Number(p.get('trial') ?? '1') - 1;
+  const valid =
+    ['study', 'round', 'trial'].every((k) => p.getAll(k).length <= 1) &&
+    (!p.has('trial') ||
+      (p.get('trial') === String(pos + 1) &&
+        !!r?.trials[pos] &&
+        p.has('round'))) &&
+    (!p.has('round') || p.has('study'));
+  const prior = rounds.find((a) => a.digest === r?.parent);
+  const children = rounds.filter((a) => a.parent === r?.digest);
+  const found = ledger.studies.filter((s) =>
+    (s.title + s.question + s.id)
+      .toLowerCase()
+      .includes(filter.trim().toLowerCase()),
+  );
+  return (
+    <div className="lab-layout ledger">
+      <aside className="lab-directory" aria-label="研究目录">
+        <div className="lab-heading">
+          <h2>研究问题</h2>
+          <small>{ledger.studies.length} 项</small>
+        </div>
+        <input
+          type="search"
+          aria-label="筛选研究"
+          placeholder="搜索标题、问题或编号"
+          value={filter}
+          onChange={(e) => find(e.target.value)}
+        />
+        <nav className="lab-list" aria-label="研究问题列表">
+          {found.map((a) => (
+            <Link
+              key={a.id}
+              aria-current={a === s ? 'page' : undefined}
+              to={studiesHref(a)}
+            >
+              <strong>{a.title}</strong>
+              <span>
+                {a.rounds.length} 轮 ·{' '}
+                {a.rounds.reduce((n, r) => n + r.trials.length, 0)} 组试验
+              </span>
+            </Link>
+          ))}
+          {!found.length && (
+            <p>{filter ? '没有匹配的研究' : '尚无已登记的研究。'}</p>
+          )}
+        </nav>
+        {page.hasNext && (
+          <button type="button" disabled={page.busy} onClick={page.more}>
+            {page.busy ? '正在读取…' : '加载更早的研究轮次'}
+          </button>
+        )}
+      </aside>
+      {!s || !valid || (!r && p.has('round')) ? (
+        <p role="status" className="lab-panel">
+          {p.has('study') || !valid
+            ? page.hasNext
+              ? '已加载的记录中没有这项研究，请继续加载更早的轮次。'
+              : '链接指向的研究、轮次或试验无法核对，请从研究目录重选。'
+            : '研究记录为空。登记后可在此核对研究过程。'}
+        </p>
+      ) : (
+        <article className="lab-detail" key={s.id}>
+          <header>
+            <div className="lab-heading">
+              <span className="lab-kicker">研究记录 / {s.id}</span>
+              {r && (
+                <strong className={'ledger-verdict ledger-' + r.verdict}>
+                  {verdict[r.verdict]}
+                </strong>
+              )}
+            </div>
+            <h2>{s.title}</h2>
+            <p>{s.question}</p>
+          </header>
+          <nav aria-label="研究轮次" className="ledger-nav">
+            {rounds.map((a) => (
+              <Link
+                key={a.digest}
+                to={studiesHref(s, a)}
+                aria-current={a === r ? 'step' : undefined}
+              >
+                第 {a.number} 轮 · {verdict[a.verdict]}
+              </Link>
+            ))}
+          </nav>
+          {!r ? (
+            <p>本问题已登记，等待研究轮次。</p>
+          ) : (
+            <section className="lab-detail" key={r.digest}>
+              <nav
+                className="ledger-nav ledger-shortcuts"
+                aria-label="本轮内容"
+              >
+                <a href="#lab-feedback">查看反馈</a>
+                {!!r.trials.length && (
+                  <a href="#lab-trials">比较 {r.trials.length} 组试验</a>
+                )}
+                {!!r.exhibits?.length && (
+                  <details>
+                    <summary>直达 {r.exhibits.length} 项证据</summary>
+                    <div className="ledger-nav">
+                      {r.exhibits.map((e, i) => (
+                        <a key={i} href={'#lab-evidence-' + i}>
+                          {i + 1}. {e.title}
+                        </a>
+                      ))}
+                    </div>
+                  </details>
+                )}
+              </nav>
+              <div className="lab-panel">
+                <div className="lab-heading">
+                  <h3>第 {r.number} 轮 · 预注册与检验</h3>
+                  <small>{venues[r.venue]}</small>
+                </div>
+                <ol className="ledger-flow">
+                  {['提出问题', '登记假设', '检验证据', '复核结论'].map(
+                    (label, i) => (
+                      <li key={label}>
+                        <small>0{i + 1}</small>
+                        <span>{label}</span>
+                      </li>
+                    ),
+                  )}
+                </ol>
+                <div className="ledger-grid">
+                  <div>
+                    <small>假设</small>
+                    <p>{r.hypothesis || '未填写'}</p>
+                  </div>
+                  <div>
+                    <small>预注册预期</small>
+                    <p>{r.expected || '未填写'}</p>
+                  </div>
+                </div>
+                <small>
+                  本机登记于 {stamp(r.registered_at)}
+                  。登记时间无法证明此前未查看过样本。
+                </small>
+                <div>
+                  <small>方法与推导</small>
+                  <p>{r.method || '暂无推导说明'}</p>
+                </div>
+                {r.change && <p>本轮调整 {r.change}</p>}
+                {prior && (
+                  <Link to={studiesHref(s, prior)}>
+                    ← 回看第 {prior.number} 轮 · {verdict[prior.verdict]}
+                  </Link>
+                )}
+                {r.parent && !prior && (
+                  <p>
+                    {page.hasNext
+                      ? '上一轮尚未加载，请在研究目录中加载更早的轮次。'
+                      : '上一轮不在当前发布范围。'}
+                  </p>
+                )}
+              </div>
+              <section className="lab-panel">
+                <h3>样本与可见时间</h3>
+                <p>
+                  {r.data.domain} · {r.data.instrument} · {r.data.frequency} · v
+                  {r.data.version}
+                </p>
+                {r.verdict === 'aborted' ? (
+                  <p>
+                    申请范围 {r.data.start} 至 {r.data.end}
+                    。研究中止，未形成验证结果。
+                  </p>
+                ) : (
+                  <div className="ledger-grid">
+                    <div>
+                      <small>完整样本</small>
+                      <p>
+                        {r.data.start} 至 {r.data.end}
+                      </p>
+                    </div>
+                    <div>
+                      <small>
+                        {r.data.first_settlement
+                          ? '策略结算区间'
+                          : r.data.first_signal
+                            ? '预测信号区间'
+                            : '验证切片'}
+                      </small>
+                      <p>
+                        {r.data.validation_start} 至 {r.data.end}
+                      </p>
+                    </div>
+                    {r.data.first_signal && (
+                      <div>
+                        <small>首个验证信号日</small>
+                        <p>{r.data.first_signal}</p>
+                      </div>
+                    )}
+                    {r.data.first_settlement && (
+                      <div>
+                        <small>首次策略结算日</small>
+                        <p>{r.data.first_settlement}</p>
+                      </div>
+                    )}
+                    {r.data.first_target && (
+                      <div>
+                        <small>首个预测到期日</small>
+                        <p>{r.data.first_target}</p>
+                      </div>
+                    )}
+                  </div>
+                )}
+                <p>
+                  数据截至 {stamp(r.data.as_of)} · 每年 {r.data.annual_periods}{' '}
+                  期
+                </p>
+                <p className="lab-muted">
+                  {r.data.clock === 'public'
+                    ? '按公开时间回放，可能采用假设的可见时点，不能证明当时已入库。'
+                    : '按实际记录时间回放，仅使用当时已入库的信息。'}
+                </p>
+                <small>输入字段 {r.data.fields.join('、') || '未提供'}</small>
+                {s.documents.map((d) => {
+                  const doc = catalog.documents.find((v) => same(v, d));
+                  return doc ? (
+                    <Link key={ident(d)} to={labHref(labRef('document', doc))}>
+                      研究依据 · {doc.title} v{doc.version} ↗
+                    </Link>
+                  ) : (
+                    <small key={ident(d)}>
+                      来源未在当前目录发布 · {ident(d)}
+                    </small>
+                  );
+                })}
+                <details>
+                  <summary>版本记录</summary>
+                  <small>研究轮次</small>
+                  <code>{r.digest}</code>
+                  <small>数据摘要</small>
+                  <code>{r.data.digest}</code>
+                </details>
+              </section>
+              <section className="lab-panel ledger-verification">
+                <h3>
+                  {r.verdict === 'aborted'
+                    ? '中止原因与后续处理'
+                    : '结论与反例'}
+                </h3>
+                <p>{r.finding || '尚未形成结论'}</p>
+                <div>
+                  <small>失败条件或反例</small>
+                  <p>
+                    {r.counterexample || '暂无记录，不能据此推定没有反例。'}
+                  </p>
+                </div>
+                <div>
+                  <small>下一步</small>
+                  <p>{r.next_step || '待提出下一轮研究问题'}</p>
+                </div>
+                {children.map((a) => (
+                  <Link key={a.digest} to={studiesHref(s, a)}>
+                    跟进第 {a.number} 轮 · {a.change || verdict[a.verdict]} →
+                  </Link>
+                ))}
+              </section>
+              <Review round={r} />
+              <ModelSummary models={r.models} />
+              {r.exhibits?.map((e, i) => (
+                <Evidence block={e} key={i} index={i} />
+              ))}
+              {r.trials.length ? (
+                <>
+                  <nav
+                    className="ledger-nav ledger-trials"
+                    id="lab-trials"
+                    tabIndex={-1}
+                    aria-label="试验组合"
+                  >
+                    {r.trials.map((t, i) => (
+                      <Link
+                        key={i}
+                        to={studiesHref(s, r, i)}
+                        aria-current={i === pos ? 'page' : undefined}
+                      >
+                        {i + 1}. {t.label}
+                        <small>
+                          {labModes[t.result.config.mode]} · 验证{' '}
+                          {metricText(t.result.validation_metrics.total_return)}
+                        </small>
+                      </Link>
+                    ))}
+                  </nav>
+                  <TrialView
+                    key={pos}
+                    round={r}
+                    study={s}
+                    index={pos}
+                    catalog={catalog}
+                    scope={ledger.scope}
+                    load={load}
+                  />
+                </>
+              ) : (
+                r.verdict !== 'aborted' && (
+                  <p className="lab-muted">
+                    本轮没有已发布的策略回测，独立证据可单独核对。
+                  </p>
+                )
+              )}
+            </section>
+          )}
+        </article>
+      )}
+    </div>
+  );
+}

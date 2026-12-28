@@ -823,7 +823,14 @@ describe('W5a 水位、分区回执、实时因子排行、research.v4 与跨页
       },
     };
 
-    const responder = (_req: Request, url: URL) => {
+    // Hold the same-page lineage response until the destination heading has
+    // rendered. The subsequent strategy page uses the immediate response.
+    let releaseFactor!: () => void;
+    const delayedFactor = new Promise<void>((resolve) => {
+      releaseFactor = resolve;
+    });
+    let lineageReads = 0;
+    const responder = async (_req: Request, url: URL) => {
       if (url.pathname === '/api/v1/me/capabilities') {
         return Response.json({
           subject: 'admin',
@@ -899,6 +906,7 @@ describe('W5a 水位、分区回执、实时因子排行、research.v4 与跨页
         });
       }
       if (url.pathname === '/api/v1/research/lineage') {
+        if (++lineageReads === 2) await delayedFactor;
         return Response.json({
           schema_version: 'lineage-index.v1',
           lineage_digest: `sha256:${'8'.repeat(64)}`,
@@ -1051,10 +1059,17 @@ describe('W5a 水位、分区回执、实时因子排行、research.v4 与跨页
       `ref_digest=sha256%3A${'5'.repeat(64)}`,
     );
 
-    await user.click(screen.getByRole('link', { name: '跳至策略与计划 ↗' }));
+    await waitFor(() => expect(lineageReads).toBe(2));
+    expect(
+      screen.queryByRole('link', { name: '跳至策略与计划 ↗' }),
+    ).toBeNull();
+    releaseFactor();
+    await user.click(
+      await screen.findByRole('link', { name: '跳至策略与计划 ↗' }),
+    );
     expect(await screen.findByRole('heading', { name: '策略' })).toBeVisible();
 
-    await user.click(screen.getByRole('link', { name: '跳至回测 ↗' }));
+    await user.click(await screen.findByRole('link', { name: '跳至回测 ↗' }));
     expect(
       await screen.findByRole('heading', { name: '配置回测' }),
     ).toBeVisible();

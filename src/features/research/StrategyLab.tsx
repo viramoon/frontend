@@ -1,6 +1,10 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams, useNavigate } from 'react-router-dom';
 import {
   adminWriteSignal,
   recheckAdminSession,
@@ -35,6 +39,17 @@ import { ParameterComparison } from './LabComparison';
 import { LabExecution } from './LabExecution';
 import { LabTuning } from './LabTuning';
 import './strategy-lab.css';
+import {
+  mergeStudies,
+  readStudies,
+  type Ledger,
+} from '../../api/labStudiesWeb';
+import {
+  StudyReader,
+  RelatedStudies,
+  studiesHref,
+  type StudyPage,
+} from './LabStudies';
 
 const queryKey = ['research', 'web', 'strategy-lab'] as const;
 const kindLabel = { strategy: '策略', factor: '因子', document: '文档' };
@@ -75,7 +90,14 @@ function explain(error: unknown) {
       return '未能核实服务返回的结果，请刷新目录核对状态。';
   }
 }
-type Edit = { key: string; draft: LabConfig };
+type Edit = { key: string; draft: LabConfig; back?: string };
+function draftKey(c: LabCatalog, s: LabStrategy, names: FactorNames) {
+  return JSON.stringify([
+    c.scope,
+    labRef('strategy', s),
+    s.factor_ids.map((id) => [id, names.get(id)?.ref, names.get(id)?.gateOnly]),
+  ]);
+}
 type Actions = {
   refreshing: boolean;
   onWriting: (value: boolean) => void;
@@ -107,10 +129,8 @@ function Experiment({
 } & Actions) {
   const positiveBest = s.best && positiveScore(s.best.validation_sharpe);
   const factors = s.factor_ids.map((id) => names.get(id)?.title ?? id);
-  const editKey = JSON.stringify([
-    labRef('strategy', s),
-    s.factor_ids.map((id) => [id, names.get(id)?.ref, names.get(id)?.gateOnly]),
-  ]);
+  const editKey = draftKey(catalog, s, names);
+  const fromTrial = edited?.key === editKey ? edited.back : undefined;
   const [draft, setDraft] = useState(
     (edited?.key === editKey ? edited.draft : undefined) ??
       previousRun?.config ??
@@ -157,7 +177,7 @@ function Experiment({
   const allowed = ready && catalog.can_activate && eligible && !active;
   function edit(config: LabConfig) {
     setDraft(config);
-    saveEdit({ key: editKey, draft: config });
+    saveEdit({ key: editKey, draft: config, back: fromTrial });
     setRun(undefined);
     setConfirm(undefined);
     setNotice('');
@@ -208,6 +228,7 @@ function Experiment({
           draft,
           signal,
           catalog.dataset?.rows,
+          catalog.scope,
         );
         signal.throwIfAborted();
         remember(result);
@@ -245,6 +266,12 @@ function Experiment({
               原始参数
             </button>
           </div>
+          {fromTrial && (
+            <p className="lab-muted">
+              已从研究试验载入参数。修改后须重新回测。{' '}
+              <Link to={fromTrial}>返回试验对照 ↗</Link>
+            </p>
+          )}
           {!ready && (
             <p className="lab-disabled" role="status">
               {catalog.dataset
@@ -479,13 +506,22 @@ function entries<K extends LabKind, T extends LabEntry>(kind: K, items: T[]) {
 }
 function Workspace({
   catalog: c,
+  ledger,
+  studyError,
+  page,
   refreshing,
   onWriting,
   edited,
   saveEdit,
   refresh,
   revoke,
-}: { catalog: LabCatalog } & Actions) {
+}: {
+  catalog: LabCatalog;
+  ledger?: Ledger;
+  studyError?: string;
+  page: StudyPage;
+} & Actions) {
+  const navigate = useNavigate();
   const [params] = useSearchParams();
   const [search, setSearch] = useState({ kind: '', value: '' });
   const [latest, setLatest] = useState<{
@@ -494,6 +530,26 @@ function Workspace({
     names: FactorNames;
     compare?: LabRun;
   }>();
+  if (params.get('view') === 'research') {
+    if (studyError) return <p role="alert">{studyError}</p>;
+    if (!ledger) return <p role="status">正在核对研究记录与版本…</p>;
+    return (
+      <StudyReader
+        page={page}
+        ledger={ledger}
+        catalog={c}
+        load={(s, t, names, back) => {
+          setLatest(undefined);
+          saveEdit({
+            key: draftKey(c, s, names),
+            draft: t.result.config,
+            back,
+          });
+          void navigate(labHref(labRef('strategy', s)));
+        }}
+      />
+    );
+  }
   const list = [
     ...entries('strategy', c.strategies),
     ...entries('factor', c.factors),
@@ -619,6 +675,14 @@ function Workspace({
             <h2>{selected.item.title}</h2>
             <p>{selected.item.summary}</p>
           </header>
+          {ledger && (
+            <RelatedStudies ledger={ledger} object={selected.ref} catalog={c} />
+          )}
+          {studyError && (
+            <p role="status" className="lab-muted">
+              研究记录暂不可用，请刷新后核对。
+            </p>
+          )}
           {links.length > 0 && (
             <nav aria-label="关联版本" className="lab-links">
               {links.map(({ link, peer, outgoing }, i) => (
@@ -741,6 +805,30 @@ export default function StrategyLab() {
     gcTime: 0,
     refetchOnWindowFocus: false,
   });
+  const research = params.get('view') === 'research';
+  const shouldRead =
+    !!query.data &&
+    !query.isError &&
+    !locked &&
+    params.get('view') !== 'execution' &&
+    (query.data.scope !== undefined || research);
+  const studies = useInfiniteQuery({
+    queryKey: [...queryKey, 'studies', query.data?.scope],
+    initialPageParam: null as string | null,
+    queryFn: ({ signal, pageParam }) => readStudies(signal, pageParam),
+    getNextPageParam: (page) => page.next_cursor,
+    select: mergeStudies,
+    enabled: shouldRead,
+    retry: false,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  });
+  const deniedStudies = denied(studies.error);
+  useEffect(() => {
+    if (!deniedStudies) return;
+    client.removeQueries({ queryKey });
+    recheckAdminSession();
+  }, [client, deniedStudies]);
   const revoke = () => {
     lock(true);
     saveEdit(undefined);
@@ -756,6 +844,12 @@ export default function StrategyLab() {
     setRefreshing(true);
     try {
       const result = await query.refetch();
+      if (
+        shouldRead &&
+        result.isSuccess &&
+        result.data.scope === query.data?.scope
+      )
+        await studies.refetch();
       reset((n) => n + 1);
       showCleared(result.isSuccess);
     } finally {
@@ -768,6 +862,27 @@ export default function StrategyLab() {
       <header className="lab-top">
         <h1>策略实验室</h1>
         {!locked &&
+          !denied(query.error) &&
+          !deniedStudies &&
+          params.get('view') !== 'execution' && (
+            <nav aria-label="实验室视图" className="ledger-nav">
+              <Link
+                aria-current={!research ? 'page' : undefined}
+                to="/strategies?library=lab"
+              >
+                版本目录
+              </Link>
+              <Link
+                aria-current={research ? 'page' : undefined}
+                to={studiesHref()}
+              >
+                研究记录
+              </Link>
+            </nav>
+          )}
+        {!locked &&
+          !deniedStudies &&
+          !research &&
           !denied(query.error) &&
           (params.get('view') === 'execution' ? (
             <Link
@@ -782,19 +897,25 @@ export default function StrategyLab() {
           ) : (
             <Link to={executionHref()}>执行设置与回执 →</Link>
           ))}
-        {c?.dataset && !locked && !query.isError && (
-          <span>
-            <code>
-              {c.dataset.id} · v{c.dataset.version}
-            </code>{' '}
-            {c.dataset.start} — {c.dataset.end}
-          </span>
-        )}
+        {c?.dataset &&
+          !research &&
+          !deniedStudies &&
+          !locked &&
+          !query.isError && (
+            <span>
+              <code>
+                {c.dataset.id} · v{c.dataset.version}
+              </code>{' '}
+              {c.dataset.start} — {c.dataset.end}
+            </span>
+          )}
         {!locked && params.get('view') !== 'execution' && (
           <button
             type="button"
             title="重新读取目录，清除试算与对照，保留同版策略的编辑参数"
-            disabled={query.isFetching || refreshing || writing}
+            disabled={
+              query.isFetching || studies.isFetching || refreshing || writing
+            }
             onClick={() => void reload()}
           >
             刷新目录
@@ -809,7 +930,7 @@ export default function StrategyLab() {
             已刷新目录并清除上次试算与比较。同一策略及因子版本的编辑参数仍保留，请重新回测。
           </p>
         )}
-      {locked ? (
+      {locked || deniedStudies ? (
         <p role="alert">当前会话已失效，请重新登录后再打开。</p>
       ) : query.isError ? (
         <>
@@ -828,6 +949,7 @@ export default function StrategyLab() {
         <Workspace
           key={JSON.stringify([
             generation,
+            c.scope,
             c.dataset,
             c.can_activate,
             c.strategies.map((s) => [
@@ -841,6 +963,22 @@ export default function StrategyLab() {
             c.factors.map((f) => [f.id, f.version, f.gate_only]),
           ])}
           catalog={c}
+          ledger={studies.isError ? undefined : studies.data}
+          page={{
+            hasNext: studies.hasNextPage,
+            busy: studies.isFetching || refreshing,
+            more: () => {
+              if (!studies.isFetching && !refreshing)
+                void studies.fetchNextPage();
+            },
+          }}
+          studyError={
+            studies.isError
+              ? requestStatus(studies.error) === 409
+                ? '研究记录已更新，请刷新目录后重新核对。'
+                : explain(studies.error)
+              : undefined
+          }
           refreshing={refreshing}
           onWriting={setWriting}
           edited={editing}
