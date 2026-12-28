@@ -41,6 +41,7 @@ function SyncCandidates({
   const [sync, setSync] = useState<
     'idle' | 'saving' | 'saved' | 'denied' | 'error'
   >('idle');
+  const [notice, setNotice] = useState<string>();
   const instruments = [
     ...new Set(candidates.map(({ instrument }) => instrument)),
   ];
@@ -49,11 +50,12 @@ function SyncCandidates({
   async function saveCandidates() {
     setSync('saving');
     try {
-      await syncWatchlist({
+      const message = await syncWatchlist({
         id: await strategyWatchlistId(strategy.id),
         label,
         instrumentIds: instruments,
       });
+      setNotice(message || undefined);
       setSync('saved');
     } catch (error) {
       setSync(
@@ -83,7 +85,7 @@ function SyncCandidates({
       )}
       <div role="status">
         {sync === 'saving' && '正在同步自选…'}
-        {sync === 'saved' && `已同步至 ${label}。`}
+        {sync === 'saved' && (notice || `已同步至 ${label}。`)}
       </div>
       {sync === 'error' && (
         <p role="alert">未能确认自选分组同步，请核对分组后重试。</p>

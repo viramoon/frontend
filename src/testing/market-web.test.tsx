@@ -1480,6 +1480,33 @@ it('documents only the HTTP response codes W15 added to the two PUT endpoints', 
   expect(documented?.slice(1)).toEqual(addedResponses);
 });
 
+it('keeps managed watchlist and depth focus separate from production collection', async () => {
+  const { unexpected } = mockWeb();
+  const original = fetch;
+  vi.stubGlobal('fetch', async (request: Request) => {
+    const response = await original(request);
+    if (request.method === 'PUT')
+      response.headers.set('X-Finance-Subscription-State', 'local-only');
+    return response;
+  });
+  mount('/trading');
+  await screen.findByRole('table', { name: '场所订单簿' });
+  fireEvent.click(screen.getByRole('button', { name: '保存到自选' }));
+  expect(
+    await quotes().findByText(
+      '自选已保存，采集范围未改变。请在生产机配置中管理订阅。',
+    ),
+  ).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '设为深度焦点' }));
+  expect(
+    await quotes().findByText(
+      '焦点已保存，采集范围未改变。请在生产机配置中管理订阅。',
+    ),
+  ).toBeVisible();
+  expect(screen.getByText('当前焦点 ' + instrument)).toBeVisible();
+  expect(unexpected).toEqual([]);
+});
+
 it('reads back the saved watchlist revision after a W15 forwarding timeout', async () => {
   const { calls, unexpected, forwardDemand } = mockWeb();
   forwardDemand.mockImplementation(() =>

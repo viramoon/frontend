@@ -199,3 +199,52 @@ it('confirms an interrupted opt-out by reading the saved scope without a second 
   expect(saves).toBe(1);
   expect(reads).toBe(2);
 });
+
+it('binds a publication draft to its original revision and rejects conflicts without replaying the write', async () => {
+  const versions: (string | null)[] = [];
+  let current = '"one"';
+  vi.stubGlobal('fetch', async (req: Request) => {
+    const path = new URL(req.url).pathname;
+    if (path === '/api/v1/me/capabilities')
+      return Response.json({
+        subject: 'admin',
+        products: ['portfolio'],
+        csrf_token: 'synthetic',
+      });
+    if (path !== '/manage/publication') throw new Error('Unexpected request');
+    if (req.method === 'PUT') {
+      versions.push(req.headers.get('If-Match'));
+      if (versions.at(-1) !== current)
+        return new Response(null, { status: 409 });
+      current = '"two"';
+      return new Response(null, { status: 204, headers: { etag: current } });
+    }
+    return Response.json(
+      { choices: { selected: [] }, current: { accounts: {}, kol: [] } },
+      { headers: { etag: current } },
+    );
+  });
+  const client = mount('/settings/publication');
+  const field = await screen.findByRole('textbox');
+  const save = screen.getByRole('button', { name: '保存公开范围' });
+  fireEvent.change(field, { target: { value: '合'.repeat(241) } });
+  fireEvent.click(save);
+  expect(await screen.findByText(/请去掉链接/)).toBeVisible();
+  expect(versions).toEqual([]);
+  fireEvent.change(field, { target: { value: '合'.repeat(240) } });
+  fireEvent.click(save);
+  expect(await screen.findByText('已保存公开范围。')).toBeVisible();
+  expect(versions).toEqual(['"one"']);
+  fireEvent.click(screen.getByLabelText('selected'));
+  current = '"three"';
+  await client.refetchQueries({ queryKey: ['private', 'publication'] });
+  fireEvent.click(save);
+  expect(
+    await screen.findByText('公开范围已在其他页面更新，请重新核对。'),
+  ).toBeVisible();
+  expect(versions).toEqual(['"one"', '"two"']);
+  expect(save).toBeDisabled();
+  expect(
+    screen.getByRole('button', { name: '重新核对公开范围' }),
+  ).toBeEnabled();
+});

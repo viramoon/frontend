@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
+import { WebRequestError } from '../api';
 import { updateWatchlist } from '../api/market/watchlistActions';
 import { adminMutationHeaders, requestStatus } from '../api/adminWeb';
 import { getWatchlist, putWatchlist } from '../api/generated/sdk.gen';
@@ -106,4 +107,40 @@ it('distinguishes saved items rejected by finance from a disabled collector', as
   await expect(updateWatchlist(id, () => [added])).resolves.toBe(
     'subscription-disabled',
   );
+});
+
+it('reports a production preference separately from collection status', async () => {
+  mockRead.mockResolvedValue(snapshot(0, []));
+  mockWrite.mockResolvedValueOnce({
+    data: { id, revision: 1, instrument_ids: [added] },
+    error: undefined,
+    response: new Response(null, {
+      headers: { 'X-Finance-Subscription-State': 'local-only' },
+    }),
+  });
+  await expect(updateWatchlist(id, () => [added])).resolves.toBe('local-only');
+});
+
+it('checks a lost response once without repeating a write or using a new session', async () => {
+  mockRead
+    .mockResolvedValueOnce(snapshot(0, []))
+    .mockResolvedValueOnce(snapshot(1, [added]));
+  mockWrite.mockRejectedValue(new WebRequestError(undefined, '网络连接失败'));
+  await expect(updateWatchlist(id, () => [added])).resolves.toBe(
+    'subscription-unconfirmed',
+  );
+  expect(mockRead).toHaveBeenCalledTimes(2);
+  expect(mockWrite).toHaveBeenCalledTimes(1);
+
+  const owner = new AbortController();
+  mockRead.mockResolvedValueOnce(snapshot(1, [added]));
+  mockWrite.mockImplementationOnce(async () => {
+    owner.abort();
+    throw new WebRequestError(undefined, '网络连接失败');
+  });
+  await expect(
+    updateWatchlist(id, () => [first], owner.signal),
+  ).rejects.toThrow('无法确认保存结果');
+  expect(mockRead).toHaveBeenCalledTimes(3);
+  expect(mockWrite).toHaveBeenCalledTimes(2);
 });

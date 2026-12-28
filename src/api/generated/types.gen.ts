@@ -3645,6 +3645,25 @@ export type RadarHit = {
     streak: U32;
 };
 
+/**
+ * Latest live top-of-book in this subscription generation. AD and VOL
+ * carry advancing/declining/unchanged instead of executable bid/ask fields.
+ */
+export type RadarL1 = {
+    advancing?: string | null;
+    ask?: string | null;
+    ask_size?: string | null;
+    bid?: string | null;
+    bid_size?: string | null;
+    cumulative_volume?: string | null;
+    declining?: string | null;
+    last?: string | null;
+    last_size?: string | null;
+    unchanged?: string | null;
+    updated_ms: U32;
+    volume_delta?: string | null;
+};
+
 export type RadarMotion = {
     down: number;
     measured: number;
@@ -3748,6 +3767,7 @@ export type RadarRow = {
     gross_premium: string;
     group: RadarGroup;
     history_stopped: boolean;
+    l1?: null | RadarL1;
     latest?: null | Factors;
     locked: boolean;
     move_3m_pct?: string | null;

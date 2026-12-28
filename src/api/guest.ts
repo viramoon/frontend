@@ -22,6 +22,7 @@ export type Board = {
 };
 export type Publication = { accounts: Record<string, string[]>; kol: string[] };
 export type Choices = {
+  etag?: string;
   current: Publication;
   choices: Record<string, string[]>;
 };
@@ -45,14 +46,19 @@ export async function readBoard(signal: AbortSignal) {
   return data as Board;
 }
 export async function readChoices(signal: AbortSignal) {
-  const { data } = await client.get({
+  const { data, response } = await client.get({
     ...privateOptions,
+    redirect: 'error',
     url: '/manage/publication',
     signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
   });
-  return data as Choices;
+  return {
+    ...(data as Choices),
+    etag: response.headers.get('etag') ?? undefined,
+  };
 }
-export async function publish(body: Publication) {
+export async function publish(body: Publication, etag?: string) {
+  let next: string | undefined;
   const owner = adminWriteSignal();
   const signal = AbortSignal.any([owner, AbortSignal.timeout(15000)]);
   const headers = await adminMutationHeaders('portfolio', signal);
@@ -63,15 +69,21 @@ export async function publish(body: Publication) {
       signal,
       redirect: 'error',
       body,
-      headers: { ...headers, 'Content-Type': 'application/json' },
+      headers: {
+        ...headers,
+        'Content-Type': 'application/json',
+        ...(etag ? { 'If-Match': etag } : {}),
+      },
     });
-    if (response.status !== 204) throw new Error('Publication not confirmed');
+    next = response.headers.get('etag') ?? undefined;
+    if (response.status !== 204 || (etag && !next))
+      throw new Error('Publication not confirmed');
   } catch (error) {
     owner.throwIfAborted();
     const status = requestStatus(error);
     if (status !== undefined && status < 500) throw error;
     // An interrupted save can still have taken effect. Never resend the PUT.
-    const { current } = await readChoices(owner);
+    const { current, etag: savedVersion } = await readChoices(owner);
     const same =
       Object.keys(body.accounts).length ===
         Object.keys(current.accounts).length &&
@@ -82,11 +94,13 @@ export async function publish(body: Publication) {
           values.every((v) => current.accounts[key].includes(v)),
       ) &&
       JSON.stringify(current.kol) === JSON.stringify(body.kol);
-    if (!same) throw error;
+    if (!same || (etag && !savedVersion)) throw error;
+    next = savedVersion;
   }
   if (window.BroadcastChannel) {
     const notice = new BroadcastChannel(publicationChannel);
     notice.postMessage('changed');
     notice.close();
   }
+  return next;
 }

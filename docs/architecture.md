@@ -6,10 +6,10 @@
 
 ## 受管生产机的公开入口
 
-Web 设置 `WEB_GUEST_BOARD_DIR` 时会在首页和深链的 HTML 中写入 `fertile-guest-board=v1` 元数据。[入口](../src/app/routes/Audience.tsx)先调用能力接口核对会话，再决定是否加载工作台。未登录、核验失败、失效或直接打开行情回放、研究和详情链接时，游客只见[公开看板](../src/app/routes/GuestBoard.tsx)、博客和管理登录。退出、离开页面和身份变化时清空查询缓存。前台每十秒及重新聚焦时复核持有者。Web 还会独立拒绝未授权的接口、流和下载。
+Web 配置 `WEB_GUEST_BOARD_DIR`、`WEB_PRODUCTION_DIR` 或 `WEB_HOST_SETUP_DIR` 中任一项时会在首页和深链的 HTML 中写入 `fertile-guest-board=v1` 元数据。[入口](../src/app/routes/Audience.tsx)先调用能力接口核对会话，再决定是否加载工作台。未登录、核验失败、失效或直接打开行情回放、研究和详情链接时，游客只见[公开看板](../src/app/routes/GuestBoard.tsx)、博客和管理登录。退出、离开页面和身份变化时清空查询缓存。前台每十秒及重新聚焦时复核持有者。Web 还会独立拒绝未授权的接口、流和下载。
 
 - `GET /public/board` 不带凭据，每 30 秒刷新。按账户原币种分列含持仓的估值、UTC 日收益率曲线、90 日热力图和近七日扣除出入金的盈亏。缺失与零值分别显示。匿名策略按平仓日期展示已完全配对的整组交易，仅列开仓日、平仓日和收益率。
-- 登录后从会话菜单进入 `/settings/publication`，按账户选择并单独勾选可公开战绩的运行中策略，另可填写已获准发布的 KOL 纯文本。通过 `GET /manage/publication` 读候选和当前范围，`PUT` 带 CSRF 完整替换。取消后再次访问游客页核实。只展示独立公共事件，禁止导入私人资料和行情。
+- 登录后从会话菜单进入 `/settings/publication`，按账户选择并单独勾选可公开战绩的运行中策略，另可填写已获准发布的 KOL 纯文本，最多 16 项，每项最多 240 个字符。通过 `GET /manage/publication` 读候选和当前范围，`PUT` 带 CSRF 和原始编辑版本的 `If-Match` 完整替换。保存后使用服务器返回的新 `ETag`，后台刷新不会替换草稿版本。若其他页面已更新范围，重新核对后再改。取消后再次访问游客页核实。只展示独立公共事件，禁止导入私人资料和行情。
 - [合成验收](../src/testing/guest-board.test.tsx)覆盖深链、回放、缺日、零值、平仓、撤销、缓存和失效。使用 `pnpm test:visual` 对[生产构建](../scripts/visual-guest.test.mjs)检查窄屏、桌面、直达页面和请求列表。下表的旧匿名概览和独立回放适用于未启用看板的开发环境。禁止将旧部署直接开放到公网。
 
 ## 页面与功能
@@ -117,7 +117,7 @@ web 行情和合成回放都保留十进制源字符串。图表仅在传入 Lig
 
 ## 管理员连接检查
 
-`/settings/integrations` 在管理员鉴权成功后经 [`integrationsWeb`](../src/api/integrationsWeb.ts) 每 30 秒通过同源 `GET /api/v1/system/production` 读取生产机摘要。非受管环境隐藏面板。未初始化、读失败、格式非法和过期分开展示，不把上次记录当成在线信号。历史区间仅为已见日期的边界，完整性还要看待处理、缺口和授权限制。HTTPS 持有者点击「管理生产机」，在同站 `/manage/production/` 复用 Web 会话，修改凭据、更新采集或恢复需重新验证。需要 Web 和主机服务同时接入受控配置通道。通过生产摘要响应头 `X-Fertile-Production-Console: v1` 判断同站通道是否接入。旧服务与 HTTP 回环维护保留固定本机 8091 跳转，其他明文远程地址无管理跳转。生产机、市场雷达和研究任务沿用各自的权限检查。
+`/settings/integrations` 在管理员鉴权成功后经 [`integrationsWeb`](../src/api/integrationsWeb.ts) 每 30 秒通过同源 `GET /api/v1/system/production` 读取生产机摘要。非受管环境隐藏面板。未初始化、读失败、格式非法和过期分开展示，不把上次记录当成在线信号。历史区间仅为已见日期的边界，完整性还要看待处理、缺口和授权限制。HTTPS 持有者点击「管理生产机」，在同站 `/manage/production/` 复用 Web 会话，修改凭据、更新采集或恢复需重新验证。需要 Web 和主机服务同时接入受控配置通道。通过生产摘要响应头 `X-Fertile-Production-Console: v1` 判断同站通道是否接入。受管 HTTPS 站点缺少该响应头时隐藏管理跳转。旧版未启用游客看板的服务与 HTTP 回环维护保留固定本机 8091 跳转，其他明文远程地址无管理跳转。生产机、市场雷达和研究任务沿用各自的权限检查。
 
 系统页 `/system` 通过现有 `integrations` 管理员权限展示行情 API、券商 API、Google Drive、IBKR 和 ThetaData。前端只使用生成的 web 客户端读取 `GET /api/v1/system/dependencies`。服务端选择目标、测量时间并处理超时。页面不保存外部地址与凭据。
 
