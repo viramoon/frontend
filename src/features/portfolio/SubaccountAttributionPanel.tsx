@@ -731,8 +731,12 @@ export function SubaccountAttributionPanel({
               ))}
           </div>
           {primaryDetail &&
-            (onDailyDenied && primaryDetail.daily_attribution_next_cursor ? (
+            (onDailyDenied && primaryDetail.daily_attribution_series?.length ? (
               <PagedDailyAttribution
+                key={JSON.stringify([
+                  primaryDetail.entity.account_id,
+                  primaryProjected.target.subAccountId,
+                ])}
                 detail={primaryDetail}
                 target={primaryProjected.target}
                 onDenied={onDailyDenied}

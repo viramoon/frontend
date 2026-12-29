@@ -367,3 +367,32 @@ it('rejects cross-child cursors before requesting data, and rejects drift or a f
     ).rejects.toMatchObject({ code: 'invalid' });
   expect(fetcher).toHaveBeenCalledTimes(2);
 });
+
+it('can read an archived child alias with no current binding, independently of the management choices', async () => {
+  const reads: URL[] = [];
+  vi.stubGlobal('fetch', async (request: Request) => {
+    reads.push(new URL(request.url));
+    return Response.json({
+      entity,
+      daily_attribution_series: [
+        { ...day, date: '2019-12-31', sub_account_id: 'child-b' },
+      ],
+    });
+  });
+  mountRecentDays();
+  fireEvent.change(screen.getByLabelText('逐日归因子账户'), {
+    target: { value: 'child-b' },
+  });
+  expect(reads).toEqual([]);
+  fireEvent.click(
+    screen.getByRole('button', { name: '按当前子账户读取逐日归因' }),
+  );
+  expect(await screen.findByText('2019-12-31')).toBeVisible();
+  expect(reads).toHaveLength(1);
+  expect(reads[0].searchParams.get('daily_sub_account_id')).toBe('child-b');
+  fireEvent.change(screen.getByLabelText('逐日归因子账户'), {
+    target: { value: '' },
+  });
+  expect(screen.queryByText('2019-12-31')).toBeNull();
+  expect(reads).toHaveLength(1);
+});

@@ -2,7 +2,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { readSubaccountEntityDetail } from '../../api/subaccountsWeb';
 import { OperationError } from '../../domain/operations';
 import { useAdminSession } from '../../hooks/useAdminProduct';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { ReadingTable } from '../../components/ReadingTable';
 import {
   validDailyAttribution,
@@ -134,7 +134,10 @@ export function PagedDailyAttribution({
 }) {
   const session = useAdminSession();
   const { entityId, subAccountId, symbol, strategyVersion } = target;
-  const child = subAccountId || undefined;
+  // An event may refer to a historical alias absent from current bindings.
+  // Keep that choice local to daily readings, never the execution target.
+  const [historical, selectHistorical] = useState('');
+  const child = subAccountId || historical || undefined;
   const initial = detail.daily_attribution_next_cursor;
   const blocked =
     !!session &&
@@ -193,13 +196,20 @@ export function PagedDailyAttribution({
       : [...older, ...(detail.daily_attribution_series ?? [])];
   }, [loaded, child, detail.daily_attribution_series]);
   const cursor = loaded?.length ? loaded.at(-1)?.next : initial;
+  const aliases = useMemo(() => {
+    const known = new Set<string>();
+    for (const source of [detail.daily_attribution_series, rows])
+      for (const day of source ?? [])
+        if (day.sub_account_id) known.add(day.sub_account_id);
+    if (historical) known.add(historical);
+    return [...known].sort();
+  }, [detail.daily_attribution_series, rows, historical]);
   if (
     blocked ||
     (pages.error instanceof OperationError && pages.error.code === 'forbidden')
   )
     return <p role="alert">当前许可无法查看逐日归因。</p>;
   if (
-    !initial ||
     symbol ||
     strategyVersion ||
     subAccountId === EXTERNAL_UNASSIGNED_KEY ||
@@ -208,13 +218,30 @@ export function PagedDailyAttribution({
     return <DailyAttribution detail={detail} target={target} />;
   return (
     <>
+      {!subAccountId && aliases.length > 0 && (
+        <label>
+          逐日归因子账户
+          <select
+            aria-label="逐日归因子账户"
+            value={historical}
+            onChange={(event) => selectHistorical(event.currentTarget.value)}
+          >
+            <option value="">全部已读子账户</option>
+            {aliases.map((alias) => (
+              <option key={alias} value={alias}>
+                子账户 {alias}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <DailyAttribution
         detail={{
           entity: detail.entity,
           daily_attribution_series: rows,
           daily_attribution_next_cursor: cursor,
         }}
-        target={target}
+        target={child ? { ...target, subAccountId: child } : target}
       />
       {pages.isError && <p role="alert">未能核对逐日归因，已保留此前读数。</p>}
       {cursor && (
