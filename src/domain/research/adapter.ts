@@ -1,5 +1,25 @@
 // View models shared by the web adapter and the synthetic research screens.
 export type Version = { id: string; version: string };
+// Published ObjectRefs use slash paths while some factor catalogs use dots.
+export const normalizeFactorId = (id: string) => id.replaceAll('.', '/');
+
+export function findFactorVersion<T>(
+  items: readonly T[],
+  selection: Version,
+  refOf: (item: T) => Version,
+) {
+  const candidates = items.filter((item) => {
+    const ref = refOf(item);
+    return (
+      ref.version === selection.version &&
+      normalizeFactorId(ref.id) === normalizeFactorId(selection.id)
+    );
+  });
+  const exact = candidates.filter((item) => refOf(item).id === selection.id);
+  const matches = exact.length ? exact : candidates;
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
 export type Revision = Version & { contentSha256: string };
 export type DecimalText = string;
 

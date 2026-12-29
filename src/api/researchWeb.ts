@@ -1,3 +1,4 @@
+import { findFactorVersion } from '../domain/research/adapter';
 import type {
   Compilation,
   CompiledPlan,
@@ -723,10 +724,10 @@ export const webResearch: ResearchAdapter = {
       }
     } while (after !== undefined);
     if (!items.length) return null;
-    const matched = items.find(
-      (item) =>
-        item.object_ref.id === selection.id &&
-        item.object_ref.version === selection.version,
+    const matched = findFactorVersion(
+      items,
+      selection,
+      (item) => item.object_ref,
     );
     if (!matched) return null;
     const leaderboard: FactorLeaderboardItem[] = [...items]

@@ -418,10 +418,11 @@ describe('W5a 水位、分区回执、实时因子排行、research.v4 与跨页
         new AbortController().signal,
       );
     expect(await read('beta.growth', '2.0.0')).toBeNull();
-    expect(await read('alpha.mom', '1.0.0')).toBeNull();
+    expect(await read('gamma.mom', '1.0.0')).toBeNull();
+    expect((await read('alpha.mom', '1.0.0'))?.universes[0].id).toBe('first');
     const match = await read('beta.growth', '1.0.0');
     expect(match?.universes[0].rows[0].instrument).toBe('RIGHT');
-    expect(requests).toEqual(['', 'next', '', 'next', '', 'next']);
+    expect(requests).toEqual(['', 'next', '', 'next', '', 'next', '', 'next']);
   });
 
   it('connects /factors?view=screener to live GET /api/v1/factors/screener with exact decimals, ObjectRef digest, and review state', async () => {
