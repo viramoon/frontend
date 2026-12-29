@@ -54,7 +54,7 @@ function Trace({
   const i = Math.min(cursor ?? values.length - 1, values.length - 1);
   if (!values.some(Boolean))
     return <p className="lab-muted">{name} · 没有可用观测</p>;
-  const { points, zero, lower, upper } = pathPlot(values.map((v) => v || '0'));
+  const { points, zero, lower, upper } = pathPlot(values);
   const draw = points
     .map((p, k) =>
       values[k] ? (k && values[k - 1] ? 'L' : 'M') + p.x + ' ' + p.y : '',
@@ -460,7 +460,7 @@ function Series({ block: e }: { block: Exhibit }) {
   }));
   const shown = all.filter((s) => !hidden.includes(s.k));
   const { points, zero, lower, upper } = pathPlot(
-    shown.flatMap((s) => s.data.map((v) => v || '0')),
+    shown.flatMap((s) => s.data),
     n,
   );
   const bars = e.kind === 'bar';

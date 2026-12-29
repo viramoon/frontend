@@ -1453,6 +1453,21 @@ dd {
   gap: 0.55rem;
   min-width: 0;
 }
+.reading-table {
+  min-width: 0;
+  max-width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.reading-pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-block: 0.5rem;
+}
+.reading-table :is(td, th) {
+  white-space: nowrap;
+}
 .result-table-wrap {
   min-width: 0;
   overflow-x: auto;

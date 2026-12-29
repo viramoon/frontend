@@ -21,3 +21,9 @@
 - `SymbolBadge` 同时兼容完整 `InstrumentId`（如 `AAPL.XNAS`）与裸代号/期权根（如 `SPY`、`NVDA`），支持 `ArrowUp`/`ArrowDown`/`Home`/`End`/`Escape` 键盘导航，并在渐进浮层中提供默认自选与 10 项跨模块直达动作（`K 线主面板`、`交易盯盘`、`市场雷达`、`分钟空洞图`、`期权流水`、`GEX 敞口`、`期权热力图`、`0DTE 持仓对比`、`配置策略回测 (?view=strategy)`、`写入复盘日志`）。[标的组件](SymbolBadge.tsx)
 - `EntityPopover` 提供无 `src/api` 与 `src/features` 依赖的通用 `EntityCapsule`、`ObjectRefCapsule`（版本化投研对象胶囊）、`StrategyRefCapsule`（策略/Paper 版本核验与子账户准备绑定胶囊）及 `BacktestRunActions`（回测运行一键 K 线叠加与带参复盘预填）。[实体胶囊](EntityPopover.tsx)
 - `CausalLineageBar` 与 `ResearchLineageView` 以紧凑三段式脉络条（`上游输入 / 来源` → `当前聚焦对象` → `下游消费 / 去向`）串联投研证据链、资金风控与五桶归因链、数据采集供给链，默认不挤压首屏工作台；展开后渲染交互式「有向证据流拓扑图」（按跳数分组上游、锚定根与下游节点，悬停高亮相连有向边并标注受限许可传染）、支持按类型/标的/主题/可见分区（`dev`/`holdout`）/质量/审核状态执行服务端目录筛选，以及受限行情授权下的点时 K 线与期权叠加。[因果脉络条](CausalLineageBar.tsx) · [投研全血缘](ResearchLineageView.tsx)
+
+## 长序列与精确读数
+
+[ReadingTable](ReadingTable.tsx) 直接用列定义读取原始行，每页最多挂载 64 行。首页、前后页和末页使用原生按钮，键盘可聚焦表格横向滚动。组合净权益明细使用此组件，翻页只更新内存中的当前页，不裁剪图表数据。
+
+[SeriesReadings、LossReadings 与 HistogramReadings](ResearchReadings.tsx) 接受已经过校验的序列、损失和分箱。分界由调用方传入与横轴同精度的 `validationStart`。各线以原始标签对齐，缺失用断点和「不可用」表达。末箱含上界，单值保留一个等界箱。原值、数量和截断提示与图形坐标分开，便于检查全部记录。见[合成长序列检查](../testing/research-readings.test.tsx)。

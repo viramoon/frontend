@@ -38,6 +38,7 @@ export function AnalysisChart({
   area = false,
   chartType = 'line',
   zeroLine = false,
+  validationStart,
 }: {
   title: string;
   points: readonly AnalysisPoint[];
@@ -49,6 +50,7 @@ export function AnalysisChart({
   area?: boolean;
   chartType?: 'line' | 'bar';
   zeroLine?: boolean;
+  validationStart?: string;
 }) {
   const viewport = useViewportTiers();
   const host = useRef<HTMLDivElement>(null);
@@ -81,6 +83,7 @@ export function AnalysisChart({
             area,
             chartType,
             zeroLine,
+            validationStart,
           });
       })
       .catch(() => {
@@ -100,6 +103,7 @@ export function AnalysisChart({
     area,
     chartType,
     zeroLine,
+    validationStart,
     hasValues,
   ]);
 

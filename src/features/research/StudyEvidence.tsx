@@ -1,3 +1,4 @@
+import { meterPercent } from '../../domain/research/readings';
 import { useViewportTiers } from '../../hooks/useViewportTiers';
 import { Link } from 'react-router-dom';
 import {
@@ -81,15 +82,9 @@ function MatrixResult({
   finding: MatrixFindingView;
 }) {
   const viewport = useViewportTiers();
-  const shardPct =
-    mf.total_shards > 0
-      ? Math.min(100, Math.round((mf.completed_shards / mf.total_shards) * 100))
-      : 0;
-  const vramCap = Math.max(mf.estimated_vram_mb, mf.peak_vram_mb, 1);
-  const vramPeakPct =
-    mf.peak_vram_mb > 0
-      ? Math.min(100, Math.round((mf.peak_vram_mb / vramCap) * 100))
-      : 0;
+  const shardPct = meterPercent(mf.completed_shards, mf.total_shards);
+  const vramCap = Math.max(mf.estimated_vram_mb, mf.peak_vram_mb);
+  const vramPeakPct = meterPercent(mf.peak_vram_mb, vramCap);
   const vramExceeded =
     mf.estimated_vram_mb > 0 && mf.peak_vram_mb > mf.estimated_vram_mb;
 
@@ -108,16 +103,18 @@ function MatrixResult({
         <strong className="study-pill">{verdictNames[p.verdict]}</strong>
       </div>
       <div className="study-visual-meters" aria-hidden="true">
-        <div className="study-visual-meter">
-          <div className="study-visual-meter-label">
-            <span>矩阵分片完成率</span>
-            <span>{shardPct}%</span>
+        {shardPct !== null && (
+          <div className="study-visual-meter">
+            <div className="study-visual-meter-label">
+              <span>矩阵分片完成率</span>
+              <span>{shardPct}%</span>
+            </div>
+            <div className="study-meter-track">
+              <span data-tone="good" style={{ width: `${shardPct}%` }} />
+            </div>
           </div>
-          <div className="study-meter-track">
-            <span data-tone="good" style={{ width: `${shardPct}%` }} />
-          </div>
-        </div>
-        {(mf.estimated_vram_mb > 0 || mf.peak_vram_mb > 0) && (
+        )}
+        {vramPeakPct !== null && (
           <div className="study-visual-meter">
             <div className="study-visual-meter-label">
               <span>峰值显存占用比</span>

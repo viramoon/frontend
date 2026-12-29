@@ -1,3 +1,4 @@
+import { meterPercent } from '../../domain/research/readings';
 import { useViewportTiers } from '../../hooks/useViewportTiers';
 import { useQuery } from '@tanstack/react-query';
 import { useSnapshotExpired } from '../../hooks/useSnapshotExpired';
@@ -23,6 +24,12 @@ export function ResearchCapacityPanel() {
   const denied = status === 401 || status === 403;
   const data =
     query.isSuccess && query.isFetchedAfterMount ? query.data : undefined;
+  const sessionPct = data
+    ? meterPercent(
+        data.dispatcher.activeColabSessions,
+        data.dispatcher.maxColabSessions,
+      )
+    : null;
   // Use the observation time, not the time this tab last requested the snapshot.
   const observed = Date.parse(data?.observedAt ?? '');
   const validTime =
@@ -117,7 +124,7 @@ export function ResearchCapacityPanel() {
                     <dd>
                       {data.dispatcher.activeColabSessions} /{' '}
                       {data.dispatcher.maxColabSessions}
-                      {data.dispatcher.maxColabSessions > 0 && (
+                      {sessionPct !== null && (
                         <div
                           className="study-meter-track"
                           aria-hidden="true"
@@ -131,14 +138,7 @@ export function ResearchCapacityPanel() {
                                 : 'accent'
                             }
                             style={{
-                              width: `${Math.min(
-                                100,
-                                Math.round(
-                                  (data.dispatcher.activeColabSessions /
-                                    data.dispatcher.maxColabSessions) *
-                                    100,
-                                ),
-                              )}%`,
+                              width: `${sessionPct}%`,
                             }}
                           />
                         </div>
@@ -195,15 +195,9 @@ export function ResearchCapacityPanel() {
                 <ul className="study-sessions">
                   {data.nodes.map((node) => {
                     const vramFreePct =
-                      node.vramMb > 0 && node.freeVramMb !== null
-                        ? Math.min(
-                            100,
-                            Math.max(
-                              0,
-                              Math.round((node.freeVramMb / node.vramMb) * 100),
-                            ),
-                          )
-                        : null;
+                      node.freeVramMb === null
+                        ? null
+                        : meterPercent(node.freeVramMb, node.vramMb);
                     return (
                       <li key={node.nodeId}>
                         <div>
@@ -229,7 +223,7 @@ export function ResearchCapacityPanel() {
                               aria-hidden="true"
                             >
                               <span
-                                data-tone={vramFreePct < 20 ? 'warn' : 'good'}
+                                data-tone={vramFreePct < 20n ? 'warn' : 'good'}
                                 style={{ width: `${vramFreePct}%` }}
                               />
                             </div>

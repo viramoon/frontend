@@ -307,24 +307,24 @@ export function parameterChanges(
 // SVG coordinates only. Use one signed integer scale for returns and another
 // for drawdown. The zero line and the selected readings use the same range.
 export function pathPlot(values: string[], width = values.length) {
-  const signed = magnitudes(values).map((n, i) =>
-    values[i].startsWith('-') ? -n : n,
-  );
-  const lo = signed.reduce((a, b) => (a < b ? a : b), 0n);
-  const hi = signed.reduce((a, b) => (a > b ? a : b), 0n);
+  const signed = magnitudes(values).map((n, i) => {
+    if (!values[i]) return null;
+    return values[i].startsWith('-') ? -n : n;
+  });
+  const lo = signed.reduce<bigint>((a, b) => (b !== null && b < a ? b : a), 0n);
+  const hi = signed.reduce<bigint>((a, b) => (b !== null && b > a ? b : a), 0n);
+  const coordinate = (milli: bigint) =>
+    String(milli / 1000n) + '.' + String(milli % 1000n).padStart(3, '0');
   const y = (n: bigint) => {
     if (hi === lo) return '60';
-    const milli = 8000n + ((hi - n) * 104000n) / (hi - lo);
-    return String(milli / 1000n) + '.' + String(milli % 1000n).padStart(3, '0');
+    return coordinate(8000n + ((hi - n) * 104000n) / (hi - lo));
   };
   const points = signed.map((n, i) => ({
     x:
-      width === 1
+      width <= 1
         ? '300'
-        : String(
-            8n + (BigInt(i % width) * 584n) / BigInt(Math.max(1, width - 1)),
-          ),
-    y: y(n),
+        : coordinate(8000n + (BigInt(i % width) * 584000n) / BigInt(width - 1)),
+    y: n === null ? undefined : y(n),
   }));
   return {
     zero: y(0n),
