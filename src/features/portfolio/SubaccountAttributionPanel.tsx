@@ -91,52 +91,56 @@ function TargetSummaryCard({
       </dl>
       <p className="ac-muted">{projected.capitalTransferNote}</p>
 
-      <div
-        className="ac-scroll"
-        role="region"
-        aria-label={`${heading}五桶收益归因`}
-        tabIndex={0}
-      >
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">归因分桶</th>
-              <th scope="col">已实现计入口径</th>
-              <th scope="col">完备状态</th>
-              <th scope="col">已实现净收益</th>
-              <th scope="col">未实现浮盈亏</th>
-              <th scope="col">已知手续费</th>
-              <th scope="col">事件 / 成交笔数</th>
-              <th scope="col">未知原因</th>
-            </tr>
-          </thead>
-          <tbody>
-            {projected.buckets.map((b) => (
-              <tr key={b.key}>
-                <th scope="row">{b.label}</th>
-                <td>
-                  {b.countsTowardRealizedPnl
-                    ? '计入真实/模拟已实现'
-                    : '严禁计入已实现'}
-                </td>
-                <td>{b.completenessBadge}</td>
-                <td className="ac-amount">{b.realizedDisplay}</td>
-                <td className="ac-amount">{b.unrealizedDisplay}</td>
-                <td className="ac-amount">{b.feesDisplay}</td>
-                <td>
-                  {b.filledEventCount} / {b.eventCount}（
-                  {b.totalFilledSharesAbs} 股）
-                </td>
-                <td>
-                  {b.unknownReasonsText.length
-                    ? b.unknownReasonsText.join('、')
-                    : '—'}
-                </td>
+      {projected.bucketNote ? (
+        <p>{projected.bucketNote}</p>
+      ) : (
+        <div
+          className="ac-scroll"
+          role="region"
+          aria-label={`${heading}五桶收益归因`}
+          tabIndex={0}
+        >
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">归因分桶</th>
+                <th scope="col">已实现计入口径</th>
+                <th scope="col">完备状态</th>
+                <th scope="col">已实现净收益</th>
+                <th scope="col">未实现浮盈亏</th>
+                <th scope="col">已知手续费</th>
+                <th scope="col">事件 / 成交笔数</th>
+                <th scope="col">未知原因</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {projected.buckets.map((b) => (
+                <tr key={b.key}>
+                  <th scope="row">{b.label}</th>
+                  <td>
+                    {b.countsTowardRealizedPnl
+                      ? '计入真实/模拟已实现'
+                      : '严禁计入已实现'}
+                  </td>
+                  <td>{b.completenessBadge}</td>
+                  <td className="ac-amount">{b.realizedDisplay}</td>
+                  <td className="ac-amount">{b.unrealizedDisplay}</td>
+                  <td className="ac-amount">{b.feesDisplay}</td>
+                  <td>
+                    {b.filledEventCount} / {b.eventCount}（
+                    {b.totalFilledSharesAbs} 股）
+                  </td>
+                  <td>
+                    {b.unknownReasonsText.length
+                      ? b.unknownReasonsText.join('、')
+                      : '—'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }
@@ -413,7 +417,7 @@ export function SubaccountAttributionPanel({
 
   function updatePrimary(patch: Partial<ViewingTargetSpec>) {
     const next = {
-      ...primaryTarget,
+      ...(primaryProjected?.target ?? primaryTarget),
       entityId: resolvedPrimaryEntityId,
       ...patch,
     };
@@ -428,7 +432,7 @@ export function SubaccountAttributionPanel({
 
   function updateCompare(patch: Partial<ViewingTargetSpec>) {
     const next = {
-      ...compareTarget,
+      ...(compareProjected?.target ?? compareTarget),
       entityId: resolvedCompareEntityId,
       ...patch,
     };
@@ -447,7 +451,10 @@ export function SubaccountAttributionPanel({
     const item: SavedViewingPreset = {
       id: `preset-${Date.now()}`,
       name: clean,
-      target: { ...primaryTarget, entityId: resolvedPrimaryEntityId },
+      target: {
+        ...(primaryProjected?.target ?? primaryTarget),
+        entityId: resolvedPrimaryEntityId,
+      },
     };
     const next = [item, ...presets.filter((p) => p.name !== clean)].slice(
       0,
@@ -509,7 +516,10 @@ export function SubaccountAttributionPanel({
           观察虚拟子账户
           <select
             aria-label="观察虚拟子账户"
-            value={primaryTarget.subAccountId}
+            value={
+              primaryProjected?.target.subAccountId ??
+              primaryTarget.subAccountId
+            }
             onChange={(e) =>
               updatePrimary({ subAccountId: e.currentTarget.value })
             }
@@ -535,7 +545,10 @@ export function SubaccountAttributionPanel({
           观察策略版本
           <select
             aria-label="观察策略版本"
-            value={primaryTarget.strategyVersion}
+            value={
+              primaryProjected?.target.strategyVersion ??
+              primaryTarget.strategyVersion
+            }
             onChange={(e) =>
               updatePrimary({ strategyVersion: e.currentTarget.value })
             }
@@ -552,7 +565,7 @@ export function SubaccountAttributionPanel({
           观察标的
           <select
             aria-label="观察标的"
-            value={primaryTarget.symbol}
+            value={primaryProjected?.target.symbol ?? primaryTarget.symbol}
             onChange={(e) => updatePrimary({ symbol: e.currentTarget.value })}
           >
             <option value="">全部标的</option>
@@ -646,7 +659,10 @@ export function SubaccountAttributionPanel({
             对比虚拟子账户
             <select
               aria-label="对比虚拟子账户"
-              value={compareTarget.subAccountId}
+              value={
+                compareProjected?.target.subAccountId ??
+                compareTarget.subAccountId
+              }
               onChange={(e) =>
                 updateCompare({ subAccountId: e.currentTarget.value })
               }

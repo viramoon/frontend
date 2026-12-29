@@ -1056,6 +1056,7 @@ export const VIEWING_PRESETS_STORAGE_KEY =
   'fertile.subaccount.viewing-presets.v1';
 
 export type TimelineAnnotationKind =
+  | 'signal_hold'
   | 'signal_open'
   | 'signal_close'
   | 'risk_block'
@@ -1126,6 +1127,7 @@ export type ProjectedViewingSummary = {
   feesPaidText: string;
   drawdownBpsText: string;
   capitalTransferNote: string;
+  bucketNote: string | null;
   buckets: FormattedBucketRow[];
   annotations: TimelineAnnotation[];
   availableSubAccounts: string[];
@@ -1171,6 +1173,14 @@ export function projectDetailForViewingTarget(
     symbolSet.add(sym);
   }
 
+  const removedSub =
+    target.subAccountId &&
+    target.subAccountId !== EXTERNAL_UNASSIGNED_KEY &&
+    !subMap.has(target.subAccountId);
+  if (removedSub) {
+    target = { ...target, subAccountId: '', strategyVersion: '', symbol: '' };
+  }
+
   const chosenSub =
     target.subAccountId && target.subAccountId !== EXTERNAL_UNASSIGNED_KEY
       ? subMap.get(target.subAccountId)
@@ -1214,19 +1224,23 @@ export function projectDetailForViewingTarget(
     ) {
       continue;
     }
+    const hold =
+      sig.delta_shares === 0 && sig.target_shares === sig.active_held_shares;
     const isOpen =
       (sig.delta_shares >= 0 && sig.target_shares >= sig.active_held_shares) ||
       (sig.active_held_shares === 0 && sig.target_shares !== 0);
-    const kind: TimelineAnnotationKind = isOpen
-      ? 'signal_open'
-      : 'signal_close';
+    const kind: TimelineAnnotationKind = hold
+      ? 'signal_hold'
+      : isOpen
+        ? 'signal_open'
+        : 'signal_close';
     const childRule = sub.risk_profile
       ? `${sub.risk_profile.risk_profile_id}@v${sub.risk_profile.version} (${sub.risk_profile.digest.slice(0, 12)})`
       : parentRuleLabel;
     rawEvents.push({
       id: `sig-${sub.sub_account_id}-${sig.cycle_id}`,
       kind,
-      kindLabel: isOpen ? '开仓/调增信号' : '平仓/调减信号',
+      kindLabel: hold ? '持仓不变' : isOpen ? '开仓/调增信号' : '平仓/调减信号',
       atMs,
       isoTime: new Date(atMs).toISOString(),
       entityId: entity.account_id,
@@ -1235,8 +1249,10 @@ export function projectDetailForViewingTarget(
       subAccountId: sub.sub_account_id,
       strategyVersion: sub.strategy_version_ref ?? null,
       symbol: sig.symbol,
-      side: sig.delta_shares >= 0 ? 'BUY' : 'SELL',
-      quantityText: `${sig.delta_shares >= 0 ? '+' : ''}${sig.delta_shares} 股（目标 ${sig.target_shares} / 现持 ${sig.active_held_shares}）`,
+      side: hold ? 'HOLD' : sig.delta_shares >= 0 ? 'BUY' : 'SELL',
+      quantityText: hold
+        ? `保持 ${sig.active_held_shares} 股`
+        : `${sig.delta_shares >= 0 ? '+' : ''}${sig.delta_shares} 股（目标 ${sig.target_shares} / 现持 ${sig.active_held_shares}）`,
       priceText: sig.reference_price ?? null,
       feeText: '未成交（0 计入已实现）',
       slippageText: '不适用',
@@ -1350,102 +1366,101 @@ export function projectDetailForViewingTarget(
     if (!inDateRange(atMs, target.fromDate, target.toDate)) continue;
     if (target.symbol && fill.symbol !== target.symbol) continue;
 
-    if (isExternal) {
-      if (fill.attribution_source !== 'external_unassigned') continue;
-    } else if (target.subAccountId) {
+    const external = fill.attribution_source === 'external_unassigned';
+    if (isExternal && !external) continue;
+    // Only an exact order and leg can establish the historical strategy.
+    // The current binding and latest same-symbol signal can postdate a fill.
+    const order = detail.open_orders.find(
+      (o) =>
+        o.parent_tracking_id === fill.parent_tracking_id &&
+        o.symbol === fill.symbol &&
+        o.side.toLowerCase() === fill.side.toLowerCase(),
+    );
+    for (const allocation of fill.allocations.length && !external
+      ? fill.allocations
+      : [null]) {
       if (
-        !fill.allocations.some((a) => a.sub_account_id === target.subAccountId)
-      ) {
+        target.subAccountId &&
+        !isExternal &&
+        allocation?.sub_account_id !== target.subAccountId
+      )
         continue;
+      const leg = order?.children.find(
+        (c) =>
+          c.child_tracking_id === allocation?.child_tracking_id &&
+          c.sub_account_id === allocation?.sub_account_id,
+      );
+      const strat = leg?.strategy_version_ref ?? null;
+      if (target.strategyVersion && strat !== target.strategyVersion) continue;
+      const sub = allocation
+        ? subMap.get(allocation.sub_account_id)
+        : undefined;
+      const feeKnown = hasKnownFee(fill);
+      const amount = allocation
+        ? sumExactDecimals([allocation.apportioned_fee])
+        : fill.broker_fee;
+      const feeText =
+        feeKnown && amount != null
+          ? `${amount} ${currency}`
+          : '未知（缺佣金回报）';
+      const signal = sub?.latest_signal;
+      const refPrice =
+        leg &&
+        signal &&
+        signal.cycle_id === order?.cycle_id &&
+        signal.symbol === fill.symbol &&
+        BigInt(signal.signal_ts_ns) <= BigInt(atMs) * 1_000_000n
+          ? signal.reference_price
+          : null;
+      let slippageText = '未知（缺基准参考价）';
+      if (refPrice) {
+        const diff =
+          fill.side.toUpperCase() === 'BUY'
+            ? subtractExactDecimals(fill.fill_price, refPrice)
+            : subtractExactDecimals(refPrice, fill.fill_price);
+        if (diff !== null) {
+          slippageText = `${diff} ${currency}/股`;
+        }
       }
+
+      const pnlText = external
+        ? '外部未归属手工成交（隔离不混入策略归因）'
+        : !feeKnown
+          ? '未知（手续费未完备）'
+          : '未知（缺逐笔盈亏）';
+      const trackingId =
+        allocation?.child_tracking_id ??
+        fill.parent_tracking_id ??
+        fill.broker_fill_id;
+      const sharesCount = allocation?.filled_shares ?? fill.filled_quantity;
+      rawEvents.push({
+        id: `fill-${fill.broker_fill_id}-${trackingId}`,
+        kind: 'fill',
+        kindLabel:
+          fill.attribution_source === 'external_unassigned'
+            ? '外部手工成交'
+            : '实际成交',
+        atMs,
+        isoTime: new Date(atMs).toISOString(),
+        entityId: entity.account_id,
+        environment: entity.environment,
+        currency,
+        subAccountId: allocation?.sub_account_id ?? fill.attribution_source,
+        strategyVersion: strat,
+        symbol: fill.symbol,
+        side: fill.side,
+        quantityText: `${sharesCount}`,
+        priceText: fill.fill_price,
+        feeText,
+        slippageText,
+        pnlText,
+        riskRuleVersion: '未知（缺成交时规则快照）',
+        blockReason: null,
+        trackingId,
+        inputSummary: `成交号 ${fill.broker_fill_id} · ${fill.side} ${sharesCount} @ ${fill.fill_price} · 归属 ${fill.attribution_source}`,
+      });
     }
-    const matchingAllocs = target.subAccountId
-      ? fill.allocations.filter((a) => a.sub_account_id === target.subAccountId)
-      : fill.allocations;
-
-    const firstSub = matchingAllocs[0]
-      ? subMap.get(matchingAllocs[0].sub_account_id)
-      : undefined;
-    const strat = firstSub?.strategy_version_ref ?? null;
-    if (target.strategyVersion && strat !== target.strategyVersion) continue;
-
-    const feeKnown = hasKnownFee(fill);
-    const apportionedSum = matchingAllocs.length
-      ? sumExactDecimals(matchingAllocs.map((a) => a.apportioned_fee))
-      : fill.broker_fee;
-    const feeText =
-      feeKnown && apportionedSum != null
-        ? `${apportionedSum} ${currency}`
-        : '未知（缺佣金回报）';
-
-    // Exact slippage against latest signal reference price if same symbol
-    const refPrice =
-      firstSub?.latest_signal?.symbol === fill.symbol
-        ? firstSub.latest_signal.reference_price
-        : null;
-    let slippageText = '未知（缺基准参考价）';
-    if (refPrice) {
-      const diff =
-        fill.side.toUpperCase() === 'BUY'
-          ? subtractExactDecimals(fill.fill_price, refPrice)
-          : subtractExactDecimals(refPrice, fill.fill_price);
-      if (diff !== null) {
-        slippageText = `${diff} ${currency}/股`;
-      }
-    }
-
-    const posMatch = firstSub?.positions.find((p) => p.symbol === fill.symbol);
-    const pnlText = isExternal
-      ? '外部未归属手工成交（隔离不混入策略归因）'
-      : !feeKnown
-        ? '未知（手续费未完备）'
-        : posMatch?.unrealized_pnl != null
-          ? `子账户已实现 ${firstSub?.realized_pnl ?? '0'} ${currency} · 当前标的浮盈亏 ${posMatch.unrealized_pnl} ${currency}`
-          : `子账户累计已实现 ${firstSub?.realized_pnl ?? entity.realized_pnl} ${currency}`;
-
-    const ruleLabel = firstSub?.risk_profile
-      ? `${firstSub.risk_profile.risk_profile_id}@v${firstSub.risk_profile.version} (${firstSub.risk_profile.digest.slice(0, 12)})`
-      : parentRuleLabel;
-
-    const trackingId =
-      matchingAllocs[0]?.child_tracking_id ??
-      fill.parent_tracking_id ??
-      fill.broker_fill_id;
-
-    const sharesCount = matchingAllocs.length
-      ? matchingAllocs.reduce((acc, a) => acc + a.filled_shares, 0)
-      : fill.filled_quantity;
-
-    rawEvents.push({
-      id: `fill-${fill.broker_fill_id}-${target.subAccountId || 'all'}`,
-      kind: 'fill',
-      kindLabel:
-        fill.attribution_source === 'external_unassigned'
-          ? '外部手工成交'
-          : '实际成交',
-      atMs,
-      isoTime: new Date(atMs).toISOString(),
-      entityId: entity.account_id,
-      environment: entity.environment,
-      currency,
-      subAccountId:
-        matchingAllocs.map((a) => a.sub_account_id).join(', ') ||
-        fill.attribution_source,
-      strategyVersion: strat,
-      symbol: fill.symbol,
-      side: fill.side,
-      quantityText: `${sharesCount}`,
-      priceText: fill.fill_price,
-      feeText,
-      slippageText,
-      pnlText,
-      riskRuleVersion: ruleLabel,
-      blockReason: null,
-      trackingId,
-      inputSummary: `成交号 ${fill.broker_fill_id} · ${fill.side} ${sharesCount} @ ${fill.fill_price} · 归属 ${fill.attribution_source}`,
-    });
   }
-
   rawEvents.sort((a, b) => a.atMs - b.atMs || a.id.localeCompare(b.id));
 
   // Compute exact BigInt price range for chart Y coordinates
@@ -1535,6 +1550,13 @@ export function projectDetailForViewingTarget(
     capitalTransferNote = `分配本金调整计为资金划转，不计入策略已实现收益（持仓成本 ${chosenSub.cost_basis} ${currency}）`;
   }
 
+  const filtered =
+    target.subAccountId ||
+    target.strategyVersion ||
+    target.symbol ||
+    target.fromDate ||
+    target.toDate;
+  if (removedSub) scopeLabel += '（原子账户已移除，已清空对象筛选）';
   return {
     target,
     entityId: entity.account_id,
@@ -1550,7 +1572,12 @@ export function projectDetailForViewingTarget(
     feesPaidText,
     drawdownBpsText,
     capitalTransferNote,
-    buckets: formatFiveBucketAttribution(detail.attribution, currency),
+    bucketNote: filtered
+      ? '五桶归因仅提供实体整户合计，当前筛选暂无分项数据。'
+      : null,
+    buckets: filtered
+      ? []
+      : formatFiveBucketAttribution(detail.attribution, currency),
     annotations,
     availableSubAccounts,
     availableStrategies: [...strategySet].sort(),

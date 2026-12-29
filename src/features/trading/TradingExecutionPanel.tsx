@@ -265,7 +265,9 @@ function AuthorizedTradingExecutionBar() {
               观察虚拟子账户
               <select
                 aria-label="交易页观察虚拟子账户"
-                value={viewTarget.subAccountId}
+                value={
+                  projected?.target.subAccountId ?? viewTarget.subAccountId
+                }
                 onChange={(e) =>
                   setViewTarget({
                     ...viewTarget,
@@ -289,7 +291,10 @@ function AuthorizedTradingExecutionBar() {
               观察策略版本
               <select
                 aria-label="交易页观察策略版本"
-                value={viewTarget.strategyVersion}
+                value={
+                  projected?.target.strategyVersion ??
+                  viewTarget.strategyVersion
+                }
                 onChange={(e) =>
                   setViewTarget({
                     ...viewTarget,
@@ -310,7 +315,7 @@ function AuthorizedTradingExecutionBar() {
               观察标的
               <select
                 aria-label="交易页观察标的"
-                value={viewTarget.symbol}
+                value={projected?.target.symbol ?? viewTarget.symbol}
                 onChange={(e) =>
                   setViewTarget({
                     ...viewTarget,
@@ -339,26 +344,30 @@ function AuthorizedTradingExecutionBar() {
               </p>
 
               <div className="tr-exec-scroll">
-                <table className="result-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">归因分桶</th>
-                      <th scope="col">状态</th>
-                      <th scope="col">已实现净收益</th>
-                      <th scope="col">手续费</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {projected.buckets.map((b) => (
-                      <tr key={b.key}>
-                        <th scope="row">{b.label}</th>
-                        <td>{b.completenessBadge}</td>
-                        <td className="tr-exec-mono">{b.realizedDisplay}</td>
-                        <td className="tr-exec-mono">{b.feesDisplay}</td>
+                {projected.bucketNote ? (
+                  <p>{projected.bucketNote}</p>
+                ) : (
+                  <table className="result-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">归因分桶</th>
+                        <th scope="col">状态</th>
+                        <th scope="col">已实现净收益</th>
+                        <th scope="col">手续费</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {projected.buckets.map((b) => (
+                        <tr key={b.key}>
+                          <th scope="row">{b.label}</th>
+                          <td>{b.completenessBadge}</td>
+                          <td className="tr-exec-mono">{b.realizedDisplay}</td>
+                          <td className="tr-exec-mono">{b.feesDisplay}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
               </div>
 
               <div

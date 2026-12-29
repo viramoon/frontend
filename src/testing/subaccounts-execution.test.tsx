@@ -1372,3 +1372,89 @@ describe('current account reconciliation', () => {
     },
   );
 });
+
+describe('historical allocation evidence and account scope', () => {
+  const all = {
+    entityId: 'paper-core',
+    subAccountId: '',
+    strategyVersion: '',
+    symbol: '',
+    fromDate: '',
+    toDate: '',
+  };
+  it('attributes each tracked leg independently of array order and current bindings', () => {
+    const detail = structuredClone(syntheticSubaccountDetails['paper-core']);
+    const fill = detail.recent_fills[0];
+    const order = detail.open_orders[0];
+    order.parent_tracking_id = fill.parent_tracking_id!;
+    fill.allocations[0].filled_shares = 60;
+    fill.allocations[0].apportioned_fee = '0.90';
+    fill.allocations.push({
+      ...fill.allocations[0],
+      sub_account_id: 'beta-swing',
+      child_tracking_id: 'other',
+      filled_shares: 40,
+      apportioned_fee: '0.60',
+    });
+    order.children = fill.allocations.map((a, i) => ({
+      ...order.children[0],
+      ...a,
+      strategy_version_ref: detail.entity.sub_accounts[i].strategy_version_ref,
+    }));
+    detail.entity.sub_accounts[0].strategy_version_ref = 'other@v3';
+    for (const [strategyVersion, qty, fee] of [
+      ['momentum_orb@v2', '60', '0.9 USD'],
+      ['mean_revert@v1', '40', '0.6 USD'],
+    ]) {
+      for (let i = 0; i < 2; i++) {
+        fill.allocations.reverse();
+        const events = projectDetailForViewingTarget(detail, {
+          ...all,
+          strategyVersion,
+        }).annotations.filter((e) => e.kind === 'fill');
+        expect(events).toHaveLength(1);
+        expect(events[0]).toMatchObject({
+          quantityText: qty,
+          feeText: fee,
+          strategyVersion,
+        });
+        expect(events[0].slippageText).toContain('未知');
+      }
+    }
+    order.children.length = 0;
+    expect(
+      projectDetailForViewingTarget(detail, all).annotations.find(
+        (e) => e.kind === 'fill',
+      )?.strategyVersion,
+    ).toBeNull();
+  });
+  it('shows holds, withholds entity buckets and clears removed target presets', () => {
+    const detail = structuredClone(syntheticSubaccountDetails['paper-core']);
+    const sub = detail.entity.sub_accounts[0];
+    const target = { ...all, subAccountId: sub.sub_account_id };
+    sub.latest_signal!.delta_shares = 0;
+    sub.latest_signal!.target_shares = sub.latest_signal!.active_held_shares;
+    const a = projectDetailForViewingTarget(detail, target);
+    expect(a.annotations.find((e) => e.kind === 'signal_hold')?.side).toBe(
+      'HOLD',
+    );
+    for (const subAccountId of [
+      'alpha-intraday',
+      'beta-swing',
+      EXTERNAL_UNASSIGNED_KEY,
+    ]) {
+      const summary = projectDetailForViewingTarget(detail, {
+        ...all,
+        subAccountId,
+      });
+      expect(summary.buckets).toHaveLength(0);
+      expect(summary.bucketNote).toContain('整户');
+    }
+    detail.entity.sub_accounts.shift();
+    const restored = projectDetailForViewingTarget(detail, target);
+    expect(restored.target.subAccountId).toBe('');
+    expect(restored.annotations).toEqual(
+      projectDetailForViewingTarget(detail, all).annotations,
+    );
+  });
+});

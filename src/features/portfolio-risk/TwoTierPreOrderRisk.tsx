@@ -653,7 +653,7 @@ export function TwoTierPreOrderRisk({
             观察虚拟子账户
             <select
               aria-label="风险页观察虚拟子账户"
-              value={viewTarget.subAccountId}
+              value={projected?.target.subAccountId ?? viewTarget.subAccountId}
               onChange={(e) =>
                 setViewTarget({
                   ...viewTarget,
@@ -677,7 +677,9 @@ export function TwoTierPreOrderRisk({
             观察策略版本
             <select
               aria-label="风险页观察策略版本"
-              value={viewTarget.strategyVersion}
+              value={
+                projected?.target.strategyVersion ?? viewTarget.strategyVersion
+              }
               onChange={(e) =>
                 setViewTarget({
                   ...viewTarget,
@@ -698,7 +700,7 @@ export function TwoTierPreOrderRisk({
             观察标的
             <select
               aria-label="风险页观察标的"
-              value={viewTarget.symbol}
+              value={projected?.target.symbol ?? viewTarget.symbol}
               onChange={(e) =>
                 setViewTarget({
                   ...viewTarget,
@@ -815,34 +817,38 @@ export function TwoTierPreOrderRisk({
               aria-label="风险页五桶归因表"
               tabIndex={0}
             >
-              <table className="result-table">
-                <thead>
-                  <tr>
-                    <th scope="col">归因分桶</th>
-                    <th scope="col">完备状态</th>
-                    <th scope="col">已实现净收益</th>
-                    <th scope="col">未实现浮盈亏</th>
-                    <th scope="col">手续费</th>
-                    <th scope="col">未知原因</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {projected.buckets.map((b) => (
-                    <tr key={b.key}>
-                      <th scope="row">{b.label}</th>
-                      <td>{b.completenessBadge}</td>
-                      <td className="risk-number">{b.realizedDisplay}</td>
-                      <td className="risk-number">{b.unrealizedDisplay}</td>
-                      <td className="risk-number">{b.feesDisplay}</td>
-                      <td>
-                        {b.unknownReasonsText.length
-                          ? b.unknownReasonsText.join('、')
-                          : '—'}
-                      </td>
+              {projected.bucketNote ? (
+                <p>{projected.bucketNote}</p>
+              ) : (
+                <table className="result-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">归因分桶</th>
+                      <th scope="col">完备状态</th>
+                      <th scope="col">已实现净收益</th>
+                      <th scope="col">未实现浮盈亏</th>
+                      <th scope="col">手续费</th>
+                      <th scope="col">未知原因</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {projected.buckets.map((b) => (
+                      <tr key={b.key}>
+                        <th scope="row">{b.label}</th>
+                        <td>{b.completenessBadge}</td>
+                        <td className="risk-number">{b.realizedDisplay}</td>
+                        <td className="risk-number">{b.unrealizedDisplay}</td>
+                        <td className="risk-number">{b.feesDisplay}</td>
+                        <td>
+                          {b.unknownReasonsText.length
+                            ? b.unknownReasonsText.join('、')
+                            : '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
             </div>
 
             <div
