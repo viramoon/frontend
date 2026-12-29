@@ -53,10 +53,11 @@ export function OptionsFlowSummaryPanel({
   const [from, setFrom] = useState(() => new Date(window.start).toISOString());
   const [until, setUntil] = useState(() => new Date(window.end).toISOString());
   const [invalid, setInvalid] = useState(false);
+  const [revision, setRevision] = useState(0);
   const [request, setRequest] = useState<SummaryRequest | null>(null);
 
   const query = useQuery({
-    queryKey: ['options-web', 'legacy-flow-summary', request],
+    queryKey: ['options-web', 'legacy-flow-summary', request, revision],
     enabled: open && request !== null,
     staleTime: 0,
     gcTime: 0,
@@ -90,6 +91,7 @@ export function OptionsFlowSummaryPanel({
       return;
     }
     setInvalid(false);
+    setRevision((value) => value + 1);
     setRequest({
       instrument_id: instrumentId.trim() || undefined,
       con_id: Number(conIdText),
@@ -232,10 +234,11 @@ export function OptionsHistoryBatchPanel() {
     String(BigInt(window.end) * 1_000_000n),
   );
   const [invalid, setInvalid] = useState(false);
+  const [revision, setRevision] = useState(0);
   const [request, setRequest] = useState<HistoryRequest | null>(null);
 
   const query = useQuery({
-    queryKey: ['options-web', 'history-batches', request],
+    queryKey: ['options-web', 'history-batches', request, revision],
     enabled: open && request !== null,
     staleTime: 0,
     gcTime: 0,
@@ -272,6 +275,7 @@ export function OptionsHistoryBatchPanel() {
       return;
     }
     setInvalid(false);
+    setRevision((value) => value + 1);
     setRequest({
       underlying_con_id: Number(underlyingConId),
       start: startNs.trim(),

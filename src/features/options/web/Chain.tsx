@@ -12,6 +12,7 @@ import { ReadState, Source, Table, unknownReading } from './ReadComponents';
 export type SelectedOptionContract = {
   conId: number;
   summary: string;
+  symbol: string;
 };
 
 const COMMON_UNDERLYING_CONIDS: readonly {
@@ -179,6 +180,7 @@ export function Chain({
                         ? () =>
                             onSelect(item.con_id, {
                               conId: item.con_id,
+                              symbol: item.symbol,
                               summary,
                             })
                         : undefined
@@ -196,6 +198,7 @@ export function Chain({
                             event.stopPropagation();
                             onSelect(item.con_id, {
                               conId: item.con_id,
+                              symbol: item.symbol,
                               summary,
                             });
                           }}

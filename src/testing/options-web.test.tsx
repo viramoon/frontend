@@ -666,3 +666,52 @@ it('continues to report a different exposure 404 as a read failure', async () =>
   expect(screen.queryByText('暂无敞口数据')).toBeNull();
   expect(unexpected).toEqual([]);
 });
+
+it.each(['flow', 'exposure'])(
+  'replaces the former underlying and selected contract on %s',
+  async (page) => {
+    const user = userEvent.setup();
+    mount(`/options/${page}?instrument=AAPL.XNAS&con_id=9001`, (url) => {
+      expect(url.pathname).toBe(api + '/options/chain');
+      expect(url.searchParams.get('underlying_con_id')).toBe('272093');
+      return Response.json({
+        access,
+        as_of: time,
+        discovery_complete: true,
+        underlying_con_id: 272093,
+        items: [
+          { ...row, con_id: 9002, symbol: 'MSFT' },
+          { ...row, con_id: 9003, symbol: 'UNKNOWN' },
+        ],
+        next_after_con_id: null,
+      });
+    });
+    await user.click(await screen.findByRole('button', { name: 'MSFT' }));
+    await user.click(screen.getByRole('button', { name: '读取期权链' }));
+    await user.click(
+      await screen.findByRole('button', { name: '选择流水合约 9002' }),
+    );
+    if (page === 'flow') {
+      await user.click(
+        screen.getByRole('button', { name: '展开统一流水汇总' }),
+      );
+      expect(screen.getByLabelText('汇总检索 ConId')).toHaveValue('9002');
+      expect(screen.getByLabelText('汇总检索标的代号')).toHaveValue(
+        'MSFT.XNAS',
+      );
+    } else {
+      expect(
+        screen.getByRole('link', { name: /查看该合约期权流水/ }),
+      ).toHaveAttribute(
+        'href',
+        '/options/flow?con_id=9002&instrument=MSFT.XNAS',
+      );
+      await user.click(
+        screen.getByRole('button', { name: '选择流水合约 9003' }),
+      );
+      expect(
+        screen.getByRole('link', { name: /查看该合约期权流水/ }),
+      ).toHaveAttribute('href', '/options/flow?con_id=9003');
+    }
+  },
+);
