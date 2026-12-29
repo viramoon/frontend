@@ -31,6 +31,7 @@ import type {
 } from './generated/types.gen';
 import {
   OperationError,
+  validRuleIntervals,
   type DriveBackup,
   type Alert,
   type AlertsAdapter,
@@ -403,6 +404,14 @@ export const webNotifications = {
         min_occurrences: settings.minOccurrences,
         cooldown_seconds: settings.cooldownSeconds,
       };
+      if (
+        !validRuleIntervals(
+          body.severity,
+          body.cooldown_seconds,
+          body.reminder_seconds,
+        )
+      )
+        throw new OperationError('invalid');
       try {
         await putRule({
           ...options,

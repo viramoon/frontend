@@ -3,6 +3,9 @@ import { type FormEvent, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   alertInvestigationLinks,
+  validRuleIntervals,
+  ruleMaxSeconds,
+  reminderMinSeconds,
   type NotificationRule,
   type NotificationsAdapter,
 } from '../../domain/operations';
@@ -27,6 +30,7 @@ function RuleCard({
   refresh: () => Promise<unknown>;
 }) {
   const { pending, error, message, run } = useOperation(refresh);
+  const urgent = rule.severity === 'urgent';
   const title = `rule-${rule.id}`;
   const singleOccurrence = [
     'backtest_completed',
@@ -39,16 +43,26 @@ function RuleCard({
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
     const cooldown = fields.get('cooldown');
-    const reminder = fields.get('reminder');
+    const reminder =
+      event.currentTarget.querySelector<HTMLInputElement>(
+        'input[name="reminder"]',
+      )?.value ?? '';
+    const cooldownSeconds =
+      cooldown === '' || cooldown === null ? null : Number(cooldown);
+    const reminderSeconds = reminder === '' ? null : Number(reminder);
+    if (
+      !event.currentTarget.reportValidity() ||
+      !validRuleIntervals(rule.severity, cooldownSeconds, reminderSeconds)
+    )
+      return;
     void run(
       () =>
         adapter.saveRule(rule.id, rule.revision, {
           enabled: fields.has('enabled'),
           emailEnabled: fields.has('email'),
           minOccurrences: Number(fields.get('occurrences')),
-          cooldownSeconds: cooldown === '' ? null : Number(cooldown),
-          reminderSeconds:
-            reminder === '' || reminder === null ? null : Number(reminder),
+          cooldownSeconds,
+          reminderSeconds,
         }),
       '规则已保存。',
     );
@@ -105,7 +119,7 @@ function RuleCard({
               name="cooldown"
               defaultValue={rule.cooldownSeconds ?? ''}
               min={0}
-              max={2_147_483_647}
+              max={ruleMaxSeconds}
               step={1}
             />
           </label>
@@ -114,12 +128,19 @@ function RuleCard({
             <input
               type="number"
               name="reminder"
-              defaultValue={rule.reminderSeconds ?? ''}
-              min={0}
-              max={2_147_483_647}
+              defaultValue={urgent ? (rule.reminderSeconds ?? '') : ''}
+              disabled={!urgent}
+              min={reminderMinSeconds}
+              max={ruleMaxSeconds}
               step={1}
             />
           </label>
+          <p>
+            冷却时间可填 0 至 {ruleMaxSeconds} 秒。
+            {urgent
+              ? `重复提醒间隔可填 ${reminderMinSeconds} 至 ${ruleMaxSeconds} 秒，留空则关闭。`
+              : '仅紧急规则支持重复提醒。'}
+          </p>
           <button type="submit" className="refresh">
             保存规则
           </button>
