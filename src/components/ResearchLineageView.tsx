@@ -1,3 +1,5 @@
+import { LineageMetrics } from './LineageMetrics';
+import { OptionSurface } from './OptionSurface';
 import { GapSpans } from './GapSpans';
 import { useViewportTiers } from '../hooks/useViewportTiers';
 import {
@@ -546,7 +548,7 @@ function OptionOverlayPanel({
           )}
         </div>
       )}
-      {overlay.data && (
+      {!overlay.denied && !overlay.isError && overlay.data && (
         <>
           <dl className="lineage-dl">
             <div>
@@ -656,6 +658,16 @@ function OptionOverlayPanel({
               </dd>
             </div>
           </dl>
+          <OptionSurface
+            key={JSON.stringify([
+              overlay.data.symbol,
+              overlay.data.sessionDate,
+              overlay.data.barMinute,
+              overlayRequest?.expiry,
+            ])}
+            snapshot={overlay.data}
+            requestedExpiry={overlayRequest?.expiry}
+          />
           {overlay.data.chain.length > 0 && (
             <div
               className="result-table-wrap"
@@ -1466,6 +1478,7 @@ export function ResearchLineageView({
                                 <div className="lineage-code">
                                   {formatObjectRefShort(dep.objectRef)}
                                 </div>
+                                <LineageMetrics item={dep} />
                               </div>
                               <div className="lineage-links">
                                 <button
@@ -1509,6 +1522,7 @@ export function ResearchLineageView({
                                 <div className="lineage-code">
                                   {formatObjectRefShort(consumer.objectRef)}
                                 </div>
+                                <LineageMetrics item={consumer} />
                               </div>
                               <div className="lineage-links">
                                 <button

@@ -47,7 +47,14 @@ export function useResearchLineage({
       : Boolean(checkMarket.data);
 
   const catalogQuery = useInfiniteQuery({
-    queryKey: ['research', 'web', 'object-catalog', category, catalogFilters],
+    queryKey: [
+      'research',
+      'web',
+      'object-catalog',
+      session?.generation,
+      category,
+      catalogFilters,
+    ],
     initialPageParam: undefined as
       | {
           cursor: string;
@@ -108,6 +115,7 @@ export function useResearchLineage({
       'research',
       'web',
       'object-lineage',
+      session?.generation,
       activeRef?.kind,
       activeRef?.id,
       activeRef?.version,
@@ -123,6 +131,8 @@ export function useResearchLineage({
     queryKey: [
       'options-web',
       'pit-overlay',
+      session?.generation,
+      open && marketEntitled,
       overlayRequest?.symbol,
       overlayRequest?.sessionDate,
       overlayRequest?.minute,
@@ -209,7 +219,10 @@ export function useResearchLineage({
       isPending: overlayQuery.isFetching,
       isError: overlayQuery.isError,
       denied: overlayStatus === 401 || overlayStatus === 403,
-      data: overlayQuery.isSuccess ? overlayQuery.data : undefined,
+      data:
+        open && marketEntitled && overlayQuery.isSuccess
+          ? overlayQuery.data
+          : undefined,
       retry: () => void overlayQuery.refetch(),
     },
   };

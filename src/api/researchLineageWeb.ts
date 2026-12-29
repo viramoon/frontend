@@ -8,6 +8,7 @@ import {
 import type {
   ResearchArtifactMetadata,
   ResearchCatalogItem,
+  ResearchLineageNeighbor,
   ResearchLogicalCategory,
   ResearchObjectRef,
 } from './generated/types.gen';
@@ -16,6 +17,7 @@ import type {
   ArtifactMetadataView,
   CatalogItemView,
   LibrarySummaryView,
+  LineageNeighborView,
   LineageSnapshotView,
   ObjectRefView,
   OptionOverlayView,
@@ -234,6 +236,23 @@ export async function readResearchCatalog(
   };
 }
 
+function mapNeighbor(neighbor: ResearchLineageNeighbor): LineageNeighborView {
+  const envelope = neighbor.envelope;
+  return {
+    objectRef: mapObjectRef(neighbor.object_ref),
+    relation: neighbor.relation,
+    distance: neighbor.distance,
+    taintedLicense: neighbor.tainted_license,
+    category: envelope?.category ?? null,
+    reviewState: envelope?.review_state ?? null,
+    qualityStatus: envelope?.quality_status ?? null,
+    visibilityPartition: envelope?.visibility_partition,
+    displayAllowed:
+      envelope?.license?.display_allowed === true && !envelope.license.revoked,
+    title: neighbor.metadata?.title ?? null,
+  };
+}
+
 export async function readResearchLineage(
   ref: ObjectRefView,
   signal?: AbortSignal,
@@ -254,26 +273,8 @@ export async function readResearchLineage(
     schemaVersion: data.schema_version,
     lineageDigest: data.lineage_digest ?? null,
     root: mapCatalogItem(data.root),
-    forwardDependencies: data.forward_dependencies.map((neighbor) => ({
-      objectRef: mapObjectRef(neighbor.object_ref),
-      relation: neighbor.relation,
-      distance: neighbor.distance,
-      taintedLicense: neighbor.tainted_license,
-      category: neighbor.envelope?.category ?? null,
-      reviewState: neighbor.envelope?.review_state ?? null,
-      qualityStatus: neighbor.envelope?.quality_status ?? null,
-      title: neighbor.metadata?.title ?? null,
-    })),
-    reverseConsumers: data.reverse_consumers.map((neighbor) => ({
-      objectRef: mapObjectRef(neighbor.object_ref),
-      relation: neighbor.relation,
-      distance: neighbor.distance,
-      taintedLicense: neighbor.tainted_license,
-      category: neighbor.envelope?.category ?? null,
-      reviewState: neighbor.envelope?.review_state ?? null,
-      qualityStatus: neighbor.envelope?.quality_status ?? null,
-      title: neighbor.metadata?.title ?? null,
-    })),
+    forwardDependencies: data.forward_dependencies.map(mapNeighbor),
+    reverseConsumers: data.reverse_consumers.map(mapNeighbor),
     edges: data.edges.map((edge) => ({
       edgeType: edge.edge_type,
       from: mapObjectRef(edge.from),

@@ -225,6 +225,13 @@ export type LineageNeighborView = {
   relation: string;
   distance: number;
   taintedLicense: boolean;
+  visibilityPartition?: string;
+  displayAllowed?: boolean;
+  primaryMetric?: string | null;
+  validationScore?: string | null;
+  deflatedScore?: string | null;
+  gapCount?: number | null;
+  combinationWeight?: string | null;
   category: string | null;
   reviewState: string | null;
   qualityStatus: string | null;
@@ -336,6 +343,17 @@ export type OptionOverlayView = {
     call25dProxyIv: string | null;
     putCallIvSkew: string | null;
   };
+  termStructure?: readonly {
+    expiry: string;
+    atmStrike: string;
+    atmIv: string;
+  }[];
+  smilePoints?: readonly {
+    expiry: string;
+    strike: string;
+    right: string;
+    iv: string;
+  }[];
   chain: readonly {
     expiry: string;
     strike: string;
