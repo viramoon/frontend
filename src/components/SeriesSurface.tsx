@@ -44,6 +44,10 @@ function Projection({ marks, term }: Plot) {
         )
       : position(mark.strike, strike.lo, strike.hi);
   const label = term ? '期限结构' : '行权价与隐含波动率';
+  const flat = compareDecimals(iv.lo, iv.hi) === 0;
+  const single = term
+    ? minDate === maxDate
+    : compareDecimals(strike.lo, strike.hi) === 0;
   return (
     <section className="series-plot" aria-label={label}>
       <div className="series-legend">
@@ -52,64 +56,49 @@ function Projection({ marks, term }: Plot) {
           <i aria-hidden="true">●</i> Call <b aria-hidden="true">◆</b> Put
         </span>
       </div>
-      <svg
-        role="img"
-        aria-label={label + '，实际观测点详见表格'}
-        viewBox="0 0 360 145"
-      >
-        {[16, 65, 114].map((y) => (
-          <line
-            key={y}
-            x1="83"
-            x2="346"
-            y1={y}
-            y2={y}
-            stroke="currentColor"
-            strokeDasharray="3 4"
-            opacity=".28"
-          />
-        ))}
-        <text x="4" y={iv.hi === iv.lo ? 69 : 20}>
-          IV {iv.hi}
-        </text>
-        {iv.hi !== iv.lo && (
-          <text x="4" y="118">
-            IV {iv.lo}
-          </text>
-        )}
-        {marks.map((m) => {
-          const px = 83 + Math.round((x(m) * 263) / 1000);
-          const py =
-            114 - Math.round((position(m.iv, iv.lo, iv.hi) * 98) / 1000);
-          return (
-            <g
-              key={seriesKey(m)}
-              transform={'translate(' + px + ',' + py + ')'}
-            >
-              <title>{m.contractId + ' · IV ' + m.iv}</title>
-              {m.right === 'C' ? (
-                <circle r="3.6" />
-              ) : (
-                <path d="M0 -4.6 4.6 0 0 4.6 -4.6 0Z" />
-              )}
-            </g>
-          );
-        })}
-        {(term ? minDate !== maxDate : strike.lo !== strike.hi) ? (
-          <>
-            <text x="83" y="137" textAnchor="start">
-              {term ? minDate : strike.lo}
-            </text>
-            <text x="346" y="137" textAnchor="end">
-              {term ? maxDate : strike.hi}
-            </text>
-          </>
-        ) : (
-          <text x="215" y="137" textAnchor="middle">
-            {term ? minDate : strike.lo}
-          </text>
-        )}
-      </svg>
+      <div className="series-axes">
+        <div className="series-iv">
+          <span title={'IV ' + iv.hi}>IV {iv.hi}</span>
+          {!flat && <span title={'IV ' + iv.lo}>IV {iv.lo}</span>}
+        </div>
+        <svg role="img" aria-label={label + '，实际观测点详见表格'}>
+          {[10, 50, 90].map((y) => (
+            <line
+              key={y}
+              x1="4%"
+              x2="96%"
+              y1={y + '%'}
+              y2={y + '%'}
+              stroke="currentColor"
+              strokeDasharray="3 4"
+              opacity=".28"
+            />
+          ))}
+          {marks.map((m) => {
+            // Coordinates are ratios of the plot only. Text and markers
+            // retain their physical size even on the narrowest layout.
+            const px = 4 + (x(m) * 92) / 1000;
+            const py = 90 - (position(m.iv, iv.lo, iv.hi) * 80) / 1000;
+            return (
+              <g
+                key={seriesKey(m)}
+                style={{ transform: 'translate(' + px + '%, ' + py + '%)' }}
+              >
+                <title>{m.contractId + ' · IV ' + m.iv}</title>
+                {m.right === 'C' ? (
+                  <circle r="4" />
+                ) : (
+                  <path d="M0 -5 5 0 0 5 -5 0Z" />
+                )}
+              </g>
+            );
+          })}
+        </svg>
+        <div className="series-domain">
+          <span>{term ? minDate : strike.lo}</span>
+          {!single && <span>{term ? maxDate : strike.hi}</span>}
+        </div>
+      </div>
     </section>
   );
 }
@@ -166,8 +155,8 @@ export function SeriesSurface({ data }: { data: OptionOverlayView }) {
                     <td>
                       <code>{m.contractId}</code>
                     </td>
-                    <td>{m.strike}</td>
-                    <td>{m.iv}</td>
+                    <td data-label="行权价">{m.strike}</td>
+                    <td data-label="IV">{m.iv}</td>
                   </tr>
                 )),
               )}

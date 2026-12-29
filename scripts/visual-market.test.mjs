@@ -2841,6 +2841,28 @@ test('PIT option series show exact weekly points and clear the index on an adjus
         const smile = panel.getByRole('img', { name: /行权价与隐含波动率/ });
         await assertRendered(term);
         await assertRendered(smile);
+        const ivLabel = panel.locator('.series-iv span').first();
+        assert.ok(
+          (await ivLabel.evaluate((el) =>
+            parseFloat(getComputedStyle(el).fontSize),
+          )) >= 12,
+        );
+        for (const marker of await term.locator('g').all()) {
+          assert.ok(
+            await marker.evaluate((el) => {
+              const dot = el.getBoundingClientRect();
+              const grid = el.ownerSVGElement.getBoundingClientRect();
+              return (
+                dot.width >= 7 &&
+                dot.height >= 7 &&
+                dot.left >= grid.left &&
+                dot.right <= grid.right &&
+                dot.top >= grid.top &&
+                dot.bottom <= grid.bottom
+              );
+            }),
+          );
+        }
         assert.equal(await term.locator('g').count(), 2);
         assert.equal(await smile.locator('circle').count(), 1);
         await panel.getByLabel('观察到期日').selectOption('2026-01-16');
@@ -2851,6 +2873,10 @@ test('PIT option series show exact weekly points and clear the index on an adjus
           .waitFor();
         assert.equal(await smile.locator('circle').count(), 0);
         assert.equal(await smile.locator('path').count(), 1);
+        assert.equal(
+          await table.evaluate((el) => el.scrollWidth),
+          await table.evaluate((el) => el.clientWidth),
+        );
         assert.equal(
           await page.locator('html').evaluate((el) => el.scrollWidth),
           width,
