@@ -1027,12 +1027,56 @@ describe('exact strategy handoff', () => {
     },
   );
 
+  it('shows the native quantity, multiplier and cost in original currency, rechecking units independently of quote changes', async () => {
+    const { begin, notify, ledger, child, reread, complete, calls } = handoff();
+    begin();
+    await waitFor(() => expect(notify).toHaveBeenCalledOnce());
+    const position = child.positions[0];
+    Object.assign(position, {
+      symbol: 'ES-20270319',
+      asset: 'future',
+      quantity: '-1',
+      quantity_unit: 'contract',
+      multiplier: '50',
+      mark_price: '6000.25',
+      mark_amount: '-300012.5',
+      cost_basis: '-300000',
+      currency: 'USD',
+    });
+    reread(structuredClone(ledger));
+    const summary = () => screen.getByText(/账本当前持仓/);
+    expect(summary()).toHaveTextContent(
+      'ES-20270319 期货 -1 手 · 乘数 50 · 成本 -300000 USD',
+    );
+    expect(summary()).not.toHaveTextContent('-300012.5');
+    fireEvent.click(screen.getByLabelText(/显式交接转移/));
+    position.mark_price = '5900.01';
+    position.mark_amount = '-295000.5';
+    reread(structuredClone(ledger));
+    expect(complete()).toBeEnabled();
+    position.quantity_unit = 'share';
+    reread(structuredClone(ledger));
+    expect(summary()).toHaveTextContent('-1 未知');
+    expect(complete()).toBeDisabled();
+    position.quantity_unit = 'contract';
+    reread(structuredClone(ledger));
+    expect(complete()).toBeDisabled();
+    fireEvent.click(screen.getByLabelText(/保留原归属/));
+    position.multiplier = null;
+    reread(structuredClone(ledger));
+    expect(summary()).toHaveTextContent('乘数 未提供');
+    expect(complete()).toBeDisabled();
+    expect(calls).toHaveLength(1);
+  });
+
   it.each([
     'revision',
     'digest',
     'positions',
     'asset',
     'currency',
+    'quantity unit',
+    'multiplier',
     'cost basis',
     'legacy',
     'in-flight',
@@ -1061,6 +1105,12 @@ describe('exact strategy handoff', () => {
           break;
         case 'currency':
           child.positions[0].currency = 'EUR';
+          break;
+        case 'quantity unit':
+          child.positions[0].quantity_unit = 'contract';
+          break;
+        case 'multiplier':
+          child.positions[0].multiplier = '100';
           break;
         case 'cost basis':
           child.positions[0].cost_basis = '18000.01';

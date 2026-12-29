@@ -19,6 +19,7 @@ import type {
   DomainVirtualSubAccount,
 } from '../../domain/subaccountAttribution';
 import { assets } from './AccountUI';
+import { quantityUnit } from './HoldingUnits';
 import { StrategyPicker } from './StrategyPicker';
 import {
   findChild,
@@ -58,12 +59,14 @@ function positions(sub: DomainVirtualSubAccount) {
   // Recheck what will be handed over, independently of fluctuating marks.
   return {
     rows: sub.positions
-      .map(({ symbol, asset, currency, quantity, cost_basis }) => ({
-        symbol,
-        asset,
-        currency,
-        quantity,
-        cost_basis,
+      .map((position) => ({
+        symbol: position.symbol,
+        asset: position.asset,
+        currency: position.currency,
+        quantity: position.quantity,
+        quantity_unit: position.quantity_unit ?? null,
+        multiplier: position.multiplier ?? null,
+        cost_basis: position.cost_basis,
       }))
       .sort(
         (a, b) =>
@@ -327,6 +330,10 @@ function HandoffForm({
                         (assets[row.asset] ?? row.asset) +
                         ' ' +
                         row.quantity +
+                        ' ' +
+                        quantityUnit(row.asset, row.quantity_unit) +
+                        ' · 乘数 ' +
+                        (row.multiplier ?? '未提供') +
                         ' · 成本 ' +
                         row.cost_basis +
                         ' ' +
