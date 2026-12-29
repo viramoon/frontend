@@ -113,13 +113,20 @@ describe('Wave 2 首屏健康态势总览舱、全局呼吸灯带与运维 SSE �
 
     const user = userEvent.setup();
     const view = mount('/alerts', false);
-    expect(await screen.findByRole('heading', { name: '事件' })).toBeVisible();
+    expect(
+      await screen.findByRole('heading', { name: '事件' }, { timeout: 5000 }),
+    ).toBeVisible();
     expect(screen.getByText('系统状态')).toBeVisible();
     expect(screen.getByText('按需核对')).toBeVisible();
-    expect(requested).toEqual(['/api/v1/me/capabilities']);
+    // The route heading can render before the asynchronous permission check.
+    await waitFor(() => expect(requested).toEqual(['/api/v1/me/capabilities']));
 
     await user.click(screen.getByRole('button', { name: '按需核对系统状态' }));
     expect(await screen.findByText('部分服务需检查')).toBeVisible();
+    expect(requested).toEqual([
+      '/api/v1/me/capabilities',
+      '/api/v1/system/status',
+    ]);
     expect(
       screen.getByRole('link', { name: '下钻分钟空洞图' }),
     ).toHaveAttribute('href', '/market/coverage');
