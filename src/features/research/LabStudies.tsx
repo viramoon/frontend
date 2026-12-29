@@ -650,8 +650,10 @@ export function StudyReader({
   catalog,
   load,
   page,
+  pageError,
 }: {
   ledger: Ledger;
+  pageError?: string;
   catalog: LabCatalog;
   load: LoadTrial;
   page: StudyPage;
@@ -714,6 +716,7 @@ export function StudyReader({
             <p>{filter ? '没有匹配的研究' : '尚无已登记的研究。'}</p>
           )}
         </nav>
+        {pageError && <p role="alert">{pageError} 当前仅显示已核对的轮次。</p>}
         {page.hasNext && (
           <button type="button" disabled={page.busy} onClick={page.more}>
             {page.busy ? '正在读取…' : '加载更早的研究轮次'}

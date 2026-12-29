@@ -1616,3 +1616,137 @@ it('does not report a blocked market request as missing or ready', async () => {
   expect(screen.queryByText('已登记待补交易日')).toBeNull();
   expect(screen.queryByText('已发布')).toBeNull();
 });
+
+function splitHistory() {
+  const latest = published();
+  const prior = published();
+  latest.studies[0].rounds.shift();
+  latest.next_cursor = '6'.repeat(64);
+  prior.studies[0].rounds.pop();
+  latest.studies[0].rounds[0].trials = structuredClone(
+    prior.studies[0].rounds[0].trials,
+  );
+  latest.studies[0].rounds[0].trials[1].label = '第二轮对照';
+  return { latest, prior };
+}
+
+it('keeps the selected trial through a failed continuation and merges the earlier round on retry', async () => {
+  const { latest, prior } = splitHistory();
+  const calls: string[] = [];
+  const { writes } = mount({
+    path:
+      studyPath +
+      '&study=trend-study&round=' +
+      latest.studies[0].rounds[0].digest +
+      '&trial=2',
+    data: { ...catalog(), scope: studyScope },
+    studies: (url) => {
+      calls.push(url.search);
+      if (!url.search) return Response.json(latest);
+      return calls.length === 2
+        ? Response.json(
+            { error: { code: 'unavailable', message: 'private' } },
+            { status: 503 },
+          )
+        : Response.json(prior);
+    },
+  });
+  const selected = await screen.findByRole('link', { name: /2. 第二轮对照/ });
+  expect(selected).toHaveAttribute('aria-current', 'page');
+  fireEvent.click(screen.getByText('加载更早的研究轮次'));
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    '当前仅显示已核对的轮次',
+  );
+  expect(screen.queryByText('private')).toBeNull();
+  expect(selected).toBeVisible();
+  fireEvent.click(screen.getByText('加载更早的研究轮次'));
+  expect(await screen.findByText(/回看第 1 轮/)).toBeVisible();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(selected).toHaveAttribute('aria-current', 'page');
+  expect(selected).toBeVisible();
+  expect(calls).toEqual([
+    '',
+    '?cursor=' + latest.next_cursor,
+    '?cursor=' + latest.next_cursor,
+  ]);
+  expect(writes).toHaveLength(0);
+});
+
+it('resolves a digest and trial on the older page without falling back to the newer trial', async () => {
+  const { latest, prior } = splitHistory();
+  mount({
+    path:
+      studyPath +
+      '&study=trend-study&round=' +
+      prior.studies[0].rounds[0].digest +
+      '&trial=2#lab-feedback',
+    data: { ...catalog(), scope: studyScope },
+    studies: (url) => Response.json(url.search ? prior : latest),
+  });
+  expect(await screen.findByText(/请继续加载更早的轮次/)).toBeVisible();
+  expect(screen.queryByText(/第二轮对照/)).toBeNull();
+  fireEvent.click(screen.getByText('加载更早的研究轮次'));
+  expect(
+    await screen.findByRole('link', { name: /2. 对照组合/ }),
+  ).toHaveAttribute('aria-current', 'page');
+  expect(document.getElementById('lab-feedback')).toHaveFocus();
+  expect(screen.getByText(/跟进第 2 轮/)).toBeVisible();
+});
+
+it.each(['parent', 'expired'])(
+  'requires a fresh first page after a conflicting %s continuation',
+  async (mode) => {
+    const { latest, prior } = splitHistory();
+    if (mode === 'parent') prior.studies[0].rounds[0].digest = 'c'.repeat(64);
+    const calls: string[] = [];
+    mount({
+      path: studyPath,
+      data: { ...catalog(), scope: studyScope },
+      studies: (url) => {
+        calls.push(url.search);
+        if (!url.search) return Response.json(latest);
+        return mode === 'parent'
+          ? Response.json(prior)
+          : Response.json(
+              { error: { code: 'conflict', message: 'private' } },
+              { status: 409 },
+            );
+      },
+    });
+    fireEvent.click(await screen.findByText('加载更早的研究轮次'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '当前仅显示已核对的轮次',
+    );
+    expect(screen.queryByText('加载更早的研究轮次')).toBeNull();
+    expect(screen.queryByText(/回看第 1 轮/)).toBeNull();
+    expect(screen.getByRole('link', { name: /2. 第二轮对照/ })).toBeVisible();
+    fireEvent.click(screen.getByText('刷新目录'));
+    expect(await screen.findByText('加载更早的研究轮次')).toBeEnabled();
+    expect(calls).toEqual(['', '?cursor=' + latest.next_cursor, '']);
+  },
+);
+
+it.each([401, 403])(
+  'withdraws every previously loaded round on a %i continuation',
+  async (status) => {
+    const { latest } = splitHistory();
+    mount({
+      path: studyPath,
+      data: { ...catalog(), scope: studyScope },
+      studies: (url) =>
+        url.search
+          ? Response.json(
+              { error: { code: 'forbidden', message: 'private' } },
+              { status },
+            )
+          : Response.json(latest),
+    });
+    expect(
+      await screen.findByRole('link', { name: /2. 第二轮对照/ }),
+    ).toBeVisible();
+    fireEvent.click(screen.getByText('加载更早的研究轮次'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('会话已失效');
+    expect(screen.queryByText(/第二轮对照/)).toBeNull();
+    expect(screen.queryByText('版本目录')).toBeNull();
+  },
+);

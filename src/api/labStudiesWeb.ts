@@ -29,8 +29,10 @@ export type Round = Omit<LabRound, 'trials'> & { trials: Trial[] };
 export type Study = Omit<LabStudy, 'rounds'> & { rounds: Round[] };
 export type Ledger = Omit<LabStudies, 'studies'> & { studies: Study[] };
 
+export class InvalidStudyLedger extends Error {}
+
 function check(v: unknown): asserts v {
-  if (!v) throw new Error('Invalid study ledger');
+  if (!v) throw new InvalidStudyLedger('Invalid study ledger');
 }
 const sha = (s: string) => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s);
 const exact = (s: string) =>
@@ -311,8 +313,17 @@ export function mergeStudies({ pages }: { pages: Ledger[] }): Ledger {
       prior.rounds.push(...s.rounds);
     }
   }
-  for (const s of studies.values())
+  for (const s of studies.values()) {
     s.rounds.sort((a, b) => a.number - b.number);
+    // A page can start in the middle of the history. Verify each parent
+    // when the preceding round becomes available, including across pages.
+    for (let i = 1; i < s.rounds.length; i++) {
+      const previous = s.rounds[i - 1];
+      const current = s.rounds[i];
+      if (current.number === previous.number + 1)
+        check(current.parent === previous.digest);
+    }
+  }
   return {
     ...first,
     studies: Array.from(studies.values()),
@@ -366,7 +377,9 @@ export async function readStudies(signal: AbortSignal, cursor: string | null) {
           sha(r.digest) &&
           sha(r.scope) &&
           utc(r.registered_at) &&
-          (r.parent === null || sha(r.parent)),
+          (r.number === 1
+            ? r.parent === null
+            : r.parent !== null && sha(r.parent)),
       );
       check(
         [

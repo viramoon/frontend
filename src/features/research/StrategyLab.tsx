@@ -42,6 +42,7 @@ import { LabExecution } from './LabExecution';
 import { LabTuning } from './LabTuning';
 import './strategy-lab.css';
 import {
+  InvalidStudyLedger,
   mergeStudies,
   readStudies,
   type Ledger,
@@ -533,11 +534,12 @@ function Workspace({
     compare?: LabRun;
   }>();
   if (params.get('view') === 'research') {
-    if (studyError) return <p role="alert">{studyError}</p>;
+    if (studyError && !ledger) return <p role="alert">{studyError}</p>;
     if (!ledger) return <p role="status">正在核对研究记录与版本…</p>;
     return (
       <StudyReader
         page={page}
+        pageError={studyError}
         ledger={ledger}
         catalog={c}
         load={(s, t, names, back) => {
@@ -840,8 +842,9 @@ export default function StrategyLab() {
     !locked &&
     params.get('view') !== 'execution' &&
     (query.data.scope !== undefined || research);
+  const studyKey = [...queryKey, 'studies', query.data?.scope];
   const studies = useInfiniteQuery({
-    queryKey: [...queryKey, 'studies', query.data?.scope],
+    queryKey: studyKey,
     initialPageParam: null as string | null,
     queryFn: ({ signal, pageParam }) => readStudies(signal, pageParam),
     getNextPageParam: (page) => page.next_cursor,
@@ -852,6 +855,9 @@ export default function StrategyLab() {
     refetchOnWindowFocus: false,
   });
   const deniedStudies = denied(studies.error);
+  const staleCursor = requestStatus(studies.error) === 409;
+  const restartStudies =
+    staleCursor || studies.error instanceof InvalidStudyLedger;
   useEffect(() => {
     if (!deniedStudies) return;
     client.removeQueries({ queryKey });
@@ -876,8 +882,11 @@ export default function StrategyLab() {
         shouldRead &&
         result.isSuccess &&
         result.data.scope === query.data?.scope
-      )
-        await studies.refetch();
+      ) {
+        if (restartStudies)
+          await client.resetQueries({ queryKey: studyKey, exact: true });
+        else await studies.refetch();
+      }
       reset((n) => n + 1);
       showCleared(result.isSuccess);
     } finally {
@@ -1002,9 +1011,13 @@ export default function StrategyLab() {
             c.factors.map((f) => [f.id, f.version, f.gate_only]),
           ])}
           catalog={c}
-          ledger={studies.isError ? undefined : studies.data}
+          ledger={
+            studies.isError && !studies.isFetchNextPageError
+              ? undefined
+              : studies.data
+          }
           page={{
-            hasNext: studies.hasNextPage,
+            hasNext: studies.hasNextPage && !restartStudies,
             busy: studies.isFetching || refreshing,
             more: () => {
               if (!studies.isFetching && !refreshing)
@@ -1013,7 +1026,7 @@ export default function StrategyLab() {
           }}
           studyError={
             studies.isError
-              ? requestStatus(studies.error) === 409
+              ? staleCursor
                 ? '研究记录已更新，请刷新目录后重新核对。'
                 : explain(studies.error)
               : undefined
