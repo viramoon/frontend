@@ -1,3 +1,4 @@
+import { supportsChartProjection } from '../../domain/market/marketData';
 import type {
   Benchmark,
   BenchmarkReading,
@@ -934,7 +935,7 @@ export function createWebMarketAdapter(): MarketDataAdapter & {
       try {
         signal.throwIfAborted();
         const source = projectionTrack(selection);
-        if (source) {
+        if (source && supportsChartProjection(period)) {
           const published = await readProjectedMarketChart(
             source,
             period,

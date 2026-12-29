@@ -37,7 +37,8 @@ import { ChartStudyTools } from './ChartStudyTools';
 import {
   cryptoMarkets,
   hasReading,
-  periods,
+  periods as allPeriods,
+  projectedPeriods,
   watchlistGroups,
   type CryptoMarket,
   type MarketDataAdapter,
@@ -128,6 +129,7 @@ export function MarketTerminal({
   const dialogId = useId();
   const detailsId = useId();
   const web = adapter.web;
+  const periods = web ? projectedPeriods : allPeriods;
   const groupOptions = [...watchlistGroups, ...strategyGroups];
   const named = groupId === 'default' ? undefined : groupId;
   const namedReading = web && named ? web.group?.(named) : undefined;
@@ -141,6 +143,8 @@ export function MarketTerminal({
       (named ? (localPrefs.replayGroups[named] ?? []) : localPrefs.saved));
   const prefs = {
     ...localPrefs,
+    period:
+      web && localPrefs.period === '1w' ? ('1d' as const) : localPrefs.period,
     selected: instrument ?? localPrefs.selected,
     saved: [...(saved ?? [])],
   };

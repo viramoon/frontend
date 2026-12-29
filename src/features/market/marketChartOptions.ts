@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { readBacktestChartMarkers } from '../../api/marketChartMarkers';
 import type { ChartBar } from '../../domain/market/chart';
-import type { ChartStudyRequest } from '../../domain/market/chartStudies';
+import {
+  alignChartStudyPoints,
+  type ChartStudyRequest,
+} from '../../domain/market/chartStudies';
 import type {
   CryptoMarket,
   MarketDataAdapter,
@@ -50,18 +53,26 @@ export function mergeMarketHistories(
   const ordered = [...byTime.values()].sort(
     (left, right) => Date.parse(left.bar.time) - Date.parse(right.bar.time),
   );
+  const bars = ordered.map((item) => item.bar);
+  const provisional = new Set(
+    bars.flatMap((bar, i) => (bar.provisional ? [i] : [])),
+  );
   const indicators = newer.indicators.map((indicator, indIdx) => {
     const olderIndicator = older.indicators[indIdx];
+    const rawPoints = ordered.map((item) => {
+      const series = item.source === 'older' ? olderIndicator : indicator;
+      return (
+        (series.rawPoints ?? series.points)[item.index] ?? {
+          status: 'undefined' as const,
+        }
+      );
+    });
     return {
       ...indicator,
-      points: ordered.map((item) => {
-        const pts =
-          item.source === 'older' ? olderIndicator?.points : indicator.points;
-        return pts?.[item.index] ?? { status: 'undefined' as const };
-      }),
+      rawPoints,
+      points: alignChartStudyPoints(rawPoints, indicator.lines, provisional),
     };
   });
-  const bars = ordered.map((item) => item.bar);
   const coverage = newer.chartCoverage;
   return {
     ...newer,

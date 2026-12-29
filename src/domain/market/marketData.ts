@@ -18,6 +18,14 @@ export const periods = [
 
 export type MarketPeriod = (typeof periods)[number]['id'];
 
+// Finance v1 publishes intraday and single-session daily bars only.
+export function supportsChartProjection(period: MarketPeriod) {
+  return period !== '1w';
+}
+export const projectedPeriods = periods.filter(({ id }) =>
+  supportsChartProjection(id),
+);
+
 export const cryptoMarkets = [
   { id: 'hyperliquid-perp', venue: 'Hyperliquid', product: '永续' },
   { id: 'binance-spot', venue: 'Binance', product: '现货' },

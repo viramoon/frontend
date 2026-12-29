@@ -231,3 +231,120 @@ it('uses the same isolated bearer context for read and write, and rejects a mism
     expect(request.headers.has('X-CSRF-Token')).toBe(false);
   }
 });
+
+it('offers only intraday and daily Finance v1 projection periods, keeping weekly replay', async () => {
+  const { projectedPeriods, periods } = await import(
+    '../domain/market/marketData'
+  );
+  expect(projectedPeriods.map((p) => p.id)).toEqual([
+    '1m',
+    '5m',
+    '15m',
+    '1h',
+    '4h',
+    '1d',
+  ]);
+  expect(periods.some((p) => p.id === '1w')).toBe(true);
+});
+it('walks left past weekend closures until the coverage edge', async () => {
+  const start = '2026-11-13T20:59:00Z';
+  const beforeTime = '2026-11-16T14:30:00Z';
+  const partition = {
+    instrument_id: 'TEST.XNAS',
+    source: 'ibkr',
+    product: 'us_equities_l1',
+  };
+  const track = {
+    partition,
+    window: { policy: { license: 'fixture' } },
+    indexed: { lastAvailable: beforeTime },
+  } as unknown as Track;
+  const requests: URL[] = [];
+  vi.stubGlobal('fetch', async (r: Request) => {
+    const url = new URL(r.url);
+    requests.push(url);
+    const hit = Date.parse(url.searchParams.get('start')!) <= Date.parse(start);
+    return Response.json({
+      series: { ...partition, timeframe: '1m', adjustment: 'raw' },
+      provenance: { license: 'fixture', display: 'authorized_display' },
+      indicators: [],
+      coverage: { first_closed_open_ts: start },
+      rows: hit
+        ? [
+            {
+              bar: {
+                open_ts: start,
+                end_ts: '2026-11-13T21:00:00Z',
+                open: '1',
+                close: '1',
+                high: '1',
+                low: '1',
+                volume: '1',
+              },
+              provisional: false,
+            },
+          ]
+        : [],
+    });
+  });
+  const result = await readProjectedMarketChart(
+    track,
+    '1m',
+    false,
+    new AbortController().signal,
+    { beforeTime },
+  );
+  expect(requests.length).toBeGreaterThan(1);
+  requests
+    .slice(1)
+    .forEach((url, i) =>
+      expect(url.searchParams.get('end')).toBe(
+        requests[i].searchParams.get('start'),
+      ),
+    );
+  expect(result?.bars[0].time).toBe(start);
+  expect(hasEarlierHistory(result!)).toBe(false);
+});
+it('aligns displaced indicators after merging any page boundary and excludes provisional origins', async () => {
+  const { alignChartStudyPoints } = await import(
+    '../domain/market/chartStudies'
+  );
+  const lines = [0, 0, 26, 26, -26].map((displacement) => ({
+    label: 'test',
+    color: 'black',
+    displacement,
+  }));
+  const points = Array.from({ length: 900 }, (_, i) => ({
+    status: 'ready' as const,
+    values: lines.map((_, c) => String(1000 + 10 * i + c)),
+  }));
+  function page(first: number, last: number): MarketHistory {
+    const base = projection('2026-11-16');
+    const rawPoints = points.slice(first, last);
+    const bars = rawPoints.map((_, i) => ({
+      ...base.bars[0],
+      time: new Date(Date.UTC(2026, 10, 16, 0, i + first)).toISOString(),
+      provisional: i + first === 899,
+    }));
+    return {
+      ...base,
+      bars,
+      indicators: [
+        {
+          id: 'ichi',
+          label: 'ichi',
+          pane: 0,
+          lines,
+          rawPoints,
+          points: alignChartStudyPoints(rawPoints, lines, 899 - first),
+        },
+      ],
+    };
+  }
+  for (const edge of [1, 149, 500, 899]) {
+    const merged = mergeMarketHistories(page(0, edge), page(edge, 900));
+    expect(merged.indicators[0].points).toEqual(
+      alignChartStudyPoints(points, lines, 899),
+    );
+  }
+});

@@ -201,8 +201,8 @@ export function countChartStudies(request: ChartStudyRequest): number {
 
 export function alignChartStudyPoints(
   points: readonly IndicatorPoint[],
-  lines: ChartStudy['lines'],
-  provisionalIndex?: number,
+  lines: ChartIndicator['lines'],
+  provisionalIndex?: number | ReadonlySet<number>,
 ): readonly IndicatorPoint[] {
   if (!lines.some(({ displacement }) => displacement)) return points;
 
@@ -210,7 +210,13 @@ export function alignChartStudyPoints(
     const sources = lines.map(({ displacement = 0 }) => {
       const origin = index - displacement;
       // A prior candle must not show a Chikou value from an unfinished candle.
-      if (displacement !== 0 && origin === provisionalIndex) return undefined;
+      if (
+        displacement !== 0 &&
+        (typeof provisionalIndex === 'number'
+          ? origin === provisionalIndex
+          : provisionalIndex?.has(origin))
+      )
+        return undefined;
       return points[origin];
     });
     const values = sources.map((source, column) =>

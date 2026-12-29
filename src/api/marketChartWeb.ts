@@ -128,7 +128,29 @@ export async function readProjectedMarketChart(
       throw new Error('Market chart provenance changed');
 
     const rows = data.rows;
-    if (!rows.length) return;
+    if (!rows.length) {
+      // A window can consist entirely of a closure. Walk left without gaps,
+      // never revisiting a window or walking past the published coverage.
+      const first = Date.parse(data.coverage.first_closed_open_ts ?? '');
+      if (
+        chartOptions?.beforeTime &&
+        first < Date.parse(start) &&
+        Date.parse(start) < Date.parse(end)
+      ) {
+        signal.throwIfAborted();
+        return readProjectedMarketChart(
+          track,
+          period,
+          includeIndicators,
+          signal,
+          {
+            adjustment,
+            beforeTime: start,
+          },
+        );
+      }
+      return;
+    }
     const bars = rows.map(({ bar, provisional }) => ({
       time: bar.open_ts,
       end: bar.end_ts,
@@ -163,17 +185,22 @@ export async function readProjectedMarketChart(
     )
       throw new Error('Unexpected market chart indicators');
 
-    const mapped: ChartIndicator[] = definitions.map((indicator, index) => ({
-      id: indicator.id,
-      label: indicator.label,
-      pane: indicator.pane,
-      lines: indicator.lines,
-      points: alignChartStudyPoints(
-        rows.map((row) => point(row.indicator_values[index], indicator)),
-        indicator.lines,
-        rows.at(-1)?.provisional ? rows.length - 1 : undefined,
-      ),
-    }));
+    const provisional = new Set(
+      rows.flatMap((row, i) => (row.provisional ? [i] : [])),
+    );
+    const mapped: ChartIndicator[] = definitions.map((indicator, index) => {
+      const rawPoints = rows.map((row) =>
+        point(row.indicator_values[index], indicator),
+      );
+      return {
+        id: indicator.id,
+        label: indicator.label,
+        pane: indicator.pane,
+        lines: indicator.lines,
+        rawPoints,
+        points: alignChartStudyPoints(rawPoints, indicator.lines, provisional),
+      };
+    });
     return {
       bars,
       indicators: mapped,
