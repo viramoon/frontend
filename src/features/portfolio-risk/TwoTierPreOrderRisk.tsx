@@ -1,16 +1,12 @@
+import { useSubaccountDetails } from '../../hooks/useSubaccountDetails';
+import { SubaccountDetailErrors } from '../../components/SubaccountDetailErrors';
 import { useStopOrders, useStopTarget } from '../../hooks/useStopOrders';
 import { StopOrderNotices } from '../../components/StopOrderNotices';
-import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import type {
-  EntityAccountDetail,
-  EntityAccountView,
-} from '../../api/generated/types.gen';
-import {
-  readSubaccountEntityDetail,
-  readSubaccountOverview,
-} from '../../api/subaccountsWeb';
+import type { EntityAccountView } from '../../api/generated/types.gen';
+import { readSubaccountOverview } from '../../api/subaccountsWeb';
 import { BoundStrategyRefCapsule } from '../../components/BoundStrategyRefCapsule';
 import { SymbolBadge } from '../../components/SymbolBadge';
 import { DataState } from '../../components/TerminalStates';
@@ -253,21 +249,11 @@ export function TwoTierPreOrderRisk({
   const riskEntity =
     entities.find((e) => e.account_id === focusedRiskEntity) ?? entities[0];
 
-  const detailQueries = useQueries({
-    queries: entities.map((e) => ({
-      queryKey: ['portfolio-risk', 'web', 'subaccounts-detail', e.account_id],
-      queryFn: ({ signal }: { signal: AbortSignal }) =>
-        readSubaccountEntityDetail(e.account_id, signal),
-      staleTime: 0,
-      gcTime: 0,
-      retry: false,
-    })),
-  });
-
-  const detailsByEntity: Record<string, EntityAccountDetail | undefined> =
-    Object.fromEntries(
-      entities.map((e, i) => [e.account_id, detailQueries[i]?.data]),
-    );
+  const { details: detailsByEntity, failures } = useSubaccountDetails(
+    'portfolio-risk',
+    entities.map((e) => e.account_id),
+    overviewQuery.data?.generated_ms,
+  );
 
   // Independent viewing target state for 5-bucket attribution & open/close/block trace
   const [viewTarget, setViewTarget] = useState<ViewingTargetSpec>({
@@ -539,7 +525,10 @@ export function TwoTierPreOrderRisk({
 
       <section className="risk-panel" aria-label="事前风控拦截审计记录">
         <h2>事前风控拦截审计记录</h2>
-        {!riskDetail ? (
+        <SubaccountDetailErrors failures={failures} />
+        {riskEntity && Object.hasOwn(failures, riskEntity.account_id) ? (
+          <p>拦截审计明细暂不可用</p>
+        ) : !riskDetail ? (
           <p className="risk-note">正在读取拦截审计明细…</p>
         ) : riskDetail.risk_block_history.length === 0 ? (
           <p className="risk-note">当前实体账户暂无事前风控拦截记录。</p>

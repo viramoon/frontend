@@ -170,17 +170,55 @@ export function readSubaccountOverview(
   });
 }
 
+// Preserve wire integers until the projection divides nanoseconds by 1_000_000.
+type ExactTimes<T> = T extends object
+  ? {
+      [K in keyof T]: K extends
+        | 'signal_ts_ns'
+        | 'created_ns'
+        | 'updated_ns'
+        | 'at_ns'
+        ? T[K] | string
+        : ExactTimes<T[K]>;
+    }
+  : T;
+export type TimedEntityDetail = ExactTimes<EntityAccountDetail>;
+
 export function readSubaccountEntityDetail(
   accountId: string,
   signal?: AbortSignal,
-): Promise<EntityAccountDetail> {
+): Promise<TimedEntityDetail> {
   return privateRequest(async () => {
     const { data } = await subaccountEntityDetail({
+      parseAs: 'text',
       ...privateOptions,
       signal: signal ? marketReadSignal(signal) : AbortSignal.timeout(15_000),
       path: { account_id: accountId },
     });
-    return data;
+    if (typeof data !== 'string') throw new Error('Expected detail JSON');
+    const detail: TimedEntityDetail = JSON.parse(
+      data,
+      (key, value, context?: { source: string }) => {
+        if (
+          !['signal_ts_ns', 'created_ns', 'updated_ns', 'at_ns'].includes(
+            key,
+          ) ||
+          value == null
+        )
+          return value;
+        const exact =
+          typeof value === 'string'
+            ? value
+            : (context?.source ??
+              (Number.isSafeInteger(value) ? String(value) : ''));
+        if (!/^\d{1,20}$/.test(exact))
+          throw new Error('Invalid nanosecond timestamp');
+        return exact === '0' ? 0 : exact;
+      },
+    );
+    if (detail.entity.account_id !== accountId)
+      throw new Error('Unexpected account detail');
+    return detail;
   });
 }
 

@@ -1,3 +1,4 @@
+import { readSubaccountEntityDetail } from '../api/subaccountsWeb';
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
@@ -1258,4 +1259,116 @@ it('submits zero daily orders and subsecond ages exactly, never reviving superse
         max_signal_age_ns: 500000000,
       },
     });
+});
+
+describe('current account reconciliation', () => {
+  const target = {
+    entityId: 'paper-core',
+    subAccountId: '',
+    strategyVersion: '',
+    symbol: '',
+    fromDate: '',
+    toDate: '',
+  };
+  it('keeps all raw nanosecond fields on the right UTC day', async () => {
+    const wire = JSON.stringify(syntheticSubaccountDetails['paper-core']);
+    for (const [ns, day] of [
+      ['1798243199999999999', '2026-12-25'],
+      ['1798243200000000000', '2026-12-26'],
+    ]) {
+      vi.stubGlobal(
+        'fetch',
+        async () =>
+          new Response(
+            wire.replace(
+              /("(?:signal_ts_ns|updated_ns|created_ns|at_ns)":)\d+/g,
+              (_, k) => k + ns,
+            ),
+            { headers: { 'Content-Type': 'application/json' } },
+          ),
+      );
+      const detail = await readSubaccountEntityDetail('paper-core');
+      expect(detail.entity.sub_accounts[0].latest_signal?.signal_ts_ns).toBe(
+        ns,
+      );
+      const events = projectDetailForViewingTarget(detail, {
+        ...target,
+        fromDate: day,
+        toDate: day,
+      }).annotations;
+      for (const kind of ['risk_block', 'open_order', 'signal_open']) {
+        expect(
+          events.some((e) => e.kind === kind && e.isoTime.startsWith(day)),
+        ).toBe(true);
+      }
+    }
+  });
+  it('distinguishes known zero, paid and missing fees', () => {
+    for (const amount of ['0.00', '1.50', null]) {
+      const detail = structuredClone(syntheticSubaccountDetails['paper-core']);
+      const fill = detail.recent_fills[0];
+      fill.fee_status = amount === null ? 'unknown' : 'known';
+      fill.broker_fee = amount;
+      fill.allocations[0].apportioned_fee = amount ?? '0';
+      const event = projectDetailForViewingTarget(
+        detail,
+        target,
+      ).annotations.find((e) => e.kind === 'fill' && e.symbol === fill.symbol)!;
+      if (amount === null) {
+        expect(event.feeText).toContain('未知');
+        expect(event.pnlText).toContain('手续费未完备');
+      } else
+        expect(event.feeText).toContain(
+          amount === '0.00' ? '0 USD' : '1.5 USD',
+        );
+    }
+  });
+  it.each([
+    '/portfolio?portfolio=subaccounts',
+    '/portfolio/risk?view=preorder',
+  ])(
+    'stops loading on failure and retries a single account on %s',
+    async (route) => {
+      let fail = true;
+      mountRoute(route, {
+        handler: ({ pathname }) => {
+          if (pathname === '/api/v1/accounts/subaccounts')
+            return Response.json({
+              ...syntheticSubaccountOverview,
+              entities: syntheticSubaccountOverview.entities.slice(0, 1),
+            });
+          if (pathname.endsWith('/paper-core') && !fail)
+            return Response.json(syntheticSubaccountDetails['paper-core']);
+          return Response.json({}, { status: 502 });
+        },
+      });
+      const retry = await screen.findByRole('button', {
+        name: '重试读取 paper-core 明细',
+      });
+      expect(
+        screen.queryByText(
+          /正在读取该实体账户对账明细|正在读取拦截审计明细|正在加载所选观察对象/,
+        ),
+      ).toBeNull();
+      fail = false;
+      fireEvent.click(retry);
+      await waitFor(() =>
+        expect(screen.queryByText(/paper-core 明细读取失败/)).toBeNull(),
+      );
+      if (route.includes('subaccounts')) {
+        expect(await screen.findByText('fill-paper-501')).toBeInTheDocument();
+        fail = true;
+        fireEvent.click(
+          screen.getByRole('button', { name: '刷新子账户与风控状态' }),
+        );
+        expect(
+          await screen.findByText(/paper-core 明细读取失败/),
+        ).toBeInTheDocument();
+        expect(screen.queryByText('fill-paper-501')).toBeNull();
+        expect(
+          screen.getByRole('button', { name: '全局停止新增委托' }),
+        ).toBeEnabled();
+      }
+    },
+  );
 });

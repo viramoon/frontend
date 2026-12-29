@@ -406,7 +406,7 @@ export const syntheticSubaccountDetails: Record<string, EntityAccountDetail> = {
         fill_price: '180.00',
         broker_fee: '1.50',
         fee_quantum: '0.01',
-        fee_status: 'complete',
+        fee_status: 'known',
         at_ms: 1_798_282_800_000,
         attribution_source: 'sub_account',
         allocations: [
@@ -428,7 +428,7 @@ export const syntheticSubaccountDetails: Record<string, EntityAccountDetail> = {
         fill_price: '175.00',
         broker_fee: null,
         fee_quantum: null,
-        fee_status: 'missing',
+        fee_status: 'unknown',
         at_ms: 1_798_284_000_000,
         attribution_source: 'external_unassigned',
         allocations: [],

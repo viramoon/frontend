@@ -1,18 +1,15 @@
+import { useSubaccountDetails } from '../../hooks/useSubaccountDetails';
+import { SubaccountDetailErrors } from '../../components/SubaccountDetailErrors';
 import { useStopOrders, useStopTarget } from '../../hooks/useStopOrders';
 import { StopOrderNotices } from '../../components/StopOrderNotices';
 import {
   QueryClientContext,
-  useQueries,
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
 import { useContext, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import type { EntityAccountDetail } from '../../api/generated/types.gen';
-import {
-  readSubaccountEntityDetail,
-  readSubaccountOverview,
-} from '../../api/subaccountsWeb';
+import { readSubaccountOverview } from '../../api/subaccountsWeb';
 import { SymbolBadge } from '../../components/SymbolBadge';
 import {
   ENVIRONMENT_LABELS,
@@ -52,21 +49,11 @@ function AuthorizedTradingExecutionBar() {
   });
 
   const entities = overviewQuery.data?.entities ?? [];
-  const detailQueries = useQueries({
-    queries: entities.map((e) => ({
-      queryKey: ['trading', 'web', 'subaccounts-detail', e.account_id],
-      queryFn: ({ signal }: { signal: AbortSignal }) =>
-        readSubaccountEntityDetail(e.account_id, signal),
-      staleTime: 0,
-      gcTime: 0,
-      retry: false,
-    })),
-  });
-
-  const detailsByEntity: Record<string, EntityAccountDetail | undefined> =
-    Object.fromEntries(
-      entities.map((e, i) => [e.account_id, detailQueries[i]?.data]),
-    );
+  const { details: detailsByEntity, failures } = useSubaccountDetails(
+    'trading',
+    entities.map((e) => e.account_id),
+    overviewQuery.data?.generated_ms,
+  );
 
   const {
     entity: effectiveStopEntity,
@@ -342,6 +329,7 @@ function AuthorizedTradingExecutionBar() {
             </label>
           </div>
 
+          <SubaccountDetailErrors failures={failures} />
           {projected && (
             <>
               <p className="tr-exec-muted tr-exec-mono">

@@ -52,7 +52,7 @@ export type DomainHolding = {
 export type DomainSignal = {
   cycle_id: string;
   symbol: string;
-  signal_ts_ns: number;
+  signal_ts_ns: number | string;
   target_shares: number;
   active_held_shares: number;
   delta_shares: number;
@@ -189,8 +189,8 @@ export type DomainCoordinatedOrder = {
   status: string;
   total_broker_fee: string;
   children: DomainCoordinatedChildLeg[];
-  created_ns: number;
-  updated_ns: number;
+  created_ns: number | string;
+  updated_ns: number | string;
 };
 
 export type DomainOpenReservation = {
@@ -238,7 +238,7 @@ export type DomainRiskBlockEntry = {
   decision: string;
   reason: string;
   tracking_id?: string | null;
-  at_ns: number;
+  at_ns: number | string;
 };
 
 export type DomainEntityDetail = {
@@ -1088,8 +1088,15 @@ export type TimelineAnnotation = {
   chartY: number;
 };
 
-function nsToMs(ns: number): number {
-  return Number(BigInt(Math.max(0, Math.trunc(ns))) / 1_000_000n);
+export function hasKnownFee(fill: DomainApportionedFill): boolean {
+  return (
+    fill.broker_fee != null &&
+    (fill.fee_status === 'complete' || fill.fee_status === 'known')
+  );
+}
+
+function nsToMs(ns: number | string): number {
+  return Number(BigInt(ns) / 1_000_000n);
 }
 
 function inDateRange(atMs: number, fromDate: string, toDate: string): boolean {
@@ -1362,17 +1369,14 @@ export function projectDetailForViewingTarget(
     const strat = firstSub?.strategy_version_ref ?? null;
     if (target.strategyVersion && strat !== target.strategyVersion) continue;
 
-    const feeKnown =
-      fill.fee_status === 'complete' || fill.fee_status === 'known';
+    const feeKnown = hasKnownFee(fill);
     const apportionedSum = matchingAllocs.length
       ? sumExactDecimals(matchingAllocs.map((a) => a.apportioned_fee))
       : fill.broker_fee;
     const feeText =
       feeKnown && apportionedSum != null
         ? `${apportionedSum} ${currency}`
-        : fill.broker_fee != null && fill.fee_status !== 'missing'
-          ? `${apportionedSum ?? fill.broker_fee} ${currency}`
-          : '未知（缺佣金回报）';
+        : '未知（缺佣金回报）';
 
     // Exact slippage against latest signal reference price if same symbol
     const refPrice =
@@ -1393,7 +1397,7 @@ export function projectDetailForViewingTarget(
     const posMatch = firstSub?.positions.find((p) => p.symbol === fill.symbol);
     const pnlText = isExternal
       ? '外部未归属手工成交（隔离不混入策略归因）'
-      : !feeKnown && fill.fee_status === 'missing'
+      : !feeKnown
         ? '未知（手续费未完备）'
         : posMatch?.unrealized_pnl != null
           ? `子账户已实现 ${firstSub?.realized_pnl ?? '0'} ${currency} · 当前标的浮盈亏 ${posMatch.unrealized_pnl} ${currency}`

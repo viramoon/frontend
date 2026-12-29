@@ -1,8 +1,6 @@
+import type { TimedEntityDetail as EntityAccountDetail } from '../../api/subaccountsWeb';
 import { useState } from 'react';
-import type {
-  EntityAccountDetail,
-  EntityAccountView,
-} from '../../api/generated/types.gen';
+import type { EntityAccountView } from '../../api/generated/types.gen';
 import {
   ENVIRONMENT_LABELS,
   EXTERNAL_UNASSIGNED_KEY,
@@ -347,10 +345,12 @@ function TimelineChartAndTrace({
 export function SubaccountAttributionPanel({
   entities,
   detailsByEntity,
+  failedDetails = {},
   onEnsureEntityDetail,
   executionTargetBadge,
 }: {
   entities: readonly EntityAccountView[];
+  failedDetails?: Record<string, () => void>;
   detailsByEntity: Readonly<Record<string, EntityAccountDetail | undefined>>;
   onEnsureEntityDetail?: (entityId: string) => void;
   executionTargetBadge?: string;
@@ -671,7 +671,9 @@ export function SubaccountAttributionPanel({
         </div>
       )}
 
-      {!primaryProjected ? (
+      {Object.hasOwn(failedDetails, resolvedPrimaryEntityId) ? (
+        <p>当前观察对象归因明细暂不可用</p>
+      ) : !primaryProjected ? (
         <p className="ac-note" role="status">
           正在加载所选观察对象的五桶归因与追溯明细…
         </p>
@@ -690,7 +692,11 @@ export function SubaccountAttributionPanel({
                 />
               ) : (
                 <div className="ac-panel">
-                  <p className="ac-note">正在读取对比观察对象明细…</p>
+                  <p className="ac-note">
+                    {Object.hasOwn(failedDetails, resolvedCompareEntityId)
+                      ? '对比观察对象明细暂不可用'
+                      : '正在读取对比观察对象明细…'}
+                  </p>
                 </div>
               ))}
           </div>

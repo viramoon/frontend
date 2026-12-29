@@ -1,11 +1,12 @@
-import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSubaccountDetails } from '../../hooks/useSubaccountDetails';
+import { SubaccountDetailErrors } from '../../components/SubaccountDetailErrors';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { readChannelPermit } from '../../api/channelPermit';
 import { privateOptions } from '../../api/adminWeb';
 import { strategyVersions } from '../../api/generated/sdk.gen';
 import type {
-  EntityAccountDetail,
   EntityAccountView,
   StrategySwitchView,
   SubAccountBindingResponse,
@@ -14,6 +15,7 @@ import {
   createSubaccountIdempotencyKey,
   normalizeSubaccountError,
   readSubaccountEntityDetail,
+  type TimedEntityDetail as EntityAccountDetail,
   readSubaccountOverview,
   submitSubaccountAllocation,
   submitSubaccountBinding,
@@ -30,6 +32,7 @@ import {
   ENVIRONMENT_LABELS,
   aggregateEntityCohorts,
   computeRiskMeters,
+  hasKnownFee,
   evaluateParentChildDominance,
   parseAgeNs,
   parseRiskInteger,
@@ -451,11 +454,13 @@ function EntityCard({
 }
 
 function OrderReconciliationTabs({
+  failedDetails,
   entities,
   detailsByEntity,
   replay = false,
 }: {
   entities: readonly EntityAccountView[];
+  failedDetails: Record<string, () => void>;
   detailsByEntity: Readonly<Record<string, EntityAccountDetail | undefined>>;
   replay?: boolean;
 }) {
@@ -506,7 +511,9 @@ function OrderReconciliationTabs({
                   {ent.currency}
                 </span>
               </div>
-              {!detail ? (
+              {Object.hasOwn(failedDetails, ent.account_id) ? (
+                <p>对账明细暂不可用</p>
+              ) : !detail ? (
                 <p className="ac-muted">正在读取该实体账户对账明细…</p>
               ) : (
                 <div className="ac-strip">
@@ -553,7 +560,7 @@ function OrderReconciliationTabs({
                               replay={replay}
                             />{' '}
                             @ {f.fill_price} · 佣金{' '}
-                            {f.fee_status === 'complete' && f.broker_fee != null
+                            {hasKnownFee(f)
                               ? `${f.broker_fee} ${ent.currency}`
                               : '未知（缺佣金回报）'}{' '}
                             · 归属{' '}
@@ -561,7 +568,7 @@ function OrderReconciliationTabs({
                               ? f.allocations
                                   .map(
                                     (a) =>
-                                      `${a.sub_account_id}(${a.filled_shares}股, 费${a.apportioned_fee})`,
+                                      `${a.sub_account_id}(${a.filled_shares}股, 费${hasKnownFee(f) ? a.apportioned_fee : '未知'})`,
                                   )
                                   .join(', ')
                               : f.attribution_source}
@@ -614,35 +621,12 @@ export function SubaccountControlCenter({
   const overview = replay ? syntheticSubaccountOverview : overviewQuery.data;
   const entities = overview?.entities ?? [];
 
-  const [requestedDetailIds, setRequestedDetailIds] = useState<string[]>([]);
-  const detailIds = Array.from(
-    new Set([
-      ...entities.map((e) => e.account_id),
-      ...requestedDetailIds.filter((id) =>
-        entities.some((e) => e.account_id === id),
-      ),
-    ]),
+  const { details, failures } = useSubaccountDetails(
+    'portfolio',
+    replay ? [] : entities.map((e) => e.account_id),
+    overview?.generated_ms,
   );
-
-  const detailQueries = useQueries({
-    queries: replay
-      ? []
-      : detailIds.map((id) => ({
-          queryKey: ['portfolio', 'web', 'subaccounts-detail', id],
-          queryFn: ({ signal }: { signal: AbortSignal }) =>
-            readSubaccountEntityDetail(id, signal),
-          staleTime: 0,
-          gcTime: 0,
-          retry: false,
-        })),
-  });
-
-  const detailsByEntity: Record<string, EntityAccountDetail | undefined> =
-    replay
-      ? syntheticSubaccountDetails
-      : Object.fromEntries(
-          detailIds.map((id, idx) => [id, detailQueries[idx]?.data]),
-        );
+  const detailsByEntity = replay ? syntheticSubaccountDetails : details;
 
   // Admin execution target state (strictly decoupled from ViewingTargetSpec!)
   const [selectedAdminEntity, setSelectedAdminEntity] = useState(
@@ -1205,7 +1189,9 @@ export function SubaccountControlCenter({
             ))}
           </div>
 
+          <SubaccountDetailErrors failures={failures} />
           <OrderReconciliationTabs
+            failedDetails={failures}
             entities={entities}
             detailsByEntity={detailsByEntity}
             replay={replay}
@@ -2461,11 +2447,7 @@ export function SubaccountControlCenter({
           <SubaccountAttributionPanel
             entities={entities}
             detailsByEntity={detailsByEntity}
-            onEnsureEntityDetail={(id) => {
-              if (!requestedDetailIds.includes(id)) {
-                setRequestedDetailIds([...requestedDetailIds, id]);
-              }
-            }}
+            failedDetails={failures}
             executionTargetBadge={`当前执行管理目标：${adminEntityId}${adminSubId ? ` / ${adminSubId}` : ''}`}
           />
 
