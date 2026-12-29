@@ -307,3 +307,55 @@ button.lineage-topo-node:focus-visible,
     padding-block: 0.1rem;
   }
 }
+
+.series-panel {
+  margin: 1rem 0;
+  padding: 0.8rem;
+  border-block: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.series-panel summary,
+.series-panel select {
+  cursor: pointer;
+}
+.series-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: 0.8rem;
+  margin-block: 0.65rem;
+}
+.series-legend {
+  display: flex;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+}
+.series-plot,
+.series-panel details,
+.series-grid p {
+  min-width: 0;
+  font-size: 0.82rem;
+}
+.series-plot svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.series-plot text {
+  font:
+    10px ui-monospace,
+    monospace;
+  fill: currentColor;
+}
+.series-plot i,
+.series-plot circle {
+  color: var(--accent-cyan, #8ad4e6);
+  fill: currentColor;
+  font-style: normal;
+}
+.series-plot b,
+.series-plot path {
+  color: var(--accent, #d6b56e);
+  fill: currentColor;
+}

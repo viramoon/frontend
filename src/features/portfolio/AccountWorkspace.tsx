@@ -1,3 +1,4 @@
+import { quantityUnit, quoteValue, amountBasis } from './HoldingUnits';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -103,6 +104,14 @@ function Holdings({
           ))}
         </div>
       )}
+      {a.positions.some((p) =>
+        ['future', 'option', 'fop'].includes(p.asset),
+      ) && (
+        <p className="ac-muted">
+          数量按持仓侧与来源原值显示。报价金额为数量 × 估价 ×
+          乘数，只在线性报价适用时表示名义。期权只算权利金，未推算标的名义。账户保证金见余额，不按单腿拆分。
+        </p>
+      )}
       {a.positions.length ? (
         <div
           className="ac-scroll"
@@ -123,7 +132,9 @@ function Holdings({
                   '计价币种',
                   '成本',
                   '估价',
-                  '市值',
+                  '原币报价金额',
+                  '来源市值',
+                  '逐仓保证金',
                   '权重',
                   '未实现',
                   ...(showGreeks
@@ -158,10 +169,18 @@ function Holdings({
                   <td>{assets[p.asset] ?? p.asset}</td>
                   <td>{labels[p.bucket] ?? p.bucket}</td>
                   <td>
-                    <Amount value={p.quantity} exact />
+                    <Amount
+                      value={p.quantity}
+                      unit={quantityUnit(p.asset)}
+                      exact
+                    />
                   </td>
                   <td>
-                    <Amount value={p.expected} exact />
+                    <Amount
+                      value={p.expected}
+                      unit={quantityUnit(p.asset)}
+                      exact
+                    />
                   </td>
                   <td>{p.multiplier}</td>
                   <td>{p.currency}</td>
@@ -172,7 +191,14 @@ function Holdings({
                     <Amount value={p.mark} exact />
                   </td>
                   <td>
+                    <Amount value={quoteValue(p)} exact />{' '}
+                    <small>{amountBasis(p.asset)}</small>
+                  </td>
+                  <td>
                     <Amount value={p.value} exact />
+                  </td>
+                  <td title="来源只提供账户合计，组合保证金无法逐腿分摊">
+                    未提供
                   </td>
                   <td>
                     <Amount value={p.weight_pct} unit="%" />

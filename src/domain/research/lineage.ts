@@ -296,7 +296,24 @@ export type LibrarySummaryView = {
   }[];
 };
 
+export type SurfacePoint = {
+  listingRoot: string;
+  contractId: string;
+  expiry: string;
+  strike: string;
+  right: string;
+  iv: string;
+};
+
 export type OptionOverlayView = {
+  listingRoot: string;
+  underlyingId: string | null;
+  assetClass: string | null;
+  referenceSource: string | null;
+  referenceAvailableNs: number | null;
+  missingReason: string | null;
+  terms: readonly SurfacePoint[];
+  smile: readonly SurfacePoint[];
   symbol: string;
   sessionDate: string;
   barMinute: number;
@@ -315,8 +332,12 @@ export type OptionOverlayView = {
     totalVolume: string;
     callVolume: string;
     putVolume: string;
-    callPremium: string;
-    putPremium: string;
+    callPremium: string | null;
+    putPremium: string | null;
+    knownPremium: string | null;
+    priced: string | null;
+    unpriced: string | null;
+    amountReason: string | null;
     netSignedVolume: string;
     putCallVolumeRatio: string | null;
     totalVisibleOi: string;
@@ -335,6 +356,12 @@ export type OptionOverlayView = {
     putCallIvSkew: string | null;
   };
   chain: readonly {
+    listingRoot: string;
+    contractId: string | null;
+    specVersion: string | null;
+    unpriced: string | null;
+    knownPremium: string | null;
+    amountReason: string | null;
     expiry: string;
     strike: string;
     right: string;

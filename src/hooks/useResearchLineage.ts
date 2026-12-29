@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { seriesIdentity } from '../domain/market/reference';
 import { requestStatus } from '../api/adminWeb';
 import type { ResearchLogicalCategory } from '../api/generated/types.gen';
 import {
@@ -119,11 +120,17 @@ export function useResearchLineage({
     retry: false,
   });
 
+  const series =
+    overlayRequest && marketEntitled && open
+      ? seriesIdentity(overlayRequest.symbol)
+      : undefined;
   const overlayQuery = useQuery({
     queryKey: [
       'options-web',
       'pit-overlay',
-      overlayRequest?.symbol,
+      series?.listing_root,
+      series?.underlying_id,
+      series?.asset_class,
       overlayRequest?.sessionDate,
       overlayRequest?.minute,
       overlayRequest?.expiry,
@@ -138,7 +145,7 @@ export function useResearchLineage({
         },
         signal,
       ),
-    enabled: open && marketEntitled && overlayRequest !== null,
+    enabled: !!series,
     gcTime: 0,
     retry: false,
   });
@@ -209,8 +216,10 @@ export function useResearchLineage({
       isPending: overlayQuery.isFetching,
       isError: overlayQuery.isError,
       denied: overlayStatus === 401 || overlayStatus === 403,
-      data: overlayQuery.isSuccess ? overlayQuery.data : undefined,
-      retry: () => void overlayQuery.refetch(),
+      data: series && overlayQuery.isSuccess ? overlayQuery.data : undefined,
+      retry: () => {
+        if (series) void overlayQuery.refetch();
+      },
     },
   };
 }

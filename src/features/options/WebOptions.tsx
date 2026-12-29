@@ -1,10 +1,9 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { SymbolBadge } from '../../components/SymbolBadge';
-import {
-  resolveCanonicalInstrument,
-  extractTickerRoot,
-} from '../../domain/market/watchlist';
+import { associatedCash } from '../../domain/market/optionSeries';
+import { seriesIdentity } from '../../domain/market/reference';
+import { extractTickerRoot } from '../../domain/market/watchlist';
 import { InterestLink } from './InterestLink';
 import { Chain, type SelectedOptionContract } from './web/Chain';
 import { Exposure } from './web/Exposure';
@@ -32,23 +31,30 @@ export function WebOptions({
   const [flowFormKey, setFlowFormKey] = useState(0);
 
   const selectedSymbol = selectedMeta?.symbol.trim().toUpperCase();
-  const resolved = selectedSymbol
-    ? resolveCanonicalInstrument(selectedSymbol)
-    : undefined;
+  const series = selectedSymbol ? seriesIdentity(selectedSymbol) : undefined;
   const associatedInstrument = selectedSymbol
-    ? instrument && extractTickerRoot(instrument) === selectedSymbol
-      ? instrument
-      : resolved !== selectedSymbol
-        ? resolved
-        : undefined
-    : contractId === initialContractId
+    ? associatedCash(selectedSymbol, instrument)
+    : contractId === initialContractId &&
+        instrument &&
+        seriesIdentity(extractTickerRoot(instrument))?.asset_class !== 'unknown'
       ? instrument
       : undefined;
+  const selectionKey = JSON.stringify([
+    contractId,
+    selectedSymbol,
+    selectedMeta?.underlyingConId,
+    associatedInstrument,
+  ]);
 
   function selectContract(conId: number, meta?: SelectedOptionContract) {
     const next = String(conId);
     setSelectedMeta(meta);
-    if (next === contractId) return;
+    if (
+      next === contractId &&
+      selectedMeta?.symbol === meta?.symbol &&
+      selectedMeta?.underlyingConId === meta?.underlyingConId
+    )
+      return;
     setContractId(next);
     // A chain selection starts a fresh flow form for the new contract.
     setFlowFormKey((key) => key + 1);
@@ -57,7 +63,20 @@ export function WebOptions({
   return (
     <section className="options-terminal">
       {!embedded && <h1>{page === 'flow' ? '期权流水' : '期权敞口'}</h1>}
-      {page === 'flow' && <InterestLink instrument={associatedInstrument} />}
+      {page === 'flow' && (!selectedMeta || associatedInstrument) && (
+        <InterestLink instrument={associatedInstrument} />
+      )}
+      {selectedMeta && !associatedInstrument && (
+        <p className="option-note" role="status">
+          {selectedSymbol} ·{' '}
+          {series &&
+          series.asset_class !== 'unknown' &&
+          series.listing_root !== series.underlying_id
+            ? '底层代码 ' + series.underlying_id + '，场所未知'
+            : '关联标的未知'}
+          。未沿用上一个合约的图表。
+        </p>
+      )}
       {associatedInstrument && (
         <p className="option-note">
           关联标的 <SymbolBadge instrument={associatedInstrument} />
@@ -113,7 +132,7 @@ export function WebOptions({
           {!embedded && (
             <>
               <OptionsFlowSummaryPanel
-                key={JSON.stringify([contractId, associatedInstrument])}
+                key={selectionKey}
                 defaultInstrument={
                   associatedInstrument ?? (contractId ? '' : 'SPY.ARCA')
                 }
@@ -125,8 +144,20 @@ export function WebOptions({
         </>
       ) : (
         <>
-          <Exposure initialInstrument={instrument} />
-          <VenueDepth initialInstrument={instrument} />
+          {((!selectedMeta && !contractId && !instrument) ||
+            associatedInstrument) && (
+            <>
+              <Exposure
+                key={'exposure' + selectionKey}
+                initialInstrument={associatedInstrument}
+                contractScope={selectedMeta ? selectionKey : undefined}
+              />
+              <VenueDepth
+                key={'depth' + selectionKey}
+                initialInstrument={associatedInstrument}
+              />
+            </>
+          )}
           {!embedded && <OptionsHistoryBatchPanel />}
         </>
       )}

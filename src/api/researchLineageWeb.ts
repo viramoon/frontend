@@ -22,6 +22,8 @@ import type {
   ResearchCapacityView,
 } from '../domain/research/lineage';
 
+import { seriesIdentity } from '../domain/market/reference';
+import { assertOverlay } from './seriesOverlay';
 import { lineageDigest } from '../domain/research/lineage';
 
 function readSignal(signal?: AbortSignal) {
@@ -366,13 +368,44 @@ export async function readRadarOptionOverlay(
   ) {
     throw new Error('Invalid option overlay minute');
   }
+  const series = seriesIdentity(query.symbol);
+  if (!series) throw new Error('Invalid series');
   const { data } = await marketRadarOptionOverlay({
     ...privateOptions,
-    query: { max_contracts: 25, ...query },
+    query: { max_contracts: 25, ...query, ...series },
     signal: marketReadSignal(signal ?? AbortSignal.timeout(15_000)),
   });
+  const current = assertOverlay(data, series, query);
   return {
     symbol: data.symbol,
+    listingRoot: series.listing_root,
+    underlyingId: current ? (data.underlying_id ?? null) : null,
+    assetClass: current ? (data.asset_class ?? null) : null,
+    referenceSource: current ? (data.reference_source ?? null) : null,
+    referenceAvailableNs: current
+      ? (data.reference_available_ns ?? null)
+      : null,
+    missingReason: current ? (data.missing_reason ?? null) : 'legacy_archive',
+    terms: current
+      ? (data.term_structure ?? []).map((v) => ({
+          listingRoot: v.listing_root!,
+          contractId: v.contract_id!,
+          right: v.contract_id!.slice(-1),
+          expiry: v.expiry,
+          strike: v.atm_strike,
+          iv: v.atm_iv,
+        }))
+      : [],
+    smile: current
+      ? (data.smile_points ?? []).map((v) => ({
+          listingRoot: v.listing_root!,
+          contractId: v.contract_id!,
+          right: v.right,
+          expiry: v.expiry,
+          strike: v.strike,
+          iv: v.iv,
+        }))
+      : [],
     sessionDate: data.session_date,
     barMinute: data.bar_minute,
     barOpenNs: data.bar_open_ns,
@@ -392,8 +425,14 @@ export async function readRadarOptionOverlay(
       totalVolume: data.activity_summary.total_volume,
       callVolume: data.activity_summary.call_volume,
       putVolume: data.activity_summary.put_volume,
-      callPremium: data.activity_summary.call_premium,
-      putPremium: data.activity_summary.put_premium,
+      callPremium: current
+        ? (data.activity_summary.call_premium ?? null)
+        : null,
+      putPremium: current ? (data.activity_summary.put_premium ?? null) : null,
+      priced: data.activity_summary.priced_contracts ?? null,
+      unpriced: data.activity_summary.unpriced_contracts ?? null,
+      knownPremium: data.activity_summary.known_premium ?? null,
+      amountReason: data.activity_summary.amount_reason ?? null,
       netSignedVolume: data.activity_summary.net_signed_volume,
       putCallVolumeRatio: data.activity_summary.put_call_volume_ratio ?? null,
       totalVisibleOi: data.activity_summary.total_visible_oi,
@@ -405,13 +444,22 @@ export async function readRadarOptionOverlay(
       excludedFutureOi: data.activity_summary.excluded_future_oi,
     },
     skewSummary: {
-      referenceSpot: data.skew_summary.reference_spot ?? null,
+      referenceSpot:
+        current && data.underlying_bar
+          ? (data.skew_summary.reference_spot ?? null)
+          : null,
       atmIv: data.skew_summary.atm_iv ?? null,
       put25dProxyIv: data.skew_summary.put_25d_proxy_iv ?? null,
       call25dProxyIv: data.skew_summary.call_25d_proxy_iv ?? null,
       putCallIvSkew: data.skew_summary.put_call_iv_skew ?? null,
     },
     chain: data.chain.map((row) => ({
+      listingRoot: series.listing_root,
+      contractId: row.contract_id ?? null,
+      specVersion: row.spec_version ?? null,
+      unpriced: row.unpriced_contracts ?? null,
+      knownPremium: row.known_premium ?? null,
+      amountReason: row.amount_reason ?? null,
       expiry: row.expiry,
       strike: row.strike,
       right: row.right,

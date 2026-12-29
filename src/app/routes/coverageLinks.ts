@@ -1,16 +1,7 @@
 import { routeRegistry, terminalHref } from './registry';
 
-export function cashSymbol(root: string) {
-  const aliases: Record<string, string> = {
-    SPXW: 'SPX',
-    SPXPM: 'SPX',
-    SPXQ: 'SPX',
-    NDXP: 'NDX',
-    VIXW: 'VIX',
-    RUTW: 'RUT',
-  };
-  return aliases[root] ?? root;
-}
+import { listingUnderlying as cashSymbol } from '../../domain/market/reference';
+export { cashSymbol };
 export function coverageLink(
   search: string,
   replay: boolean,
