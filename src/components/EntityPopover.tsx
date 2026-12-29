@@ -296,6 +296,7 @@ export function ObjectRefCapsule({
 
 export function StrategyRefCapsule({
   strategyRef,
+  paper,
   digest,
   label,
   replay = false,
@@ -303,6 +304,7 @@ export function StrategyRefCapsule({
   subAccountId,
 }: {
   strategyRef: string;
+  paper?: boolean;
   digest?: string | null;
   label?: string;
   replay?: boolean;
@@ -313,12 +315,14 @@ export function StrategyRefCapsule({
   if (!parsed) {
     return <code>{label ?? strategyRef}</code>;
   }
+  const isPaper = paper ?? parsed.isPaper;
   const primaryTo = strategyRefVerificationHref(strategyRef, {
+    forcePaper: isPaper,
     digest,
     replay,
   });
   const objRef: ObjectRefView = {
-    kind: parsed.isPaper ? 'paper_strategy' : 'strategy_template',
+    kind: isPaper ? 'paper_strategy' : 'strategy_template',
     id: parsed.id,
     version: parsed.version,
     digest: parsed.digest,
@@ -362,6 +366,7 @@ export function StrategyRefCapsule({
       label: '去子账户准备绑定 ↗',
       to: subaccountPrepareBindHref({
         strategyId: parsed.id,
+        paper: isPaper,
         version: parsed.version,
         digest: parsed.digest,
         accountId,

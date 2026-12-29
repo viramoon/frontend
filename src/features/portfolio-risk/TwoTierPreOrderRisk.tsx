@@ -11,7 +11,7 @@ import {
   readSubaccountEntityDetail,
   readSubaccountOverview,
 } from '../../api/subaccountsWeb';
-import { StrategyRefCapsule } from '../../components/EntityPopover';
+import { BoundStrategyRefCapsule } from '../../components/BoundStrategyRefCapsule';
 import { SymbolBadge } from '../../components/SymbolBadge';
 import { DataState } from '../../components/TerminalStates';
 import { OperationError } from '../../domain/operations';
@@ -490,7 +490,8 @@ export function TwoTierPreOrderRisk({
                         <h4>
                           子级虚拟子账户：{sub.sub_account_id} · 策略{' '}
                           {sub.strategy_version_ref ? (
-                            <StrategyRefCapsule
+                            <BoundStrategyRefCapsule
+                              digest={sub.strategy_digest}
                               strategyRef={sub.strategy_version_ref}
                               accountId={riskEntity.account_id}
                               subAccountId={sub.sub_account_id}

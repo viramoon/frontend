@@ -3,10 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { readChannelPermit } from '../../api/channelPermit';
 import { privateOptions } from '../../api/adminWeb';
-import {
-  paperStrategyVersions,
-  strategyVersions,
-} from '../../api/generated/sdk.gen';
+import { strategyVersions } from '../../api/generated/sdk.gen';
 import type {
   EntityAccountDetail,
   EntityAccountView,
@@ -25,7 +22,7 @@ import {
   type SubaccountControlError,
 } from '../../api/subaccountsWeb';
 import { CausalLineageBar } from '../../components/CausalLineageBar';
-import { StrategyRefCapsule } from '../../components/EntityPopover';
+import { BoundStrategyRefCapsule } from '../../components/BoundStrategyRefCapsule';
 import { SymbolBadge } from '../../components/SymbolBadge';
 import { DataState } from '../../components/TerminalStates';
 import { OperationError } from '../../domain/operations';
@@ -41,6 +38,7 @@ import {
   previewAllocationDraft,
   summarizeEntityCapitalTree,
 } from '../../domain/subaccountAttribution';
+import { usePaperBindings } from '../../hooks/usePaperBindings';
 import { useAdminSession } from '../../hooks/useAdminProduct';
 import { Amount, Indicator, Stamp } from './AccountUI';
 import { PortfolioStopBar } from './PortfolioStopBar';
@@ -81,10 +79,10 @@ const SYNTHETIC_BINDABLE_STRATEGIES: readonly BindableStrategyOption[] = [
     title: '波动收敛突破 v3',
   },
   {
-    key: 'paper:orb_intraday@v1.0.0',
+    key: 'paper:orb_intraday@1.0.0',
     kindLabel: 'Paper 分钟',
-    strategyId: 'paper:orb_intraday',
-    version: 'v1.0.0',
+    strategyId: 'orb_intraday',
+    version: '1.0.0',
     digest: 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee',
     title: 'Paper 分钟开盘突破',
   },
@@ -365,7 +363,8 @@ function EntityCard({
                   <td>
                     {sub.strategy_version_ref ? (
                       <>
-                        <StrategyRefCapsule
+                        <BoundStrategyRefCapsule
+                          digest={sub.strategy_digest}
                           strategyRef={sub.strategy_version_ref}
                           replay={replay}
                           accountId={entity.account_id}
@@ -683,20 +682,7 @@ export function SubaccountControlCenter({
     retry: false,
   });
 
-  const paperStrategiesQuery = useQuery({
-    queryKey: ['portfolio', 'web', 'bindable-paper-strategies'],
-    queryFn: async ({ signal }) => {
-      const { data } = await paperStrategyVersions({
-        ...privateOptions,
-        signal,
-      });
-      return data.items;
-    },
-    enabled: canQueryStrategyCatalogs,
-    staleTime: 30_000,
-    gcTime: 0,
-    retry: false,
-  });
+  const paperStrategiesQuery = usePaperBindings(canQueryStrategyCatalogs);
 
   const bindableStrategies: readonly BindableStrategyOption[] = replay
     ? SYNTHETIC_BINDABLE_STRATEGIES
@@ -712,8 +698,8 @@ export function SubaccountControlCenter({
         ...(paperStrategiesQuery.data ?? []).map((item) => ({
           key: `paper:${item.id}@${item.version}`,
           kindLabel: 'Paper 分钟',
-          strategyId: `paper:${item.id}`,
-          version: `v${item.version}`,
+          strategyId: item.id,
+          version: item.version,
           digest: item.content_sha256,
           title: item.title || item.id,
         })),
