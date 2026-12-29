@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient, useIsFetching } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { statusOptions } from '../../api';
@@ -201,6 +201,13 @@ export function FirstScreenHealthDeck({
   onToggleCollapsed: () => void;
 }) {
   const [search] = useSearchParams();
+  const queryClient = useQueryClient();
+  const activeCards = {
+    type: 'active' as const,
+    predicate: (query: { meta?: Record<string, unknown> }) =>
+      query.meta?.healthDeck === true,
+  };
+  const cardsRefreshing = useIsFetching(activeCards) > 0;
   const system = useQuery({
     ...statusOptions(),
     enabled: !collapsed,
@@ -274,10 +281,13 @@ export function FirstScreenHealthDeck({
             <button
               type="button"
               className="deck-refresh-btn"
-              disabled={system.isFetching}
-              onClick={() => void system.refetch()}
+              disabled={system.isFetching || cardsRefreshing}
+              onClick={() => {
+                void system.refetch();
+                if (isAdmin) void queryClient.refetchQueries(activeCards);
+              }}
             >
-              {system.isFetching ? '刷新中' : '刷新态势'}
+              {system.isFetching || cardsRefreshing ? '刷新中' : '刷新态势'}
             </button>
           )}
           <button

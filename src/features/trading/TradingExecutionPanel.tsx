@@ -1,3 +1,5 @@
+import { useStopOrders, useStopTarget } from '../../hooks/useStopOrders';
+import { StopOrderNotices } from '../../components/StopOrderNotices';
 import {
   QueryClientContext,
   useQueries,
@@ -6,18 +8,10 @@ import {
 } from '@tanstack/react-query';
 import { useContext, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import type {
-  EntityAccountDetail,
-  GatewayStopNewOrdersRequest,
-  StopNewOrdersResponse,
-} from '../../api/generated/types.gen';
+import type { EntityAccountDetail } from '../../api/generated/types.gen';
 import {
-  createSubaccountIdempotencyKey,
-  normalizeSubaccountError,
   readSubaccountEntityDetail,
   readSubaccountOverview,
-  submitStopNewOrders,
-  type SubaccountControlError,
 } from '../../api/subaccountsWeb';
 import { SymbolBadge } from '../../components/SymbolBadge';
 import {
@@ -74,22 +68,21 @@ function AuthorizedTradingExecutionBar() {
       entities.map((e, i) => [e.account_id, detailQueries[i]?.data]),
     );
 
-  // Stop-new-orders target state
-  const [stopEntity, setStopEntity] = useState('');
-  const [stopSub, setStopSub] = useState('');
-  const [busyStop, setBusyStop] = useState<string | null>(null);
-  const [stopReceipt, setStopReceipt] = useState<StopNewOrdersResponse | null>(
-    null,
-  );
-  const [stopError, setStopError] = useState<SubaccountControlError | null>(
-    null,
-  );
-  const [pending504, setPending504] = useState<{
-    body: GatewayStopNewOrdersRequest;
-    key: string;
-    verified: boolean;
-    error: SubaccountControlError;
-  } | null>(null);
+  const {
+    entity: effectiveStopEntity,
+    sub: effectiveStopSub,
+    selected: stopEntityObj,
+    setEntity: setStopEntity,
+    setSub: setStopSub,
+  } = useStopTarget(overviewQuery.isError ? [] : entities);
+  const stop = useStopOrders({
+    entity: effectiveStopEntity,
+    sub: effectiveStopSub,
+    reason: 'trading_terminal_stop_new_orders',
+    onSettled: () =>
+      void queryClient.invalidateQueries({ queryKey: ['trading', 'web'] }),
+  });
+  const stopReceipt = stop.receipt;
 
   // Independent viewing target state (never alters market depth focus or execution target!)
   const [showTrace, setShowTrace] = useState(search.get('execution') === '1');
@@ -102,55 +95,6 @@ function AuthorizedTradingExecutionBar() {
     toDate: '',
   });
   const [selectedEventId, setSelectedEventId] = useState('');
-
-  const effectiveStopEntity =
-    stopEntity && entities.some((e) => e.account_id === stopEntity)
-      ? stopEntity
-      : (entities[0]?.account_id ?? '');
-  const stopEntityObj = entities.find(
-    (e) => e.account_id === effectiveStopEntity,
-  );
-  const effectiveStopSub =
-    stopSub &&
-    stopEntityObj?.sub_accounts.some((s) => s.sub_account_id === stopSub)
-      ? stopSub
-      : (stopEntityObj?.sub_accounts[0]?.sub_account_id ?? '');
-
-  async function fireStop(
-    scope: 'sub_account' | 'entity' | 'global',
-    retry?: NonNullable<typeof pending504>,
-  ) {
-    setStopError(null);
-    const body: GatewayStopNewOrdersRequest = retry?.body ?? {
-      scope,
-      action: 'trigger',
-      allow_close_only: true,
-      operator: 'web_admin',
-      reason: 'trading_terminal_stop_new_orders',
-      account_id: scope === 'global' ? null : effectiveStopEntity || null,
-      sub_account_id: scope === 'sub_account' ? effectiveStopSub || null : null,
-    };
-    const key =
-      retry?.key ?? createSubaccountIdempotencyKey(`trading-stop-${scope}`);
-    setBusyStop(scope);
-    try {
-      const resp = await submitStopNewOrders(body, key);
-      setStopReceipt(resp);
-      setPending504(null);
-      await queryClient.invalidateQueries({ queryKey: ['trading', 'web'] });
-    } catch (err) {
-      const norm = normalizeSubaccountError(err, {
-        idempotencyKey: key,
-        targetAccountId: body.account_id ?? undefined,
-      });
-      setStopError(norm);
-      if (norm.isTimeoutReadBeforeRetry) {
-        setPending504({ body, key, verified: false, error: norm });
-      }
-    } finally {
-      setBusyStop(null);
-    }
-  }
 
   const resolvedViewEntity =
     viewTarget.entityId &&
@@ -193,29 +137,25 @@ function AuthorizedTradingExecutionBar() {
         <div className="tr-exec-actions">
           <button
             type="button"
-            disabled={
-              busyStop !== null || !effectiveStopEntity || !effectiveStopSub
-            }
-            onClick={() => void fireStop('sub_account')}
+            disabled={stop.blocked('sub_account')}
+            onClick={() => stop.fire('sub_account')}
           >
-            {busyStop === 'sub_account'
-              ? '提交中…'
-              : '按虚拟子账户停止新增委托'}
+            按虚拟子账户停止新增委托
           </button>
           <button
             type="button"
-            disabled={busyStop !== null || !effectiveStopEntity}
-            onClick={() => void fireStop('entity')}
+            disabled={stop.blocked('entity')}
+            onClick={() => stop.fire('entity')}
           >
-            {busyStop === 'entity' ? '提交中…' : '按实体账户停止新增委托'}
+            按实体账户停止新增委托
           </button>
           <button
             type="button"
             className="tr-stop-global"
-            disabled={busyStop !== null}
-            onClick={() => void fireStop('global')}
+            disabled={stop.blocked('global')}
+            onClick={() => stop.fire('global')}
           >
-            {busyStop === 'global' ? '全局停单中…' : '全局停止新增委托'}
+            全局停止新增委托
           </button>
           <button
             type="button"
@@ -256,9 +196,11 @@ function AuthorizedTradingExecutionBar() {
               value={effectiveStopEntity}
               onChange={(e) => {
                 setStopEntity(e.currentTarget.value);
-                setStopSub('');
               }}
             >
+              {!effectiveStopEntity && (
+                <option value="">请重新选择实体账户</option>
+              )}
               {entities.map((ent) => (
                 <option key={ent.account_id} value={ent.account_id}>
                   停单实体：{ent.account_id}
@@ -271,6 +213,9 @@ function AuthorizedTradingExecutionBar() {
                 value={effectiveStopSub}
                 onChange={(e) => setStopSub(e.currentTarget.value)}
               >
+                {!effectiveStopSub && (
+                  <option value="">请重新选择子账户</option>
+                )}
                 {stopEntityObj.sub_accounts.map((sub) => (
                   <option key={sub.sub_account_id} value={sub.sub_account_id}>
                     停单子账户：{sub.sub_account_id}
@@ -282,65 +227,7 @@ function AuthorizedTradingExecutionBar() {
         </div>
       )}
 
-      {pending504 ? (
-        <div className="tr-exec-alert" role="alert">
-          <strong>504 停单请求超时：请先回读核实再以原幂等键重试</strong>
-          <p className="tr-exec-muted">{pending504.error.message}</p>
-          <p>
-            原停单范围 {pending504.body.account_id ?? '全局'}{' '}
-            {pending504.body.sub_account_id ?? ''} ·{' '}
-            {pending504.body.allow_close_only ? '允许减仓平仓' : '禁止一切新单'}
-          </p>
-          <div className="tr-exec-actions">
-            <button
-              type="button"
-              onClick={() =>
-                void readSubaccountOverview().then(
-                  () =>
-                    setPending504((current) =>
-                      current === pending504
-                        ? { ...pending504, verified: true }
-                        : current,
-                    ),
-                  () =>
-                    setPending504((current) =>
-                      current === pending504
-                        ? {
-                            ...pending504,
-                            verified: false,
-                            error: normalizeSubaccountError(
-                              new Error('unavailable'),
-                            ),
-                          }
-                        : current,
-                    ),
-                )
-              }
-            >
-              1. 先回读核实当前状态
-            </button>
-            <button
-              type="button"
-              disabled={!pending504.verified || busyStop !== null}
-              onClick={() =>
-                void fireStop(
-                  pending504.body.scope as 'sub_account' | 'entity' | 'global',
-                  pending504,
-                )
-              }
-            >
-              2. 以原幂等键对账重试
-            </button>
-          </div>
-        </div>
-      ) : (
-        stopError && (
-          <div className="tr-exec-alert" role="alert">
-            {stopError.message}
-          </div>
-        )
-      )}
-
+      <StopOrderNotices control={stop} className="tr-exec-alert" />
       {stopReceipt && (
         <div className="tr-exec-box" role="status">
           <strong>

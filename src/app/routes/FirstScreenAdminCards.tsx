@@ -119,6 +119,8 @@ export default function FirstScreenAdminCards({
     queryFn: ({ signal }) => readSubaccountOverview(signal),
     enabled: hasPortfolio,
     retry: false,
+    refetchInterval: 30_000,
+    meta: { healthDeck: true },
   });
 
   const production = useQuery({
@@ -126,6 +128,8 @@ export default function FirstScreenAdminCards({
     queryFn: ({ signal }) => webIntegrations.production(signal),
     enabled: hasIntegrations,
     retry: false,
+    refetchInterval: 30_000,
+    meta: { healthDeck: true },
   });
 
   const gaps = useQuery({
@@ -133,6 +137,8 @@ export default function FirstScreenAdminCards({
     queryFn: ({ signal }) => webRecovery.gaps(0, signal),
     enabled: hasMarket && !qualityOnDemand,
     retry: false,
+    refetchInterval: 30_000,
+    meta: { healthDeck: true },
   });
 
   const alerts = useQuery({
@@ -140,6 +146,8 @@ export default function FirstScreenAdminCards({
     queryFn: ({ signal }) => readAlertsOverview(signal),
     enabled: hasNotifications,
     retry: false,
+    refetchInterval: 30_000,
+    meta: { healthDeck: true },
   });
 
   const backup = useQuery({
@@ -147,6 +155,8 @@ export default function FirstScreenAdminCards({
     queryFn: ({ signal }) => webRecovery.backup(signal),
     enabled: hasIntegrations,
     retry: false,
+    refetchInterval: 30_000,
+    meta: { healthDeck: true },
   });
 
   const dependencies = useQuery({
@@ -154,6 +164,8 @@ export default function FirstScreenAdminCards({
     queryFn: ({ signal }) => readDependencies(signal),
     enabled: hasIntegrations,
     retry: false,
+    refetchInterval: 30_000,
+    meta: { healthDeck: true },
   });
 
   const capacity = useQuery({
@@ -161,6 +173,8 @@ export default function FirstScreenAdminCards({
     queryFn: ({ signal }) => readResearchCapacity(signal),
     enabled: hasResearch,
     retry: false,
+    refetchInterval: 30_000,
+    meta: { healthDeck: true },
   });
 
   // Card 1: Portfolio & 3-level stop-new-orders
@@ -177,7 +191,9 @@ export default function FirstScreenAdminCards({
       : '需授予组合与委托能力';
   let activeSubsSummary = '—';
   if (hasPortfolio) {
-    if (subaccounts.isError) {
+    if (subaccounts.isFetching) {
+      card1Badge = '核对停单中';
+    } else if (subaccounts.isError || subaccounts.isPaused) {
       card1Tone = 'warn';
       card1Badge = '读取降级';
       stopSummary = '子账户总览暂不可读';
@@ -194,24 +210,16 @@ export default function FirstScreenAdminCards({
             .length,
         0,
       );
-      let paperActive = 0;
-      let paperTotal = 0;
-      let liveActive = 0;
-      let liveTotal = 0;
-      for (const entity of ov.entities) {
-        const entityLive = entity.environment.toLowerCase() === 'live';
-        for (const sub of entity.sub_accounts) {
-          const isLive =
-            entityLive || sub.execution_mode.toLowerCase().includes('live');
-          if (isLive) {
-            liveTotal++;
-            if (sub.execution_enabled) liveActive++;
-          } else {
-            paperTotal++;
-            if (sub.execution_enabled) paperActive++;
-          }
-        }
-      }
+      const activity = (environment: string) => {
+        const subs = ov.entities
+          .filter((e) => e.environment === environment)
+          .flatMap((e) => e.sub_accounts);
+        return (
+          safeCount(subs.filter((s) => s.execution_enabled).length) +
+          '/' +
+          safeCount(subs.length)
+        );
+      };
       if (globalStop) {
         card1Tone = 'fault';
         card1Badge = '全局停单保护';
@@ -223,7 +231,14 @@ export default function FirstScreenAdminCards({
         card1Badge = '三级停单正常';
       }
       stopSummary = `全局 ${globalStop ? '已停发' : '放行'} · 实体 ${safeCount(entityStops)} · 子账户 ${safeCount(subStops)}`;
-      activeSubsSummary = `Paper ${safeCount(paperActive)}/${safeCount(paperTotal)} · Live ${safeCount(liveActive)}/${safeCount(liveTotal)}`;
+      activeSubsSummary =
+        'Paper ' +
+        activity('paper') +
+        ' · Live ' +
+        activity('live') +
+        (ov.entities.some((e) => e.environment === 'simulate')
+          ? ' · 内部模拟 ' + activity('simulate')
+          : '');
       if (!ov.entities.length || !['ready', 'available'].includes(ov.state)) {
         if (!globalStop) {
           card1Tone = 'warn';

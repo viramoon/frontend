@@ -86,6 +86,10 @@ const ERROR_EXPLANATIONS: Record<string, string> = {
     '实盘短期临时授权已过期或无效，请在受管本机服务重新签发短期授权引用。',
   in_flight_orders_pending:
     '当前虚拟子账户仍有在途未结委托，必须等在途单结清后才能完成新策略切换（409 in_flight_orders_pending）。',
+  fence_state_observed_read_first:
+    '409 fence_state_observed_read_first · 已观察到目标围栏状态，请核对停单总览与在途委托后再操作。',
+  write_in_progress_read_first:
+    '原操作仍在处理中，请回读核实并用原幂等键对账。',
   idempotency_key_conflict:
     '幂等键与既有请求载荷不匹配，请先回读账户最新状态后再重新发起操作（409 idempotency_key_conflict）。',
   finance_timeout:

@@ -1,19 +1,15 @@
+import { useStopOrders, useStopTarget } from '../../hooks/useStopOrders';
+import { StopOrderNotices } from '../../components/StopOrderNotices';
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import type {
   EntityAccountDetail,
   EntityAccountView,
-  GatewayStopNewOrdersRequest,
-  StopNewOrdersResponse,
 } from '../../api/generated/types.gen';
 import {
-  createSubaccountIdempotencyKey,
-  normalizeSubaccountError,
   readSubaccountEntityDetail,
   readSubaccountOverview,
-  submitStopNewOrders,
-  type SubaccountControlError,
 } from '../../api/subaccountsWeb';
 import { StrategyRefCapsule } from '../../components/EntityPopover';
 import { SymbolBadge } from '../../components/SymbolBadge';
@@ -33,82 +29,32 @@ import {
 } from '../../domain/subaccountAttribution';
 
 export function RiskStopNewOrdersBar({
-  entities = [],
-  defaultAccountId = '',
+  entities,
+  defaultAccountId,
   onSettled,
 }: {
   entities?: readonly EntityAccountView[];
   defaultAccountId?: string;
   onSettled?: () => void;
 }) {
-  const [accountInput, setAccountInput] = useState(defaultAccountId);
-  const [subInput, setSubInput] = useState('');
+  const {
+    entity: accountInput,
+    sub: subInput,
+    selected: entityObj,
+    setEntity: setAccountInput,
+    setSub: setSubInput,
+  } = useStopTarget(entities, defaultAccountId);
+  const effectiveEntity = accountInput.trim();
+  const effectiveSub = subInput.trim();
   const [allowCloseOnly, setAllowCloseOnly] = useState(true);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [receipt, setReceipt] = useState<StopNewOrdersResponse | null>(null);
-  const [error, setError] = useState<SubaccountControlError | null>(null);
-  const [pending504, setPending504] = useState<{
-    body: GatewayStopNewOrdersRequest;
-    key: string;
-    verified: boolean;
-    error: SubaccountControlError;
-  } | null>(null);
-
-  const effectiveEntity =
-    accountInput.trim() || defaultAccountId || entities[0]?.account_id || '';
-  const entityObj = entities.find((e) => e.account_id === effectiveEntity);
-  const effectiveSub =
-    subInput.trim() || entityObj?.sub_accounts[0]?.sub_account_id || '';
-
-  async function trigger(
-    scope: 'sub_account' | 'entity' | 'global',
-    retry?: NonNullable<typeof pending504>,
-  ) {
-    setError(null);
-    const body: GatewayStopNewOrdersRequest = retry?.body ?? {
-      scope,
-      action: 'trigger',
-      allow_close_only: allowCloseOnly,
-      operator: 'web_admin',
-      reason: 'risk_page_stop_new_orders',
-      account_id: scope === 'global' ? null : effectiveEntity || null,
-      sub_account_id: scope === 'sub_account' ? effectiveSub || null : null,
-    };
-    const key =
-      retry?.key ?? createSubaccountIdempotencyKey(`risk-stop-${scope}`);
-    setBusy(scope);
-    try {
-      const resp = await submitStopNewOrders(body, key);
-      setReceipt(resp);
-      setPending504(null);
-      onSettled?.();
-    } catch (err) {
-      const norm = normalizeSubaccountError(err, {
-        idempotencyKey: key,
-        targetAccountId: body.account_id ?? undefined,
-      });
-      setError(norm);
-      if (norm.isTimeoutReadBeforeRetry) {
-        setPending504({ body, key, verified: false, error: norm });
-      }
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  async function verify504() {
-    if (!pending504) return;
-    try {
-      await readSubaccountOverview();
-      setPending504((current) =>
-        current === pending504 ? { ...pending504, verified: true } : current,
-      );
-      onSettled?.();
-    } catch (err) {
-      setError(normalizeSubaccountError(err));
-    }
-  }
-
+  const stop = useStopOrders({
+    entity: effectiveEntity,
+    sub: effectiveSub,
+    reason: 'risk_page_stop_new_orders',
+    allowCloseOnly,
+    onSettled,
+  });
+  const receipt = stop.receipt;
   const remainingList = receipt
     ? Object.entries(receipt.remaining_positions).flatMap(([owner, map]) =>
         Object.entries(map).map(([sym, qty]) => `${owner} · ${sym}: ${qty}`),
@@ -132,25 +78,25 @@ export function RiskStopNewOrdersBar({
         <div className="risk-actions">
           <button
             type="button"
-            disabled={busy !== null || !effectiveEntity || !effectiveSub}
-            onClick={() => void trigger('sub_account')}
+            disabled={stop.blocked('sub_account')}
+            onClick={() => stop.fire('sub_account')}
           >
-            {busy === 'sub_account' ? '提交中…' : '按虚拟子账户停止新增委托'}
+            按虚拟子账户停止新增委托
           </button>
           <button
             type="button"
-            disabled={busy !== null || !effectiveEntity}
-            onClick={() => void trigger('entity')}
+            disabled={stop.blocked('entity')}
+            onClick={() => stop.fire('entity')}
           >
-            {busy === 'entity' ? '提交中…' : '按实体账户停止新增委托'}
+            按实体账户停止新增委托
           </button>
           <button
             type="button"
             className="risk-stop-global"
-            disabled={busy !== null}
-            onClick={() => void trigger('global')}
+            disabled={stop.blocked('global')}
+            onClick={() => stop.fire('global')}
           >
-            {busy === 'global' ? '全局停单中…' : '全局停止新增委托'}
+            全局停止新增委托
           </button>
         </div>
       </div>
@@ -160,15 +106,17 @@ export function RiskStopNewOrdersBar({
         <div className="risk-form-row">
           <label>
             停单实体账户
-            {entities.length > 0 ? (
+            {entities ? (
               <select
                 aria-label="风险页停单实体账户"
                 value={effectiveEntity}
                 onChange={(e) => {
                   setAccountInput(e.currentTarget.value);
-                  setSubInput('');
                 }}
               >
+                {!effectiveEntity && (
+                  <option value="">请重新选择实体账户</option>
+                )}
                 {entities.map((ent) => (
                   <option key={ent.account_id} value={ent.account_id}>
                     {ent.account_id} ({ent.environment.toUpperCase()})
@@ -186,13 +134,14 @@ export function RiskStopNewOrdersBar({
           </label>
           <label>
             停单虚拟子账户
-            {entityObj && entityObj.sub_accounts.length > 0 ? (
+            {entities ? (
               <select
                 aria-label="风险页停单虚拟子账户"
                 value={effectiveSub}
                 onChange={(e) => setSubInput(e.currentTarget.value)}
               >
-                {entityObj.sub_accounts.map((sub) => (
+                {!effectiveSub && <option value="">请重新选择子账户</option>}
+                {entityObj?.sub_accounts.map((sub) => (
                   <option key={sub.sub_account_id} value={sub.sub_account_id}>
                     {sub.sub_account_id}
                   </option>
@@ -218,41 +167,7 @@ export function RiskStopNewOrdersBar({
         </div>
       </details>
 
-      {pending504 ? (
-        <div className="risk-alert" role="alert">
-          <strong>504 停单响应超时：请先回读核实再原键重试</strong>
-          <p>{pending504.error.message}</p>
-          <p>
-            原停单范围 {pending504.body.account_id ?? '全局'}{' '}
-            {pending504.body.sub_account_id ?? ''} ·{' '}
-            {pending504.body.allow_close_only ? '允许减仓平仓' : '禁止一切新单'}
-          </p>
-          <div className="risk-actions">
-            <button type="button" onClick={() => void verify504()}>
-              1. 先回读核实当前状态
-            </button>
-            <button
-              type="button"
-              disabled={!pending504.verified || busy !== null}
-              onClick={() =>
-                void trigger(
-                  pending504.body.scope as 'sub_account' | 'entity' | 'global',
-                  pending504,
-                )
-              }
-            >
-              2. 以原幂等键对账重试
-            </button>
-          </div>
-        </div>
-      ) : (
-        error && (
-          <div className="risk-alert" role="alert">
-            {error.message}
-          </div>
-        )
-      )}
-
+      <StopOrderNotices control={stop} className="risk-alert" />
       {receipt && (
         <div className="risk-receipt" role="status">
           <strong>

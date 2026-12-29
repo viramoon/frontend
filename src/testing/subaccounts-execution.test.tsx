@@ -885,3 +885,167 @@ it.each([
     );
   },
 );
+
+it.each([
+  ['/portfolio?portfolio=subaccounts', 'portfolio', '停单目标'],
+  ['/trading?execution=1', 'trading', '交易页停单'],
+])(
+  'pins both stop IDs and clears removed targets on %s',
+  async (path, group, prefix) => {
+    const { calls } = mountRoute(path, { products: ['portfolio'] });
+    const [paper, live] = syntheticSubaccountOverview.entities;
+    const account = await screen.findByLabelText(
+      prefix + '实体账户',
+      {},
+      { timeout: 5000 },
+    );
+    const label = prefix + '虚拟子账户';
+    fireEvent.change(account, { target: { value: paper.account_id } });
+    const sub = screen.getByLabelText(label);
+    const replace = (entities: typeof syntheticSubaccountOverview.entities) =>
+      queryClient.setQueryData([group, 'web', 'subaccounts-overview'], {
+        ...syntheticSubaccountOverview,
+        entities,
+      });
+    replace([
+      live,
+      { ...paper, sub_accounts: [...paper.sub_accounts].reverse() },
+    ]);
+    await waitFor(() =>
+      expect(account.querySelector('option')).toHaveValue(live.account_id),
+    );
+    expect(account).toHaveValue(paper.account_id);
+    expect(sub).toHaveValue('alpha-intraday');
+    replace([live, { ...paper, sub_accounts: paper.sub_accounts.slice(1) }]);
+    await waitFor(() => expect(sub).toHaveValue(''));
+    expect(
+      screen.getByRole('button', { name: '按虚拟子账户停止新增委托' }),
+    ).toBeDisabled();
+    replace([live]);
+    await waitFor(() => expect(account).toHaveValue(''));
+    const entityButton = screen.getByRole('button', {
+      name: '按实体账户停止新增委托',
+    });
+    expect(entityButton).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: '全局停止新增委托' }),
+    ).toBeEnabled();
+    fireEvent.click(entityButton);
+    expect(calls.every((c) => c.method === 'GET')).toBe(true);
+    fireEvent.change(account, { target: { value: live.account_id } });
+    fireEvent.click(entityButton);
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({
+        account_id: 'live-main',
+      }),
+    );
+  },
+);
+
+it('does not fall back to the risk URL after clearing the stop input', async () => {
+  mountRoute('/portfolio/risk?view=preorder&account=paper-core', {
+    products: ['portfolio'],
+  });
+  const input = await screen.findByLabelText('风险页停单实体账户');
+  expect(input).toHaveValue('paper-core');
+  fireEvent.change(input, { target: { value: '' } });
+  expect(
+    screen.getByRole('button', { name: '按实体账户停止新增委托' }),
+  ).toBeDisabled();
+});
+
+it.each([
+  '/portfolio?portfolio=subaccounts',
+  '/portfolio/risk?view=preorder',
+  '/trading?execution=1',
+])(
+  'blocks duplicate stops after timeout, requires successful read and retires the old error on %s',
+  async (path) => {
+    const sent: CapturedCall[] = [];
+    let broken = false;
+    mountRoute(path, {
+      products: ['portfolio'],
+      handler(call) {
+        if (call.pathname === '/api/v1/accounts/subaccounts')
+          return broken
+            ? Response.json({}, { status: 502 })
+            : Response.json({
+                ...syntheticSubaccountOverview,
+                global_fence: { active: true },
+              });
+        if (call.pathname.startsWith('/api/v1/accounts/subaccounts/'))
+          return Response.json(
+            syntheticSubaccountDetails[call.pathname.split('/')[5]],
+          );
+        if (call.pathname === '/api/v1/execution/stop-new-orders') {
+          sent.push(call);
+          return sent.length === 1
+            ? Response.json({}, { status: 504 })
+            : Response.json(
+                { error: { code: 'fence_state_observed_read_first' } },
+                { status: 409 },
+              );
+        }
+        return Response.json({}, { status: 404 });
+      },
+    });
+    const button = await screen.findByRole('button', {
+      name: '全局停止新增委托',
+    });
+    fireEvent.click(button);
+    const retry = await screen.findByRole('button', {
+      name: '2. 以原幂等键对账重试',
+    });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(sent).toHaveLength(1);
+    broken = true;
+    fireEvent.click(screen.getByText('1. 先回读核实当前状态'));
+    expect(await screen.findByText(/回读失败，请重新核对/)).toBeInTheDocument();
+    expect(retry).toBeDisabled();
+    broken = false;
+    fireEvent.click(screen.getByText('1. 先回读核实当前状态'));
+    await waitFor(() => expect(retry).toBeEnabled());
+    fireEvent.click(retry);
+    expect(
+      await screen.findByText(/409 fence_state_observed_read_first/),
+    ).toBeVisible();
+    expect(screen.queryByText(/504 结果未知/)).toBeNull();
+    expect(screen.queryByText('2. 以原幂等键对账重试')).toBeNull();
+    expect(sent).toHaveLength(2);
+    expect(sent[0].headers.get('Idempotency-Key')).toEqual(
+      sent[1].headers.get('Idempotency-Key'),
+    );
+  },
+);
+
+it('retains separate unresolved stops across targets and scopes', async () => {
+  mountRoute('/portfolio?portfolio=subaccounts', {
+    products: ['portfolio'],
+    handler(call) {
+      if (call.pathname === '/api/v1/accounts/subaccounts')
+        return Response.json(syntheticSubaccountOverview);
+      if (call.pathname.startsWith('/api/v1/accounts/subaccounts/'))
+        return Response.json(
+          syntheticSubaccountDetails[call.pathname.split('/')[5]],
+        );
+      return Response.json({}, { status: 504 });
+    },
+  });
+  const entity = await screen.findByRole('button', {
+    name: '按实体账户停止新增委托',
+  });
+  fireEvent.click(entity);
+  await screen.findByText('1. 先回读核实当前状态');
+  fireEvent.change(screen.getByLabelText('停单目标实体账户'), {
+    target: { value: 'live-main' },
+  });
+  expect(entity).toBeEnabled();
+  fireEvent.click(entity);
+  fireEvent.click(screen.getByRole('button', { name: '全局停止新增委托' }));
+  await waitFor(() =>
+    expect(screen.getAllByText('1. 先回读核实当前状态')).toHaveLength(3),
+  );
+  expect(screen.getByText(/停单 · paper-core · 待核实/)).toBeVisible();
+  expect(screen.getByText(/停单 · live-main · 待核实/)).toBeVisible();
+});
