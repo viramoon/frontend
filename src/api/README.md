@@ -230,3 +230,9 @@ W3 的收件地址和全局邮件静默时段由 web 配置。[合成实现](ope
 [血缘与波动率](researchLineageWeb.ts) 仅保留展示许可、分区、质量、时效与身份均合格的邻居指标。主指标、验证值和多重检验调整值须与元数据一致，缺口数量按源项精确求和。期权期限结构与微笑使用同一份 `marketRadarOptionOverlay`，按请求的标的、日期、分钟及可选到期日核对，独立于合约链的分页。[挂牌校验](seriesOverlay.ts)核对授权、底层来源、期权实际合约和计价覆盖，[曲面校验](../domain/research/optionSurface.ts)核对最多 128 个到期日和每期最多 64 个实测报价，拒绝过期、重复或错序的报价。旧归档保留原有状态，不推断新合约、底层参考价或权利金。
 
 [逐日归因](subaccountsWeb.ts) 使用 `subaccountEntityDetail`，按需传 `daily_limit=1500`、`daily_sub_account_id` 和 `daily_after`。日期和子账户联合升序，续页必须严格早于已读边界，满页时返回的游标须对应页首记录。仅归因行参与跨页合并。
+
+## 研究与账户契约的正式来源
+
+[客户端来源](../../openapi/web.commit) 取自已合入的 Web 主线 `28af9b245085fb5ef782cc7e2fda4f4b0667d4cb`，对应 Finance `2cf4bd5ac981004a5970578b4e6c0c5c20050bf2`。[生成器](../../scripts/gen-web-client.sh) 从同一归档导出 [Web 契约](../../openapi/web.openapi.json) 和 [挂牌名称](../domain/market/market-names.json)。[来源检查](../../scripts/check-web-source.sh) 复核提交归属和文件内容。
+
+[实验室](strategyLabWeb.ts) 的独立回测使用返回的精确 `run_id`。选择或撤销本地信号须另行确认具体运行记录，并复读目录核对当前版本。账户换绑独立走 [子账户接口](subaccountsWeb.ts)，开始、完成及中止都传当前 `binding_revision` 和完整 `new_strategy`。完成与中止只采用待交接策略的实际身份。

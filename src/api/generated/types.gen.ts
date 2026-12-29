@@ -111,8 +111,8 @@ export type AccountHolding = {
 
 export type AccountLastOrder = {
     at_ns: string;
-    filled: U64;
-    requested: U64;
+    filled: number;
+    requested: number;
     side: AccountOrderSide;
     status: AccountOrderResult;
 };
@@ -151,8 +151,14 @@ export type AccountStats = {
 };
 
 export type AccountStrategyCatalog = {
+    /**
+     * Last observation per channel and account pair. May predate a switch.
+     */
     receipts: Array<AccountStrategyReceipt>;
     schema: string;
+    /**
+     * Approved choices shared by both channels, independent of order permissions.
+     */
     strategies: Array<AccountStrategyChoice>;
 };
 
@@ -160,10 +166,16 @@ export type AccountStrategyChannel = 'paper' | 'live';
 
 export type AccountStrategyChoice = {
     frequency: string;
-    holding_bars?: OptU32;
+    /**
+     * Null for a variable holding period.
+     */
+    holding_bars: number | null;
     inputs: Array<string>;
     instrument: string;
     kind: AccountStrategyKind;
+    /**
+     * Exact selected run ID or independently approved declaration digest.
+     */
     strategy_digest: string;
     strategy_id: string;
     strategy_version: string;
@@ -174,22 +186,31 @@ export type AccountStrategyKind = 'lab' | 'declaration' | 'minute';
 
 export type AccountStrategyReceipt = {
     account_id: string;
+    /**
+     * UTC nanoseconds, as exact text.
+     */
     at_ns: string;
-    binding_revision: U64;
+    binding_revision: number;
     channel: AccountStrategyChannel;
-    held?: number | null;
+    held: number | null;
     inputs: Array<string>;
-    instrument?: string | null;
+    instrument: string | null;
     last_order?: null | AccountLastOrder;
-    reason?: string | null;
-    signal_ns?: string | null;
+    /**
+     * Machine code. commission_over_reserve indicates a booked fill that needs reconciliation.
+     */
+    reason: string | null;
+    signal_ns: string | null;
     status: AccountStrategyStatus;
-    stop_price?: string | null;
+    /**
+     * Positive decimal text. The account ledger remains authoritative.
+     */
+    stop_price: string | null;
     strategy_digest: string;
     strategy_id: string;
     strategy_version: string;
     sub_account_id: string;
-    target?: number | null;
+    target: number | null;
 };
 
 export type AccountStrategyStatus = 'disabled' | 'signal_only' | 'waiting' | 'submitted' | 'holding' | 'filled' | 'partially_filled_cancelled' | 'cancelled' | 'blocked' | 'reconcile_required';
@@ -1419,6 +1440,10 @@ export type ExecutionAudit = {
  */
 export type ExecutionModeConfirmation = {
     /**
+     * Integer revision of the observed account binding, required for child arming only.
+     */
+    binding_revision?: number | null;
+    /**
      * Confirmed verified capital (entity) or allocated capital (sub-account) as exact decimal text.
      */
     capital: PortfolioDecimal;
@@ -1427,7 +1452,8 @@ export type ExecutionModeConfirmation = {
      */
     environment: string;
     /**
-     * Confirmed UTC nanosecond expiry of the temporary Live grant (required for "live").
+     * Exact UTC expiry in nanoseconds. A managed Live session can omit it
+     * and confirm the host's current grant by reference. Required otherwise for Live.
      */
     expires_ns?: number | null;
     /**
@@ -1458,6 +1484,10 @@ export type ExecutionModeConfirmation = {
      * Confirmed SHA-256 digest of the active risk profile on the target.
      */
     risk_limits_digest: string;
+    /**
+     * Exact reviewed run or declaration, required for child arming only.
+     */
+    strategy_digest?: string | null;
     /**
      * Confirmed bound strategy version reference (required when arming a sub-account).
      */
@@ -2008,10 +2038,17 @@ export type GatewayStrategySwitchRequest = {
      */
     action: string;
     /**
+     * Current binding revision at the time of confirmation, including abort.
+     */
+    binding_revision: number;
+    /**
      * Required for "complete": "retain_legacy" or "transfer_to_new_binding".
      */
     handoff_mode?: string | null;
-    new_strategy?: null | GatewayStrategyBindingSpec;
+    /**
+     * Echo the entire pending identity when completing or aborting.
+     */
+    new_strategy: GatewayStrategyBindingSpec;
     operator: string;
     sub_account_id: string;
 };
@@ -2329,7 +2366,7 @@ export type L1Sample = {
 
 export type LabActivate = {
     /**
-     * Explicit confirmation for local signal selection only.
+     * Confirm selection or withdrawal of this exact run. Does not bind an account or enable orders.
      */
     confirm: boolean;
     run_id: string;

@@ -3100,7 +3100,7 @@ export const strategyVersionOptions = (options: Options<StrategyVersionData>) =>
 export const strategyLabCatalogQueryKey = (options?: Options<StrategyLabCatalogData>) => createQueryKey('strategyLabCatalog', options);
 
 /**
- * Private strategy catalog. Activation selects local signals only. No orders are submitted.
+ * Private research catalog. The active preview is not the list of approved account strategies.
  */
 export const strategyLabCatalogOptions = (options?: Options<StrategyLabCatalogData>) => queryOptions<StrategyLabCatalogResponse, StrategyLabCatalogError, StrategyLabCatalogResponse, ReturnType<typeof strategyLabCatalogQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
@@ -3118,7 +3118,7 @@ export const strategyLabCatalogOptions = (options?: Options<StrategyLabCatalogDa
 export const strategyLabAccountStrategiesQueryKey = (options?: Options<StrategyLabAccountStrategiesData>) => createQueryKey('strategyLabAccountStrategies', options);
 
 /**
- * Read available strategy versions and the latest Paper and Live account worker receipts. Does not authorize orders.
+ * Read approved account strategies and last observations. Match channel, entity, sub-account, strategy, digest and revision before displaying a receipt. Does not authorize or submit orders.
  */
 export const strategyLabAccountStrategiesOptions = (options?: Options<StrategyLabAccountStrategiesData>) => queryOptions<StrategyLabAccountStrategiesResponse, StrategyLabAccountStrategiesError, StrategyLabAccountStrategiesResponse, ReturnType<typeof strategyLabAccountStrategiesQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
@@ -3134,7 +3134,7 @@ export const strategyLabAccountStrategiesOptions = (options?: Options<StrategyLa
 });
 
 /**
- * Select one verified result for local signals. Requires explicit confirmation. Never authorizes or submits broker orders.
+ * Select this exact verified run for local signals and account binding. Never authorizes or submits orders.
  */
 export const strategyLabActivateMutation = (options?: Partial<Options<StrategyLabActivateData>>): UseMutationOptions<StrategyLabActivateResponse, StrategyLabActivateError, Options<StrategyLabActivateData>> => {
     const mutationOptions: UseMutationOptions<StrategyLabActivateResponse, StrategyLabActivateError, Options<StrategyLabActivateData>> = {
@@ -3168,7 +3168,7 @@ export const strategyLabBacktestMutation = (options?: Partial<Options<StrategyLa
 };
 
 /**
- * Stop the specified active local signal. Requires explicit confirmation. Never authorizes or submits broker orders.
+ * Withdraw this exact run without switching accounts or submitting orders. Other selected runs remain eligible.
  */
 export const strategyLabDeactivateMutation = (options?: Partial<Options<StrategyLabDeactivateData>>): UseMutationOptions<StrategyLabDeactivateResponse, StrategyLabDeactivateError, Options<StrategyLabDeactivateData>> => {
     const mutationOptions: UseMutationOptions<StrategyLabDeactivateResponse, StrategyLabDeactivateError, Options<StrategyLabDeactivateData>> = {
@@ -3187,7 +3187,7 @@ export const strategyLabDeactivateMutation = (options?: Partial<Options<Strategy
 export const strategyLabExecutionQueryKey = (options?: Options<StrategyLabExecutionData>) => createQueryKey('strategyLabExecution', options);
 
 /**
- * Read the host binding, current execution state and last receipt. Local research signals are independent.
+ * Read a legacy simulate or Paper window and its last receipt. This is not an account switch or execution permit.
  */
 export const strategyLabExecutionOptions = (options?: Options<StrategyLabExecutionData>) => queryOptions<StrategyLabExecutionResponse, StrategyLabExecutionError, StrategyLabExecutionResponse, ReturnType<typeof strategyLabExecutionQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
@@ -3203,7 +3203,7 @@ export const strategyLabExecutionOptions = (options?: Options<StrategyLabExecuti
 });
 
 /**
- * Start a pre-approved host binding. The confirmation is not an order or a grant.
+ * Confirm an existing legacy window only. New account strategies use the sub-account binding and mode controls.
  */
 export const strategyLabExecutionStartMutation = (options?: Partial<Options<StrategyLabExecutionStartData>>): UseMutationOptions<StrategyLabExecutionStartResponse, StrategyLabExecutionStartError, Options<StrategyLabExecutionStartData>> => {
     const mutationOptions: UseMutationOptions<StrategyLabExecutionStartResponse, StrategyLabExecutionStartError, Options<StrategyLabExecutionStartData>> = {
@@ -3220,7 +3220,7 @@ export const strategyLabExecutionStartMutation = (options?: Partial<Options<Stra
 };
 
 /**
- * Stop the matching host binding. Does not cancel orders or liquidate positions.
+ * Stop the matching legacy window. Does not cancel orders or liquidate positions.
  */
 export const strategyLabExecutionStopMutation = (options?: Partial<Options<StrategyLabExecutionStopData>>): UseMutationOptions<StrategyLabExecutionStopResponse, StrategyLabExecutionStopError, Options<StrategyLabExecutionStopData>> => {
     const mutationOptions: UseMutationOptions<StrategyLabExecutionStopResponse, StrategyLabExecutionStopError, Options<StrategyLabExecutionStopData>> = {

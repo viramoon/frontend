@@ -1398,7 +1398,7 @@ export const strategyVersion = <ThrowOnError extends boolean = false>(options: O
 });
 
 /**
- * Private strategy catalog. Activation selects local signals only. No orders are submitted.
+ * Private research catalog. The active preview is not the list of approved account strategies.
  */
 export const strategyLabCatalog = <ThrowOnError extends boolean = false>(options?: Options<StrategyLabCatalogData, ThrowOnError>): RequestResult<StrategyLabCatalogResponses, StrategyLabCatalogErrors, ThrowOnError> => (options?.client ?? client).get<StrategyLabCatalogResponses, StrategyLabCatalogErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }, {
@@ -1411,7 +1411,7 @@ export const strategyLabCatalog = <ThrowOnError extends boolean = false>(options
 });
 
 /**
- * Read available strategy versions and the latest Paper and Live account worker receipts. Does not authorize orders.
+ * Read approved account strategies and last observations. Match channel, entity, sub-account, strategy, digest and revision before displaying a receipt. Does not authorize or submit orders.
  */
 export const strategyLabAccountStrategies = <ThrowOnError extends boolean = false>(options?: Options<StrategyLabAccountStrategiesData, ThrowOnError>): RequestResult<StrategyLabAccountStrategiesResponses, StrategyLabAccountStrategiesErrors, ThrowOnError> => (options?.client ?? client).get<StrategyLabAccountStrategiesResponses, StrategyLabAccountStrategiesErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }, {
@@ -1424,7 +1424,7 @@ export const strategyLabAccountStrategies = <ThrowOnError extends boolean = fals
 });
 
 /**
- * Select one verified result for local signals. Requires explicit confirmation. Never authorizes or submits broker orders.
+ * Select this exact verified run for local signals and account binding. Never authorizes or submits orders.
  */
 export const strategyLabActivate = <ThrowOnError extends boolean = false>(options: Options<StrategyLabActivateData, ThrowOnError>): RequestResult<StrategyLabActivateResponses, StrategyLabActivateErrors, ThrowOnError> => (options.client ?? client).post<StrategyLabActivateResponses, StrategyLabActivateErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }, {
@@ -1458,7 +1458,7 @@ export const strategyLabBacktest = <ThrowOnError extends boolean = false>(option
 });
 
 /**
- * Stop the specified active local signal. Requires explicit confirmation. Never authorizes or submits broker orders.
+ * Withdraw this exact run without switching accounts or submitting orders. Other selected runs remain eligible.
  */
 export const strategyLabDeactivate = <ThrowOnError extends boolean = false>(options: Options<StrategyLabDeactivateData, ThrowOnError>): RequestResult<StrategyLabDeactivateResponses, StrategyLabDeactivateErrors, ThrowOnError> => (options.client ?? client).post<StrategyLabDeactivateResponses, StrategyLabDeactivateErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }, {
@@ -1475,7 +1475,7 @@ export const strategyLabDeactivate = <ThrowOnError extends boolean = false>(opti
 });
 
 /**
- * Read the host binding, current execution state and last receipt. Local research signals are independent.
+ * Read a legacy simulate or Paper window and its last receipt. This is not an account switch or execution permit.
  */
 export const strategyLabExecution = <ThrowOnError extends boolean = false>(options?: Options<StrategyLabExecutionData, ThrowOnError>): RequestResult<StrategyLabExecutionResponses, StrategyLabExecutionErrors, ThrowOnError> => (options?.client ?? client).get<StrategyLabExecutionResponses, StrategyLabExecutionErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }, {
@@ -1488,7 +1488,7 @@ export const strategyLabExecution = <ThrowOnError extends boolean = false>(optio
 });
 
 /**
- * Start a pre-approved host binding. The confirmation is not an order or a grant.
+ * Confirm an existing legacy window only. New account strategies use the sub-account binding and mode controls.
  */
 export const strategyLabExecutionStart = <ThrowOnError extends boolean = false>(options: Options<StrategyLabExecutionStartData, ThrowOnError>): RequestResult<StrategyLabExecutionStartResponses, StrategyLabExecutionStartErrors, ThrowOnError> => (options.client ?? client).post<StrategyLabExecutionStartResponses, StrategyLabExecutionStartErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }, {
@@ -1505,7 +1505,7 @@ export const strategyLabExecutionStart = <ThrowOnError extends boolean = false>(
 });
 
 /**
- * Stop the matching host binding. Does not cancel orders or liquidate positions.
+ * Stop the matching legacy window. Does not cancel orders or liquidate positions.
  */
 export const strategyLabExecutionStop = <ThrowOnError extends boolean = false>(options: Options<StrategyLabExecutionStopData, ThrowOnError>): RequestResult<StrategyLabExecutionStopResponses, StrategyLabExecutionStopErrors, ThrowOnError> => (options.client ?? client).post<StrategyLabExecutionStopResponses, StrategyLabExecutionStopErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }, {

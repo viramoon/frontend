@@ -374,6 +374,78 @@ it('rejects a mismatched run and never offers activation', async () => {
   expect(await screen.findByText(/未能核实服务/)).toBeVisible();
   expect(screen.queryByText('启用本地信号')).toBeNull();
 });
+
+function standalonePath() {
+  const data = catalog();
+  const equity_curve = Array.from({ length: 1500 }, (_, i) => ({
+    date: new Date(Date.UTC(2019, 0, i + 1)).toISOString().slice(0, 10),
+    total_return: i === 1499 ? '0.13' : '0',
+    drawdown: '0',
+    benchmark_return: i === 0 ? '0' : '0.12345678901234567890123456789012',
+  }));
+  data.dataset = {
+    ...data.dataset!,
+    rows: equity_curve.length,
+    start: equity_curve[0].date,
+    end: equity_curve[1499].date,
+  };
+  const metrics = { ...sample.metrics, max_drawdown: '0', p95_drawdown: '0' };
+  return {
+    data,
+    outcome: {
+      ...sample,
+      metrics,
+      training_periods: 1451,
+      validation_periods: 48,
+      validation_metrics: {
+        ...metrics,
+        sharpe: sample.validation_sharpe,
+        trades: 1,
+      },
+      validation_start: equity_curve[1452].date,
+      equity_curve,
+    },
+  };
+}
+
+it('keeps a standalone backtest tied to its result and exact full path until the draft changes', async () => {
+  const scenario = standalonePath();
+  const { writes } = mount(scenario);
+  fireEvent.click(await screen.findByText('运行回测'));
+  const path = await screen.findByRole('region', { name: '全期收益与回撤' });
+  expect(path).toHaveAttribute('data-point-count', '1500');
+  expect(path).toHaveAttribute(
+    'data-validation-start',
+    scenario.outcome.validation_start,
+  );
+  expect(path).toHaveAttribute('data-series-count', '3');
+  fireEvent.click(within(path).getByRole('button', { name: '末页' }));
+  const end = scenario.outcome.equity_curve[1499];
+  const row = within(path).getByRole('row', { name: new RegExp(end.date) });
+  expect(within(row).getByText('验证')).toBeVisible();
+  expect(within(row).getByText(end.total_return)).toBeVisible();
+  expect(within(row).getByText(end.benchmark_return)).toBeVisible();
+  expect(writes.map((w) => w.path)).toEqual([root + '/backtest']);
+  await waitFor(() => expect(screen.getByLabelText('入场阈值')).toBeEnabled());
+  fireEvent.change(screen.getByLabelText('入场阈值'), {
+    target: { value: '0.9' },
+  });
+  expect(screen.queryByRole('region', { name: '全期收益与回撤' })).toBeNull();
+  expect(screen.queryByText('启用本地信号')).toBeNull();
+  expect(writes).toHaveLength(1);
+});
+
+it('rejects a standalone path whose terminal return is for a different result', async () => {
+  const scenario = standalonePath();
+  scenario.outcome.equity_curve[1499].total_return =
+    '0.13000000000000000000000000000001';
+  const { writes } = mount(scenario);
+  fireEvent.click(await screen.findByText('运行回测'));
+  expect(await screen.findByText(/未能核实服务/)).toBeVisible();
+  expect(screen.queryByRole('region', { name: '全期收益与回撤' })).toBeNull();
+  expect(screen.queryByText('启用本地信号')).toBeNull();
+  expect(writes.map((w) => w.path)).toEqual([root + '/backtest']);
+});
 it('protects a write from a changed session during the preflight check', async () => {
   const { replace, writes } = mount();
   const go = await screen.findByText('运行回测');
