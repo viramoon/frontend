@@ -7,6 +7,7 @@ import {
 import {
   audit,
   executionStopNewOrders,
+  strategyLabAccountStrategies,
   subaccountAllocate,
   subaccountBindProfileOrStrategy,
   subaccountEntityDetail,
@@ -159,6 +160,24 @@ export function normalizeSubaccountError(
 export function createSubaccountIdempotencyKey(prefix: string): string {
   const bytes = crypto.getRandomValues(new Uint32Array(3));
   return `${prefix}-${Array.from(bytes, (n) => n.toString(16).padStart(8, '0')).join('')}`;
+}
+
+export function readAccountStrategies(signal: AbortSignal) {
+  return privateRequest(async () => {
+    const { data } = await strategyLabAccountStrategies({
+      ...privateOptions,
+      signal: marketReadSignal(signal),
+      redirect: 'error',
+    });
+    if (
+      data?.schema !== 'account-strategies.v1' ||
+      !Array.isArray(data.strategies) ||
+      !Array.isArray(data.receipts)
+    ) {
+      throw new OperationError('unavailable');
+    }
+    return data;
+  });
 }
 
 export function readSubaccountOverview(
