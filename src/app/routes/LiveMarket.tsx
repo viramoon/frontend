@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router-dom';
 import { DataState } from '../../components/TerminalStates';
 import type { MarketDataAdapter } from '../../domain/market/marketData';
 import { NextUp } from '../../features/calendar/DecisionCalendar';
@@ -45,10 +46,22 @@ export default function LiveMarket({
   view: MarketView;
   calendarHref: string;
 }) {
+  const [search, setSearch] = useSearchParams();
   return (
     <>
       {!view.trading && !view.renderPanels && (
-        <BenchmarkStrip read={adapter.benchmark} />
+        <BenchmarkStrip
+          read={adapter.benchmark}
+          activeInstrument={view.instrument}
+          canSelectInstrument={(id) =>
+            adapter.instruments.some((inst) => inst.id === id)
+          }
+          onSelectInstrument={(id) => {
+            const next = new URLSearchParams(search);
+            next.set('instrument', id);
+            setSearch(next, { preventScrollReset: true });
+          }}
+        />
       )}
       {adapter.web?.catalog === 'loading' && !view.renderPanels ? (
         <DataState kind="loading" title="正在读取 web 行情目录" />

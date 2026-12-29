@@ -185,8 +185,10 @@ export async function readResearchCatalog(
     kind?: string;
     id?: string;
     instrument?: string;
+    topic?: string;
     quality_status?: string;
     review_state?: string;
+    visibility_partition?: string;
     cursor?: string;
     limit?: number;
   } = {},
@@ -202,11 +204,15 @@ export async function readResearchCatalog(
     ...(query.instrument?.trim()
       ? { instrument: query.instrument.trim() }
       : {}),
+    ...(query.topic?.trim() ? { topic: query.topic.trim() } : {}),
     ...(query.quality_status?.trim()
       ? { quality_status: query.quality_status.trim() }
       : {}),
     ...(query.review_state?.trim()
       ? { review_state: query.review_state.trim() }
+      : {}),
+    ...(query.visibility_partition?.trim()
+      ? { visibility_partition: query.visibility_partition.trim() }
       : {}),
     ...(query.cursor ? { cursor: query.cursor } : {}),
   };

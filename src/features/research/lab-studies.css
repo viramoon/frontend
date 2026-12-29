@@ -284,13 +284,22 @@
     overflow: auto;
   }
   .ledger-flow li:nth-child(2)::after {
-    content: '↓';
+    content: '↙';
   }
   .ledger-nav {
     gap: 0.36rem;
   }
   .ledger-nav :is(a, button) {
     padding: 0.52rem 0.64rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .ledger-flow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ledger-flow li:not(:last-child)::after {
+    content: '↓';
   }
 }
 
@@ -305,4 +314,86 @@
 }
 .ledger :is(.ledger-evidence, #lab-trials, #lab-feedback) {
   scroll-margin-top: 5rem;
+}
+
+.ledger-progression {
+  gap: 0.7rem;
+}
+
+.ledger-progression-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr));
+  gap: 0.55rem;
+}
+
+.ledger-progression-card {
+  display: grid;
+  gap: 0.32rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 0.45rem;
+  border: 1px solid var(--line);
+  background: var(--surface-recessed);
+  text-decoration: none;
+  color: var(--ink);
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease,
+    transform 150ms ease;
+}
+
+.ledger-progression-card:hover,
+.ledger-progression-card[data-selected='true'] {
+  border-color: var(--accent);
+  background: var(--market-control-highlight);
+  transform: translateY(-1px);
+}
+
+.ledger-progression-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem;
+}
+
+.ledger-progression-status {
+  font-size: 0.78rem;
+  color: var(--gold-bright);
+}
+
+.ledger-progression-card[data-verdict='retain'] .ledger-progression-status {
+  color: var(--color-up, #5fd4b3);
+}
+
+.ledger-progression-card[data-verdict='reject'] .ledger-progression-status,
+.ledger-progression-card[data-verdict='aborted'] .ledger-progression-status {
+  color: var(--alert-ink);
+}
+
+.ledger-progression-metric {
+  display: grid;
+  gap: 0.24rem;
+}
+
+.ledger-progression-bar {
+  width: 100%;
+  height: 0.3rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.ledger-progression-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width var(--bar-grow-transition, 260ms ease);
+}
+
+.ledger-progression-bar > span[data-sign='up'] {
+  background: var(--color-up, #5fd4b3);
+}
+
+.ledger-progression-bar > span[data-sign='down'] {
+  background: var(--color-down, #e87d88);
 }

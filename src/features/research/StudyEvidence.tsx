@@ -1,5 +1,11 @@
 import { Link } from 'react-router-dom';
 import {
+  decimalBarPercent,
+  decimalSign,
+  maxDecimalMagnitude,
+  signedDecimalDelta,
+} from '../../domain/decimal';
+import {
   formatObjectRefShort,
   objectRefHref,
   verificationModeLabels,
@@ -30,7 +36,16 @@ import {
   type StudyRow,
   type AnyStudySpec,
   type StudyProgress,
+  type V4LifecycleStage,
 } from '../../domain/research/studies';
+
+const v4PipelineOrder: readonly { id: V4LifecycleStage; label: string }[] = [
+  { id: 'draft', label: '1. 声明锁版' },
+  { id: 'registered', label: '2. 登记立项' },
+  { id: 'published', label: '3. 投递下发' },
+  { id: 'claimed', label: '4. 节点认领' },
+  { id: 'verified_complete', label: '5. 等价核验' },
+];
 
 function Fields({ spec }: { spec: AnyStudySpec }) {
   const labels =
@@ -64,6 +79,18 @@ function MatrixResult({
   progress: StudyProgress;
   finding: MatrixFindingView;
 }) {
+  const shardPct =
+    mf.total_shards > 0
+      ? Math.min(100, Math.round((mf.completed_shards / mf.total_shards) * 100))
+      : 0;
+  const vramCap = Math.max(mf.estimated_vram_mb, mf.peak_vram_mb, 1);
+  const vramPeakPct =
+    mf.peak_vram_mb > 0
+      ? Math.min(100, Math.round((mf.peak_vram_mb / vramCap) * 100))
+      : 0;
+  const vramExceeded =
+    mf.estimated_vram_mb > 0 && mf.peak_vram_mb > mf.estimated_vram_mb;
+
   return (
     <section className="study-block" aria-label="矩阵与 GPU 验收报告">
       <div className="study-heading">
@@ -73,6 +100,33 @@ function MatrixResult({
             mf.task_type}
         </h4>
         <strong className="study-pill">{verdictNames[p.verdict]}</strong>
+      </div>
+      <div className="study-visual-meters" aria-hidden="true">
+        <div className="study-visual-meter">
+          <div className="study-visual-meter-label">
+            <span>矩阵分片完成率</span>
+            <span>{shardPct}%</span>
+          </div>
+          <div className="study-meter-track">
+            <span data-tone="good" style={{ width: `${shardPct}%` }} />
+          </div>
+        </div>
+        {(mf.estimated_vram_mb > 0 || mf.peak_vram_mb > 0) && (
+          <div className="study-visual-meter">
+            <div className="study-visual-meter-label">
+              <span>峰值显存占用比</span>
+              <span>
+                {mf.peak_vram_mb} / {mf.estimated_vram_mb} MiB
+              </span>
+            </div>
+            <div className="study-meter-track">
+              <span
+                data-tone={vramExceeded ? 'warn' : 'accent'}
+                style={{ width: `${vramPeakPct}%` }}
+              />
+            </div>
+          </div>
+        )}
       </div>
       <dl className="study-values study-metrics">
         {[
@@ -136,6 +190,9 @@ function MatrixResult({
 function Result({ progress: p }: { progress: StudyProgress }) {
   const f = p.finding;
   if (!f) return null;
+  const excess = signedDecimalDelta(f.net_return, f.benchmark);
+  const maxRet = maxDecimalMagnitude([f.net_return, f.benchmark]);
+  const netSign = decimalSign(f.net_return);
   return (
     <section className="study-block">
       <div className="study-heading">
@@ -147,6 +204,46 @@ function Result({ progress: p }: { progress: StudyProgress }) {
           ? '仅用于核验合成链路，不能作为真实历史业绩。'
           : '研究结论仅供复核，不改变任何审批或执行计划。'}
       </p>
+      {excess && (
+        <div className="study-excess-strip">
+          <span>
+            相对基线超额费后收益：
+            <strong
+              data-tone={
+                excess.sign > 0 ? 'good' : excess.sign < 0 ? 'down' : undefined
+              }
+            >
+              <code>{excess.text}</code>
+            </strong>
+          </span>
+          {maxRet !== '0' && (
+            <div className="study-paired-bars" aria-hidden="true">
+              <div className="study-paired-row">
+                <small>费后</small>
+                <div className="study-meter-track">
+                  <span
+                    data-tone={netSign === -1 ? 'down' : 'good'}
+                    style={{
+                      width: `${decimalBarPercent(f.net_return, maxRet)}%`,
+                    }}
+                  />
+                </div>
+              </div>
+              <div className="study-paired-row">
+                <small>基线</small>
+                <div className="study-meter-track">
+                  <span
+                    data-tone="accent"
+                    style={{
+                      width: `${decimalBarPercent(f.benchmark, maxRet)}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
       <dl className="study-values study-metrics">
         {[
           ['选中窗口', f.chosen_lag],
@@ -187,6 +284,18 @@ export function Evidence({ row }: { row: StudyRow }) {
     spec.schema === 'research.v4'
       ? Array.from({ length: trials }, (_, idx) => idx + 1)
       : spec.lookbacks;
+  const v4Stage: V4LifecycleStage | undefined =
+    spec.schema === 'research.v4'
+      ? (row.lifecycleStage ??
+        (p?.status === 'complete' && p.matrix_finding?.verification_passed
+          ? 'verified_complete'
+          : p?.status === 'running'
+            ? 'claimed'
+            : undefined))
+      : undefined;
+  const v4StageIdx = v4Stage
+    ? v4PipelineOrder.findIndex((s) => s.id === v4Stage)
+    : -1;
   return (
     <>
       {cancelled && (
@@ -197,6 +306,25 @@ export function Evidence({ row }: { row: StudyRow }) {
       {spec.schema === 'research.v4' && (
         <section className="study-block" aria-label="矩阵与 GPU 策略配置">
           <h4>矩阵与 GPU 配置 · {v4TaskTypes[spec.task_type]}</h4>
+          {v4StageIdx >= 0 && (
+            <ol className="study-pipeline" aria-label="矩阵研究生命周期">
+              {v4PipelineOrder.map((step, idx) => {
+                const state =
+                  v4Stage === 'verified_complete'
+                    ? 'done'
+                    : idx < v4StageIdx
+                      ? 'done'
+                      : idx === v4StageIdx
+                        ? 'active'
+                        : 'pending';
+                return (
+                  <li key={step.id} data-step-state={state}>
+                    <span>{step.label}</span>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
           <dl className="study-values">
             <div>
               <dt>矩阵布局与张量</dt>

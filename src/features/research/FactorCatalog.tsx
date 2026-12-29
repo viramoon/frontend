@@ -8,12 +8,22 @@ import {
 import { ObjectRefCapsule } from '../../components/EntityPopover';
 import { ResearchLineageView } from '../../components/ResearchLineageView';
 import {
+  decimalBarPercent,
+  decimalSign,
+  maxDecimalMagnitude,
+  signedDecimalDelta,
+} from '../../domain/decimal';
+import {
   researchNetworkMode,
   type Factor,
   type FactorReport,
+  type FactorStateKind,
   type ResearchAdapter,
 } from '../../domain/research/adapter';
-import { requestedObjectRef } from '../../domain/research/lineage';
+import {
+  objectRefHref,
+  requestedObjectRef,
+} from '../../domain/research/lineage';
 import { useResearchLineage } from '../../hooks/useResearchLineage';
 import { FixtureNotice, LoadFailure } from './ResearchStates';
 import { FactorScreener, FactorVersion, factorKey } from './FactorScreener';
@@ -21,19 +31,32 @@ import { useStudyLink } from '../../hooks/useStudyLink';
 import { decimalDifference } from './reviewMath';
 import './research.css';
 
-const stateLabel = {
+const stateLabel: Record<FactorStateKind, string> = {
   research_only: '研究专用 · 只读',
   research: '研究中',
   out_of_sample_validation: '样本外验证',
   observe_only: '仅观察',
   backtest_selectable: '可用于配置回测',
 };
+const governanceStepLabel: Record<FactorStateKind, string> = {
+  research_only: '研究专用档',
+  research: '立项研究档',
+  out_of_sample_validation: '样本外核验档',
+  observe_only: '观察期档',
+  backtest_selectable: '回测准入档',
+};
 const phaseLabel = {
   train: '训练',
   validation: '验证',
   out_of_sample: '样本外',
 };
+const phaseSeriesLabel = {
+  train: '训练期',
+  validation: '验证期',
+  out_of_sample: '样本外期',
+};
 const digits = (value: string | null) => value ?? '不可用';
+const normalizeFactorId = (id: string) => id.replaceAll('.', '/');
 
 export function FactorCatalog({ adapter }: { adapter: ResearchAdapter }) {
   const [search] = useSearchParams();
@@ -80,10 +103,15 @@ function FactorContext({ adapter }: { adapter: ResearchAdapter }) {
   const linkState =
     link || (lost && !choice) ? { researchLink: state?.researchLink } : null;
   const urlMatchedFactor =
-    urlObjectRef?.kind === 'factor_definition'
+    urlObjectRef &&
+    (urlObjectRef.kind === 'factor_definition' ||
+      urlObjectRef.kind === 'factor' ||
+      urlObjectRef.kind === 'factor_panel')
       ? catalog.data?.find(
           (factor) =>
-            factor.id === urlObjectRef.id &&
+            (factor.id === urlObjectRef.id ||
+              normalizeFactorId(factor.id) ===
+                normalizeFactorId(urlObjectRef.id)) &&
             factor.version === urlObjectRef.version,
         )
       : undefined;
@@ -99,6 +127,17 @@ function FactorContext({ adapter }: { adapter: ResearchAdapter }) {
         : urlObjectRef !== undefined
           ? urlMatchedFactor
           : catalog.data?.[0];
+
+  const sharpeEntries = Object.entries(selected?.historicalComparisons ?? {});
+  const maxSharpeMag =
+    sharpeEntries.length > 0
+      ? maxDecimalMagnitude(
+          sharpeEntries.flatMap(([, comp]) => [
+            comp.mainSharpe,
+            comp.staticSharpe,
+          ]),
+        )
+      : '0';
 
   return (
     <section className="research-page">
@@ -126,6 +165,11 @@ function FactorContext({ adapter }: { adapter: ResearchAdapter }) {
         >
           筛选与排行
         </Link>
+        {adapter.source === 'web' && urlObjectRef && (
+          <a href="#research-lineage-panel" className="factor-lineage-anchor">
+            定位全血缘面板 ↓
+          </a>
+        )}
       </nav>
       {adapter.source === 'web' && <ResearchLineageView {...lineage} />}
       {catalog.isPending && <p role="status">正在读取因子目录…</p>}
@@ -211,7 +255,10 @@ function FactorContext({ adapter }: { adapter: ResearchAdapter }) {
                   id: selected.id,
                   version: selected.version,
                   digest:
-                    urlObjectRef?.id === selected.id &&
+                    urlObjectRef &&
+                    (urlObjectRef.id === selected.id ||
+                      normalizeFactorId(urlObjectRef.id) ===
+                        normalizeFactorId(selected.id)) &&
                     urlObjectRef.version === selected.version
                       ? urlObjectRef.digest
                       : '',
@@ -248,7 +295,135 @@ function FactorContext({ adapter }: { adapter: ResearchAdapter }) {
                     : `${selected.warmupSessions} 个会话`}
                 </dd>
               </div>
+              {selected.assetScope && selected.assetScope.length > 0 && (
+                <div>
+                  <dt>适用资产范围</dt>
+                  <dd>{selected.assetScope.join(' · ')}</dd>
+                </div>
+              )}
+              {selected.unit && (
+                <div>
+                  <dt>量纲 / 缺失值策略</dt>
+                  <dd>
+                    <code>{selected.unit}</code>
+                    {selected.missingPolicy
+                      ? ` · 缺失处理 ${selected.missingPolicy}`
+                      : ''}
+                  </dd>
+                </div>
+              )}
+              {selected.access && (
+                <div>
+                  <dt>许可与衍生边界</dt>
+                  <dd className="factor-spec-pills">
+                    <span className="factor-spec-pill">
+                      许可 <code>{selected.access.license}</code>
+                    </span>
+                    <span className="factor-spec-pill">
+                      {selected.access.recordLocal
+                        ? '允许本地留存'
+                        : '禁本地留存'}
+                    </span>
+                    <span className="factor-spec-pill">
+                      {selected.access.deriveNonDisplay
+                        ? '允许非展示衍生'
+                        : '禁衍生计算'}
+                    </span>
+                    <span className="factor-spec-pill">
+                      {selected.access.redistribute ? '允许外发' : '禁止重分发'}
+                    </span>
+                    {selected.selectableForBacktest !== undefined && (
+                      <span
+                        className="factor-spec-pill"
+                        data-tone={
+                          selected.selectableForBacktest ? 'good' : 'muted'
+                        }
+                      >
+                        {selected.selectableForBacktest
+                          ? '回测准入已开放'
+                          : '回测准入未开放'}
+                      </span>
+                    )}
+                  </dd>
+                </div>
+              )}
+              {selected.summaryRef && (
+                <div>
+                  <dt>历史核验原报告指针</dt>
+                  <dd>
+                    <code>{selected.summaryRef}</code>
+                  </dd>
+                </div>
+              )}
             </dl>
+            {selected.parameters &&
+              Object.keys(selected.parameters).length > 0 && (
+                <div className="factor-param-strip" aria-label="因子锁定参数">
+                  <span className="factor-param-title">锁定计算参数</span>
+                  {Object.entries(selected.parameters).map(([name, param]) => (
+                    <span key={name} className="factor-spec-pill">
+                      <code>{name}</code> = <code>{String(param.value)}</code>
+                      <small>（{param.kind}）</small>
+                    </span>
+                  ))}
+                </div>
+              )}
+            {selected.governanceHistory &&
+              selected.governanceHistory.length > 0 && (
+                <div
+                  className="factor-governance-box"
+                  aria-label="因子治理演进时间线"
+                >
+                  <div className="factor-governance-head">
+                    <strong>因子治理晋级证据链</strong>
+                    <small>
+                      共 {selected.governanceHistory.length} 次状态变更记录
+                    </small>
+                  </div>
+                  <ol className="factor-governance-track">
+                    {selected.governanceHistory.map((step, idx) => {
+                      const studyDigest = step.evidenceRef?.startsWith('study:')
+                        ? step.evidenceRef.slice(6)
+                        : null;
+                      return (
+                        <li
+                          key={`${step.previous}->${step.current}-${idx}`}
+                          className="factor-governance-step"
+                        >
+                          <div className="factor-governance-transition">
+                            <span>{governanceStepLabel[step.previous]}</span>
+                            <span aria-hidden="true">→</span>
+                            <strong>{governanceStepLabel[step.current]}</strong>
+                          </div>
+                          <p className="factor-governance-reason">
+                            {step.reason}
+                          </p>
+                          {step.evidenceRef && (
+                            <div className="factor-governance-ref">
+                              <code>{step.evidenceRef}</code>
+                              {studyDigest &&
+                                /^[0-9a-f]{64}$/.test(studyDigest) && (
+                                  <button
+                                    type="button"
+                                    className="refresh"
+                                    onClick={() =>
+                                      follow({
+                                        page: 'report',
+                                        report: studyDigest,
+                                      })
+                                    }
+                                  >
+                                    定位证据报告
+                                  </button>
+                                )}
+                            </div>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </div>
+              )}
             {selected.historicalComparisons && (
               <details className="result-provenance">
                 <summary>
@@ -269,29 +444,93 @@ function FactorContext({ adapter }: { adapter: ResearchAdapter }) {
                       </tr>
                     </thead>
                     <tbody>
-                      {Object.entries(selected.historicalComparisons).map(
-                        ([win, comp]) => (
+                      {sharpeEntries.map(([win, comp]) => {
+                        const mainSign = decimalSign(comp.mainSharpe);
+                        const diffSign = decimalSign(comp.difference);
+                        return (
                           <tr key={win}>
                             <th scope="row">{win}</th>
-                            <td>{digits(comp.mainSharpe)}</td>
-                            <td>{digits(comp.staticSharpe)}</td>
-                            <td>{digits(comp.difference)}</td>
                             <td>
-                              {comp.outperformance == null
-                                ? '—'
-                                : comp.outperformance
-                                  ? '跑赢'
-                                  : '未跑赢'}
+                              <div className="factor-inline-metric">
+                                <span>{digits(comp.mainSharpe)}</span>
+                                {comp.mainSharpe !== null && (
+                                  <span
+                                    className="factor-micro-bar"
+                                    aria-hidden="true"
+                                  >
+                                    <span
+                                      data-sign={
+                                        mainSign === 1
+                                          ? 'up'
+                                          : mainSign === -1
+                                            ? 'down'
+                                            : 'flat'
+                                      }
+                                      style={{
+                                        width: `${decimalBarPercent(comp.mainSharpe, maxSharpeMag)}%`,
+                                      }}
+                                    />
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            <td>
+                              <div className="factor-inline-metric">
+                                <span>{digits(comp.staticSharpe)}</span>
+                                {comp.staticSharpe !== null && (
+                                  <span
+                                    className="factor-micro-bar"
+                                    aria-hidden="true"
+                                  >
+                                    <span
+                                      data-sign="neutral"
+                                      style={{
+                                        width: `${decimalBarPercent(comp.staticSharpe, maxSharpeMag)}%`,
+                                      }}
+                                    />
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            <td
+                              data-metric-tone={
+                                diffSign === 1
+                                  ? 'up'
+                                  : diffSign === -1
+                                    ? 'down'
+                                    : undefined
+                              }
+                            >
+                              {digits(comp.difference)}
+                            </td>
+                            <td>
+                              <span
+                                className="factor-verdict-chip"
+                                data-tone={
+                                  comp.outperformance ? 'good' : 'muted'
+                                }
+                              >
+                                {comp.outperformance == null
+                                  ? '—'
+                                  : comp.outperformance
+                                    ? '跑赢'
+                                    : '未跑赢'}
+                              </span>
                               {' / '}
-                              {comp.flip == null
-                                ? '—'
-                                : comp.flip
-                                  ? '方向反转'
-                                  : '同向'}
+                              <span
+                                className="factor-verdict-chip"
+                                data-tone={comp.flip ? 'warn' : 'muted'}
+                              >
+                                {comp.flip == null
+                                  ? '—'
+                                  : comp.flip
+                                    ? '方向反转'
+                                    : '同向'}
+                              </span>
                             </td>
                           </tr>
-                        ),
-                      )}
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -302,6 +541,8 @@ function FactorContext({ adapter }: { adapter: ResearchAdapter }) {
             key={`${selected.id}@${selected.version}`}
             adapter={adapter}
             factor={selected}
+            allFactors={catalog.data}
+            onChooseFactor={setChoice}
           />
         </>
       ) : null}
@@ -309,12 +550,64 @@ function FactorContext({ adapter }: { adapter: ResearchAdapter }) {
   );
 }
 
+function CrossPhaseDecayOverview({
+  windows,
+}: {
+  windows: FactorReport['windows'];
+}) {
+  if (windows.length < 2) return null;
+  const horizons = [
+    ...new Set(windows.flatMap((w) => w.decay.map((d) => d.sessions))),
+  ].sort((a, b) => a - b);
+  if (horizons.length === 0) return null;
+  const hasAny = windows.some((w) => w.decay.some((d) => d.rankIc !== null));
+  if (!hasAny) return null;
+
+  const [primary, ...rest] = windows;
+  const toPoints = (win: FactorReport['windows'][number]) => {
+    const bySession = new Map(win.decay.map((d) => [d.sessions, d.rankIc]));
+    return horizons.map((h) => ({
+      label: `${h} 会话`,
+      horizon: h,
+      value: bySession.get(h) ?? null,
+    }));
+  };
+
+  return (
+    <div className="research-window factor-cross-phase">
+      <div className="panel-heading">
+        <div>
+          <h3>跨阶段 Rank IC 衰减叠加</h3>
+          <p className="job-note">
+            同一期限横轴对比训练、验证与样本外 IC 衰减斜率及零轴穿越
+          </p>
+        </div>
+      </div>
+      <AnalysisChart
+        title="跨阶段 Rank IC 衰减对比"
+        tone="accent"
+        zeroLine
+        seriesName={phaseSeriesLabel[primary.phase]}
+        points={toPoints(primary)}
+        overlays={rest.map((w) => ({
+          name: phaseSeriesLabel[w.phase],
+          points: toPoints(w),
+        }))}
+      />
+    </div>
+  );
+}
+
 function Evaluation({
   adapter,
   factor,
+  allFactors,
+  onChooseFactor,
 }: {
   adapter: ResearchAdapter;
   factor: Factor;
+  allFactors: readonly Factor[];
+  onChooseFactor: (key: string) => void;
 }) {
   const [compareOpen, setCompareOpen] = useState(false);
   const [afterCursor, setAfterCursor] = useState<string | undefined>(undefined);
@@ -435,16 +728,23 @@ function Evaluation({
                               : ''}
                           </td>
                           <td>
-                            {round.report.windows
-                              .map((w) => {
+                            <div className="factor-round-windows">
+                              {round.report.windows.map((w) => {
                                 const ic1 =
                                   w.decay.find((d) => d.sessions === 1) ??
                                   w.decay[0];
                                 const topQ =
                                   w.quantiles[w.quantiles.length - 1];
-                                return `${phaseLabel[w.phase]} (${w.start}..${w.end}): IC ${digits(ic1?.rankIc ?? null)} / ${topQ ? `${topQ.name} ${digits(topQ.netReturn)}` : '—'}`;
-                              })
-                              .join('；')}
+                                return (
+                                  <span
+                                    key={`${w.phase}-${w.start}`}
+                                    className="factor-round-chip"
+                                  >
+                                    {`${phaseLabel[w.phase]} (${w.start}..${w.end}): IC ${digits(ic1?.rankIc ?? null)} / ${topQ ? `${topQ.name} ${digits(topQ.netReturn)}` : '—'}`}
+                                  </span>
+                                );
+                              })}
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -486,9 +786,56 @@ function Evaluation({
       {report.data === null && <p className="job-note">该版本暂无评价报告。</p>}
       {!report.isError && report.data && (
         <>
-          <p className="job-note">
-            成本 {report.data.costBps} bp · 覆盖率、收益和换手均以比率展示。
-          </p>
+          <div className="factor-report-meta">
+            <p className="job-note">
+              成本 {report.data.costBps} bp · 覆盖率、收益和换手均以比率展示。
+              {report.data.evaluationId
+                ? ` · 评估批次 ${report.data.evaluationId}`
+                : ''}
+            </p>
+            {report.data.peerFactors && report.data.peerFactors.length > 0 && (
+              <div className="factor-peer-strip" aria-label="对标冗余因子">
+                <small>冗余对标因子：</small>
+                {report.data.peerFactors.map((peer) => {
+                  const key = `${peer.id}@${peer.version}`;
+                  const inCatalog = allFactors.find(
+                    (f) =>
+                      factorKey(f) === key ||
+                      (normalizeFactorId(f.id) === normalizeFactorId(peer.id) &&
+                        f.version === peer.version),
+                  );
+                  return inCatalog ? (
+                    <button
+                      key={key}
+                      type="button"
+                      className="factor-peer-link"
+                      onClick={() => onChooseFactor(factorKey(inCatalog))}
+                    >
+                      切换至 <code>{key}</code>
+                    </button>
+                  ) : (
+                    <Link
+                      key={key}
+                      className="factor-peer-link"
+                      to={objectRefHref(
+                        {
+                          kind: 'factor_definition',
+                          id: peer.id,
+                          version: peer.version,
+                          digest: '',
+                        },
+                        'factors',
+                        { replay: adapter.source === 'fixture' },
+                      )}
+                    >
+                      <code>{key}</code> ↗
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+          <CrossPhaseDecayOverview windows={report.data.windows} />
           {report.data.windows.map((window) => (
             <EvaluationWindow
               key={`${window.phase}/${window.start}/${window.end}`}
@@ -501,6 +848,83 @@ function Evaluation({
         </>
       )}
     </section>
+  );
+}
+
+function QuantileSpreadVisual({
+  window,
+}: {
+  window: FactorReport['windows'][number];
+}) {
+  if (window.quantiles.length < 2) return null;
+  const first = window.quantiles[0];
+  const last = window.quantiles[window.quantiles.length - 1];
+  const netSpread = signedDecimalDelta(last.netReturn, first.netReturn);
+  const grossSpread = signedDecimalDelta(last.grossReturn, first.grossReturn);
+  const maxMag = maxDecimalMagnitude([
+    ...window.quantiles.flatMap((q) => [q.grossReturn, q.netReturn]),
+    window.benchmarkNetReturn,
+  ]);
+  if (maxMag === '0') return null;
+
+  return (
+    <div
+      className="factor-quantile-visual"
+      aria-label={`${phaseLabel[window.phase]} 分位单调性与费蚀分布`}
+    >
+      <div className="factor-quantile-visual-head">
+        <strong>分位收益单调性与费蚀损耗</strong>
+        <div className="factor-quantile-spreads">
+          {netSpread && (
+            <span
+              className="factor-spread-pill"
+              data-sign={
+                netSpread.sign > 0 ? 'up' : netSpread.sign < 0 ? 'down' : 'flat'
+              }
+            >
+              顶底费后价差 ({last.name} − {first.name})：
+              <code>{netSpread.text}</code>
+            </span>
+          )}
+          {grossSpread && (
+            <span className="factor-spread-pill" data-sign="neutral">
+              费前价差：<code>{grossSpread.text}</code>
+            </span>
+          )}
+        </div>
+      </div>
+      <div className="factor-quantile-bars" aria-hidden="true">
+        {window.quantiles.map((q) => {
+          const netSign = decimalSign(q.netReturn);
+          const feeDrag = signedDecimalDelta(q.netReturn, q.grossReturn);
+          return (
+            <div key={q.name} className="factor-quantile-row">
+              <span className="factor-quantile-label">{q.name}</span>
+              <div className="factor-quantile-tracks">
+                <div
+                  className="factor-quantile-bar-gross"
+                  style={{
+                    width: `${decimalBarPercent(q.grossReturn, maxMag)}%`,
+                  }}
+                />
+                <div
+                  className="factor-quantile-bar-net"
+                  data-sign={
+                    netSign === 1 ? 'up' : netSign === -1 ? 'down' : 'flat'
+                  }
+                  style={{
+                    width: `${decimalBarPercent(q.netReturn, maxMag)}%`,
+                  }}
+                />
+              </div>
+              <span className="factor-quantile-drag">
+                {feeDrag ? `费蚀 ${feeDrag.text}` : ''}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 
@@ -530,6 +954,7 @@ function EvaluationWindow({
       <AnalysisChart
         title={`${phaseLabel[window.phase]} Rank IC 衰减`}
         tone="positive"
+        zeroLine
         points={[...window.decay]
           .sort((left, right) => left.sessions - right.sessions)
           .map(({ sessions, rankIc }) => ({
@@ -538,6 +963,7 @@ function EvaluationWindow({
             value: rankIc,
           }))}
       />
+      <QuantileSpreadVisual window={window} />
       <div className="research-source-grid">
         <div
           className="result-table-wrap"
@@ -629,8 +1055,11 @@ function EvaluationWindow({
                 <dt>费前信息分布 (Gross IR)</dt>
                 <dd>
                   均值 {digits(window.grossInformation.mean)} · IR{' '}
-                  {digits(window.grossInformation.ratio)}（观测{' '}
-                  {window.grossInformation.count}）
+                  {digits(window.grossInformation.ratio)}
+                  {window.grossInformation.sampleStd
+                    ? ` · 标准差 ${window.grossInformation.sampleStd}`
+                    : ''}
+                  （观测 {window.grossInformation.count}）
                 </dd>
               </div>
             )}
@@ -639,8 +1068,11 @@ function EvaluationWindow({
                 <dt>费后信息分布 (Net IR)</dt>
                 <dd>
                   均值 {digits(window.netInformation.mean)} · IR{' '}
-                  {digits(window.netInformation.ratio)}（观测{' '}
-                  {window.netInformation.count}）
+                  {digits(window.netInformation.ratio)}
+                  {window.netInformation.sampleStd
+                    ? ` · 标准差 ${window.netInformation.sampleStd}`
+                    : ''}
+                  （观测 {window.netInformation.count}）
                 </dd>
               </div>
             )}
@@ -651,6 +1083,7 @@ function EvaluationWindow({
                 </dt>
                 <dd>
                   秩相关均值 {digits(dist.mean)} · 比率 {digits(dist.ratio)}
+                  {dist.sampleStd ? ` · 标准差 ${dist.sampleStd}` : ''}
                   （观测 {dist.count}）
                 </dd>
               </div>

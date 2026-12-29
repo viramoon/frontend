@@ -393,8 +393,18 @@ export type StudyProgress = {
     accepted: number;
   }>;
 };
+export const v4LifecycleStages = {
+  draft: '草稿声明',
+  registered: '已登记立项',
+  published: '已投递发布',
+  claimed: '节点已认领',
+  verified_complete: '核验已完成',
+} as const;
+export type V4LifecycleStage = keyof typeof v4LifecycleStages;
+
 export type StudyRow = {
   kind: 'history';
+  lifecycleStage?: V4LifecycleStage;
   plan: StudyPlan;
   actions: StudyAction[];
   revision: number;

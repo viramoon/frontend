@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  labMetricDelta,
   metricText,
   parameterChanges,
   type LabConfig,
@@ -89,83 +90,149 @@ export function RunComparison({
   prior: LabRun;
   current: LabRun;
 }) {
-  const rows = [
-    [
-      '验证段 Sharpe',
-      metricText(prior.validation_sharpe, false),
-      metricText(current.validation_sharpe, false),
-    ],
+  const rows: readonly {
+    name: string;
+    a: string;
+    b: string;
+    delta: ReturnType<typeof labMetricDelta>;
+  }[] = [
+    {
+      name: '验证段 Sharpe',
+      a: metricText(prior.validation_sharpe, false),
+      b: metricText(current.validation_sharpe, false),
+      delta: labMetricDelta(
+        prior.validation_sharpe,
+        current.validation_sharpe,
+        'ratio',
+      ),
+    },
     ...(prior.validation_metrics && current.validation_metrics
       ? [
-          [
-            '验证段年化收益',
-            metricText(prior.validation_metrics.annual_return),
-            metricText(current.validation_metrics.annual_return),
-          ],
-          [
-            '验证段最大回撤',
-            metricText(prior.validation_metrics.max_drawdown),
-            metricText(current.validation_metrics.max_drawdown),
-          ],
-          [
-            '验证段交易笔数',
-            String(prior.validation_metrics.trades),
-            String(current.validation_metrics.trades),
-          ],
+          {
+            name: '验证段年化收益',
+            a: metricText(prior.validation_metrics.annual_return),
+            b: metricText(current.validation_metrics.annual_return),
+            delta: labMetricDelta(
+              prior.validation_metrics.annual_return,
+              current.validation_metrics.annual_return,
+              'percent',
+            ),
+          },
+          {
+            name: '验证段最大回撤',
+            a: metricText(prior.validation_metrics.max_drawdown),
+            b: metricText(current.validation_metrics.max_drawdown),
+            delta: labMetricDelta(
+              prior.validation_metrics.max_drawdown,
+              current.validation_metrics.max_drawdown,
+              'percent',
+              true,
+            ),
+          },
+          {
+            name: '验证段交易笔数',
+            a: String(prior.validation_metrics.trades),
+            b: String(current.validation_metrics.trades),
+            delta: labMetricDelta(
+              prior.validation_metrics.trades,
+              current.validation_metrics.trades,
+              'int',
+            ),
+          },
         ]
       : []),
-    [
-      '全期 Sharpe',
-      metricText(prior.metrics.sharpe, false),
-      metricText(current.metrics.sharpe, false),
-    ],
-    [
-      '全期年化收益',
-      metricText(prior.metrics.annual_return),
-      metricText(current.metrics.annual_return),
-    ],
-    [
-      '全期累计收益',
-      metricText(prior.metrics.total_return),
-      metricText(current.metrics.total_return),
-    ],
-    [
-      '最大回撤',
-      metricText(prior.metrics.max_drawdown),
-      metricText(current.metrics.max_drawdown),
-    ],
-    [
-      'P95 回撤',
-      metricText(prior.metrics.p95_drawdown),
-      metricText(current.metrics.p95_drawdown),
-    ],
-    [
-      '全期交易笔数',
-      String(prior.metrics.trades),
-      String(current.metrics.trades),
-    ],
+    {
+      name: '全期 Sharpe',
+      a: metricText(prior.metrics.sharpe, false),
+      b: metricText(current.metrics.sharpe, false),
+      delta: labMetricDelta(
+        prior.metrics.sharpe,
+        current.metrics.sharpe,
+        'ratio',
+      ),
+    },
+    {
+      name: '全期年化收益',
+      a: metricText(prior.metrics.annual_return),
+      b: metricText(current.metrics.annual_return),
+      delta: labMetricDelta(
+        prior.metrics.annual_return,
+        current.metrics.annual_return,
+        'percent',
+      ),
+    },
+    {
+      name: '全期累计收益',
+      a: metricText(prior.metrics.total_return),
+      b: metricText(current.metrics.total_return),
+      delta: labMetricDelta(
+        prior.metrics.total_return,
+        current.metrics.total_return,
+        'percent',
+      ),
+    },
+    {
+      name: '最大回撤',
+      a: metricText(prior.metrics.max_drawdown),
+      b: metricText(current.metrics.max_drawdown),
+      delta: labMetricDelta(
+        prior.metrics.max_drawdown,
+        current.metrics.max_drawdown,
+        'percent',
+        true,
+      ),
+    },
+    {
+      name: 'P95 回撤',
+      a: metricText(prior.metrics.p95_drawdown),
+      b: metricText(current.metrics.p95_drawdown),
+      delta: labMetricDelta(
+        prior.metrics.p95_drawdown,
+        current.metrics.p95_drawdown,
+        'percent',
+        true,
+      ),
+    },
+    {
+      name: '全期交易笔数',
+      a: String(prior.metrics.trades),
+      b: String(current.metrics.trades),
+      delta: labMetricDelta(
+        prior.metrics.trades,
+        current.metrics.trades,
+        'int',
+      ),
+    },
   ];
   return (
     <details className="lab-changes" open>
       <summary>与上次回测对照</summary>
-      <table>
-        <thead>
-          <tr>
-            <th>指标</th>
-            <th title={prior.run_id}>上次 · {prior.run_id.slice(0, 6)}</th>
-            <th title={current.run_id}>本次 · {current.run_id.slice(0, 6)}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(([name, a, b]) => (
-            <tr key={name}>
-              <th scope="row">{name}</th>
-              <td>{a}</td>
-              <td>{b}</td>
+      <div className="lab-table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>指标</th>
+              <th title={prior.run_id}>上次 · {prior.run_id.slice(0, 6)}</th>
+              <th title={current.run_id}>
+                本次 · {current.run_id.slice(0, 6)}
+              </th>
+              <th>变化 (Δ)</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map(({ name, a, b, delta }) => (
+              <tr key={name}>
+                <th scope="row">{name}</th>
+                <td>{a}</td>
+                <td>{b}</td>
+                <td data-delta-tone={delta?.tone}>
+                  {delta ? delta.text : '—'}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </details>
   );
 }

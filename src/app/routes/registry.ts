@@ -274,7 +274,10 @@ export const navigationGroups = (
 /** Domain label for the page-level context bar, if the path is registered. */
 export function navigationDomain(pathname: string) {
   const path = pathname.replace(/\/$/, '').toLowerCase();
-  const entry = navigation.find((link) => link.path === path);
+  const normalized = path.startsWith(routeRegistry.strategies.path + '/')
+    ? routeRegistry.strategies.path
+    : path;
+  const entry = navigation.find((link) => link.path === normalized);
   return entry
     ? { domain: groupLabels[entry.group], label: entry.label }
     : undefined;

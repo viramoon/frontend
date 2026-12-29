@@ -523,125 +523,223 @@ export default function FirstScreenAdminCards({
     }
   }
 
+  const attentionItems: {
+    key: string;
+    tone: 'fault' | 'warn';
+    label: string;
+    to: string;
+  }[] = [];
+  if (card1Tone === 'fault' || card1Tone === 'warn') {
+    attentionItems.push({
+      key: 'orders',
+      tone: card1Tone,
+      label:
+        card1Tone === 'fault' ? '处置全局停单保护 →' : '核查局部停单围栏 →',
+      to: terminalHref(
+        `${routeRegistry.portfolio.path}?${portfolioReplay ? 'view' : 'portfolio'}=subaccounts`,
+        search,
+      ),
+    });
+  }
+  if (card3Tone === 'fault' || card3Tone === 'warn') {
+    attentionItems.push({
+      key: 'alerts',
+      tone: card3Tone,
+      label:
+        hasNotifications && (alerts.data?.pendingCount ?? 0) > 0
+          ? '处置待审告警项 →'
+          : '排查备份与外部连通 →',
+      to: terminalHref(
+        hasNotifications && (alerts.data?.pendingCount ?? 0) > 0
+          ? routeRegistry.alerts.path
+          : routeRegistry.system.path,
+        search,
+      ),
+    });
+  }
+  if (card2Tone === 'warn') {
+    attentionItems.push({
+      key: 'pipeline',
+      tone: 'warn',
+      label:
+        gapSymbols.length > 0
+          ? `定位 ${gapSymbols[0]} 等缺口 →`
+          : '核查采集水位链路 →',
+      to:
+        gapSymbols.length > 0
+          ? coverageLink(search, false, gapSymbols[0])
+          : terminalHref(routeRegistry.coverage.path, search),
+    });
+  }
+  if (card4Tone === 'fault' || card4Tone === 'warn') {
+    attentionItems.push({
+      key: 'research',
+      tone: card4Tone,
+      label: '核查研究调度与配额 →',
+      to: terminalHref(
+        `${routeRegistry.strategies.path}?library=studies&capacity=1`,
+        search,
+      ),
+    });
+  }
+  attentionItems.sort(
+    (a, b) => Number(b.tone === 'fault') - Number(a.tone === 'fault'),
+  );
+  const overallAttentionTone: Tone = attentionItems.some(
+    (item) => item.tone === 'fault',
+  )
+    ? 'fault'
+    : attentionItems.length > 0
+      ? 'warn'
+      : [card1Tone, card2Tone, card3Tone, card4Tone].some((t) => t === 'good')
+        ? 'good'
+        : 'locked';
+
   return (
     <div
-      className="posture-grid"
+      className="posture-shell"
       role="region"
       aria-label="管理员全域安全与运行态势"
     >
-      <PostureCard
-        title="委托与三级停单安全态"
-        badge={card1Badge}
-        tone={card1Tone}
-        actions={
-          <>
-            <Link
-              to={terminalHref(
-                `${routeRegistry.portfolio.path}?${portfolioReplay ? 'view' : 'portfolio'}=subaccounts`,
-                search,
-              )}
-            >
-              子账户管控 ↗
-            </Link>
-            <Link to={terminalHref(routeRegistry.trading.path, search)}>
-              交易席位 ↗
-            </Link>
-          </>
-        }
-      >
-        <Metric label="三级停单">{stopSummary}</Metric>
-        <Metric label="活动子账户">{activeSubsSummary}</Metric>
-      </PostureCard>
-
-      <PostureCard
-        title="数据链路水位与质量缺口"
-        badge={card2Badge}
-        tone={card2Tone}
-        actions={
-          <>
-            {hasMarket && qualityOnDemand && (
-              <button
-                type="button"
-                className="deck-refresh-btn"
-                disabled={gaps.isFetching}
-                onClick={() => void gaps.refetch()}
-              >
-                核对分钟缺口
-              </button>
-            )}
-            {gapSymbols.length > 0 ? (
-              gapSymbols.map((sym) => (
-                <Link key={sym} to={coverageLink(search, false, sym)}>
-                  {sym} 空洞图 ↗
+      {overallAttentionTone !== 'locked' && (
+        <div className="posture-attention-bar" data-tone={overallAttentionTone}>
+          <span className="posture-attention-lead">
+            <span className="posture-dot" aria-hidden="true" />
+            {attentionItems.length > 0
+              ? `重点提醒提取 · ${attentionItems.length} 项待跟进`
+              : '已核验权限域运行平稳'}
+          </span>
+          {attentionItems.length > 0 && (
+            <div className="posture-attention-pills">
+              {attentionItems.map((item) => (
+                <Link
+                  key={item.key}
+                  to={item.to}
+                  className="posture-attention-pill"
+                  data-tone={item.tone}
+                >
+                  {item.label}
                 </Link>
-              ))
-            ) : (
-              <Link to={terminalHref(routeRegistry.coverage.path, search)}>
-                分钟空洞图 ↗
-              </Link>
-            )}
-            <Link to={terminalHref(routeRegistry.radar.path, search)}>
-              市场雷达 ↗
-            </Link>
-          </>
-        }
-      >
-        <Metric label="生产服务">{prodRatio}</Metric>
-        <Metric label="水位新鲜度">{watermarkSummary}</Metric>
-        <Metric label="分钟缺口">{gapSummary}</Metric>
-      </PostureCard>
-
-      <PostureCard
-        title="未确认告警与外部依赖连通"
-        badge={card3Badge}
-        tone={card3Tone}
-        actions={
-          <>
-            <Link to={terminalHref(routeRegistry.alerts.path, search)}>
-              事件告警 ↗
-            </Link>
-            <Link to={terminalHref(routeRegistry.system.path, search)}>
-              系统与备份 ↗
-            </Link>
-          </>
-        }
-      >
-        <Metric label="未确认告警">{alertText}</Metric>
-        <Metric label="Drive 备份">{backupText}</Metric>
-        <Metric label="依赖连通">{depText}</Metric>
-      </PostureCard>
-
-      <PostureCard
-        title="近期高冲击日历与研究队列"
-        badge={card4Badge}
-        tone={card4Tone}
-        actions={
-          <>
-            <Link to={terminalHref(routeRegistry.calendar.path, search)}>
-              事件日历 ↗
-            </Link>
-            <Link
-              to={terminalHref(
-                `${routeRegistry.strategies.path}?library=studies&capacity=1`,
-                search,
-              )}
-            >
-              研究算力 ↗
-            </Link>
-          </>
-        }
-      >
-        <Metric label="NextUp 高冲击">
-          {calendarReplay ? (
-            '回放不读取正式日历'
-          ) : hasMarket ? (
-            <CalendarHighImpactSummary />
-          ) : (
-            '需授予 restricted_market_data'
+              ))}
+            </div>
           )}
-        </Metric>
-        <Metric label="研究算力队列">{researchText}</Metric>
-      </PostureCard>
+        </div>
+      )}
+      <div className="posture-grid">
+        <PostureCard
+          title="委托与三级停单安全态"
+          badge={card1Badge}
+          tone={card1Tone}
+          actions={
+            <>
+              <Link
+                to={terminalHref(
+                  `${routeRegistry.portfolio.path}?${portfolioReplay ? 'view' : 'portfolio'}=subaccounts`,
+                  search,
+                )}
+              >
+                子账户管控 ↗
+              </Link>
+              <Link to={terminalHref(routeRegistry.trading.path, search)}>
+                交易席位 ↗
+              </Link>
+            </>
+          }
+        >
+          <Metric label="三级停单">{stopSummary}</Metric>
+          <Metric label="活动子账户">{activeSubsSummary}</Metric>
+        </PostureCard>
+
+        <PostureCard
+          title="数据链路水位与质量缺口"
+          badge={card2Badge}
+          tone={card2Tone}
+          actions={
+            <>
+              {hasMarket && qualityOnDemand && (
+                <button
+                  type="button"
+                  className="deck-refresh-btn"
+                  disabled={gaps.isFetching}
+                  onClick={() => void gaps.refetch()}
+                >
+                  核对分钟缺口
+                </button>
+              )}
+              {gapSymbols.length > 0 ? (
+                gapSymbols.map((sym) => (
+                  <Link key={sym} to={coverageLink(search, false, sym)}>
+                    {sym} 空洞图 ↗
+                  </Link>
+                ))
+              ) : (
+                <Link to={terminalHref(routeRegistry.coverage.path, search)}>
+                  分钟空洞图 ↗
+                </Link>
+              )}
+              <Link to={terminalHref(routeRegistry.radar.path, search)}>
+                市场雷达 ↗
+              </Link>
+            </>
+          }
+        >
+          <Metric label="生产服务">{prodRatio}</Metric>
+          <Metric label="水位新鲜度">{watermarkSummary}</Metric>
+          <Metric label="分钟缺口">{gapSummary}</Metric>
+        </PostureCard>
+
+        <PostureCard
+          title="未确认告警与外部依赖连通"
+          badge={card3Badge}
+          tone={card3Tone}
+          actions={
+            <>
+              <Link to={terminalHref(routeRegistry.alerts.path, search)}>
+                事件告警 ↗
+              </Link>
+              <Link to={terminalHref(routeRegistry.system.path, search)}>
+                系统与备份 ↗
+              </Link>
+            </>
+          }
+        >
+          <Metric label="未确认告警">{alertText}</Metric>
+          <Metric label="Drive 备份">{backupText}</Metric>
+          <Metric label="依赖连通">{depText}</Metric>
+        </PostureCard>
+
+        <PostureCard
+          title="近期高冲击日历与研究队列"
+          badge={card4Badge}
+          tone={card4Tone}
+          actions={
+            <>
+              <Link to={terminalHref(routeRegistry.calendar.path, search)}>
+                事件日历 ↗
+              </Link>
+              <Link
+                to={terminalHref(
+                  `${routeRegistry.strategies.path}?library=studies&capacity=1`,
+                  search,
+                )}
+              >
+                研究算力 ↗
+              </Link>
+            </>
+          }
+        >
+          <Metric label="NextUp 高冲击">
+            {calendarReplay ? (
+              '回放不读取正式日历'
+            ) : hasMarket ? (
+              <CalendarHighImpactSummary />
+            ) : (
+              '需授予 restricted_market_data'
+            )}
+          </Metric>
+          <Metric label="研究算力队列">{researchText}</Metric>
+        </PostureCard>
+      </div>
     </div>
   );
 }

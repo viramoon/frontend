@@ -784,6 +784,225 @@ function CompileForm({
   );
 }
 
+function StrategyPipelineDag({ plan }: { plan: CompiledPlan }) {
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+
+  const nodes =
+    plan.pipelineNodes && plan.pipelineNodes.length > 0
+      ? plan.pipelineNodes
+      : plan.dependencies
+          .filter((dep) => dep.name !== '执行模型')
+          .map((dep) => {
+            const isFactor =
+              dep.ref.startsWith('factor.') ||
+              dep.ref.startsWith('factor/') ||
+              dep.ref.startsWith('alpha/') ||
+              dep.ref.startsWith('indicator.');
+            return {
+              stage: isFactor ? ('factor' as const) : ('module' as const),
+              localId: dep.name,
+              component: dep.ref,
+              kind: dep.ref.split('.')[0] || (isFactor ? 'factor' : 'module'),
+              dependsOn: [] as readonly string[],
+              warmupSessions:
+                typeof plan.warmupSessions === 'number' && isFactor
+                  ? plan.warmupSessions
+                  : 0,
+              availableAt: 'session_close',
+              output: null,
+            };
+          });
+
+  if (nodes.length === 0) return null;
+  const factorNodes = nodes.filter((n) => n.stage === 'factor');
+  const moduleNodes = nodes.filter((n) => n.stage === 'module');
+
+  const related = new Set<string>();
+  if (hoveredId) {
+    related.add(hoveredId);
+    for (const n of nodes) {
+      if (n.localId === hoveredId) {
+        n.dependsOn.forEach((dep) => related.add(dep));
+      }
+      if (n.dependsOn.includes(hoveredId)) {
+        related.add(n.localId);
+      }
+    }
+  }
+
+  return (
+    <section
+      className="strategy-pipeline-dag"
+      aria-label="策略内部组件依赖流水线"
+    >
+      <div className="strategy-dag-head">
+        <h3>策略内部组件依赖与预热流水线</h3>
+        <span className="job-note">
+          因子/指标 {factorNodes.length} 项 → 信号/风控模块 {moduleNodes.length}{' '}
+          项 → 组合配方 {plan.sleeves.length} 项
+        </span>
+      </div>
+      <div className="strategy-dag-columns">
+        <div className="strategy-dag-col">
+          <div className="strategy-dag-col-title">1. 输入源与 PIT 股票池</div>
+          <div className="strategy-dag-card" data-role="input">
+            <span className="strategy-dag-tag">行情源</span>
+            <strong>{plan.inputSpec?.bars.timeframe ?? plan.calendar}</strong>
+            <small>
+              {plan.inputSpec
+                ? `${plan.inputSpec.bars.priceBasis} · ${plan.inputSpec.bars.availableAt}`
+                : `日历 ${plan.calendar}`}
+            </small>
+          </div>
+          <div className="strategy-dag-card" data-role="input">
+            <span className="strategy-dag-tag">
+              {plan.inputSpec?.universe.pointInTime
+                ? 'PIT 防幸存者偏差池'
+                : '标的池'}
+            </span>
+            <strong>{plan.inputSpec?.universe.asset ?? plan.currency}</strong>
+            <small>
+              预热门槛{' '}
+              {typeof plan.warmupSessions === 'number'
+                ? `${plan.warmupSessions} 会话`
+                : '未指定'}
+            </small>
+          </div>
+        </div>
+
+        <div className="strategy-dag-col">
+          <div className="strategy-dag-col-title">2. 因子计算与预热</div>
+          {factorNodes.length === 0 ? (
+            <p className="job-note">无独立因子节点</p>
+          ) : (
+            factorNodes.map((node) => {
+              const dimmed =
+                hoveredId !== null &&
+                !related.has(node.localId) &&
+                node.dependsOn.length === 0 &&
+                !nodes.some((n) => n.dependsOn.length > 0);
+              const isRelated = hoveredId !== null && related.has(node.localId);
+              const hasAnyEdges = nodes.some((n) => n.dependsOn.length > 0);
+              return (
+                <div
+                  key={node.localId}
+                  className="strategy-dag-card"
+                  data-role="factor"
+                  data-dag-active={isRelated ? 'true' : undefined}
+                  data-dag-dimmed={
+                    hoveredId !== null && hasAnyEdges && !isRelated && !dimmed
+                      ? 'true'
+                      : undefined
+                  }
+                  tabIndex={0}
+                  onMouseEnter={() => setHoveredId(node.localId)}
+                  onMouseLeave={() => setHoveredId(null)}
+                  onFocus={() => setHoveredId(node.localId)}
+                  onBlur={() => setHoveredId(null)}
+                >
+                  <div className="strategy-dag-badges">
+                    <span className="strategy-dag-tag">{node.kind}</span>
+                    {node.warmupSessions > 0 && (
+                      <span className="strategy-dag-warmup">
+                        预热 {node.warmupSessions} 会话
+                      </span>
+                    )}
+                  </div>
+                  <strong>
+                    <code>{node.localId}</code>
+                  </strong>
+                  <small>
+                    {node.component.replace('@', ' · v')}
+                    {node.output ? ` · 输出 ${node.output}` : ''}
+                  </small>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        <div className="strategy-dag-col">
+          <div className="strategy-dag-col-title">3. 信号与风控模块拓扑</div>
+          {moduleNodes.length === 0 ? (
+            <p className="job-note">无模块节点</p>
+          ) : (
+            moduleNodes.map((node) => {
+              const hasAnyEdges = nodes.some((n) => n.dependsOn.length > 0);
+              const isRelated = hoveredId !== null && related.has(node.localId);
+              return (
+                <div
+                  key={node.localId}
+                  className="strategy-dag-card"
+                  data-role="module"
+                  data-dag-active={isRelated ? 'true' : undefined}
+                  data-dag-dimmed={
+                    hoveredId !== null && hasAnyEdges && !isRelated
+                      ? 'true'
+                      : undefined
+                  }
+                  tabIndex={0}
+                  onMouseEnter={() => setHoveredId(node.localId)}
+                  onMouseLeave={() => setHoveredId(null)}
+                  onFocus={() => setHoveredId(node.localId)}
+                  onBlur={() => setHoveredId(null)}
+                >
+                  <div className="strategy-dag-badges">
+                    <span className="strategy-dag-tag">{node.kind}</span>
+                    {node.warmupSessions > 0 && (
+                      <span className="strategy-dag-warmup">
+                        预热 {node.warmupSessions}
+                      </span>
+                    )}
+                  </div>
+                  <strong>
+                    <code>{node.localId}</code>
+                  </strong>
+                  <small>{node.component.replace('@', ' · v')}</small>
+                  {node.dependsOn.length > 0 && (
+                    <div className="strategy-dag-deps">
+                      {node.dependsOn.map((dep) => (
+                        <span key={dep} className="strategy-dag-dep-pill">
+                          ← {dep}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        <div className="strategy-dag-col">
+          <div className="strategy-dag-col-title">4. 组合 Sleeve 与执行</div>
+          {plan.sleeves.map((sleeve) => (
+            <div
+              key={sleeve.recipe}
+              className="strategy-dag-card"
+              data-role="sleeve"
+            >
+              <span className="strategy-dag-tag">
+                优先级 P{sleeve.priority}
+              </span>
+              <strong>Sleeve · {sleeve.recipe}</strong>
+              <small>预算权重 {sleeve.budgetWeight}</small>
+            </div>
+          ))}
+          <div className="strategy-dag-card" data-role="execution">
+            <span className="strategy-dag-tag">模拟成交</span>
+            <strong>
+              {(plan.executionModel ?? plan.engine).replace('@', ' · v')}
+            </strong>
+            <small>
+              佣金 {plan.commissionBps} bp · 滑点 {plan.slippageBps} bp
+            </small>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function PlanPreview({
   plan,
   replay = false,
@@ -868,6 +1087,7 @@ function PlanPreview({
           </dd>
         </div>
       </dl>
+      <StrategyPipelineDag plan={plan} />
       <div className="research-source-grid">
         <div>
           <h3>锁定组件</h3>

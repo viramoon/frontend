@@ -119,3 +119,68 @@
 .factor-screener [data-return='down'] {
   color: var(--color-down);
 }
+
+.factor-digest-code {
+  display: inline-block;
+  max-width: 11.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+  color: var(--muted);
+}
+
+.factor-lb-metric {
+  display: grid;
+  gap: 0.22rem;
+  min-width: 4.5rem;
+}
+
+.factor-micro-bar {
+  display: block;
+  width: 100%;
+  max-width: 5.5rem;
+  height: 0.28rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.factor-micro-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--chart-line-primary, #8ad4e6);
+  transition: width var(--bar-grow-transition, 260ms ease);
+}
+
+.factor-micro-bar > span[data-sign='up'] {
+  background: var(--color-up, #5fd4b3);
+}
+
+.factor-micro-bar > span[data-sign='down'] {
+  background: var(--color-down, #e87d88);
+}
+
+.factor-micro-bar > span[data-sign='neutral'] {
+  background: rgba(214, 181, 110, 0.78);
+}
+
+.factor-rank-table td.factor-lb-bounds-cell {
+  white-space: normal;
+  min-width: 14rem;
+  max-width: 22rem;
+  font-family: inherit;
+}
+
+.factor-lb-bounds-sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.55rem;
+  margin-top: 0.28rem;
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.factor-lb-regime {
+  color: var(--accent, #d6b56e);
+}

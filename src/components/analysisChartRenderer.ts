@@ -1,10 +1,17 @@
-import { LineChart, type LineSeriesOption } from 'echarts/charts';
+import {
+  BarChart,
+  LineChart,
+  type BarSeriesOption,
+  type LineSeriesOption,
+} from 'echarts/charts';
 import {
   GridComponent,
   LegendComponent,
+  MarkLineComponent,
   TooltipComponent,
   type GridComponentOption,
   type LegendComponentOption,
+  type MarkLineComponentOption,
   type TooltipComponentOption,
 } from 'echarts/components';
 import {
@@ -21,7 +28,15 @@ import type {
   AnalysisTone,
 } from './AnalysisChart';
 
-use([LineChart, GridComponent, LegendComponent, TooltipComponent, SVGRenderer]);
+use([
+  LineChart,
+  BarChart,
+  GridComponent,
+  LegendComponent,
+  MarkLineComponent,
+  TooltipComponent,
+  SVGRenderer,
+]);
 
 const colors = {
   accent: '#8ad4e6',
@@ -34,8 +49,10 @@ const line = '#22324d';
 const mono = 'IBM Plex Mono, ui-monospace, monospace';
 type AnalysisOption = ComposeOption<
   | LineSeriesOption
+  | BarSeriesOption
   | GridComponentOption
   | LegendComponentOption
+  | MarkLineComponentOption
   | TooltipComponentOption
 >;
 const linkedCharts = new Map<string, number>();
@@ -66,6 +83,8 @@ export function renderAnalysisChart(
     overlays = [],
     linkGroup,
     area,
+    chartType = 'line',
+    zeroLine = false,
   }: {
     points: readonly AnalysisPoint[];
     unit?: string;
@@ -74,9 +93,12 @@ export function renderAnalysisChart(
     overlays?: readonly AnalysisSeries[];
     linkGroup?: string;
     area: boolean;
+    chartType?: 'line' | 'bar';
+    zeroLine?: boolean;
   },
 ) {
   const numericHorizon =
+    chartType === 'line' &&
     overlays.length === 0 &&
     points.every(({ horizon }) => horizon !== undefined);
   const labels = points.map(({ label }) => label);
@@ -94,6 +116,15 @@ export function renderAnalysisChart(
   }
   const tickLabel = { color: muted, fontFamily: mono, hideOverlap: true };
   const axisLine = { lineStyle: { color: line } };
+  const zeroMarkLine = zeroLine
+    ? {
+        silent: true,
+        symbol: 'none',
+        label: { show: false },
+        lineStyle: { color: '#4c6185', type: 'dashed' as const, width: 1 },
+        data: [{ yAxis: 0 }],
+      }
+    : undefined;
   const options: AnalysisOption = {
     animation: false,
     color: [colors[tone], ...overlayColors],
@@ -124,13 +155,13 @@ export function renderAnalysisChart(
       : {
           type: 'category',
           data: labels,
-          boundaryGap: false,
+          boundaryGap: chartType === 'bar',
           axisLabel: { ...tickLabel, showMinLabel: true, showMaxLabel: true },
           axisLine,
         },
     yAxis: {
       type: 'value',
-      scale: true,
+      scale: !zeroLine,
       splitNumber: 4,
       axisLabel: tickLabel,
       splitLine: { lineStyle: { color: line } },
@@ -161,6 +192,15 @@ export function renderAnalysisChart(
         const coordinate = Number(value);
         return Number.isFinite(coordinate) ? coordinate : null;
       });
+      if (chartType === 'bar') {
+        return {
+          name,
+          type: 'bar',
+          barMaxWidth: 28,
+          data: coordinates,
+          markLine: index === 0 ? zeroMarkLine : undefined,
+        };
+      }
       return {
         name,
         type: 'line',
@@ -175,6 +215,7 @@ export function renderAnalysisChart(
           type: index > overlayColors.length ? 'dashed' : 'solid',
         },
         areaStyle: area ? { opacity: 0.18 } : undefined,
+        markLine: index === 0 ? zeroMarkLine : undefined,
       };
     }),
   };

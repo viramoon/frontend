@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { statusOptions } from '../../api';
 import {
   readMarketStatusDetail,
+  readSubscriptionLineBudget,
   readSystemReadiness,
 } from '../../api/systemProbesWeb';
 import {
@@ -549,6 +550,143 @@ function MarketStalenessSection() {
   );
 }
 
+function quotaPercent(used: number, total: number): number {
+  if (!Number.isFinite(used) || !Number.isFinite(total) || total <= 0) return 0;
+  return Math.max(0, Math.min(100, Math.round((used / total) * 100)));
+}
+
+function SubscriptionBudgetSection() {
+  const [open, setOpen] = useState(false);
+  const query = useQuery({
+    queryKey: ['system', 'web', 'subscription-line-budget'],
+    queryFn: ({ signal }) => readSubscriptionLineBudget(signal),
+    enabled: open,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  });
+
+  const webQuota = query.data?.webQuota;
+  const broker = query.data?.brokerBudget;
+  const brokerAllocated = broker
+    ? broker.stock_lines +
+      broker.hot_lines +
+      broker.rotation_lines +
+      broker.reserve_lines
+    : 0;
+  const brokerCap = broker
+    ? Math.max(broker.account_lines, brokerAllocated, 1)
+    : 1;
+
+  return (
+    <section
+      className="operations-card operations-section"
+      aria-labelledby="subscription-budget-heading"
+    >
+      <div className="operations-inline-actions">
+        <h2 id="subscription-budget-heading">行情订阅槽位与券商线路预算</h2>
+        {open && (
+          <button
+            type="button"
+            className="refresh"
+            disabled={query.isFetching}
+            onClick={() => void query.refetch()}
+          >
+            {query.isFetching ? '刷新中…' : '刷新线路预算'}
+          </button>
+        )}
+        <button
+          type="button"
+          className="refresh"
+          aria-expanded={open}
+          onClick={() => setOpen((prev) => !prev)}
+        >
+          {open ? '收起订阅与线路预算' : '展开订阅与线路预算'}
+        </button>
+      </div>
+      {open && (
+        <>
+          {query.isPending ? (
+            <p role="status">正在核对 Web 订阅槽位与券商线路预算…</p>
+          ) : query.isError ? (
+            <OperationsReadState failed retry={() => void query.refetch()} />
+          ) : query.data && webQuota ? (
+            <div className="operations-meter-grid">
+              <div className="operations-meter-card">
+                <div className="operations-meter-head">
+                  <strong>Web 实时订阅槽位</strong>
+                  <span>
+                    已用 {webQuota.active} / {webQuota.limit}（余{' '}
+                    {webQuota.available}）
+                  </span>
+                </div>
+                <div className="operations-meter-track" aria-hidden="true">
+                  <span
+                    className="operations-meter-fill"
+                    data-tone={
+                      webQuota.available === 0
+                        ? 'warn'
+                        : webQuota.active > 0
+                          ? 'accent'
+                          : 'calm'
+                    }
+                    style={{
+                      width: `${quotaPercent(webQuota.active, webQuota.limit)}%`,
+                    }}
+                  />
+                </div>
+              </div>
+
+              {broker ? (
+                <div className="operations-meter-card">
+                  <div className="operations-meter-head">
+                    <strong>券商总线路预算（阶段：{broker.phase}）</strong>
+                    <span>
+                      账户上限 {broker.account_lines} 条 ·{' '}
+                      {broker.discovery_complete ? '发现已完成' : '发现进行中'}
+                    </span>
+                  </div>
+                  <div className="operations-meter-track" aria-hidden="true">
+                    <span
+                      className="operations-meter-fill"
+                      data-tone="accent"
+                      style={{
+                        width: `${quotaPercent(brokerAllocated, brokerCap)}%`,
+                      }}
+                    />
+                  </div>
+                  <dl className="operations-fields">
+                    <dt>股票 / 热点 / 轮动 / 预留线路</dt>
+                    <dd>
+                      股票 {broker.stock_lines} · 热点期权 {broker.hot_lines} ·
+                      轮动 {broker.rotation_lines} · 预留 {broker.reserve_lines}
+                    </dd>
+                    <dt>已确认 / 已观测期权合约</dt>
+                    <dd>
+                      已确认 {broker.confirmed_options} / 已观测{' '}
+                      {broker.observed_options}
+                    </dd>
+                    <dt>许可来源与观测时点</dt>
+                    <dd>
+                      {broker.access.source} · {broker.access.product}（
+                      {broker.access.license}） ·{' '}
+                      <UtcTime value={broker.as_of} />
+                    </dd>
+                  </dl>
+                </div>
+              ) : (
+                <p className="operations-source" role="status">
+                  {query.data.brokerUnavailableReason}
+                </p>
+              )}
+            </div>
+          ) : null}
+        </>
+      )}
+    </section>
+  );
+}
+
 export function WebSystemDetails() {
   // The overview owns polling even when the details finish loading later.
   const system = useQuery({ ...statusOptions(), enabled: false });
@@ -581,6 +719,7 @@ export function WebSystemDetails() {
       />
       <ReadinessBreakdownSection />
       <MarketStalenessSection />
+      <SubscriptionBudgetSection />
       <section
         className="operations-card operations-section"
         aria-labelledby="system-email"

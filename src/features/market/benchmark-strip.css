@@ -12,9 +12,19 @@
   padding: 0.15rem 0.1rem 0.4rem;
   overflow-x: auto;
   list-style: none;
+  background:
+    linear-gradient(to right, var(--bg-canvas) 45%, transparent) left / 0.8rem
+      100% no-repeat local,
+    linear-gradient(to left, var(--bg-canvas) 45%, transparent) right / 0.8rem
+      100% no-repeat local,
+    linear-gradient(to right, var(--table-edge-shadow), transparent) left /
+      0.45rem 100% no-repeat scroll,
+    linear-gradient(to left, var(--table-edge-shadow), transparent) right /
+      0.45rem 100% no-repeat scroll;
 }
 
 .benchmark-tile {
+  position: relative;
   display: grid;
   align-content: start;
   gap: 0.2rem;
@@ -23,6 +33,30 @@
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 0.38rem;
+  transition:
+    border-color var(--progressive-transition),
+    background-color var(--progressive-transition),
+    transform var(--progressive-transition),
+    box-shadow var(--progressive-transition);
+}
+
+.benchmark-tile[data-interactive='true'] {
+  cursor: pointer;
+}
+
+.benchmark-tile[data-interactive='true']:hover,
+.benchmark-tile[data-interactive='true']:focus-visible {
+  border-color: rgb(138 212 230 / 52%);
+  background: var(--surface-record);
+  transform: translateY(-1px);
+  box-shadow: var(--surface-elevate-shadow);
+}
+
+.benchmark-tile[data-active='true'] {
+  border-color: var(--market-selected-border);
+  background:
+    linear-gradient(180deg, rgb(138 212 230 / 9%), transparent 55%),
+    var(--surface-record);
 }
 
 .benchmark-tile-heading {
@@ -44,8 +78,31 @@
   font-size: 0.74rem;
 }
 
+.benchmark-tile-heading [data-state='ready'] {
+  color: var(--verified-ink);
+}
+
+.benchmark-tile-heading [data-state='ready']::before {
+  content: '';
+  display: inline-block;
+  width: 0.34rem;
+  height: 0.34rem;
+  margin-inline-end: 0.28rem;
+  border-radius: 50%;
+  background: var(--color-up);
+  vertical-align: middle;
+}
+
 .benchmark-tile-heading [data-state='stale'] {
   color: var(--warning);
+}
+
+.benchmark-change[data-sign='up'] {
+  color: var(--color-up);
+}
+
+.benchmark-change[data-sign='down'] {
+  color: var(--color-down);
 }
 
 .benchmark-price,

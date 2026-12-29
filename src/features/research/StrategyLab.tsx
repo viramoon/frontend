@@ -670,9 +670,32 @@ function Workspace({
       ) : (
         <article className="lab-detail" key={selected.ref}>
           <header>
-            <span className="lab-kicker">
-              {kindLabel[kind]} · {selected.item.id} / v{selected.item.version}
-            </span>
+            <div className="lab-heading">
+              <span className="lab-kicker">
+                {kindLabel[kind]} · {selected.item.id} / v
+                {selected.item.version}
+              </span>
+              <div className="lab-cross-bridge" aria-label="跨模块深链跳转">
+                {selected.kind === 'factor' && (
+                  <Link
+                    to={`/factors?ref_kind=factor_definition&ref_id=${encodeURIComponent(selected.item.id)}&ref_version=${encodeURIComponent(selected.item.version)}`}
+                  >
+                    在因子工作台核对 ↗
+                  </Link>
+                )}
+                {selected.kind === 'strategy' && (
+                  <>
+                    <Link to="/strategies">前往日线策略工作台 ↗</Link>
+                    <Link to="/backtests?view=strategy">
+                      前往配置回测工作台 ↗
+                    </Link>
+                  </>
+                )}
+                {selected.kind === 'document' && (
+                  <Link to="/research-library">前往研究资料库 ↗</Link>
+                )}
+              </div>
+            </div>
             <h2>{selected.item.title}</h2>
             <p>{selected.item.summary}</p>
           </header>

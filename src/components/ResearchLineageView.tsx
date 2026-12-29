@@ -766,6 +766,233 @@ const researchChainByPage: Record<
   },
 };
 
+function refKey(ref: ObjectRefView) {
+  return `${ref.kind}:${ref.id}@${ref.version}#${ref.digest}`;
+}
+
+function DirectedTopologyGraph({
+  snapshot,
+  onSelectRef,
+}: {
+  snapshot: LineageSnapshotView;
+  onSelectRef: (ref: ObjectRefView) => void;
+}) {
+  const [hoveredKey, setHoveredKey] = useState<string | null>(null);
+  const rootKey = refKey(snapshot.root.objectRef);
+
+  const connectedKeys = new Set<string>();
+  const activeEdges = new Set<number>();
+  if (hoveredKey) {
+    connectedKeys.add(hoveredKey);
+    snapshot.edges.forEach((edge, idx) => {
+      const fromK = refKey(edge.from);
+      const toK = refKey(edge.to);
+      if (fromK === hoveredKey || toK === hoveredKey) {
+        connectedKeys.add(fromK);
+        connectedKeys.add(toK);
+        activeEdges.add(idx);
+      }
+    });
+    if (hoveredKey === rootKey) {
+      snapshot.forwardDependencies.forEach((n) =>
+        connectedKeys.add(refKey(n.objectRef)),
+      );
+      snapshot.reverseConsumers.forEach((n) =>
+        connectedKeys.add(refKey(n.objectRef)),
+      );
+    } else {
+      connectedKeys.add(rootKey);
+    }
+  }
+
+  const upstreamSorted = [...snapshot.forwardDependencies].sort(
+    (a, b) => b.distance - a.distance,
+  );
+  const downstreamSorted = [...snapshot.reverseConsumers].sort(
+    (a, b) => a.distance - b.distance,
+  );
+
+  return (
+    <section
+      className="lineage-card lineage-topology"
+      aria-label="有向证据流拓扑图"
+    >
+      <div className="lineage-topology-head">
+        <h4>有向证据流拓扑图</h4>
+        <span className="lineage-topology-summary">
+          上游 {snapshot.forwardDependencies.length} 节点 · 聚焦根对象 · 下游{' '}
+          {snapshot.reverseConsumers.length} 节点 · 有向边 {snapshot.totalEdges}{' '}
+          条
+        </span>
+      </div>
+      <div className="lineage-topology-columns">
+        <div className="lineage-topology-col" data-stage="upstream">
+          <div className="lineage-topology-col-title">上游证据源（按跳数）</div>
+          {upstreamSorted.length === 0 ? (
+            <p className="job-note">起点对象（无上游输入）</p>
+          ) : (
+            <div className="lineage-topology-nodes">
+              {upstreamSorted.map((node) => {
+                const key = refKey(node.objectRef);
+                const dimmed = hoveredKey !== null && !connectedKeys.has(key);
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    className="lineage-topo-node"
+                    data-role="upstream"
+                    data-tainted={node.taintedLicense ? 'true' : undefined}
+                    data-active={hoveredKey === key ? 'true' : undefined}
+                    data-dimmed={dimmed ? 'true' : undefined}
+                    onMouseEnter={() => setHoveredKey(key)}
+                    onMouseLeave={() => setHoveredKey(null)}
+                    onFocus={() => setHoveredKey(key)}
+                    onBlur={() => setHoveredKey(null)}
+                    onClick={() => onSelectRef(node.objectRef)}
+                  >
+                    <span className="lineage-topo-badges">
+                      <span className="lineage-topo-hop">
+                        -{node.distance} 跳
+                      </span>
+                      <span className="lineage-topo-kind">
+                        {objectKindLabels[node.objectRef.kind] ??
+                          node.objectRef.kind}
+                      </span>
+                      {node.taintedLicense && (
+                        <span className="lineage-topo-taint">许可受限</span>
+                      )}
+                    </span>
+                    <code className="lineage-topo-id">{node.objectRef.id}</code>
+                    <small className="lineage-topo-meta">
+                      版本 {node.objectRef.version} ·{' '}
+                      {relationLabels[node.relation] ?? node.relation}
+                    </small>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="lineage-topology-rail" aria-hidden="true">
+          <span>→</span>
+        </div>
+
+        <div className="lineage-topology-col" data-stage="root">
+          <div className="lineage-topology-col-title">当前锚定根对象</div>
+          <div
+            className="lineage-topo-node lineage-topo-root"
+            data-role="root"
+            data-active={hoveredKey === rootKey ? 'true' : undefined}
+            tabIndex={0}
+            onMouseEnter={() => setHoveredKey(rootKey)}
+            onMouseLeave={() => setHoveredKey(null)}
+            onFocus={() => setHoveredKey(rootKey)}
+            onBlur={() => setHoveredKey(null)}
+          >
+            <span className="lineage-topo-badges">
+              <span className="lineage-topo-hop">0 跳 · 根</span>
+              <span className="lineage-topo-kind">
+                {objectKindLabels[snapshot.root.objectRef.kind] ??
+                  snapshot.root.objectRef.kind}
+              </span>
+              <span className="lineage-topo-partition">
+                {snapshot.root.visibilityPartition}
+              </span>
+            </span>
+            <code className="lineage-topo-id">
+              {snapshot.root.objectRef.id}
+            </code>
+            <small className="lineage-topo-meta">
+              版本 {snapshot.root.objectRef.version} ·{' '}
+              {reviewStateLabels[snapshot.root.reviewState] ??
+                snapshot.root.reviewState}
+            </small>
+          </div>
+        </div>
+
+        <div className="lineage-topology-rail" aria-hidden="true">
+          <span>→</span>
+        </div>
+
+        <div className="lineage-topology-col" data-stage="downstream">
+          <div className="lineage-topology-col-title">下游消费与衍生</div>
+          {downstreamSorted.length === 0 ? (
+            <p className="job-note">终端对象（暂无下游引用）</p>
+          ) : (
+            <div className="lineage-topology-nodes">
+              {downstreamSorted.map((node) => {
+                const key = refKey(node.objectRef);
+                const dimmed = hoveredKey !== null && !connectedKeys.has(key);
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    className="lineage-topo-node"
+                    data-role="downstream"
+                    data-tainted={node.taintedLicense ? 'true' : undefined}
+                    data-active={hoveredKey === key ? 'true' : undefined}
+                    data-dimmed={dimmed ? 'true' : undefined}
+                    onMouseEnter={() => setHoveredKey(key)}
+                    onMouseLeave={() => setHoveredKey(null)}
+                    onFocus={() => setHoveredKey(key)}
+                    onBlur={() => setHoveredKey(null)}
+                    onClick={() => onSelectRef(node.objectRef)}
+                  >
+                    <span className="lineage-topo-badges">
+                      <span className="lineage-topo-hop">
+                        +{node.distance} 跳
+                      </span>
+                      <span className="lineage-topo-kind">
+                        {objectKindLabels[node.objectRef.kind] ??
+                          node.objectRef.kind}
+                      </span>
+                      {node.taintedLicense && (
+                        <span className="lineage-topo-taint">许可受限</span>
+                      )}
+                    </span>
+                    <code className="lineage-topo-id">{node.objectRef.id}</code>
+                    <small className="lineage-topo-meta">
+                      版本 {node.objectRef.version} ·{' '}
+                      {relationLabels[node.relation] ?? node.relation}
+                    </small>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {snapshot.edges.length > 0 && (
+        <div className="lineage-edge-strip" aria-label="有向边关系明细">
+          {snapshot.edges.slice(0, 12).map((edge, idx) => {
+            const highlighted = activeEdges.has(idx);
+            return (
+              <span
+                key={`${refKey(edge.from)}->${refKey(edge.to)}-${edge.edgeType}-${idx}`}
+                className="lineage-edge-pill"
+                data-highlighted={highlighted ? 'true' : undefined}
+              >
+                <code>{edge.from.id}</code>
+                <small>
+                  —{relationLabels[edge.edgeType] ?? edge.edgeType}→
+                </small>
+                <code>{edge.to.id}</code>
+              </span>
+            );
+          })}
+          {snapshot.edges.length > 12 && (
+            <small className="job-note">
+              其余 {snapshot.edges.length - 12} 条边已折叠
+            </small>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
 export function ResearchLineageView({
   open,
   onToggle,
@@ -786,16 +1013,21 @@ export function ResearchLineageView({
   const [instrumentDraft, setInstrumentDraft] = useState(
     catalog.filters?.instrument ?? '',
   );
+  const [topicDraft, setTopicDraft] = useState(catalog.filters?.topic ?? '');
   const [qualityDraft, setQualityDraft] = useState(
     catalog.filters?.qualityStatus ?? '',
   );
   const [reviewDraft, setReviewDraft] = useState(
     catalog.filters?.reviewState ?? '',
   );
+  const [partitionDraft, setPartitionDraft] = useState(
+    catalog.filters?.visibilityPartition ?? '',
+  );
   const nextCursor = catalog.nextCursor ?? catalog.data?.nextCursor ?? null;
 
   return (
     <section
+      id="research-lineage-panel"
       className="backtest-panel lineage-shell"
       aria-label="研究对象全血缘与期权叠加"
     >
@@ -929,7 +1161,9 @@ export function ResearchLineageView({
             )}
             {catalog.onApplyFilters && (
               <details className="lineage-catalog-filters">
-                <summary>服务端目录筛选（类型 / 标的 / 质量 / 审核）</summary>
+                <summary>
+                  服务端目录筛选（类型 / 标的 / 主题 / 分区 / 质量 / 审核）
+                </summary>
                 <form
                   className="lineage-toolbar"
                   onSubmit={(event) => {
@@ -937,8 +1171,10 @@ export function ResearchLineageView({
                     catalog.onApplyFilters?.({
                       kind: kindDraft.trim() || undefined,
                       instrument: instrumentDraft.trim() || undefined,
+                      topic: topicDraft.trim() || undefined,
                       qualityStatus: qualityDraft || undefined,
                       reviewState: reviewDraft || undefined,
+                      visibilityPartition: partitionDraft || undefined,
                     });
                   }}
                 >
@@ -965,6 +1201,27 @@ export function ResearchLineageView({
                       onChange={(e) => setInstrumentDraft(e.target.value)}
                       placeholder="如 SPY.ARCA"
                     />
+                  </label>
+                  <label>
+                    主题筛选
+                    <input
+                      aria-label="目录筛选主题"
+                      value={topicDraft}
+                      onChange={(e) => setTopicDraft(e.target.value)}
+                      placeholder="如 momentum"
+                    />
+                  </label>
+                  <label>
+                    可见分区
+                    <select
+                      aria-label="目录筛选可见分区"
+                      value={partitionDraft}
+                      onChange={(e) => setPartitionDraft(e.target.value)}
+                    >
+                      <option value="">全部可见分区</option>
+                      <option value="dev">研发分区 (dev)</option>
+                      <option value="holdout">留出分区 (holdout)</option>
+                    </select>
                   </label>
                   <label>
                     质量状态
@@ -1002,6 +1259,8 @@ export function ResearchLineageView({
                     onClick={() => {
                       setKindDraft('');
                       setInstrumentDraft('');
+                      setTopicDraft('');
+                      setPartitionDraft('');
                       setQualityDraft('');
                       setReviewDraft('');
                       catalog.onApplyFilters?.({});
@@ -1142,6 +1401,11 @@ export function ResearchLineageView({
                   </div>
 
                   <MetadataCards item={lineage.data.root} />
+
+                  <DirectedTopologyGraph
+                    snapshot={lineage.data}
+                    onSelectRef={onSelectRef}
+                  />
 
                   <div className="lineage-grid">
                     <section className="lineage-card" aria-label="上游依赖血缘">

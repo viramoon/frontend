@@ -81,3 +81,84 @@ export function returnPercentage(last: string, prior: string) {
   const ratio = decimalDivide(decimalSubtract(value, base), base, 8, 2);
   return ratio && fixedText(ratio);
 }
+
+export function decimalSign(
+  value: string | null | undefined,
+): -1 | 0 | 1 | null {
+  if (!value) return null;
+  const trimmed = value.trim().replace(/^\+/, '').replace(/%$/, '');
+  const parsed = fixedDecimal(trimmed);
+  if (!parsed) return null;
+  return parsed.units === 0n ? 0 : parsed.units < 0n ? -1 : 1;
+}
+
+export function signedDecimalDelta(
+  current: string | null | undefined,
+  baseline: string | null | undefined,
+): { text: string; sign: -1 | 0 | 1 } | null {
+  if (!current || !baseline) return null;
+  const left = fixedDecimal(
+    current.trim().replace(/^\+/, '').replace(/%$/, ''),
+  );
+  const right = fixedDecimal(
+    baseline.trim().replace(/^\+/, '').replace(/%$/, ''),
+  );
+  if (!left || !right) return null;
+  const diff = decimalSubtract(left, right);
+  const raw = fixedText(diff);
+  const sign: -1 | 0 | 1 = diff.units === 0n ? 0 : diff.units < 0n ? -1 : 1;
+  return {
+    text: sign > 0 ? `+${raw}` : raw,
+    sign,
+  };
+}
+
+function absFixed(value: FixedDecimal): FixedDecimal {
+  return {
+    units: value.units < 0n ? -value.units : value.units,
+    places: value.places,
+  };
+}
+
+export function maxDecimalMagnitude(
+  values: readonly (string | null | undefined)[],
+): string {
+  let best: FixedDecimal | null = null;
+  let bestText = '0';
+  for (const item of values) {
+    if (!item) continue;
+    const cleaned = item.trim().replace(/^\+/, '').replace(/%$/, '');
+    const parsed = fixedDecimal(cleaned);
+    if (!parsed) continue;
+    const mag = absFixed(parsed);
+    if (!best || decimalSubtract(mag, best).units > 0n) {
+      best = mag;
+      bestText = fixedText(mag);
+    }
+  }
+  return bestText;
+}
+
+export function decimalBarPercent(
+  value: string | null | undefined,
+  maxMagnitude: string | null | undefined,
+): number {
+  if (!value || !maxMagnitude) return 0;
+  const parsed = fixedDecimal(
+    value.trim().replace(/^\+/, '').replace(/%$/, ''),
+  );
+  const maxParsed = fixedDecimal(
+    maxMagnitude.trim().replace(/^\+/, '').replace(/%$/, ''),
+  );
+  if (!parsed || !maxParsed) return 0;
+  const mag = absFixed(parsed);
+  const cap = absFixed(maxParsed);
+  if (cap.units === 0n) return 0;
+  const places = Math.max(mag.places, cap.places);
+  const scaledMag = shifted(mag, places);
+  const scaledCap = shifted(cap, places);
+  if (scaledCap <= 0n) return 0;
+  const permille = (scaledMag * 1000n) / scaledCap;
+  const bounded = permille > 1000n ? 1000n : permille < 0n ? 0n : permille;
+  return Number(bounded) / 10;
+}

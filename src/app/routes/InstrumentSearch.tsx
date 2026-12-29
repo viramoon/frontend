@@ -1,12 +1,19 @@
 import { useQuery } from '@tanstack/react-query';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAdminProduct } from '../../hooks/useAdminProduct';
 import { OperationError } from '../../domain/operations';
 import type { MarketInstrument } from '../../domain/market/marketData';
 import { isOptionRoot, validMarketRoot } from '../../domain/market/reference';
 import { useSearchMarket } from './MarketSession';
-import { routeRegistry, terminalHref } from './registry';
+import { navigationGroups, routeRegistry, terminalHref } from './registry';
 import { instrumentHref } from './symbolNavigation';
 import './instrument-search.css';
 
@@ -30,6 +37,42 @@ const quickCommands = [
   { command: 'heatmap ', label: '期权热力图' },
   { command: 'oi ', label: '0DTE 持仓量' },
 ] as const;
+
+type QuickRoute = {
+  path: string;
+  label: string;
+  domain: string;
+  keywords: string;
+  liveOnly?: boolean;
+};
+
+const workspaceQuickRoutes: readonly QuickRoute[] = [
+  ...navigationGroups.flatMap((group) =>
+    group.links
+      .filter((link) => !link.path.startsWith('/blog'))
+      .map((link) => ({
+        path: link.path,
+        label: link.label,
+        domain: group.label,
+        keywords:
+          `${group.label} ${link.label} ${link.hint} ${link.path}`.toLowerCase(),
+      })),
+  ),
+  {
+    path: '/strategies?library=lab',
+    label: '策略实验室',
+    domain: '量化研究与回测',
+    keywords: '策略实验室 strategy lab 调参 研究轮次 反馈 执行',
+    liveOnly: true,
+  },
+  {
+    path: '/strategies?library=studies',
+    label: '研究计划与算力',
+    domain: '量化研究与回测',
+    keywords: '分布式研究计划 study plans colab drive v4 算力',
+    liveOnly: true,
+  },
+];
 
 export function InstrumentSearch({ replay }: { replay: boolean }) {
   const [open, setOpen] = useState(false);
@@ -112,6 +155,11 @@ export function InstrumentSearch({ replay }: { replay: boolean }) {
     }
   };
 
+  function chooseRoute(path: string) {
+    close(false);
+    void navigate(terminalHref(path, location.search));
+  }
+
   return (
     <>
       <button
@@ -147,7 +195,12 @@ export function InstrumentSearch({ replay }: { replay: boolean }) {
                 关闭
               </button>
             </header>
-            <SearchItems replay={replay} choose={choose} />
+            <SearchItems
+              replay={replay}
+              search={location.search}
+              choose={choose}
+              chooseRoute={chooseRoute}
+            />
           </div>
         </dialog>
       )}
@@ -155,7 +208,17 @@ export function InstrumentSearch({ replay }: { replay: boolean }) {
   );
 }
 
-function SearchItems({ replay, choose }: { replay: boolean; choose: Choose }) {
+function SearchItems({
+  replay,
+  search,
+  choose,
+  chooseRoute,
+}: {
+  replay: boolean;
+  search: string;
+  choose: Choose;
+  chooseRoute: (path: string) => void;
+}) {
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const id = useId();
@@ -176,6 +239,18 @@ function SearchItems({ replay, choose }: { replay: boolean; choose: Choose }) {
     flow || interest
       ? normalized.replace(/^(?:flow|oi|0dte)\s*/u, '')
       : normalized;
+  const researchReplay =
+    new URLSearchParams(search).get('research') === 'replay';
+  const matchedRoutes = useMemo(() => {
+    const routes = workspaceQuickRoutes.filter(
+      (route) => !(route.liveOnly && (replay || researchReplay)),
+    );
+    if (!normalized || direct || flow || interest) return routes.slice(0, 10);
+    return routes
+      .filter((route) => route.keywords.includes(normalized))
+      .slice(0, 10);
+  }, [direct, flow, interest, normalized, replay, researchReplay]);
+
   const fixture = useQuery({
     queryKey: ['market', 'symbol-search', 'replay'],
     enabled: replay && !direct,
@@ -272,14 +347,30 @@ function SearchItems({ replay, choose }: { replay: boolean; choose: Choose }) {
         aria-controls={showList ? id : undefined}
         aria-autocomplete={showList ? 'list' : undefined}
         aria-activedescendant={selected >= 0 ? optionId(selected) : undefined}
-        placeholder={showList ? '标的代码、名称或类别' : '输入 screen 打开排行'}
+        placeholder={
+          showList
+            ? '标的代码、名称、类别或工作台页面…'
+            : '输入 screen 打开排行，或筛选下方工作台页面…'
+        }
         value={query}
         onChange={(event) => {
           setQuery(event.target.value);
           setActive(0);
         }}
         onKeyDown={(event) => {
-          if (!count || event.nativeEvent.isComposing) return;
+          if (event.nativeEvent.isComposing) return;
+          if (!count) {
+            if (
+              event.key === 'Enter' &&
+              normalized &&
+              !invalid &&
+              matchedRoutes.length > 0
+            ) {
+              event.preventDefault();
+              chooseRoute(matchedRoutes[0].path);
+            }
+            return;
+          }
           if (event.key === 'Enter') {
             event.preventDefault();
             select(selected);
@@ -361,6 +452,30 @@ function SearchItems({ replay, choose }: { replay: boolean; choose: Choose }) {
         )}
       </ul>
       {status && <p role={failed ? 'alert' : 'status'}>{status}</p>}
+      {matchedRoutes.length > 0 && (
+        <nav className="instrument-route-jumps" aria-label="工作台页面速达">
+          <p className="instrument-route-heading">
+            <span>工作台与运维速达</span>
+            {normalized && count === 0 && <small>按 Enter 直达首项</small>}
+          </p>
+          <div className="instrument-route-grid">
+            {matchedRoutes.map((route) => (
+              <Link
+                key={route.path}
+                to={terminalHref(route.path, search)}
+                className="instrument-route-chip"
+                onClick={(event) => {
+                  event.preventDefault();
+                  chooseRoute(route.path);
+                }}
+              >
+                <strong>{route.label}</strong>
+                <span>{route.domain}</span>
+              </Link>
+            ))}
+          </div>
+        </nav>
+      )}
     </>
   );
 }

@@ -1,7 +1,22 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { Link, NavLink, matchPath, useLocation } from 'react-router-dom';
 
 import { navigationGroups, routeRegistry, terminalHref } from './registry';
+
+const drawerDomainPills = [
+  { id: 'all', short: '全部' },
+  { id: 'situation', short: '看盘' },
+  { id: 'risk', short: '风控' },
+  { id: 'research', short: '投研' },
+  { id: 'operations', short: '运维' },
+] as const;
 
 export function TerminalNavigation({ actions }: { actions?: ReactNode }) {
   const location = useLocation();
@@ -13,8 +28,21 @@ export function TerminalNavigation({ actions }: { actions?: ReactNode }) {
   const nav = useRef<HTMLElement>(null);
   const drawer = useRef<HTMLDialogElement>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerDomain, setDrawerDomain] =
+    useState<(typeof drawerDomainPills)[number]['id']>('all');
+  const [drawerQuery, setDrawerQuery] = useState('');
   const active = open?.locationKey === location.key ? open : null;
   const hintPrefix = useId();
+
+  const currentDomainId = useMemo(
+    () =>
+      navigationGroups.find(({ links }) =>
+        links.some(({ path, end = false }) =>
+          matchPath({ path, end }, location.pathname),
+        ),
+      )?.id,
+    [location.pathname],
+  );
 
   useEffect(() => {
     // History navigation can change the page without clicking any menu link.
@@ -51,6 +79,27 @@ export function TerminalNavigation({ actions }: { actions?: ReactNode }) {
     desktop?.addEventListener('change', resize);
     return () => desktop?.removeEventListener('change', resize);
   }, []);
+
+  const filteredDrawerGroups = useMemo(() => {
+    const needle = drawerQuery.trim().toLowerCase();
+    return navigationGroups
+      .filter(({ id }) => drawerDomain === 'all' || id === drawerDomain)
+      .map((group) => {
+        if (!needle) return group;
+        const columns = group.columns
+          .map((column) => ({
+            ...column,
+            links: column.links.filter(({ label, hint, path }) =>
+              `${group.label} ${column.label} ${label} ${hint} ${path}`
+                .toLowerCase()
+                .includes(needle),
+            ),
+          }))
+          .filter((column) => column.links.length > 0);
+        return { ...group, columns };
+      })
+      .filter((group) => group.columns.length > 0);
+  }, [drawerDomain, drawerQuery]);
 
   function renderLinks(
     links: (typeof navigationGroups)[number]['links'],
@@ -198,6 +247,8 @@ export function TerminalNavigation({ actions }: { actions?: ReactNode }) {
           aria-haspopup="dialog"
           aria-label="打开导航菜单"
           onClick={() => {
+            setDrawerDomain('all');
+            setDrawerQuery('');
             drawer.current?.showModal();
             setDrawerOpen(true);
           }}
@@ -225,32 +276,78 @@ export function TerminalNavigation({ actions }: { actions?: ReactNode }) {
               关闭
             </button>
           </div>
+          {drawerOpen && (
+            <div className="nav-drawer-tools">
+              <input
+                type="search"
+                className="nav-drawer-search"
+                aria-label="筛选导航页面"
+                placeholder="检索工作台、研究或运维页面…"
+                value={drawerQuery}
+                onChange={(event) => setDrawerQuery(event.target.value)}
+              />
+              <div
+                className="nav-drawer-pills"
+                role="group"
+                aria-label="导航业务域快速筛选"
+              >
+                {drawerDomainPills.map((pill) => {
+                  const selected = drawerDomain === pill.id;
+                  const isCurrentDomain =
+                    pill.id !== 'all' && currentDomainId === pill.id;
+                  return (
+                    <button
+                      key={pill.id}
+                      type="button"
+                      className="nav-drawer-pill"
+                      aria-pressed={selected}
+                      data-current-domain={isCurrentDomain ? 'true' : undefined}
+                      onClick={() => setDrawerDomain(pill.id)}
+                    >
+                      {pill.short}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           <nav aria-label="主导航">
             {drawerOpen &&
-              navigationGroups.map(({ id, label, columns }) => (
-                <section
-                  className="nav-drawer-group"
-                  key={id}
-                  aria-labelledby={`drawer-${id}`}
-                >
-                  <h3 id={`drawer-${id}`}>{label}</h3>
-                  {columns.map((column) => (
-                    <div
-                      className="nav-drawer-column"
-                      role="group"
-                      key={column.id}
-                      aria-labelledby={`drawer-${id}-${column.id}`}
-                    >
-                      <p
-                        className="nav-column-title"
-                        id={`drawer-${id}-${column.id}`}
+              (filteredDrawerGroups.length > 0 ? (
+                filteredDrawerGroups.map(({ id, label, columns }) => (
+                  <section
+                    className="nav-drawer-group"
+                    key={id}
+                    aria-labelledby={`drawer-${id}`}
+                  >
+                    <h3 id={`drawer-${id}`}>
+                      {label}
+                      {currentDomainId === id && (
+                        <span className="nav-drawer-current-tag">当前域</span>
+                      )}
+                    </h3>
+                    {columns.map((column) => (
+                      <div
+                        className="nav-drawer-column"
+                        role="group"
+                        key={column.id}
+                        aria-labelledby={`drawer-${id}-${column.id}`}
                       >
-                        {column.label}
-                      </p>
-                      {renderLinks(column.links, true)}
-                    </div>
-                  ))}
-                </section>
+                        <p
+                          className="nav-column-title"
+                          id={`drawer-${id}-${column.id}`}
+                        >
+                          {column.label}
+                        </p>
+                        {renderLinks(column.links, true)}
+                      </div>
+                    ))}
+                  </section>
+                ))
+              ) : (
+                <p className="nav-drawer-empty" role="status">
+                  没有匹配的导航页面。
+                </p>
               ))}
           </nav>
         </div>

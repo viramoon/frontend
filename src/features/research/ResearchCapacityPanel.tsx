@@ -114,6 +114,32 @@ export function ResearchCapacityPanel() {
                     <dd>
                       {data.dispatcher.activeColabSessions} /{' '}
                       {data.dispatcher.maxColabSessions}
+                      {data.dispatcher.maxColabSessions > 0 && (
+                        <div
+                          className="study-meter-track"
+                          aria-hidden="true"
+                          style={{ marginTop: '0.35rem' }}
+                        >
+                          <span
+                            data-tone={
+                              data.dispatcher.activeColabSessions >=
+                              data.dispatcher.maxColabSessions
+                                ? 'warn'
+                                : 'accent'
+                            }
+                            style={{
+                              width: `${Math.min(
+                                100,
+                                Math.round(
+                                  (data.dispatcher.activeColabSessions /
+                                    data.dispatcher.maxColabSessions) *
+                                    100,
+                                ),
+                              )}%`,
+                            }}
+                          />
+                        </div>
+                      )}
                     </dd>
                   </div>
                   <div>
@@ -164,37 +190,62 @@ export function ResearchCapacityPanel() {
                 <p className="study-small">快照未附节点明细。</p>
               ) : (
                 <ul className="study-sessions">
-                  {data.nodes.map((node) => (
-                    <li key={node.nodeId}>
-                      <div>
-                        <code>{node.nodeId}</code> ·{' '}
-                        <strong>
-                          {historical
-                            ? unavailable
-                            : (nodeStateLabels[node.state] ?? node.state)}
-                        </strong>
-                      </div>
-                      <div>
-                        {node.gpuTier}
-                        {node.gpuModel ? `（${node.gpuModel}）` : ''} · 显存{' '}
-                        {node.freeVramMb !== null
-                          ? `${node.freeVramMb} / ${node.vramMb} MiB ${historical ? '当时可用' : '可用'}`
-                          : `${node.vramMb} MiB`}
-                        {node.cudaVersion ? ` · CUDA ${node.cudaVersion}` : ''}
-                      </div>
-                      <div>
-                        {verificationModeLabels[node.verificationMode] ??
-                          node.verificationMode}{' '}
-                        · 核验于 <UtcTime value={node.verifiedAt} />
-                        {node.expiresAt && (
-                          <>
-                            {' · 授权至 '}
-                            <UtcTime value={node.expiresAt} />
-                          </>
-                        )}
-                      </div>
-                    </li>
-                  ))}
+                  {data.nodes.map((node) => {
+                    const vramFreePct =
+                      node.vramMb > 0 && node.freeVramMb !== null
+                        ? Math.min(
+                            100,
+                            Math.max(
+                              0,
+                              Math.round((node.freeVramMb / node.vramMb) * 100),
+                            ),
+                          )
+                        : null;
+                    return (
+                      <li key={node.nodeId}>
+                        <div>
+                          <code>{node.nodeId}</code> ·{' '}
+                          <strong>
+                            {historical
+                              ? unavailable
+                              : (nodeStateLabels[node.state] ?? node.state)}
+                          </strong>
+                        </div>
+                        <div>
+                          {node.gpuTier}
+                          {node.gpuModel ? `（${node.gpuModel}）` : ''} · 显存{' '}
+                          {node.freeVramMb !== null
+                            ? `${node.freeVramMb} / ${node.vramMb} MiB ${historical ? '当时可用' : '可用'}`
+                            : `${node.vramMb} MiB`}
+                          {node.cudaVersion
+                            ? ` · CUDA ${node.cudaVersion}`
+                            : ''}
+                          {vramFreePct !== null && (
+                            <div
+                              className="study-meter-track study-node-vram"
+                              aria-hidden="true"
+                            >
+                              <span
+                                data-tone={vramFreePct < 20 ? 'warn' : 'good'}
+                                style={{ width: `${vramFreePct}%` }}
+                              />
+                            </div>
+                          )}
+                        </div>
+                        <div>
+                          {verificationModeLabels[node.verificationMode] ??
+                            node.verificationMode}{' '}
+                          · 核验于 <UtcTime value={node.verifiedAt} />
+                          {node.expiresAt && (
+                            <>
+                              {' · 授权至 '}
+                              <UtcTime value={node.expiresAt} />
+                            </>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </>

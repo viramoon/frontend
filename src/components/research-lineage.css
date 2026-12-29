@@ -108,3 +108,202 @@
   align-items: center;
   gap: 0.5rem;
 }
+
+.lineage-topology {
+  margin-block: 0.75rem;
+  background: linear-gradient(
+    180deg,
+    rgba(214, 181, 110, 0.04) 0%,
+    rgba(13, 21, 35, 0.52) 100%
+  );
+}
+
+.lineage-topology-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.65rem;
+}
+
+.lineage-topology-head h4 {
+  margin: 0;
+}
+
+.lineage-topology-summary {
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.lineage-topology-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 0.95fr) auto minmax(
+      0,
+      1fr
+    );
+  align-items: stretch;
+  gap: 0.6rem;
+}
+
+.lineage-topology-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.lineage-topology-col-title {
+  font-size: 0.76rem;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+  padding-bottom: 0.25rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.lineage-topology-nodes {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.lineage-topology-rail {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent, #d6b56e);
+  opacity: 0.72;
+  font-size: 1rem;
+  padding-inline: 0.1rem;
+}
+
+.lineage-topo-node {
+  appearance: none;
+  text-align: left;
+  width: 100%;
+  display: grid;
+  gap: 0.24rem;
+  padding: 0.52rem 0.64rem;
+  border-radius: 0.45rem;
+  border: 1px solid var(--line);
+  background: rgba(15, 24, 41, 0.78);
+  color: var(--text);
+  cursor: pointer;
+  min-width: 0;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease,
+    opacity 150ms ease,
+    transform 150ms ease;
+}
+
+button.lineage-topo-node:hover,
+button.lineage-topo-node:focus-visible,
+.lineage-topo-node[data-active='true'] {
+  border-color: rgba(214, 181, 110, 0.62);
+  background: rgba(214, 181, 110, 0.09);
+  transform: translateY(-1px);
+}
+
+.lineage-topo-node[data-dimmed='true'] {
+  opacity: 0.42;
+}
+
+.lineage-topo-node[data-tainted='true'] {
+  border-color: rgba(231, 188, 116, 0.55);
+}
+
+.lineage-topo-root {
+  cursor: default;
+  border-color: rgba(214, 181, 110, 0.48);
+  background: rgba(214, 181, 110, 0.08);
+}
+
+.lineage-topo-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.32rem;
+  font-size: 0.72rem;
+}
+
+.lineage-topo-hop {
+  padding: 0.08rem 0.36rem;
+  border-radius: 999px;
+  background: rgba(138, 212, 230, 0.12);
+  color: var(--accent-cyan, #8ad4e6);
+  font-variant-numeric: tabular-nums;
+}
+
+.lineage-topo-root .lineage-topo-hop {
+  background: rgba(214, 181, 110, 0.18);
+  color: var(--accent, #d6b56e);
+}
+
+.lineage-topo-kind,
+.lineage-topo-partition {
+  color: var(--muted);
+}
+
+.lineage-topo-taint {
+  padding: 0.08rem 0.36rem;
+  border-radius: 999px;
+  background: rgba(231, 188, 116, 0.18);
+  color: var(--warning, #e7bc74);
+}
+
+.lineage-topo-id {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.lineage-topo-meta {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.lineage-edge-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.65rem;
+  padding-top: 0.55rem;
+  border-top: 1px dashed rgba(255, 255, 255, 0.08);
+}
+
+.lineage-edge-pill {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.28rem;
+  padding: 0.18rem 0.48rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(11, 18, 30, 0.7);
+  font-size: 0.75rem;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease;
+}
+
+.lineage-edge-pill small {
+  color: var(--muted);
+}
+
+.lineage-edge-pill[data-highlighted='true'] {
+  border-color: rgba(214, 181, 110, 0.65);
+  background: rgba(214, 181, 110, 0.14);
+}
+
+@media (max-width: 780px) {
+  .lineage-topology-columns {
+    grid-template-columns: 1fr;
+  }
+  .lineage-topology-rail {
+    transform: rotate(90deg);
+    padding-block: 0.1rem;
+  }
+}
