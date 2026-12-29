@@ -1,3 +1,4 @@
+import { useViewportTiers } from '../../hooks/useViewportTiers';
 import { QueryClientContext } from '@tanstack/react-query';
 import {
   lazy,
@@ -173,6 +174,27 @@ function SessionProviders({ children }: { children: ReactNode }) {
   );
 }
 
+function Workspace({
+  children,
+  expanded,
+}: {
+  children: ReactNode;
+  expanded: boolean;
+}) {
+  const viewport = useViewportTiers();
+  return (
+    <main
+      id="workspace"
+      className="workspace"
+      tabIndex={-1}
+      data-wide-layout={expanded || undefined}
+      {...viewport}
+    >
+      {children}
+    </main>
+  );
+}
+
 export function AppRoutes({
   research,
   operations,
@@ -232,7 +254,14 @@ export function AppRoutes({
             }}
           />
         )}
-        <main id="workspace" className="workspace" tabIndex={-1}>
+        <Workspace
+          expanded={
+            researchPage ||
+            /^\/(?:portfolio|research-library|market\/coverage)(?:\/|$)/i.test(
+              pathname,
+            )
+          }
+        >
           <ContextSubBar
             researchReplay={replayResearch || research?.source === 'fixture'}
           />
@@ -259,7 +288,7 @@ export function AppRoutes({
               />
             )}
           </Suspense>
-        </main>
+        </Workspace>
       </SymbolSession>
     </SessionProviders>
   );

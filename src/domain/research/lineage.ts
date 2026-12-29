@@ -1,3 +1,5 @@
+import type { PlanBinding } from './studyRuntime';
+import type { GapSpan } from '../gapSpans';
 // Pure domain models and exact-version ObjectRef routing helpers for cross-page research lineage.
 
 export type ObjectRefView = {
@@ -167,6 +169,7 @@ export type ArtifactMetadataView = {
     barCount: number | null;
     calendar: string | null;
   } | null;
+  gapSpans?: readonly GapSpan[];
   dataGaps: readonly {
     gapClass: string;
     count: number;
@@ -223,6 +226,13 @@ export type LineageNeighborView = {
   relation: string;
   distance: number;
   taintedLicense: boolean;
+  visibilityPartition?: string;
+  displayAllowed?: boolean;
+  primaryMetric?: string | null;
+  validationScore?: string | null;
+  deflatedScore?: string | null;
+  gapCount?: number | null;
+  combinationWeight?: string | null;
   category: string | null;
   reviewState: string | null;
   qualityStatus: string | null;
@@ -355,6 +365,19 @@ export type OptionOverlayView = {
     call25dProxyIv: string | null;
     putCallIvSkew: string | null;
   };
+  termStructure?: readonly {
+    contractId?: string;
+    expiry: string;
+    atmStrike: string;
+    atmIv: string;
+  }[];
+  smilePoints?: readonly {
+    contractId?: string;
+    expiry: string;
+    strike: string;
+    right: string;
+    iv: string;
+  }[];
   chain: readonly {
     listingRoot: string;
     contractId: string | null;
@@ -381,6 +404,7 @@ export type ResearchCapacityView = {
   state: string;
   observedAt: string | null;
   dispatcher: {
+    activePlans?: readonly PlanBinding[];
     status: string;
     activeColabSessions: number;
     maxColabSessions: number;
@@ -392,6 +416,7 @@ export type ResearchCapacityView = {
     onlineResearchNodes: number;
   };
   nodes: readonly {
+    activePlans?: readonly PlanBinding[];
     nodeId: string;
     state: string;
     gpuTier: string;
@@ -404,6 +429,102 @@ export type ResearchCapacityView = {
     expiresAt: string | null;
   }[];
 };
+
+export function validObjectId(id: string) {
+  const parts = id.split('/');
+  return (
+    id.length <= 255 &&
+    parts.length <= 8 &&
+    parts.every((part) => /^[a-z0-9][a-z0-9_.-]{0,63}$/.test(part))
+  );
+}
+
+// A published reference is immutable. In particular, an old URL without
+// a digest is not sufficient to request a correlation block.
+export function pinnedObject(ref: unknown): ref is ObjectRefView {
+  if (
+    !ref ||
+    typeof ref !== 'object' ||
+    !('id' in ref) ||
+    !('kind' in ref) ||
+    !('version' in ref) ||
+    !('digest' in ref) ||
+    typeof ref.id !== 'string' ||
+    typeof ref.kind !== 'string' ||
+    !Object.hasOwn(objectKindLabels, ref.kind) ||
+    typeof ref.digest !== 'string' ||
+    !/^sha256:[a-f0-9]{64}$/.test(ref.digest) ||
+    typeof ref.version !== 'string' ||
+    /latest/i.test(ref.version) ||
+    !validObjectId(ref.id)
+  )
+    return false;
+  const version = ref.version;
+  if (/^[1-9]\d{0,9}$/.test(version)) return BigInt(version) <= 2147483647n;
+  if (/^(?:rev-|r|v)[1-9]\d{0,17}(?:\.\d+){0,2}$/.test(version)) return true;
+  return (
+    version !== '0.0.0' &&
+    /^(?:0|[1-9]\d{0,8})(?:\.(?:0|[1-9]\d{0,8})){2}(?:-[a-z0-9][a-z0-9.-]{0,31})?$/.test(
+      version,
+    )
+  );
+}
+
+export function sameObjectRef(a: ObjectRefView, b: ObjectRefView) {
+  return (
+    a.kind === b.kind &&
+    a.id === b.id &&
+    a.version === b.version &&
+    a.digest === b.digest
+  );
+}
+
+// An absent legacy reference is allowed. A present but inconsistent
+// reference must never silently fall back to an unpinned identity.
+export function boundReference(
+  record: object,
+  kind: string,
+  id: string,
+  version: string,
+  digest?: string,
+) {
+  if (!('object_ref' in record)) return undefined;
+  const ref = record.object_ref;
+  if (
+    !pinnedObject(ref) ||
+    ref.kind !== kind ||
+    ref.id !== id ||
+    ref.version !== version ||
+    (digest !== undefined && ref.digest !== lineageDigest(digest))
+  )
+    throw new Error('Invalid embedded object reference');
+  return ref;
+}
+
+export function matchesReference(
+  request: ObjectRefView | null,
+  source: ObjectRefView | undefined,
+) {
+  return (
+    !!request &&
+    !!source &&
+    pinnedObject(source) &&
+    sameObjectRef(
+      {
+        ...request,
+        digest: request.digest ? lineageDigest(request.digest) : source.digest,
+      },
+      source,
+    )
+  );
+}
+
+export function setObjectRef(params: URLSearchParams, ref: ObjectRefView) {
+  params.set('ref_kind', ref.kind);
+  params.set('ref_id', ref.id);
+  params.set('ref_version', ref.version);
+  if (ref.digest) params.set('ref_digest', ref.digest);
+}
 
 export function formatObjectRefShort(ref: ObjectRefView) {
   const shortDigest = ref.digest.startsWith('sha256:')
@@ -458,10 +579,9 @@ export function objectRefHref(
   if (options?.replay) {
     params.set('research', 'replay');
   }
-  params.set('ref_kind', ref.kind);
-  params.set('ref_id', ref.id);
-  params.set('ref_version', ref.version);
-  if (ref.digest) params.set('ref_digest', ref.digest);
+  setObjectRef(params, ref);
+  if (target === 'factors' && ref.kind === 'factor_panel' && !options?.replay)
+    params.set('view', 'screener');
   const basePath =
     target === 'library'
       ? '/research-library'

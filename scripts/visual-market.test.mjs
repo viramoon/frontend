@@ -4,7 +4,10 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
-import { sample as syntheticSeries } from '../src/testing/syntheticSeries.ts';
+import {
+  denseSeries,
+  sample as syntheticSeries,
+} from '../src/testing/syntheticSeries.ts';
 
 const origin = 'http://frontend.invalid';
 const dist = new URL('../dist/', import.meta.url);
@@ -2900,4 +2903,98 @@ test('PIT option series show exact weekly points and clear the index on an adjus
       offline,
     );
   }
+});
+
+test('PIT keeps all 8192 native quotes through local view, expiry and viewport changes', async () => {
+  const offline = syntheticOverlayPage();
+  const endpoint = '/api/v1/market/radar/option-overlay';
+  const sample = denseSeries();
+  offline.api.set(endpoint, { json: sample });
+  await withOfflinePage(
+    { width: 3840, height: 2160 },
+    '/factors',
+    async (page) => {
+      const requests = [];
+      page.on('request', (request) => {
+        const url = new URL(request.url());
+        if (url.pathname === endpoint) requests.push(url);
+      });
+      const panel = page.getByRole('region', { name: '点时 K 线与期权叠加' });
+      const load = panel.getByRole('button', {
+        name: '加载 K 线与点时期权叠加',
+      });
+      await panel.getByLabel('期权交易根').fill(sample.listing_root);
+      await panel
+        .getByLabel('交易日', { exact: true })
+        .fill(sample.session_date);
+      await panel.getByLabel(/最后已收分钟/).uncheck();
+      await panel.getByLabel('纽约分钟起点').fill(String(sample.bar_minute));
+      assert.equal(requests.length, 0);
+      await load.press('Enter');
+      const surface = panel.getByRole('region', { name: '点时隐含波动率' });
+      const mode = (name) =>
+        surface.getByRole('button', { name, exact: true }).press('Enter');
+      const terms = surface.locator('[data-series="term"]');
+      const smile = surface.locator('[data-series="smile"]');
+      await terms.waitFor();
+      assert.equal(await terms.locator('svg g').count(), 128);
+      assert.equal(await smile.locator('svg g').count(), 64);
+      assert.equal(await surface.getByRole('combobox').count(), 1);
+      assert.equal(
+        await surface.getByRole('combobox').locator('option').count(),
+        128,
+      );
+      await mode('期限结构');
+      await mode('末页');
+      await surface
+        .getByRole('region', { name: '期限结构读数' })
+        .getByText('TEST:2026-05-09:100001:C', { exact: true })
+        .waitFor();
+      assert.equal(await smile.count(), 0);
+      await mode('波动率微笑');
+      await surface.getByLabel('观察到期日').selectOption('2026-05-09');
+      assert.equal(await terms.count(), 0);
+      assert.equal(await smile.locator('circle').count(), 32);
+      assert.equal(await smile.locator('path').count(), 32);
+      const readings = surface.getByRole('region', { name: '波动率微笑读数' });
+      await readings
+        .getByText('TEST:2026-05-09:100032:P', { exact: true })
+        .waitFor();
+      await readings
+        .getByText('0.00000000000000000000000000000128', { exact: true })
+        .waitFor();
+      await page.setViewportSize({ width: 375, height: 854 });
+      await surface
+        .locator('[data-series="smile"][data-viewport-tier="compact"]')
+        .waitFor();
+      assert.equal(
+        await page.locator('html').evaluate((el) => el.scrollWidth),
+        375,
+      );
+      await readings.press('ArrowRight');
+      await page.waitForFunction(
+        () => globalThis.document.activeElement?.scrollLeft > 0,
+      );
+      await mode('全部观测');
+      assert.equal(
+        await surface.getByLabel('观察到期日').inputValue(),
+        '2026-05-09',
+      );
+      assert.equal(
+        await page.locator('html').evaluate((el) => el.scrollWidth),
+        375,
+      );
+      assert.equal(requests.length, 1);
+      assert.equal(requests[0].searchParams.get('minute'), '580');
+      assert.equal(requests[0].searchParams.get('listing_root'), 'TEST');
+      assert.deepEqual(
+        await page.evaluate(() => [
+          globalThis.localStorage.length,
+          globalThis.sessionStorage.length,
+        ]),
+        [0, 0],
+      );
+    },
+    offline,
+  );
 });

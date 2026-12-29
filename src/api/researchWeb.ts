@@ -1,13 +1,18 @@
-import { findFactorVersion } from '../domain/research/adapter';
+import {
+  boundReference,
+  matchesReference,
+  pinnedObject,
+  type ObjectRefView,
+} from '../domain/research/lineage';
+import { factorSeries } from '../domain/research/factorSeries';
+import { readFactorScreener, readFactorUniverse } from './factorScreenerWeb';
 import type {
   Compilation,
   CompiledPlan,
   Diagnostic,
   Factor,
   FactorEvaluationRound,
-  FactorLeaderboardItem,
   FactorReport,
-  FactorScreenerSnapshot,
   ResearchAdapter,
   Revision,
   RunDetail,
@@ -33,10 +38,10 @@ import {
   type WebJob,
 } from './backtestsWeb';
 import {
+  factorCorrelations,
   factorEvaluation,
   factorEvaluations,
   factorList,
-  factorScreener,
   register,
   strategyVersion,
   strategyVersions,
@@ -47,7 +52,6 @@ import type {
   BundleRequestView,
   FactorEvaluationItem,
   FactorReadItem,
-  FactorScreenerItem,
   RegisteredStrategy,
   StrategyBundlePreview,
 } from './generated/types.gen';
@@ -57,7 +61,12 @@ import { studiesWeb } from './studiesWeb';
 import { sessionDate } from '../utils/sessionDate';
 
 const product = 'strategy_research';
-const http = () => ({ ...privateOptions, signal: AbortSignal.timeout(10_000) });
+const http = (signal?: AbortSignal) => ({
+  ...privateOptions,
+  signal: signal
+    ? AbortSignal.any([signal, AbortSignal.timeout(10_000)])
+    : AbortSignal.timeout(10_000),
+});
 
 function revision({
   id,
@@ -322,6 +331,14 @@ function reviewedReports(item: FactorReadItem) {
   return steps[current] === state ? [...reports] : [];
 }
 
+function approvalHorizon(details: { kind: string; approval_horizon?: number }) {
+  const value = details.approval_horizon;
+  if (value === undefined) return 'default';
+  if (!Number.isSafeInteger(value) || value < 1 || value > 4294967295)
+    throw new Error('Invalid factor approval horizon');
+  return value;
+}
+
 function factorView(item: FactorReadItem): Factor {
   const { factor_id, version, state, details, access } = item;
   const accessView = access?.license
@@ -336,6 +353,7 @@ function factorView(item: FactorReadItem): Factor {
     id: factor_id,
     version,
     title: factor_id,
+    objectRef: boundReference(item, 'factor_definition', factor_id, version),
     state,
     selectableForBacktest: item.selectable_for_backtest,
     tradable: item.tradable,
@@ -353,6 +371,7 @@ function factorView(item: FactorReadItem): Factor {
     return {
       ...base,
       studyReports: reviewedReports(item),
+      approvalHorizon: approvalHorizon(details),
       definition: details.definition,
       dataVersion: details.data_version,
       availability: details.availability_rule,
@@ -400,9 +419,19 @@ function factorView(item: FactorReadItem): Factor {
   };
 }
 
+function evaluationRef(report: FactorEvaluationItem) {
+  return boundReference(
+    report,
+    'study_run',
+    report.factor_id + '/' + report.evaluation_id,
+    report.version,
+  );
+}
+
 function evaluationView(report: FactorEvaluationItem): FactorReport {
-  return {
+  const result: FactorReport = {
     evaluationId: report.evaluation_id,
+    objectRef: evaluationRef(report),
     dataVersion: report.data_version,
     peerFactors: Array.isArray(report.peer_factors)
       ? report.peer_factors.map((peer) => ({
@@ -415,6 +444,9 @@ function evaluationView(report: FactorEvaluationItem): FactorReport {
     windows: report.windows.map(
       ({
         window,
+        rolling_ic_series,
+        quantile_equity_series,
+        series_truncated,
         scored_coverage,
         factor_coverage,
         gross_information,
@@ -427,6 +459,9 @@ function evaluationView(report: FactorEvaluationItem): FactorReport {
         start: window.start,
         end: window.end,
         phase: window.phase,
+        rollingIcSeries: rolling_ic_series,
+        quantileEquitySeries: quantile_equity_series,
+        seriesTruncated: series_truncated ?? undefined,
         coverage: scored_coverage ?? null,
         factorCoverage: factor_coverage ?? null,
         grossInformation: gross_information
@@ -460,7 +495,7 @@ function evaluationView(report: FactorEvaluationItem): FactorReport {
               )
             : undefined,
         decay: Object.entries(ic).map(([sessions, point]) => ({
-          sessions: Number(sessions),
+          sessions: horizon(sessions),
           observations: point.count,
           rankIc: point.mean ?? null,
           icir: point.ratio ?? null,
@@ -477,6 +512,15 @@ function evaluationView(report: FactorEvaluationItem): FactorReport {
       }),
     ),
   };
+  if (result.windows.some((window) => factorSeries(window) === null))
+    throw new Error('Invalid evaluation series');
+  return result;
+}
+
+function horizon(value: string) {
+  if (!/^[1-9][0-9]{0,9}$/.test(value) || BigInt(value) > 4294967295n)
+    throw new Error('Invalid IC horizon');
+  return Number(value);
 }
 
 function requestView(request: BundleRequestView, bars?: string): RunRequest {
@@ -610,21 +654,18 @@ export const webResearch: ResearchAdapter = {
   async listDatasets() {
     return [];
   },
-  async listFactors() {
-    const items = await readPages(
-      async (after) =>
-        (await factorList({ ...http(), query: { after, limit: 100 } })).data,
-    );
+  async listFactors(signal) {
+    const items = await readPages(async (after) => {
+      const { data } = await factorList({
+        ...http(signal),
+        query: { after, limit: 100 },
+      });
+      signal?.throwIfAborted();
+      return data;
+    });
     return items.map(factorView);
   },
-  async factorReport({ id, version, studyDataVersion }) {
-    const { data } = await factorEvaluations({
-      ...http(),
-      path: { id },
-      query: { version, limit: 1 },
-    });
-    const first = data.items[0];
-    if (!first) return null;
+  async factorReport({ id, version, studyDataVersion, evaluation }, signal) {
     const matches = (r: FactorEvaluationItem) =>
       r.factor_id === id &&
       r.version === version &&
@@ -634,16 +675,46 @@ export const webResearch: ResearchAdapter = {
         (r.data_version === studyDataVersion &&
           approvedAccess(r) &&
           r.peer_factors.every(approvedAccess)));
-    if (!matches(first)) throw new Error('Mismatched factor evaluation');
+    let evaluationId: string;
+    let reference: ObjectRefView | undefined;
+    let dataVersion: string | undefined;
+    if (evaluation) {
+      const prefix = id + '/';
+      if (
+        !pinnedObject(evaluation) ||
+        evaluation.kind !== 'study_run' ||
+        evaluation.version !== version ||
+        !evaluation.id.startsWith(prefix) ||
+        evaluation.id.slice(prefix.length).includes('/')
+      )
+        throw new Error('Invalid evaluation reference');
+      evaluationId = evaluation.id.slice(prefix.length);
+      reference = evaluation;
+    } else {
+      const { data } = await factorEvaluations({
+        ...http(signal),
+        path: { id },
+        query: { version, limit: 1 },
+      });
+      signal?.throwIfAborted();
+      const first = data.items[0];
+      if (!first) return null;
+      if (!matches(first)) throw new Error('Mismatched factor evaluation');
+      evaluationId = first.evaluation_id;
+      dataVersion = first.data_version;
+      reference = evaluationRef(first);
+    }
     const { data: report } = await factorEvaluation({
-      ...http(),
-      path: { id, evaluation_id: first.evaluation_id },
+      ...http(signal),
+      path: { id, evaluation_id: evaluationId },
       query: { version },
     });
+    signal?.throwIfAborted();
     if (
       !matches(report.item) ||
-      report.item.evaluation_id !== first.evaluation_id ||
-      report.item.data_version !== first.data_version
+      report.item.evaluation_id !== evaluationId ||
+      (dataVersion !== undefined && report.item.data_version !== dataVersion) ||
+      (reference && !matchesReference(reference, evaluationRef(report.item)))
     )
       throw new Error('Mismatched factor detail');
     return evaluationView(report.item);
@@ -652,12 +723,8 @@ export const webResearch: ResearchAdapter = {
     { id, version, studyDataVersion, limit = 10, after },
     signal,
   ) {
-    const requestSignal = signal
-      ? AbortSignal.any([signal, AbortSignal.timeout(10_000)])
-      : AbortSignal.timeout(10_000);
     const { data } = await factorEvaluations({
-      ...privateOptions,
-      signal: requestSignal,
+      ...http(signal),
       path: { id },
       query: { version, limit, ...(after ? { after } : {}) },
     });
@@ -670,6 +737,7 @@ export const webResearch: ResearchAdapter = {
         (r.data_version === studyDataVersion &&
           approvedAccess(r) &&
           r.peer_factors.every(approvedAccess)));
+    signal?.throwIfAborted();
     const items: FactorEvaluationRound[] = data.items
       .filter(matches)
       .map((item) => ({
@@ -688,116 +756,31 @@ export const webResearch: ResearchAdapter = {
       nextCursor: data.next_cursor ?? null,
     };
   },
-  async factorScreener(
-    selection,
-    signal,
-  ): Promise<FactorScreenerSnapshot | null> {
-    const requestSignal = AbortSignal.any([
-      signal,
-      AbortSignal.timeout(10_000),
-    ]);
-    const items: FactorScreenerItem[] = [];
-    const cursors = new Set<string>();
-    let after: string | undefined;
-    let asOf: string | undefined;
-    let freshness: FactorScreenerSnapshot['freshness'] = 'unknown';
-    do {
-      try {
-        const { data } = await factorScreener({
-          ...privateOptions,
-          signal: requestSignal,
-          query: { after, limit: 100 },
-        });
-        if (asOf === undefined && data.as_of) asOf = data.as_of;
-        freshness = data.freshness;
-        items.push(...data.items);
-        after = data.next_cursor ?? undefined;
-        if (after !== undefined) {
-          if (cursors.has(after)) throw new Error('Repeated screener cursor');
-          cursors.add(after);
-        }
-      } catch (error) {
-        if (error instanceof WebRequestError && error.status === 404) {
-          return null;
-        }
-        throw error;
-      }
-    } while (after !== undefined);
-    if (!items.length) return null;
-    const matched = findFactorVersion(
-      items,
-      selection,
-      (item) => item.object_ref,
-    );
-    if (!matched) return null;
-    const leaderboard: FactorLeaderboardItem[] = [...items]
-      .sort((left, right) => left.rank - right.rank)
-      .map((item) => ({
-        rank: item.rank,
-        title: item.title,
-        objectRef: {
-          kind: item.object_ref.kind,
-          id: item.object_ref.id,
-          version: item.object_ref.version,
-          digest: item.object_ref.digest,
-        },
-        reviewState: item.review_state,
-        tradable: item.tradable,
-        studyDigest: item.study_digest,
-        rankIc: item.rank_ic,
-        icir: item.icir,
-        netReturn: item.net_return,
-        grossReturn: item.gross_return ?? null,
-        turnover: item.turnover,
-        maxPairwiseCorr: item.max_pairwise_corr ?? null,
-        coverageRatio: item.coverage_ratio ?? null,
-        datasetWindow: {
-          asOf: item.dataset_window.as_of,
-          barFrequency: item.dataset_window.bar_frequency,
-          start: item.dataset_window.start,
-          end: item.dataset_window.end,
-          datasetRef: item.dataset_window.dataset_ref
-            ? {
-                kind: item.dataset_window.dataset_ref.kind,
-                id: item.dataset_window.dataset_ref.id,
-                version: item.dataset_window.dataset_ref.version,
-                digest: item.dataset_window.dataset_ref.digest,
-              }
-            : null,
-        },
-        applicabilityBounds: {
-          assetScope: item.applicability_bounds.asset_scope,
-          horizonBars: item.applicability_bounds.horizon_bars,
-          universeId: item.applicability_bounds.universe_id,
-          minLiquidityNotional:
-            item.applicability_bounds.min_liquidity_notional ?? null,
-          maxCapacityNotional:
-            item.applicability_bounds.max_capacity_notional ?? null,
-          regimeNotes: item.applicability_bounds.regime_notes ?? [],
-        },
-      }));
-    const universes = (matched.universes ?? []).map((universe) => ({
-      id: universe.id,
-      label: universe.label,
-      tradedValueCurrency: universe.traded_value_currency ?? null,
-      rows: universe.rows.map((row) => ({
-        rank: row.rank,
-        instrument: row.instrument,
-        value: row.value ?? null,
-        percentile: row.percentile ?? null,
-        return5dPercent: row.return_5d_percent ?? null,
-        return20dPercent: row.return_20d_percent ?? null,
-        tradedValue: row.traded_value ?? null,
-        freshness: row.freshness,
-      })),
-    }));
+  async factorCorrelations(uri, { rowStart, columnStart, limit }, signal) {
+    const lifetime = AbortSignal.any([signal, AbortSignal.timeout(10000)]);
+    const { data } = await factorCorrelations({
+      ...privateOptions,
+      signal: lifetime,
+      query: {
+        corr_matrix_ref: uri,
+        row_start: rowStart,
+        column_start: columnStart,
+        limit,
+      },
+    });
+    lifetime.throwIfAborted();
     return {
-      asOf: asOf ?? matched.dataset_window.as_of ?? '',
-      freshness,
-      universes,
-      leaderboard,
+      reference: data.corr_matrix_ref,
+      factorCount: data.factor_count,
+      rowStart: data.row_start,
+      columnStart: data.column_start,
+      rows: data.rows,
+      columns: data.columns,
+      cells: data.cells,
     };
   },
+  factorScreener: readFactorScreener,
+  factorUniverse: readFactorUniverse,
   async listRuns() {
     return (await listRunPage()).runs;
   },

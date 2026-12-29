@@ -1,4 +1,6 @@
 import '@testing-library/jest-dom/vitest';
+import { createHash, webcrypto } from 'node:crypto';
+import { canonicalJson } from '../domain/research/studies';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   cleanup,
@@ -156,6 +158,7 @@ function mount({
   feedback = undefined as ((url: URL) => Response) | undefined,
   studies = undefined as ((url: URL) => Response) | undefined,
   approvals = undefined as ((writes: number) => AccountStrategy[]) | undefined,
+  curve = undefined as ((url: URL) => Response) | undefined,
 } = {}) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
@@ -200,6 +203,7 @@ function mount({
         });
       if (url.pathname === root + '/feedback' && feedback) return feedback(url);
       if (url.pathname === root + '/studies' && studies) return studies(url);
+      if (url.pathname === root + '/study-curve' && curve) return curve(url);
       if (url.pathname === root + '/execution' && execution)
         return execution(url.pathname);
       if (catalogFailure)
@@ -403,6 +407,78 @@ it('rejects a mismatched run and never offers activation', async () => {
   fireEvent.click(await screen.findByText('运行回测'));
   expect(await screen.findByText(/未能核实服务/)).toBeVisible();
   expect(screen.queryByText('启用本地信号')).toBeNull();
+});
+
+function standalonePath() {
+  const data = catalog();
+  const equity_curve = Array.from({ length: 1500 }, (_, i) => ({
+    date: new Date(Date.UTC(2019, 0, i + 1)).toISOString().slice(0, 10),
+    total_return: i === 1499 ? '0.13' : '0',
+    drawdown: '0',
+    benchmark_return: i === 0 ? '0' : '0.12345678901234567890123456789012',
+  }));
+  data.dataset = {
+    ...data.dataset!,
+    rows: equity_curve.length,
+    start: equity_curve[0].date,
+    end: equity_curve[1499].date,
+  };
+  const metrics = { ...sample.metrics, max_drawdown: '0', p95_drawdown: '0' };
+  return {
+    data,
+    outcome: {
+      ...sample,
+      metrics,
+      training_periods: 1451,
+      validation_periods: 48,
+      validation_metrics: {
+        ...metrics,
+        sharpe: sample.validation_sharpe,
+        trades: 1,
+      },
+      validation_start: equity_curve[1452].date,
+      equity_curve,
+    },
+  };
+}
+
+it('keeps a standalone backtest tied to its result and exact full path until the draft changes', async () => {
+  const scenario = standalonePath();
+  const { writes } = mount(scenario);
+  fireEvent.click(await screen.findByText('运行回测'));
+  const path = await screen.findByRole('region', { name: '全期收益与回撤' });
+  expect(path).toHaveAttribute('data-point-count', '1500');
+  expect(path).toHaveAttribute(
+    'data-validation-start',
+    scenario.outcome.validation_start,
+  );
+  expect(path).toHaveAttribute('data-series-count', '3');
+  fireEvent.click(within(path).getByRole('button', { name: '末页' }));
+  const end = scenario.outcome.equity_curve[1499];
+  const row = within(path).getByRole('row', { name: new RegExp(end.date) });
+  expect(within(row).getByText('验证')).toBeVisible();
+  expect(within(row).getByText(end.total_return)).toBeVisible();
+  expect(within(row).getByText(end.benchmark_return)).toBeVisible();
+  expect(writes.map((w) => w.path)).toEqual([root + '/backtest']);
+  await waitFor(() => expect(screen.getByLabelText('入场阈值')).toBeEnabled());
+  fireEvent.change(screen.getByLabelText('入场阈值'), {
+    target: { value: '0.9' },
+  });
+  expect(screen.queryByRole('region', { name: '全期收益与回撤' })).toBeNull();
+  expect(screen.queryByText('启用本地信号')).toBeNull();
+  expect(writes).toHaveLength(1);
+});
+
+it('rejects a standalone path whose terminal return is for a different result', async () => {
+  const scenario = standalonePath();
+  scenario.outcome.equity_curve[1499].total_return =
+    '0.13000000000000000000000000000001';
+  const { writes } = mount(scenario);
+  fireEvent.click(await screen.findByText('运行回测'));
+  expect(await screen.findByText(/未能核实服务/)).toBeVisible();
+  expect(screen.queryByRole('region', { name: '全期收益与回撤' })).toBeNull();
+  expect(screen.queryByText('启用本地信号')).toBeNull();
+  expect(writes.map((w) => w.path)).toEqual([root + '/backtest']);
 });
 it('protects a write from a changed session during the preflight check', async () => {
   const { replace, writes } = mount();
@@ -1831,4 +1907,545 @@ it('does not report a blocked market request as missing or ready', async () => {
   expect(await screen.findByText('缺少有效的采集或开发许可')).toBeVisible();
   expect(screen.queryByText('已登记待补交易日')).toBeNull();
   expect(screen.queryByText('已发布')).toBeNull();
+});
+
+function splitHistory() {
+  const latest = published();
+  const prior = published();
+  latest.studies[0].rounds.shift();
+  latest.next_cursor = '6'.repeat(64);
+  prior.studies[0].rounds.pop();
+  latest.studies[0].rounds[0].trials = structuredClone(
+    prior.studies[0].rounds[0].trials,
+  );
+  latest.studies[0].rounds[0].trials[1].label = '第二轮对照';
+  return { latest, prior };
+}
+
+it('keeps the selected trial through a failed continuation and merges the earlier round on retry', async () => {
+  const { latest, prior } = splitHistory();
+  const calls: string[] = [];
+  const { writes } = mount({
+    path:
+      studyPath +
+      '&study=trend-study&round=' +
+      latest.studies[0].rounds[0].digest +
+      '&trial=2',
+    data: { ...catalog(), scope: studyScope },
+    studies: (url) => {
+      calls.push(url.search);
+      if (!url.search) return Response.json(latest);
+      return calls.length === 2
+        ? Response.json(
+            { error: { code: 'unavailable', message: 'private' } },
+            { status: 503 },
+          )
+        : Response.json(prior);
+    },
+  });
+  const selected = await screen.findByRole('link', { name: /2. 第二轮对照/ });
+  expect(selected).toHaveAttribute('aria-current', 'page');
+  fireEvent.click(screen.getByText('加载更早的研究轮次'));
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    '当前仅显示已核对的轮次',
+  );
+  expect(screen.queryByText('private')).toBeNull();
+  expect(selected).toBeVisible();
+  fireEvent.click(screen.getByText('加载更早的研究轮次'));
+  expect(await screen.findByText(/回看第 1 轮/)).toBeVisible();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(selected).toHaveAttribute('aria-current', 'page');
+  expect(selected).toBeVisible();
+  expect(calls).toEqual([
+    '',
+    '?cursor=' + latest.next_cursor,
+    '?cursor=' + latest.next_cursor,
+  ]);
+  expect(writes).toHaveLength(0);
+});
+
+it('resolves a digest and trial on the older page without falling back to the newer trial', async () => {
+  const { latest, prior } = splitHistory();
+  mount({
+    path:
+      studyPath +
+      '&study=trend-study&round=' +
+      prior.studies[0].rounds[0].digest +
+      '&trial=2#lab-feedback',
+    data: { ...catalog(), scope: studyScope },
+    studies: (url) => Response.json(url.search ? prior : latest),
+  });
+  expect(await screen.findByText(/请继续加载更早的轮次/)).toBeVisible();
+  expect(screen.queryByText(/第二轮对照/)).toBeNull();
+  fireEvent.click(screen.getByText('加载更早的研究轮次'));
+  expect(
+    await screen.findByRole('link', { name: /2. 对照组合/ }),
+  ).toHaveAttribute('aria-current', 'page');
+  expect(document.getElementById('lab-feedback')).toHaveFocus();
+  expect(screen.getByText(/跟进第 2 轮/)).toBeVisible();
+});
+
+it.each(['parent', 'expired'])(
+  'requires a fresh first page after a conflicting %s continuation',
+  async (mode) => {
+    const { latest, prior } = splitHistory();
+    if (mode === 'parent') prior.studies[0].rounds[0].digest = 'c'.repeat(64);
+    const calls: string[] = [];
+    mount({
+      path: studyPath,
+      data: { ...catalog(), scope: studyScope },
+      studies: (url) => {
+        calls.push(url.search);
+        if (!url.search) return Response.json(latest);
+        return mode === 'parent'
+          ? Response.json(prior)
+          : Response.json(
+              { error: { code: 'conflict', message: 'private' } },
+              { status: 409 },
+            );
+      },
+    });
+    fireEvent.click(await screen.findByText('加载更早的研究轮次'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '当前仅显示已核对的轮次',
+    );
+    expect(screen.queryByText('加载更早的研究轮次')).toBeNull();
+    expect(screen.queryByText(/回看第 1 轮/)).toBeNull();
+    expect(screen.getByRole('link', { name: /2. 第二轮对照/ })).toBeVisible();
+    fireEvent.click(screen.getByText('刷新目录'));
+    expect(await screen.findByText('加载更早的研究轮次')).toBeEnabled();
+    expect(calls).toEqual(['', '?cursor=' + latest.next_cursor, '']);
+  },
+);
+
+it.each([401, 403])(
+  'withdraws every previously loaded round on a %i continuation',
+  async (status) => {
+    const { latest } = splitHistory();
+    mount({
+      path: studyPath,
+      data: { ...catalog(), scope: studyScope },
+      studies: (url) =>
+        url.search
+          ? Response.json(
+              { error: { code: 'forbidden', message: 'private' } },
+              { status },
+            )
+          : Response.json(latest),
+    });
+    expect(
+      await screen.findByRole('link', { name: /2. 第二轮对照/ }),
+    ).toBeVisible();
+    fireEvent.click(screen.getByText('加载更早的研究轮次'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('会话已失效');
+    expect(screen.queryByText(/第二轮对照/)).toBeNull();
+    expect(screen.queryByText('版本目录')).toBeNull();
+  },
+);
+
+function embedded(kind: string, id: string, version: string, evidence: object) {
+  const digest =
+    'sha256:' +
+    createHash('sha256')
+      .update(canonicalJson(evidence) + '\n')
+      .digest('hex');
+  return { kind, id, version, digest };
+}
+
+it('uses embedded lab definitions without committing to readiness, ranking or the latest trial', async () => {
+  vi.stubGlobal('crypto', webcrypto);
+  const data = catalog();
+  const f = data.factors[0];
+  f.object_ref = embedded('factor_definition', f.id, f.version, { ...f });
+  const s = data.strategies[0];
+  const { id, version, title, summary, config, factor_ids } = s;
+  s.object_ref = embedded('strategy_template', id, version, {
+    id,
+    version,
+    title,
+    summary,
+    config,
+    factor_ids,
+  });
+  const { writes } = mount({
+    data,
+    path: labHref('factor:vol@2', f.object_ref),
+  });
+  expect(await screen.findByText('vol(20)')).toBeVisible();
+  const target = screen.getByRole('link', { name: /在因子工作台核对/ });
+  expect(target.getAttribute('href')).toContain(
+    encodeURIComponent(f.object_ref.digest),
+  );
+  const peer = within(
+    screen.getByRole('navigation', { name: '关联版本' }),
+  ).getByRole('link', { name: /波动突破/ });
+  expect(peer.getAttribute('href')).toContain(
+    encodeURIComponent(s.object_ref.digest),
+  );
+  fireEvent.click(peer);
+  expect(await screen.findByLabelText('入场阈值')).toBeVisible();
+  expect(writes).toEqual([]);
+});
+
+it('rejects an embedded lab definition with the right version and a different digest', async () => {
+  vi.stubGlobal('crypto', webcrypto);
+  const data = catalog();
+  const f = data.factors[0];
+  f.object_ref = embedded('factor_definition', f.id, f.version, { ...f });
+  mount({
+    data,
+    path: labHref('factor:vol@2', {
+      ...f.object_ref,
+      digest: 'sha256:' + '1'.repeat(64),
+    }),
+  });
+  expect(await screen.findByText(/未找到链接中的精确版本/)).toBeVisible();
+  expect(screen.queryByText('vol(20)')).toBeNull();
+});
+
+it('pins embedded study headers when following a historical round, preserving the separate round digest', async () => {
+  vi.stubGlobal('crypto', webcrypto);
+  const data = published();
+  const { id, title, question, documents } = data.studies[0];
+  const ref = embedded('study_run', id, '1', {
+    id,
+    title,
+    question,
+    documents,
+  });
+  Object.assign(data.studies[0], { object_ref: ref });
+  mount({
+    path: studyPath,
+    data: { ...catalog(), scope: studyScope },
+    studies: () => Response.json(data),
+  });
+  const previous = await screen.findByRole('link', { name: /回看第 1 轮/ });
+  const href = new URL(previous.getAttribute('href')!, location.origin);
+  expect(href.searchParams.get('ref_digest')).toBe(ref.digest);
+  expect(href.searchParams.get('round')).toBe(data.studies[0].rounds[0].digest);
+  fireEvent.click(previous);
+  expect(await screen.findByText('高成本不稳定')).toBeVisible();
+});
+
+it('rejects a missing embedded header on a later study page and keeps the verified earlier response', async () => {
+  vi.stubGlobal('crypto', webcrypto);
+  const { latest, prior } = splitHistory();
+  const { id, title, question, documents } = latest.studies[0];
+  Object.assign(latest.studies[0], {
+    object_ref: embedded('study_run', id, '1', {
+      id,
+      title,
+      question,
+      documents,
+    }),
+  });
+  mount({
+    path: studyPath,
+    data: { ...catalog(), scope: studyScope },
+    studies: (url) => Response.json(url.search ? prior : latest),
+  });
+  fireEvent.click(await screen.findByText('加载更早的研究轮次'));
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    '当前仅显示已核对的轮次',
+  );
+  expect(screen.queryByText(/回看第 1 轮/)).toBeNull();
+  expect(screen.getByRole('link', { name: /2. 第二轮对照/ })).toBeVisible();
+});
+
+it('never chooses a default catalog record for a duplicated embedded digest parameter', async () => {
+  mount({
+    path:
+      labHref('factor:vol@2') +
+      '&ref_kind=factor_definition&ref_id=vol&ref_version=2&ref_digest=x&ref_digest=y',
+  });
+  expect(await screen.findByText(/未找到链接中的精确版本/)).toBeVisible();
+  expect(screen.queryByText('vol(20)')).toBeNull();
+});
+
+it('shows only the linked source coverage ticket with exact scope and partial verification', async () => {
+  const report = reviewReport();
+  const ticket = report.transfers[0];
+  report.transfers.push({ ...ticket, request: 'e'.repeat(64) });
+  report.transfer_count = 2;
+  Object.assign(ticket, {
+    frequency: '1m',
+    start_date: '2026-01-05',
+    end_date: '2026-01-07',
+    instrument_count: 1,
+    source_coverage: [
+      {
+        source: 'databento',
+        state: 'partial',
+        required: 3,
+        verified: 1,
+        code: 'missing',
+      },
+    ],
+  });
+  const { writes } = mount({
+    path: reviewsPath + '&transfer=' + ticket.request,
+    feedback: () => Response.json(report),
+  });
+  const table = within(
+    await screen.findByRole('region', { name: '行情来源进度明细' }),
+  );
+  expect(table.getByText('Databento')).toBeVisible();
+  expect(table.getByText('部分核验')).toBeVisible();
+  expect(
+    screen.getByText(/分钟线 · 2026-01-05 至 2026-01-07 · 1 个标的/),
+  ).toBeVisible();
+  expect(screen.queryByText(/eeeeeeeeee/)).toBeNull();
+  expect(writes).toHaveLength(0);
+});
+
+it('does not substitute a different source coverage ticket for missing or repeated references', async () => {
+  const report = reviewReport();
+  const id = report.transfers[0].request;
+  mount({
+    path: reviewsPath + '&transfer=' + id + '&transfer=' + id,
+    feedback: () => Response.json(report),
+  });
+  expect(await screen.findByText(/未找到这项补采请求/)).toBeVisible();
+  expect(screen.queryByText('已登记待补交易日')).toBeNull();
+  expect(screen.getByText('观察期偏短')).toBeVisible();
+});
+
+it.each([true, false])(
+  'requires the full linked plan digest on the chosen study round (matching %s)',
+  async (matching) => {
+    vi.stubGlobal('crypto', webcrypto);
+    const ledger = published();
+    const round = ledger.studies[0].rounds[0];
+    ledger.studies[0].rounds = [round];
+    const plan = '2'.repeat(64);
+    const transfer = 'd'.repeat(64);
+    Object.assign(round, {
+      plan_digests: [plan],
+      transfer_requests: [transfer],
+    });
+    const record = { ...round };
+    Reflect.deleteProperty(record, 'digest');
+    round.digest = createHash('sha256')
+      .update(canonicalJson(JSON.parse(JSON.stringify(record))) + '\n')
+      .digest('hex');
+    const { writes } = mount({
+      path:
+        studyPath +
+        '&study=trend-study&number=1&plan_digest=' +
+        (matching ? plan : '3'.repeat(64)),
+      data: { ...catalog(), scope: studyScope },
+      studies: () => Response.json(ledger),
+      feedback: () => Response.json(reviewReport()),
+    });
+    if (matching) {
+      const links = within(
+        await screen.findByRole('navigation', { name: '计划与补采请求' }),
+      );
+      const link = links.getByRole('link', { name: /研究计划 1/ });
+      expect(link).toHaveAttribute(
+        'href',
+        '/strategies?library=studies&plan_digest=' + plan,
+      );
+      expect(link).toHaveAttribute('aria-current', 'location');
+      const ticket = links.getByRole('link', { name: /行情补采 1/ });
+      expect(ticket).toHaveAttribute(
+        'href',
+        reviewsPath + '&transfer=' + transfer,
+      );
+      fireEvent.click(ticket);
+      expect(await screen.findByText('已登记待补交易日')).toBeVisible();
+    } else {
+      expect(await screen.findByText(/试验无法核对/)).toBeVisible();
+      expect(screen.queryByText('高成本不稳定')).toBeNull();
+    }
+    expect(writes).toHaveLength(0);
+  },
+);
+
+function projectedHistory() {
+  const ledger = published();
+  const study = ledger.studies[0];
+  const base = study.rounds[0].trials[0];
+  const sha = (value: unknown) =>
+    createHash('sha256')
+      .update(canonicalJson(value) + '\n')
+      .digest('hex');
+  const dates = Array.from({ length: 1488 }, (_, i) =>
+    new Date(Date.UTC(2018, 0, i + 1)).toISOString().slice(0, 10),
+  );
+  const training = 1000,
+    validation = 487;
+  const validation_start = dates[training + 1];
+  const end = dates[dates.length - 1];
+  const data = {
+    ...study.rounds[0].data,
+    start: dates[0],
+    end,
+    validation_start,
+    first_signal: dates[training],
+    first_settlement: validation_start,
+  };
+  const groups = (count: number) =>
+    base.horizon_groups.map((q, i) => ({
+      ...q,
+      count: Math.floor(count / 5) + (i < count % 5 ? 1 : 0),
+      mean_return: q.mean_return ?? '0.001',
+    }));
+  const { id, title, question, documents } = study;
+  Object.assign(study, {
+    object_ref: embedded('study_run', id, '1', {
+      id,
+      title,
+      question,
+      documents,
+    }),
+  });
+  const details = new Map<string, object>();
+  let parent: string | null = null;
+  for (const r of study.rounds) {
+    const trials = Array.from({ length: 11 }, (_, i) => {
+      const strategy_id = 'synth-' + r.number + '-' + (i + 1);
+      const total_return = '0.' + r.number + (i + 1);
+      const points = dates.map((date, j) => ({
+        date,
+        total_return: j ? total_return : '0',
+        drawdown: '0',
+        benchmark_return: j ? '0.000003' : '0',
+      }));
+      // Preserve both endpoints, the last training settlement and the first
+      // validation settlement, including in the shorter preview.
+      const curve = points.filter(
+        (_, j) =>
+          j % 2 === 0 ||
+          j < 66 + 2 * (i % 2) ||
+          j === training + 1 ||
+          j === points.length - 1,
+      );
+      return {
+        ...base,
+        replayable: false,
+        label: '合成方案 ' + r.number + '-' + (i + 1),
+        result: {
+          ...base.result,
+          strategy_id,
+          run_id: sha(strategy_id),
+          training_periods: training,
+          validation_periods: validation,
+          validation_start,
+          metrics: {
+            ...base.result.metrics,
+            total_return,
+            annual_return: '0.' + '7'.repeat(318),
+          },
+          factors: [
+            { ...base.result.factors[0], quintiles: groups(validation) },
+          ],
+        },
+        horizon_groups: groups(validation - base.horizon_days + 1),
+        segments: [{ ...base.segments[0], start: validation_start, end }],
+        funnel: { ...base.funnel, periods: validation },
+        curve,
+        curve_digest: sha(points),
+      };
+    });
+    const original = { ...r, parent, data, trials };
+    const { digest: previous, ...record } = original;
+    const digest = sha(record);
+    expect(digest).not.toBe(previous);
+    Object.assign(r, {
+      ...record,
+      digest,
+      trials: trials.map((t) => ({
+        ...t,
+        curve: t.curve.map(({ date, total_return, drawdown }) => ({
+          date,
+          total_return,
+          drawdown,
+        })),
+      })),
+    });
+    Object.assign(r, { projection_digest: sha(r) });
+    for (const [trial, entry] of trials.entries()) {
+      const detail = {
+        schema: 'strategy-curve.v1',
+        study: id,
+        number: r.number,
+        digest,
+        trial,
+        original_points: dates.length,
+        validation_start,
+        curve_digest: entry.curve_digest,
+        label: entry.label,
+        curve: dates.map((date, j) => ({
+          date,
+          total_return: j ? entry.result.metrics.total_return : '0',
+          drawdown: '0',
+        })),
+      };
+      details.set(digest + '@' + trial, {
+        ...detail,
+        projection_digest: sha(detail),
+      });
+    }
+    parent = digest;
+  }
+  return { ledger, details };
+}
+
+it('selects the highest round number on one ascending projected page and follows independent archived trials', async () => {
+  vi.stubGlobal('crypto', webcrypto);
+  const { ledger, details } = projectedHistory();
+  const studies = vi.fn(() => Response.json(ledger));
+  const curve = vi.fn((url: URL) => {
+    const q = url.searchParams;
+    return Response.json(details.get(q.get('digest') + '@' + q.get('trial')));
+  });
+  const { writes } = mount({
+    path: studyPath,
+    data: { ...catalog(), scope: studyScope },
+    studies,
+    curve,
+  });
+  expect(await screen.findByText('synth-2-1 · v3')).toBeVisible();
+  expect(screen.getByText(/原始 1488 点，当前展示 779 点/)).toBeVisible();
+  expect(screen.getByText(/当前许可仅允许显示策略路径/)).toBeVisible();
+  expect(screen.queryByText('买入持有基准')).toBeNull();
+  expect(screen.queryByText('加载更早的研究轮次')).toBeNull();
+  expect(screen.queryByText('载入参数并调试')).toBeNull();
+
+  fireEvent.click(screen.getByRole('link', { name: /回看第 1 轮/ }));
+  const chosen = await screen.findByRole('link', {
+    name: /10\. 合成方案 1-10/,
+  });
+  const href = new URL(chosen.getAttribute('href')!, location.origin);
+  expect(href.searchParams.get('round')).toBe(
+    ledger.studies[0].rounds[0].digest,
+  );
+  expect(href.searchParams.get('trial')).toBe('10');
+  fireEvent.click(chosen);
+  expect(await screen.findByText('synth-1-10 · v3')).toBeVisible();
+  expect(screen.getByText(/原始 1488 点，当前展示 780 点/)).toBeVisible();
+  expect(screen.queryByText('synth-2-1 · v3')).toBeNull();
+  expect(screen.queryByText('买入持有基准')).toBeNull();
+  expect(studies).toHaveBeenCalledTimes(1);
+  expect(curve).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText('读取曲线明细'));
+  expect(
+    await screen.findByText(/原始 1488 点，当前展示 1488 点/),
+  ).toBeVisible();
+  expect(curve).toHaveBeenCalledTimes(1);
+  expect(Object.fromEntries(curve.mock.calls[0][0].searchParams)).toEqual({
+    study: 'trend-study',
+    number: '1',
+    digest: ledger.studies[0].rounds[0].digest,
+    trial: '9',
+  });
+  expect(screen.queryByText('买入持有基准')).toBeNull();
+  fireEvent.click(screen.getByRole('link', { name: /跟进第 2 轮/ }));
+  expect(
+    await screen.findByText(/原始 1488 点，当前展示 779 点/),
+  ).toBeVisible();
+  expect(screen.queryByText(/原始 1488 点，当前展示 1488 点/)).toBeNull();
+  expect(curve).toHaveBeenCalledTimes(1);
+  expect(writes).toEqual([]);
 });

@@ -1,3 +1,7 @@
+import type { StudyRuntime } from './studyRuntime';
+import type { StudyContext } from './studies';
+import type { SourceReading } from './sourceCoverage';
+import type { ObjectRefView } from './lineage';
 // Display-only projection. Neither the manifest nor its payload reaches the browser.
 export type DriveSpec = {
   schema: 'colab-task.v1';
@@ -59,6 +63,9 @@ export const driveReasons = {
 };
 
 export type DriveTask = {
+  runtime?: StudyRuntime;
+  context?: StudyContext;
+  objectRef?: ObjectRefView;
   kind: 'drive';
   plan: { spec: DriveSpec; digest: string };
   priority: number;
@@ -66,6 +73,8 @@ export type DriveTask = {
     status: keyof typeof driveStages;
     reason: keyof typeof driveReasons;
     synced_at: number;
+    instrumentCount?: number;
+    sources?: readonly SourceReading[];
     verified: number;
     required: number;
     excluded: number;

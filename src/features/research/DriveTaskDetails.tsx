@@ -1,3 +1,7 @@
+import { SourceCoverage } from './SourceCoverage';
+import { Link } from 'react-router-dom';
+import { objectRefHref } from '../../domain/research/lineage';
+import { useViewportTiers } from '../../hooks/useViewportTiers';
 import {
   driveReasons,
   driveStages,
@@ -45,6 +49,7 @@ const drivePipelineSteps: readonly {
 ];
 
 export function DriveTaskDetails({ task }: { task: DriveTask }) {
+  const viewport = useViewportTiers();
   const spec = task.plan.spec;
   const p = task.progress;
   const blocked = ['BLOCKED', 'FAILED', 'CONFLICT'].includes(p.status);
@@ -58,7 +63,11 @@ export function DriveTaskDetails({ task }: { task: DriveTask }) {
         {spec.start_date} 至 {spec.end_date} ·{' '}
         {spec.frequency === '1m' ? '1 分钟' : '日线'} · 优先级 {task.priority}
       </p>
-      <ol className="study-pipeline" aria-label="Drive 补数与 Colab 流水线">
+      <ol
+        {...viewport}
+        className="study-pipeline"
+        aria-label="Drive 补数与 Colab 流水线"
+      >
         {drivePipelineSteps.map((step, idx) => {
           const state =
             p.status === 'COMPLETED'
@@ -109,6 +118,12 @@ export function DriveTaskDetails({ task }: { task: DriveTask }) {
           <p>尚无待核验分区计数，无法据此确认数据齐备。</p>
         )}
         <dl className="study-values drive-values">
+          {p.instrumentCount !== undefined && (
+            <div>
+              <dt>标的和期权根合计</dt>
+              <dd>{p.instrumentCount}</dd>
+            </div>
+          )}
           <div>
             <dt>标的数量</dt>
             <dd>{spec.symbol_count}</dd>
@@ -126,6 +141,7 @@ export function DriveTaskDetails({ task }: { task: DriveTask }) {
             <dd>{spec.allow_partial_symbols ? '是' : '否'}</dd>
           </div>
         </dl>
+        {p.sources && <SourceCoverage rows={p.sources} />}
         <p className="study-small">最近更新 {utc(p.synced_at)}</p>
       </section>
       <section className="study-block" aria-label="Colab 运行与回执">
@@ -155,6 +171,9 @@ export function DriveTaskDetails({ task }: { task: DriveTask }) {
         </p>
         <p>
           只读摘要 SHA-256 <code>{task.plan.digest}</code>
+          {task.objectRef && (
+            <Link to={objectRefHref(task.objectRef)}>固定此任务版本 ↗</Link>
+          )}
         </p>
       </details>
     </>

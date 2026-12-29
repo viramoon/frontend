@@ -231,7 +231,9 @@ export const fixtureResearch: ResearchAdapter = {
     return sameVersion(selection, factors[0]) ? closeReturnReport : null;
   },
   async factorScreener(selection) {
-    return sameVersion(selection, factors[0]) ? closeReturnScreener : null;
+    return selection && sameVersion(selection, factors[0])
+      ? closeReturnScreener
+      : null;
   },
   async listRuns() {
     return runs().map(({ id, request, created }) => ({

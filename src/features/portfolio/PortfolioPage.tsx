@@ -1,3 +1,4 @@
+import { useViewportTiers } from '../../hooks/useViewportTiers';
 import { useQuery } from '@tanstack/react-query';
 import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -306,6 +307,7 @@ export function PortfolioPage({
     positions,
     exposure,
   } = snapshot;
+  const viewport = useViewportTiers();
   const subaccountsHref = replay
     ? '/portfolio?portfolio=replay&view=subaccounts'
     : '/portfolio?portfolio=subaccounts' +
@@ -319,6 +321,7 @@ export function PortfolioPage({
       : '');
   return (
     <section
+      {...viewport}
       className="portfolio-page"
       aria-labelledby="portfolio-title"
       data-fixture-seed={replay}
@@ -405,7 +408,11 @@ export function PortfolioPage({
           </dl>
         </section>
       </div>
-      <PortfolioEquity history={equity_history} currency={currency} />
+      <PortfolioEquity
+        key={snapshot.account_id}
+        history={equity_history}
+        currency={currency}
+      />
       <Positions
         positions={positions}
         currency={currency}

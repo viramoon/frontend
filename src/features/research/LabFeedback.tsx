@@ -1,6 +1,9 @@
+import { SourceCoverage } from './SourceCoverage';
+import { transferSource } from '../../domain/research/sourceCoverage';
+import { useViewportTiers } from '../../hooks/useViewportTiers';
 import { useState, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { requestStatus } from '../../api/adminWeb';
 import {
   readFeedback,
@@ -49,6 +52,7 @@ const reasons: Record<string, string> = {
 };
 
 function MarketItem({ t, observed }: { t: Transfer; observed: number }) {
+  const ticket = transferSource(t);
   const stale = t.state === 'pending' && observed >= t.expires_at * 1000;
   const stamp = new Date(t.expires_at * 1000).toISOString();
   return (
@@ -65,6 +69,15 @@ function MarketItem({ t, observed }: { t: Transfer; observed: number }) {
       </div>
       <progress aria-label="行情核验进度" max={t.required} value={t.verified} />
       <p>{reasons[t.code]}</p>
+      {ticket && (
+        <>
+          <p>
+            {ticket.frequency === '1m' ? '分钟线' : '日线'} · {ticket.start} 至{' '}
+            {ticket.end} · {ticket.count} 个标的
+          </p>
+          <SourceCoverage rows={[ticket.row]} ticketReasons={reasons} />
+        </>
+      )}
       <small>
         请求期限{' '}
         <time dateTime={stamp}>{stamp.slice(0, 16).replace('T', ' ')} UTC</time>
@@ -154,6 +167,14 @@ function Group({ item: g }: { item: FeedbackGroup }) {
 }
 
 function Results({ data, observed }: { data: Feedback; observed: number }) {
+  const [params] = useSearchParams();
+  const requests = params.getAll('transfer');
+  const transfers =
+    requests.length === 0
+      ? data.transfers
+      : data.transfers.filter(
+          (t) => requests.length === 1 && t.request === requests[0],
+        );
   const [category, setCategory] = useState('');
   const [status, setStatus] = useState('');
   const [priority, setPriority] = useState('');
@@ -287,11 +308,21 @@ function Results({ data, observed }: { data: Feedback; observed: number }) {
           {data.transfers.length < data.transfer_count && (
             <p className="lab-muted">仅展示最近的 100 项，未就绪请求优先。</p>
           )}
-          {!data.transfers.length && (
+          {requests.length > 0 && (
+            <>
+              <Link to="/strategies?library=lab&view=feedback">
+                查看全部补采请求
+              </Link>
+              {!transfers.length && (
+                <p role="status">当前已发布的记录中未找到这项补采请求。</p>
+              )}
+            </>
+          )}
+          {!requests.length && !data.transfers.length && (
             <p className="lab-muted">暂无纯数据请求记录。</p>
           )}
           <ul>
-            {data.transfers.map((t) => (
+            {transfers.map((t) => (
               <MarketItem t={t} key={t.request} observed={observed} />
             ))}
           </ul>
@@ -302,6 +333,7 @@ function Results({ data, observed }: { data: Feedback; observed: number }) {
 }
 
 export function LabFeedback({ revoke }: { revoke: () => void }) {
+  const viewport = useViewportTiers();
   const query = useQuery({
     queryKey: ['research', 'web', 'strategy-lab', 'feedback'],
     queryFn: ({ signal }) => readFeedback(signal),
@@ -322,7 +354,11 @@ export function LabFeedback({ revoke }: { revoke: () => void }) {
   }, [denied, revoke]);
   if (denied) return <p role="alert">当前会话没有研究权限。</p>;
   return (
-    <section className="lab-feedback-center">
+    <section
+      {...viewport}
+      className="lab-feedback-center"
+      aria-label="研究反馈"
+    >
       <div className="lab-heading">
         <h2>研究反馈</h2>
         <button

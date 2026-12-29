@@ -1,3 +1,12 @@
+import { Link } from 'react-router-dom';
+import { objectRefHref } from '../../domain/research/lineage';
+import { StudyCurve } from './LabCurves';
+import {
+  readStudyCurve,
+  type CurveSelection,
+} from '../../api/labCurveEvidence';
+import { LabDiagnostics } from './LabDiagnostics';
+import { useViewportTiers } from '../../hooks/useViewportTiers';
 import { useState } from 'react';
 import type { Exhibit, Model, Trial } from '../../api/labStudiesWeb';
 import {
@@ -48,18 +57,23 @@ function Trace({
   name: string;
   unit: Unit;
 }) {
+  const viewport = useViewportTiers();
   const [cursor, move] = useState<number>();
   const i = Math.min(cursor ?? values.length - 1, values.length - 1);
   if (!values.some(Boolean))
     return <p className="lab-muted">{name} · 没有可用观测</p>;
-  const { points, zero, lower, upper } = pathPlot(values.map((v) => v || '0'));
+  const { points, zero, lower, upper } = pathPlot(values);
   const draw = points
     .map((p, k) =>
       values[k] ? (k && values[k - 1] ? 'L' : 'M') + p.x + ' ' + p.y : '',
     )
     .join(' ');
   return (
-    <figure className="ledger-trace">
+    <figure
+      {...viewport}
+      className="ledger-trace"
+      data-point-count={values.length}
+    >
       <figcaption className="lab-heading">
         <strong>{name}</strong>
         <span>
@@ -259,49 +273,72 @@ export function Evidence({
     </section>
   );
 }
-export function ValidationPath({ trial: t }: { trial: Trial }) {
+export function ValidationPath({
+  trial: t,
+  selection,
+  onAccessChange,
+}: {
+  trial: Trial;
+  selection: CurveSelection;
+  onAccessChange: (expired: boolean) => void;
+}) {
+  const segments = selection.round.trials[selection.index].segments;
   const dates = t.curve.map((p) => p.date);
   return (
     <section className="lab-panel">
-      <div className="lab-heading">
-        <h3>验证期路径</h3>
-        <small>{dates.length} 个观测点 · 零线为基准</small>
-      </div>
-      {dates.length ? (
-        <>
-          <div className="ledger-grid">
-            <Trace
-              labels={dates}
-              values={t.curve.map((p) => p.total_return)}
-              name="累计收益"
-              unit="percent"
-            />
-            <Trace
-              labels={dates}
-              values={t.curve.map((p) => p.drawdown)}
-              name="回撤深度"
-              unit="percent"
-            />
-          </div>
-          <p className="lab-muted">
-            滑动刻度查看对应日期。以验证期起点为基准，长区间仅展示抽样点。
-          </p>
-          <details>
-            <summary>路径原值与摘要</summary>
-            <code>{t.path_digest}</code>
-            <EvidenceTable
-              title="验证路径"
-              columns={[
-                { name: '交易日', unit: 'date' },
-                { name: '累计收益', unit: 'percent' },
-                { name: '回撤', unit: 'percent' },
-              ]}
-              rows={t.curve.map((p) => [p.date, p.total_return, p.drawdown])}
-            />
-          </details>
-        </>
+      {t.result.validation_start ? (
+        <StudyCurve
+          read={readStudyCurve}
+          selection={selection}
+          onAccessChange={onAccessChange}
+        />
       ) : (
-        <p>没有有效路径观测。</p>
+        <>
+          <div className="lab-heading">
+            <h3>验证期路径</h3>
+            <small>{dates.length} 个观测点 · 零线为基准</small>
+          </div>
+          {dates.length ? (
+            <>
+              <div className="ledger-grid">
+                <Trace
+                  labels={dates}
+                  values={t.curve.map((p) => p.total_return)}
+                  name="累计收益"
+                  unit="percent"
+                />
+                <Trace
+                  labels={dates}
+                  values={t.curve.map((p) => p.drawdown)}
+                  name="回撤深度"
+                  unit="percent"
+                />
+              </div>
+              <p className="lab-muted">
+                滑动刻度查看对应日期。以验证期起点为基准，长区间仅展示抽样点。
+              </p>
+              <details>
+                <summary>路径原值与摘要</summary>
+                <code>{t.path_digest}</code>
+                <EvidenceTable
+                  title="验证路径"
+                  columns={[
+                    { name: '交易日', unit: 'date' },
+                    { name: '累计收益', unit: 'percent' },
+                    { name: '回撤', unit: 'percent' },
+                  ]}
+                  rows={t.curve.map((p) => [
+                    p.date,
+                    p.total_return,
+                    p.drawdown,
+                  ])}
+                />
+              </details>
+            </>
+          ) : (
+            <p>没有有效路径观测。</p>
+          )}
+        </>
       )}
       <h3>分段稳定性</h3>
       <p className="lab-muted">
@@ -309,10 +346,10 @@ export function ValidationPath({ trial: t }: { trial: Trial }) {
       </p>
       {t.segments.length ? (
         <div className="ledger-segments">
-          {t.segments.map((s) => (
-            <div key={s.start}>
+          {segments.map((s) => (
+            <div key={s.start_at ?? s.start}>
               <small>
-                {s.start} 至 {s.end}
+                {s.start_at ?? s.start} 至 {s.end_at ?? s.end}
               </small>
               <strong title={s.total_return}>
                 {metricText(s.total_return)}
@@ -394,6 +431,11 @@ export function ModelSummary({
           </small>
           <details>
             <summary>查看模型输入与输出用途</summary>
+            {m.object_ref && (
+              <Link to={objectRefHref(m.object_ref)}>
+                按摘要核对模型血缘 ↗
+              </Link>
+            )}
             <p>
               训练与选模截至 {m.trained_through} ·{' '}
               {m.strategy_id === null
@@ -419,6 +461,7 @@ export function ModelSummary({
             <small>模型摘要</small>
             <code>{m.digest}</code>
           </details>
+          <LabDiagnostics model={m} />
         </div>
       ))}
       <p className="lab-muted">
@@ -441,6 +484,7 @@ const colors = [
   '#c4cb85',
 ];
 function Series({ block: e }: { block: Exhibit }) {
+  const viewport = useViewportTiers();
   const [hidden, toggle] = useState<number[]>([]);
   const [cursor, move] = useState<number>();
   const n = e.rows.length,
@@ -453,14 +497,18 @@ function Series({ block: e }: { block: Exhibit }) {
   }));
   const shown = all.filter((s) => !hidden.includes(s.k));
   const { points, zero, lower, upper } = pathPlot(
-    shown.flatMap((s) => s.data.map((v) => v || '0')),
+    shown.flatMap((s) => s.data),
     n,
   );
   const bars = e.kind === 'bar';
   const width = Math.min(26, 410 / n / shown.length);
   const x = (j: number) => (bars ? ((j + 0.5) * 600) / n : points[j].x);
   return (
-    <figure className="ledger-trace ledger-multi">
+    <figure
+      {...viewport}
+      className="ledger-trace ledger-multi"
+      data-point-count={n}
+    >
       <figcaption>
         <small>
           {e.columns[0].name} {e.rows[i][0] || '—'} · 选择图例可隐藏或恢复序列

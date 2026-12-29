@@ -1,3 +1,4 @@
+import { meterPercent } from '../../domain/research/readings';
 import { signedDecimalDelta } from '../../domain/decimal';
 import {
   exclusions,
@@ -12,11 +13,10 @@ import {
 
 function Counts({ counts }: { counts: EventCounts }) {
   const total = counts.evaluated + counts.excluded;
-  const evalPct =
-    total > 0 ? Math.min(100, Math.round((counts.evaluated / total) * 100)) : 0;
+  const evalPct = meterPercent(counts.evaluated, total);
   return (
     <>
-      {total > 0 && (
+      {evalPct !== null && (
         <div className="study-visual-meter" aria-hidden="true">
           <div className="study-visual-meter-label">
             <span>有效样本留存占比</span>

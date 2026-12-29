@@ -1,4 +1,6 @@
-import type { DriveTask } from './driveTasks';
+import type { StudyRuntime } from './studyRuntime';
+import type { EpochLoss, HistogramBin } from './readings';
+import { driveStages, type DriveTask } from './driveTasks';
 import type { ObjectRefView } from './lineage';
 import {
   eventFields,
@@ -136,6 +138,12 @@ export const v4DegradationReasons: Record<string, string> = {
   colab_quota_fallback: 'Colab 配额受限，转由在线 24h 研究节点执行',
 };
 
+// Canonical v4 plans and findings preserve the JSON type of each version.
+// Only the separately published navigation references are always strings.
+export type MatrixReference = Omit<ObjectRefView, 'version'> & {
+  version: string | number;
+};
+
 export type MatrixStudy = {
   schema: 'research.v4';
   task_type: keyof typeof v4TaskTypes;
@@ -144,11 +152,11 @@ export type MatrixStudy = {
   version: number;
   as_of_ns: string;
   execution_venue: keyof typeof v4ExecutionVenues;
-  universe_ref: ObjectRefView;
-  dataset_refs: ObjectRefView[];
-  factor_refs: ObjectRefView[];
-  corr_matrix_refs: ObjectRefView[];
-  model_refs: ObjectRefView[];
+  universe_ref: MatrixReference;
+  dataset_refs: MatrixReference[];
+  factor_refs: MatrixReference[];
+  corr_matrix_refs: MatrixReference[];
+  model_refs: MatrixReference[];
   windows: {
     train: { start_ns: string; end_ns: string; bars: number };
     validation: { start_ns: string; end_ns: string; bars: number };
@@ -217,7 +225,18 @@ export type MatrixStudy = {
   };
 };
 
-export type MatrixFindingView = {
+export type TrialEvidence = {
+  primary_metric_value?: string;
+  trial_score_histogram?: readonly HistogramBin[];
+  top_trials?: readonly {
+    trial_index: number;
+    score: string;
+    parameters: Record<string, string>;
+  }[];
+  loss_curve?: readonly EpochLoss[];
+};
+
+export type MatrixFindingView = TrialEvidence & {
   schema: string;
   task_type: string;
   request_digest: string;
@@ -239,7 +258,7 @@ export type MatrixFindingView = {
   rank_ic?: string | null;
   net_return?: string | null;
   turnover?: string | null;
-  emitted_refs: ObjectRefView[];
+  emitted_refs: MatrixReference[];
 };
 
 export type StudySpec = DailyStudy | EventStudy;
@@ -380,6 +399,12 @@ export type StudyProgress = {
   event_finding?: EventFinding | null;
   event_gaps?: EventGaps | null;
   matrix_finding?: MatrixFindingView | null;
+  observed_trials?: number;
+  completed_shards?: number;
+  total_shards?: number;
+  failed_shards?: number;
+  active_venue_tier?: string;
+  lease_expires_at?: number;
   finding?: {
     chosen_lag: number;
     at_boundary: boolean;
@@ -407,7 +432,24 @@ export const v4LifecycleStages = {
 } as const;
 export type V4LifecycleStage = keyof typeof v4LifecycleStages;
 
+export type StudyContext = {
+  title?: string;
+  hypothesis?: string;
+  parent?: string;
+  study?: { id: string; round: number };
+};
+
+export function planHref(digest: string) {
+  return (
+    '/strategies?' +
+    new URLSearchParams({ library: 'studies', plan_digest: digest })
+  );
+}
+
 export type StudyRow = {
+  runtime?: StudyRuntime;
+  context?: StudyContext;
+  objectRef?: ObjectRefView;
   kind: 'history';
   lifecycleStage?: V4LifecycleStage;
   plan: StudyPlan;
@@ -424,8 +466,34 @@ export type StudyItem = StudyRow | DriveTask;
 // Unsupported historical matrix envelopes are counted without caching their payload.
 export type StudyIndexEntry = StudyItem | { kind: 'matrix'; progress?: never };
 
+export const studySchemas = {
+  'colab-task.v1': 'Drive 补数',
+  'research.v2': '历史日线',
+  'research.v3': '事件研究',
+  'research.v4': '矩阵研究',
+};
+export const planStates = { ...studyStates, ...driveStages };
+export type StudyFilters = {
+  schema?: keyof typeof studySchemas;
+  state?: Exclude<keyof typeof planStates, 'UNKNOWN'>;
+  studyId?: string;
+  limit?: number;
+};
+export function validStudyId(id: string) {
+  return (
+    /^[a-z0-9][a-z0-9_-]{0,63}$/.test(id) && !/(?:^|[^a-z])d?u[0-9]+/i.test(id)
+  );
+}
+export type StudyPage = {
+  entries: StudyIndexEntry[];
+  keys: string[];
+  nextCursor?: string;
+};
 export interface StudyLibrary {
-  list(signal: AbortSignal): Promise<StudyIndexEntry[]>;
+  list(
+    signal: AbortSignal,
+    query: StudyFilters & { after?: string },
+  ): Promise<StudyPage>;
 }
 
 export function specExpiresAt(spec: AnyStudySpec): number {

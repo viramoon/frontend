@@ -100,3 +100,74 @@ export function sample(root = 'SPXW') {
     smile_points: points,
   };
 }
+
+// Deterministic synthetic quotes. Do not infer a native option from an implied spot.
+export function denseSeries() {
+  const listing_root = 'TEST';
+  const term_structure = Array.from({ length: 128 }, (_, i) => {
+    const expiry = new Date(Date.UTC(2026, 0, i + 2))
+      .toISOString()
+      .slice(0, 10);
+    return {
+      expiry,
+      listing_root,
+      contract_id: [listing_root, expiry, '100001', 'C'].join(':'),
+      atm_strike: '100.001',
+      atm_iv: '0.' + String(i + 1).padStart(32, '0'),
+    };
+  });
+  const smile_points = term_structure.flatMap(({ expiry, atm_iv }) =>
+    Array.from({ length: 64 }, (_, i) => {
+      const milli = (1n + BigInt(i) / 2n).toString().padStart(3, '0');
+      const right = i % 2 ? 'P' : 'C';
+      return {
+        expiry,
+        listing_root,
+        contract_id: [listing_root, expiry, '100' + milli, right].join(':'),
+        strike: '100.' + milli,
+        right,
+        iv: i === 0 ? atm_iv : '0.10000000000000000000000000000001',
+      };
+    }),
+  );
+  const base = sample(listing_root);
+  const minute = 580;
+  const bar = Date.parse('2026-01-02T14:40:00Z') * 1_000_000;
+  const close = term_structure[0].atm_strike;
+  return {
+    ...base,
+    asset_class: 'stock',
+    session_date: '2026-01-02',
+    bar_minute: minute,
+    bar_open_ns: bar,
+    bar_close_ns: bar + 60e9,
+    reference_available_ns: bar + 60e9,
+    underlying_bar: {
+      minute,
+      open: '100',
+      high: '101',
+      low: '99',
+      close,
+      gap_class: 'none',
+    },
+    skew_summary: { reference_spot: close, atm_iv: term_structure[0].atm_iv },
+    activity_summary: {
+      ...base.activity_summary,
+      visible_contracts: smile_points.length,
+      call_volume: '1',
+      put_volume: '1',
+      put_premium: null,
+      net_signed_volume: '0',
+    },
+    chain: [
+      {
+        ...base.chain[0],
+        ...smile_points[0],
+        cumulative_volume: '1',
+        unpriced_contracts: '1',
+      },
+    ],
+    term_structure,
+    smile_points,
+  };
+}

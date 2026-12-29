@@ -73,6 +73,7 @@ export function StrategyPicker({
             value={choice ? strategyKey(choice) : ''}
             disabled={disabled || options.length === 0}
             onChange={(event) => {
+              if (disabled) return;
               const selected = options.find(
                 (s) => strategyKey(s) === event.currentTarget.value,
               );

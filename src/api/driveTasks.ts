@@ -1,3 +1,4 @@
+import { driveSources } from '../domain/research/sourceCoverage';
 import type { StudyEntry } from './generated/types.gen';
 import {
   driveReasons,
@@ -53,7 +54,26 @@ export function driveTask(input: StudyEntry, spec: DriveSpec): DriveTask {
       plan.version === 1 &&
       plan.rounds === 1 &&
       plan.max_attempts === 1 &&
-      Object.keys(input).length === 7 &&
+      Object.keys(input).every((key) =>
+        [
+          'plan',
+          'state',
+          'revision',
+          'actions',
+          'progress',
+          'priority',
+          'attempt_limit',
+          'title',
+          'study_id',
+          'round_number',
+          'parent_plan_digest',
+          'hypothesis_summary',
+          'object_ref',
+          'held_reasons',
+          'stage_timestamps',
+          'dispositions',
+        ].includes(key),
+      ) &&
       input.revision === 0 &&
       empty(input.actions) &&
       input.attempt_limit === 1 &&
@@ -83,14 +103,28 @@ export function driveTask(input: StudyEntry, spec: DriveSpec): DriveTask {
       typeof p.coverage === 'string' &&
       p.coverage.length <= 18,
   );
-  // Web versions can omit null findings. No extra fields or findings may
-  // accompany the 17 required progress fields.
+  // Cross-check optional ticket metadata against the immutable manifest.
+  const scope = {
+    frequency: spec.frequency,
+    start_date: spec.start_date,
+    end_date: spec.end_date,
+    instrument_count: spec.symbol_count + spec.option_count,
+  };
+  check(
+    (p.frequency == null || p.frequency === scope.frequency) &&
+      (p.start_date == null || p.start_date === scope.start_date) &&
+      (p.end_date == null || p.end_date === scope.end_date) &&
+      (p.instrument_count == null ||
+        p.instrument_count === scope.instrument_count),
+  );
   const { finding, event_finding, event_gaps, ...requiredFields } = p;
   check(
     finding == null &&
       event_finding == null &&
       event_gaps == null &&
-      Object.keys(requiredFields).length === 17,
+      Object.keys(requiredFields).filter(
+        (name) => name !== 'source_coverage' && !Object.hasOwn(scope, name),
+      ).length === 17,
   );
   const parts = p.coverage.split('/');
   check(parts.length === 3 && parts.every((n) => /^(0|[1-9]\d{0,5})$/.test(n)));
@@ -102,6 +136,8 @@ export function driveTask(input: StudyEntry, spec: DriveSpec): DriveTask {
         (required > 0 && verified === required)) &&
       excluded <= spec.symbol_count + spec.option_count,
   );
+  const sources = driveSources(p.source_coverage, verified, required);
+  check(sources !== null);
   return {
     kind: 'drive',
     plan: { spec, digest: plan.digest },
@@ -110,6 +146,8 @@ export function driveTask(input: StudyEntry, spec: DriveSpec): DriveTask {
       status: choice(driveStages, p.status) ? p.status : 'UNKNOWN',
       reason: p.reason,
       synced_at: p.synced_at,
+      sources,
+      instrumentCount: p.instrument_count ?? undefined,
       verified,
       required,
       excluded,

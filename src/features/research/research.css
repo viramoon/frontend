@@ -4,6 +4,11 @@
   min-width: 0;
   gap: 1rem;
 }
+.research-stack > code,
+.study-buttons > a {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .study-factor {
   display: flex;
   flex-wrap: wrap;
@@ -352,6 +357,12 @@
   color: var(--color-down, #e87d88);
 }
 
+.research-window,
+.factor-report-meta {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .factor-report-meta {
   display: flex;
   flex-wrap: wrap;
@@ -467,7 +478,15 @@
 .factor-quantile-drag {
   font-size: 0.72rem;
   color: var(--muted);
-  white-space: nowrap;
+}
+
+@media (max-width: 34rem) {
+  .factor-quantile-row {
+    grid-template-columns: 2.4rem minmax(0, 1fr);
+  }
+  .factor-quantile-drag {
+    grid-column: 2;
+  }
 }
 
 .strategy-pipeline-dag {

@@ -1,3 +1,7 @@
+import { boundReference } from '../domain/research/lineage';
+import { evidenceDigest } from './labCurveEvidence';
+import { readingDecimal } from '../domain/research/readings';
+import { validEquityCurve } from '../domain/research/labCurves';
 import {
   adminMutationHeaders,
   adminWriteSignal,
@@ -35,9 +39,7 @@ const id = (v: unknown) =>
 const version = (v: unknown) =>
   typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/.test(v);
 const hash = (v: unknown) => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v);
-const metric = (v: unknown) =>
-  v === null ||
-  (typeof v === 'string' && v.length <= 256 && /^-?\d+(?:\.\d+)?$/.test(v));
+const metric = (v: unknown) => v === null || readingDecimal(v);
 const integer = (n: number) => Number.isSafeInteger(n) && n >= 0;
 function ensure(ok: unknown): asserts ok {
   if (!ok) throw new Error('Invalid strategy lab response');
@@ -139,7 +141,47 @@ export async function readLab(signal: AbortSignal) {
     redirect: 'error',
     signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
   });
-  return catalog(response.data);
+  const result = catalog(response.data);
+  for (const item of result.factors) {
+    const ref = boundReference(
+      item,
+      'factor_definition',
+      item.id,
+      item.version,
+    );
+    if (!ref) continue;
+    const { id, version, title, summary, formula } = item;
+    ensure(
+      ref.digest ===
+        'sha256:' +
+          (await evidenceDigest({ id, version, title, summary, formula })),
+    );
+    signal.throwIfAborted();
+  }
+  for (const item of result.strategies) {
+    const ref = boundReference(
+      item,
+      'strategy_template',
+      item.id,
+      item.version,
+    );
+    if (!ref) continue;
+    const { id, version, title, summary, factor_ids, config } = item;
+    ensure(
+      ref.digest ===
+        'sha256:' +
+          (await evidenceDigest({
+            id,
+            version,
+            title,
+            summary,
+            factor_ids,
+            config,
+          })),
+    );
+    signal.throwIfAborted();
+  }
+  return result;
 }
 async function writeOptions(lifetime: AbortSignal) {
   const signal = AbortSignal.any([
@@ -197,7 +239,13 @@ export async function backtestLab(
     },
   });
   options.signal.throwIfAborted();
-  return validateLabRun(data as LabRun, s, config, rows);
+  const run = validateLabRun(data as LabRun, s, config, rows);
+  ensure(
+    run.equity_curve === undefined
+      ? run.validation_start === undefined
+      : validEquityCurve(run.equity_curve, run),
+  );
+  return run;
 }
 
 export function validateLabRun(
@@ -205,6 +253,7 @@ export function validateLabRun(
   s: Pick<LabStrategy, 'id' | 'version' | 'factor_ids'>,
   config: LabConfig,
   rows?: number,
+  missingSignals = 0,
 ) {
   ensure(
     run.strategy_id === s.id &&
@@ -260,7 +309,8 @@ export function validateLabRun(
     );
     ensure(
       validation === undefined ||
-        factor.quintiles.reduce((n, q) => n + q.count, 0) === validation,
+        factor.quintiles.reduce((n, q) => n + q.count, 0) + missingSignals ===
+          validation,
     );
     const cuts = factor.cutpoints;
     ensure(

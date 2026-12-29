@@ -1,3 +1,4 @@
+import { useViewportTiers } from '../../hooks/useViewportTiers';
 import {
   findFactorVersion,
   normalizeFactorId,
@@ -26,10 +27,16 @@ import {
 } from '../../domain/research/adapter';
 import {
   objectRefHref,
+  lineageDigest,
+  matchesReference,
+  pinnedObject,
+  type ObjectRefView,
   requestedObjectRef,
 } from '../../domain/research/lineage';
 import { useResearchLineage } from '../../hooks/useResearchLineage';
 import { FixtureNotice, LoadFailure } from './ResearchStates';
+import { FactorCorrelations } from './FactorCorrelations';
+import { FactorSeries } from './FactorSeries';
 import { FactorScreener, FactorVersion, factorKey } from './FactorScreener';
 import { useStudyLink } from '../../hooks/useStudyLink';
 import { decimalDifference } from './reviewMath';
@@ -78,6 +85,7 @@ export function FactorCatalog({ adapter }: { adapter: ResearchAdapter }) {
 }
 
 function FactorContext({ adapter }: { adapter: ResearchAdapter }) {
+  const viewport = useViewportTiers();
   const { target, follow, lost } = useStudyLink();
   const { state } = useLocation();
   const [choice, setChoice] = useState('');
@@ -93,37 +101,100 @@ function FactorContext({ adapter }: { adapter: ResearchAdapter }) {
   evaluationSearch.delete('view');
   const screeningSearch = new URLSearchParams(search);
   screeningSearch.set('view', 'screener');
+  const matrix =
+    urlObjectRef?.kind === 'factor_corr_matrix' && adapter.factorCorrelations;
   const catalog = useQuery({
+    enabled: !matrix,
     networkMode: researchNetworkMode(adapter.source),
     gcTime: adapter.source === 'web' ? 0 : undefined,
     queryKey: ['research', adapter.source, 'factors'],
-    queryFn: () => adapter.listFactors(),
+    queryFn: ({ signal }) => adapter.listFactors(signal),
   });
+  if (matrix && urlObjectRef) {
+    return (
+      <section {...viewport} className="research-page" aria-label="因子工作台">
+        <header className="research-heading">
+          <h1>因子</h1>
+          <Link
+            to={
+              adapter.source === 'fixture'
+                ? '/factors?research=replay'
+                : '/factors'
+            }
+          >
+            返回因子目录
+          </Link>
+        </header>
+        <FactorCorrelations
+          reference={urlObjectRef}
+          read={matrix}
+          source={adapter.source}
+        />
+        {adapter.source === 'web' && <ResearchLineageView {...lineage} />}
+      </section>
+    );
+  }
   const link =
     target?.page === 'factor' && adapter.source === 'web' && !choice
       ? target
       : undefined;
   const linkState =
     link || (lost && !choice) ? { researchLink: state?.researchLink } : null;
-  const urlMatchedFactor =
+  const requestedEvaluation =
+    urlObjectRef?.kind === 'study_run'
+      ? { ...urlObjectRef, digest: lineageDigest(urlObjectRef.digest) }
+      : undefined;
+  const evaluation =
+    requestedEvaluation &&
+    pinnedObject(requestedEvaluation) &&
+    requestedEvaluation.id.includes('/')
+      ? requestedEvaluation
+      : undefined;
+  const definition =
     urlObjectRef &&
     (urlObjectRef.kind === 'factor_definition' ||
       urlObjectRef.kind === 'factor' ||
       urlObjectRef.kind === 'factor_panel')
       ? findFactorVersion(catalog.data ?? [], urlObjectRef, (item) => item)
       : undefined;
-  const selected = link
+  const urlMatchedFactor = evaluation
     ? catalog.data?.find(
-        (f) =>
-          factorKey(f) === link.factor && f.studyReports?.includes(link.report),
+        (item) =>
+          item.id === evaluation.id.slice(0, evaluation.id.lastIndexOf('/')) &&
+          item.version === evaluation.version,
       )
-    : choice
-      ? catalog.data?.find((factor) => factorKey(factor) === choice)
-      : lost
-        ? undefined
-        : urlObjectRef !== undefined
-          ? urlMatchedFactor
-          : catalog.data?.[0];
+    : definition?.objectRef &&
+        urlObjectRef?.kind === 'factor_definition' &&
+        urlObjectRef.digest &&
+        !matchesReference(urlObjectRef, definition.objectRef)
+      ? undefined
+      : definition;
+  const publication =
+    screening &&
+    adapter.source === 'web' &&
+    !choice &&
+    !link &&
+    !lost &&
+    (urlObjectRef?.kind === 'factor_panel' ||
+      (!catalog.data?.length && urlObjectRef?.kind === 'factor_definition')) &&
+    urlObjectRef.digest
+      ? { ...urlObjectRef, digest: lineageDigest(urlObjectRef.digest) }
+      : undefined;
+  const selected = publication
+    ? undefined
+    : link
+      ? catalog.data?.find(
+          (f) =>
+            factorKey(f) === link.factor &&
+            f.studyReports?.includes(link.report),
+        )
+      : choice
+        ? catalog.data?.find((factor) => factorKey(factor) === choice)
+        : lost
+          ? undefined
+          : urlObjectRef !== undefined
+            ? urlMatchedFactor
+            : catalog.data?.[0];
 
   const sharpeEntries = Object.entries(selected?.historicalComparisons ?? {});
   const maxSharpeMag =
@@ -137,7 +208,7 @@ function FactorContext({ adapter }: { adapter: ResearchAdapter }) {
       : '0';
 
   return (
-    <section className="research-page">
+    <section {...viewport} className="research-page" aria-label="因子工作台">
       <header className="research-heading">
         <div>
           <h1>因子</h1>
@@ -175,10 +246,13 @@ function FactorContext({ adapter }: { adapter: ResearchAdapter }) {
           因子目录读取失败。
         </LoadFailure>
       )}
-      {catalog.data?.length === 0 && <p className="feedback">暂无因子版本。</p>}
+      {!screening && catalog.data?.length === 0 && (
+        <p className="feedback">暂无因子版本。</p>
+      )}
       {(choice || link || lost || urlObjectRef !== undefined) &&
         catalog.isSuccess &&
-        !selected && (
+        !selected &&
+        !pinnedObject(publication) && (
           <div className="backtest-panel research-stack">
             <p role="alert">
               {choice
@@ -227,6 +301,17 @@ function FactorContext({ adapter }: { adapter: ResearchAdapter }) {
             adapter={adapter}
             factors={catalog.data}
             selected={selected}
+            publication={
+              pinnedObject(publication)
+                ? publication
+                : !catalog.data.length &&
+                    urlObjectRef === undefined &&
+                    !choice &&
+                    !link &&
+                    !lost
+                  ? null
+                  : undefined
+            }
             choose={setChoice}
           />
         )
@@ -247,19 +332,14 @@ function FactorContext({ adapter }: { adapter: ResearchAdapter }) {
             />
             <p className="research-entity-row">
               <ObjectRefCapsule
-                objectRef={{
-                  kind: 'factor_definition',
-                  id: selected.id,
-                  version: selected.version,
-                  digest:
-                    urlObjectRef &&
-                    (urlObjectRef.id === selected.id ||
-                      normalizeFactorId(urlObjectRef.id) ===
-                        normalizeFactorId(selected.id)) &&
-                    urlObjectRef.version === selected.version
-                      ? urlObjectRef.digest
-                      : '',
-                }}
+                objectRef={
+                  selected.objectRef ?? {
+                    kind: 'factor_definition',
+                    id: selected.id,
+                    version: selected.version,
+                    digest: '',
+                  }
+                }
                 label={factorKey(selected)}
                 replay={adapter.source === 'fixture'}
                 onInspectLineage={
@@ -280,6 +360,16 @@ function FactorContext({ adapter }: { adapter: ResearchAdapter }) {
                   <code>{selected.dataVersion}</code>
                 </dd>
               </div>
+              {selected.approvalHorizon !== undefined && (
+                <div>
+                  <dt>验收期限</dt>
+                  <dd>
+                    {selected.approvalHorizon === 'default'
+                      ? '1 个交易会话（旧版默认）'
+                      : selected.approvalHorizon + ' 个交易会话'}
+                  </dd>
+                </div>
+              )}
               <div>
                 <dt>点时可用规则</dt>
                 <dd>{selected.availability}</dd>
@@ -538,6 +628,7 @@ function FactorContext({ adapter }: { adapter: ResearchAdapter }) {
             key={`${selected.id}@${selected.version}`}
             adapter={adapter}
             factor={selected}
+            evaluation={!choice && !link ? evaluation : undefined}
             allFactors={catalog.data}
             onChooseFactor={setChoice}
           />
@@ -600,7 +691,9 @@ function Evaluation({
   factor,
   allFactors,
   onChooseFactor,
+  evaluation,
 }: {
+  evaluation?: ObjectRefView;
   adapter: ResearchAdapter;
   factor: Factor;
   allFactors: readonly Factor[];
@@ -618,16 +711,26 @@ function Evaluation({
       'research',
       adapter.source,
       'factor-report',
+      evaluation,
+      factor.objectRef?.digest,
       factor.id,
       factor.version,
       studyDataVersion,
     ],
-    queryFn: () =>
-      adapter.factorReport({
-        id: factor.id,
-        version: factor.version,
-        studyDataVersion,
-      }),
+    queryFn: async ({ signal }) => {
+      const answer = await adapter.factorReport(
+        {
+          id: factor.id,
+          version: factor.version,
+          studyDataVersion,
+          ...(evaluation ? { evaluation } : {}),
+        },
+        signal,
+      );
+      if (evaluation && !matchesReference(evaluation, answer?.objectRef))
+        throw new Error('Mismatched evaluation reference');
+      return answer;
+    },
   });
   const historyQuery = useQuery({
     enabled: compareOpen && Boolean(adapter.listFactorEvaluations),
@@ -697,7 +800,12 @@ function Evaluation({
                     评估快照发布时间 {historyQuery.data.asOf}
                   </p>
                 )}
-                <div className="result-table-wrap">
+                <div
+                  className="result-table-wrap"
+                  role="region"
+                  aria-label="历史评估批次明细"
+                  tabIndex={0}
+                >
                   <table className="result-table">
                     <thead>
                       <tr>
@@ -705,14 +813,28 @@ function Evaluation({
                         <th scope="col">数据版本</th>
                         <th scope="col">成本 (bp)</th>
                         <th scope="col">分位数 / 对标因子</th>
-                        <th scope="col">窗口 1日 Rank IC / 顶分位费后收益</th>
+                        <th scope="col">
+                          窗口 Rank IC 与期限 / 顶分位费后收益
+                        </th>
                       </tr>
                     </thead>
                     <tbody>
                       {historyQuery.data.items.map((round) => (
                         <tr key={round.evaluationId}>
                           <th scope="row">
-                            <code>{round.evaluationId}</code>
+                            {round.report.objectRef ? (
+                              <Link
+                                to={objectRefHref(
+                                  round.report.objectRef,
+                                  'factors',
+                                  { replay: adapter.source === 'fixture' },
+                                )}
+                              >
+                                <code>{round.evaluationId}</code>
+                              </Link>
+                            ) : (
+                              <code>{round.evaluationId}</code>
+                            )}
                           </th>
                           <td>
                             <code>{round.dataVersion}</code>
@@ -727,9 +849,10 @@ function Evaluation({
                           <td>
                             <div className="factor-round-windows">
                               {round.report.windows.map((w) => {
-                                const ic1 =
-                                  w.decay.find((d) => d.sessions === 1) ??
-                                  w.decay[0];
+                                const horizons = w.decay.map(
+                                  (point) =>
+                                    `${point.sessions} 会话 ${digits(point.rankIc)}`,
+                                );
                                 const topQ =
                                   w.quantiles[w.quantiles.length - 1];
                                 return (
@@ -737,7 +860,7 @@ function Evaluation({
                                     key={`${w.phase}-${w.start}`}
                                     className="factor-round-chip"
                                   >
-                                    {`${phaseLabel[w.phase]} (${w.start}..${w.end}): IC ${digits(ic1?.rankIc ?? null)} / ${topQ ? `${topQ.name} ${digits(topQ.netReturn)}` : '—'}`}
+                                    {`${phaseLabel[w.phase]} (${w.start}..${w.end}) · IC ${horizons.join('、') || '不可用'} / ${topQ ? `${topQ.name} ${digits(topQ.netReturn)}` : '—'}`}
                                   </span>
                                 );
                               })}
@@ -784,6 +907,15 @@ function Evaluation({
       {!report.isError && report.data && (
         <>
           <div className="factor-report-meta">
+            {report.data.objectRef && (
+              <Link
+                to={objectRefHref(report.data.objectRef, 'factors', {
+                  replay: adapter.source === 'fixture',
+                })}
+              >
+                固定此评价版本 ↗
+              </Link>
+            )}
             <p className="job-note">
               成本 {report.data.costBps} bp · 覆盖率、收益和换手均以比率展示。
               {report.data.evaluationId
@@ -960,6 +1092,7 @@ function EvaluationWindow({
             value: rankIc,
           }))}
       />
+      <FactorSeries window={window} label={phaseLabel[window.phase]} />
       <QuantileSpreadVisual window={window} />
       <div className="research-source-grid">
         <div

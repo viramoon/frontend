@@ -4,7 +4,7 @@ import { SubaccountDetailErrors } from '../../components/SubaccountDetailErrors'
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { adminWriteSignal } from '../../api/adminWeb';
+import { adminWriteSignal, recheckAdminSession } from '../../api/adminWeb';
 import type { EntityAccountView } from '../../api/generated/types.gen';
 import { useStudyLink } from '../../hooks/useStudyLink';
 import { useAccountStrategies } from '../../hooks/useAccountStrategies';
@@ -636,21 +636,26 @@ export function SubaccountControlCenter({
   );
   const [switchChoice, setSwitchChoice] = useState<StrategyIdentity>();
 
+  const [dailyDenied, denyDaily] = useState(false);
   const overviewQuery = useQuery({
     queryKey: ['portfolio', 'web', 'subaccounts-overview'],
     queryFn: ({ signal }) => readSubaccountOverview(signal),
-    enabled: !replay,
+    enabled: !replay && !dailyDenied,
     staleTime: 0,
     gcTime: 0,
     retry: false,
-    refetchInterval: replay ? false : 30_000,
+    refetchInterval: replay || dailyDenied ? false : 30_000,
   });
 
-  const overview = replay ? syntheticSubaccountOverview : overviewQuery.data;
+  const overview = replay
+    ? syntheticSubaccountOverview
+    : dailyDenied
+      ? undefined
+      : overviewQuery.data;
   const entities = overview?.entities ?? [];
 
   const strategies = useAccountStrategies(
-    !replay && overviewQuery.isSuccess && entities.length > 0,
+    !replay && !dailyDenied && overviewQuery.isSuccess && entities.length > 0,
   );
   const catalog = replay ? replayCatalog : strategies.catalog;
 
@@ -951,10 +956,11 @@ export function SubaccountControlCenter({
         : 1;
 
   const denied =
-    overviewQuery.error instanceof OperationError &&
-    overviewQuery.error.code === 'forbidden';
+    dailyDenied ||
+    (overviewQuery.error instanceof OperationError &&
+      overviewQuery.error.code === 'forbidden');
 
-  if (!replay && overviewQuery.isError) {
+  if (!replay && (dailyDenied || overviewQuery.isError)) {
     return (
       <div className="ac-alert" role="alert">
         <DataState
@@ -1692,6 +1698,18 @@ export function SubaccountControlCenter({
           </section>
 
           <SubaccountAttributionPanel
+            onDailyDenied={
+              replay
+                ? undefined
+                : () => {
+                    writing.current?.abort();
+                    denyDaily(true);
+                    queryClient.removeQueries({
+                      queryKey: ['portfolio', 'web'],
+                    });
+                    recheckAdminSession();
+                  }
+            }
             entities={entities}
             detailsByEntity={detailsByEntity}
             failedDetails={failures}

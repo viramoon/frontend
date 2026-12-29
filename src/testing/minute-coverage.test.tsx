@@ -590,3 +590,35 @@ it('keeps option gap samples informational and displays extended settled sparse 
   expect(screen.getByText('SPXW')).toBeVisible();
   expect(screen.queryByRole('button', { name: 'SPXW' })).toBeNull();
 });
+
+it('keeps the published UTC gap interval on a licensed option and removes it on a ledger outage', async () => {
+  const snapshot = sample({ ...base, ...contract });
+  const span = {
+    start: replayDay + 'T16:26:00.000000001Z',
+    end: replayDay + 'T16:33:00.000000001Z',
+    reason: 'pending_backfill' as const,
+  };
+  snapshot.gap_spans = [span];
+  let reads = 0;
+  const { calls, unexpected } = mount(live, () =>
+    ++reads === 1
+      ? Response.json(snapshot)
+      : Response.json({}, { status: 503 }),
+  );
+  await grid();
+  const gaps = within(screen.getByRole('region', { name: '缺口区间' }));
+  expect(gaps.getByText(span.start)).toHaveAttribute('datetime', span.start);
+  expect(gaps.getByText(span.end)).toHaveAttribute('datetime', span.end);
+  expect(gaps.getByText('待补采')).toHaveAttribute(
+    'data-gap-reason',
+    span.reason,
+  );
+  select('刷新');
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    '本地分钟账本不可用',
+  );
+  expect(screen.queryByRole('region', { name: '缺口区间' })).toBeNull();
+  expect(screen.queryByText(span.start)).toBeNull();
+  expect(calls).toHaveLength(2);
+  expect(unexpected).toEqual([]);
+});

@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebRequestError } from '../api';
 import { SymbolActionsContext } from '../components/symbolActions';
 import type { ResearchAdapter } from '../domain/research/adapter';
+import { objectRefHref } from '../domain/research/lineage';
 import { FactorCatalog } from '../features/research/FactorCatalog';
 import { fixtureResearch } from '../features/research/fixtureAdapter';
 import { closeReturnScreener } from '../features/research/fixtures/factorScreener';
@@ -116,6 +117,78 @@ describe('因子筛选与排行', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('labels the published horizons in history even when there is no one-session IC', async () => {
+    const user = userEvent.setup();
+    const factor = (await fixtureResearch.listFactors())[0];
+    const report = (await fixtureResearch.factorReport(factor))!;
+    const decay = [2, 7, 13, 37].map((sessions) => ({
+      sessions,
+      observations: 1500,
+      rankIc: '0.' + '0'.repeat(32) + sessions,
+      icir: null,
+    }));
+    mount(
+      {
+        ...fixtureResearch,
+        listFactorEvaluations: async () => ({
+          asOf: null,
+          nextCursor: null,
+          items: [
+            {
+              evaluationId: 'synthetic-review',
+              dataVersion: 'syn',
+              costBps: '0.15',
+              quantileCount: 5,
+              peerFactors: [],
+              report: { ...report, windows: [{ ...report.windows[0], decay }] },
+            },
+          ],
+        }),
+      },
+      '?research=replay',
+    );
+    await user.click(
+      await screen.findByRole('button', { name: '对比历史多轮评估' }),
+    );
+    const row = (await screen.findByText('synthetic-review')).closest('tr');
+    expect(
+      screen.getByRole('region', { name: '历史评估批次明细' }),
+    ).toHaveAttribute('tabindex', '0');
+    for (const { sessions, rankIc } of decay)
+      expect(row).toHaveTextContent(sessions + ' 会话 ' + rankIc);
+    expect(screen.queryByText(/窗口 1日 Rank IC/)).toBeNull();
+  });
+
+  it('reads the exact panel reference on a direct link without substituting a definition or another digest', async () => {
+    const panel = {
+      kind: 'factor_panel',
+      id: 'synthetic/panel',
+      version: '1',
+      digest: 'sha256:' + 'b'.repeat(64),
+    };
+    const read = vi.fn(async () => null);
+    const report = vi.fn();
+    const path = objectRefHref(panel);
+    expect(path).toContain('view=screener');
+    mount(
+      {
+        ...fixtureResearch,
+        source: 'web',
+        listFactors: async () => [],
+        factorScreener: read,
+        factorReport: report,
+      },
+      path.slice('/factors'.length),
+    );
+    expect(await screen.findByText('该因子版本暂无已发布截面。')).toBeVisible();
+    expect(read).toHaveBeenCalledExactlyOnceWith(
+      panel,
+      expect.any(AbortSignal),
+    );
+    expect(report).not.toHaveBeenCalled();
+    expect(screen.queryByText(/未找到链接中的因子版本/)).toBeNull();
+  });
+
   it('leaves the live list without a ranking read or an evaluation fallback', async () => {
     const factorReport = vi.fn();
     mount(
@@ -168,4 +241,33 @@ describe('因子筛选与排行', () => {
     ).not.toBeInTheDocument();
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
+});
+
+it('retains the full published histogram through local filters and clears it on a universe change', async () => {
+  const user = userEvent.setup();
+  const [first, second] = closeReturnScreener.universes;
+  const histogramBins = Array.from({ length: 32 }, (_, i) => ({
+    lower: i === 0 ? '-0.01' : '0.' + String(i - 1).padStart(2, '0'),
+    upper: '0.' + String(i).padStart(2, '0'),
+    count: i === 13 ? 2 : [0, 1, 3].includes(i) ? 1 : 0,
+  }));
+  mount({
+    ...fixtureResearch,
+    async factorScreener() {
+      return {
+        ...closeReturnScreener,
+        universes: [{ ...first, histogramBins }, second],
+      };
+    },
+  });
+  await user.click(await screen.findByText('全截面分布（筛选前）'));
+  const distribution = screen.getByRole('region', {
+    name: first.label + '全截面分布',
+  });
+  expect(distribution).toHaveAttribute('data-sample-count', '5');
+  await user.click(screen.getByRole('checkbox', { name: '仅看正向信号' }));
+  expect(distribution).toBeVisible();
+  expect(distribution).toHaveAttribute('data-sample-count', '5');
+  await user.selectOptions(screen.getByLabelText('标的池'), second.id);
+  expect(screen.queryByText('全截面分布（筛选前）')).toBeNull();
 });
