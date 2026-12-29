@@ -23,6 +23,7 @@ import {
   type MatrixStudy,
 } from '../domain/research/studies';
 
+import { studiesWeb } from '../api/studiesWeb';
 import { freshV4Example } from './studyFixture';
 
 const clients: QueryClient[] = [];
@@ -522,6 +523,73 @@ describe('W5a 水位、分区回执、实时因子排行、research.v4 与跨页
     expect(fieldText(plan, 'search_space')).toBe(
       `${plain} · archived_model_v2 (archived_weights_v1)`,
     );
+  });
+
+  it('reads v4-only methods and generated progress independently of factor naming', async () => {
+    const now = Date.UTC(2030, 0, 1);
+    const specs = [
+      freshV4Example([], now, 'factor_combination_search'),
+      freshV4Example([], now, 'deep_learning_factor'),
+      freshV4Example([], now, 'factor_correlation'),
+    ];
+    specs[0].search_space.method = 'coordinate_descent';
+    specs[1].search_space.method = 'adamw_deterministic';
+    specs[2].factor_refs[0].id = 'alpha/mom_20d';
+    const list = () => studiesWeb.list(new AbortController().signal);
+    vi.stubGlobal('fetch', async () =>
+      Response.json({
+        items: specs.map((spec) => {
+          const canonical = canonicalJson(spec);
+          return {
+            plan: {
+              research_id: spec.research_id,
+              version: 1,
+              digest: createHash('sha256').update(canonical).digest('hex'),
+              canonical,
+              max_attempts: spec.budget.max_attempts,
+              rounds: Math.ceil(
+                spec.search_space.trials / spec.search_space.batch_size,
+              ),
+              schema_version: 'research.v4',
+              task_type: spec.task_type,
+              request_id: spec.request_id,
+            },
+            state: 'active',
+            revision: 0,
+            actions: [],
+            priority: spec.budget.priority,
+            attempt_limit: spec.budget.max_attempts,
+            progress: {
+              revision: 0,
+              synced_at: Math.floor(Date.now() / 1000),
+              status: 'queued',
+              reason: 'none',
+              accepted: [],
+              pending: [1],
+              attempts: 0,
+              failures: 0,
+              duplicates: 0,
+              conflicts: 0,
+              permission: 'generated',
+              coverage: 'ready',
+              paper: 'matched',
+              resource_trend: 'stable',
+              verdict: 'unknown',
+              report: '',
+              sessions: [],
+            },
+          };
+        }),
+      }),
+    );
+    expect(await list()).toHaveLength(3);
+    expect(fieldText(specs[0], 'search_space')).toContain('坐标下降');
+    expect(fieldText(specs[1], 'search_space')).toContain('确定性 AdamW');
+    specs[2].universe_ref.id = 'snapshot/input';
+    await expect(list()).rejects.toThrow();
+    specs[2].universe_ref.id = 'synthetic/input';
+    Object.assign(specs[1].search_space, { method: 'unknown' });
+    await expect(list()).rejects.toThrow();
   });
 
   it('reads historical research.v4 matrix/GPU plans without writes, displays MatrixFinding shard/VRAM/degradation receipts, and renders Colab + 24h node capacity', async () => {

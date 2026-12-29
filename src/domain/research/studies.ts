@@ -164,7 +164,7 @@ export type MatrixStudy = {
     min_trade_notional: string;
   };
   search_space: {
-    method: keyof typeof methods;
+    method: keyof typeof v4Methods;
     seed: number;
     trials: number;
     batch_size: number;
@@ -250,6 +250,11 @@ export const methods = {
   random: '随机',
   sobol: 'Sobol 序列',
   bayes: '贝叶斯',
+};
+export const v4Methods = {
+  ...methods,
+  coordinate_descent: '坐标下降',
+  adamw_deterministic: '确定性 AdamW',
 };
 export const computeModes = {
   cpu: 'CPU',
@@ -439,18 +444,12 @@ export function specBatchSize(spec: AnyStudySpec): number {
     : spec.batch_size;
 }
 
-export function specMethod(spec: AnyStudySpec): keyof typeof methods {
+export function specMethod(spec: AnyStudySpec): keyof typeof v4Methods {
   return spec.schema === 'research.v4' ? spec.search_space.method : spec.method;
 }
 
 export function isV4Synthetic(spec: MatrixStudy): boolean {
-  const allRefs = [
-    spec.universe_ref,
-    ...spec.dataset_refs,
-    ...spec.factor_refs,
-    ...spec.corr_matrix_refs,
-    ...spec.model_refs,
-  ];
+  const allRefs = [spec.universe_ref, ...spec.dataset_refs];
   return allRefs.every((ref) => ref.id.startsWith('synthetic/'));
 }
 
@@ -519,7 +518,7 @@ export function fieldText(
       case 'cost_model':
         return `佣金 ${spec.cost_model.commission_bps} bp · 滑点 ${spec.cost_model.slippage_bps} bp · 融券年化 ${spec.cost_model.borrow_bps_annual} bp`;
       case 'search_space':
-        return `${methods[spec.search_space.method]} · ${spec.search_space.trials} 次候选（批大小 ${spec.search_space.batch_size}）${spec.search_space.architecture_id ? ` · ${spec.search_space.architecture_id} (${spec.search_space.weights_format})` : ''}`;
+        return `${v4Methods[spec.search_space.method]} · ${spec.search_space.trials} 次候选（批大小 ${spec.search_space.batch_size}）${spec.search_space.architecture_id ? ` · ${spec.search_space.architecture_id} (${spec.search_space.weights_format})` : ''}`;
       case 'constraints':
         return `${spec.constraints.long_only ? '仅做多' : '多空'} · 最大换手 ${spec.constraints.max_turnover} · 最大相关性 ${spec.constraints.max_pairwise_corr}`;
       case 'objective':

@@ -11,7 +11,7 @@ import { useStudyLink } from '../../hooks/useStudyLink';
 import { OperationError } from '../../domain/operations';
 import {
   computeModes,
-  methods,
+  v4Methods,
   isV4Synthetic,
   specExpiresAt,
   specMethod,
@@ -123,7 +123,7 @@ function describe(row: StudyItem, now: number) {
   const digest = drive ? row.plan.spec.manifest_sha256 : row.plan.digest;
   const summary = drive
     ? 'Drive · ' + digest.slice(0, 8) + '…' + digest.slice(-4)
-    : methods[specMethod(row.plan.spec)] +
+    : v4Methods[specMethod(row.plan.spec)] +
       ' · ' +
       (row.state === 'cancelled'
         ? '控制修订 ' + row.revision
@@ -276,7 +276,7 @@ function HistoricalDetails({
   return (
     <>
       <p className="study-small">
-        {methods[specMethod(row.plan.spec)]} ·{' '}
+        {v4Methods[specMethod(row.plan.spec)]} ·{' '}
         {computeModes[row.plan.spec.compute]} ·{' '}
         {(
           row.plan.spec.schema === 'research.v4'
