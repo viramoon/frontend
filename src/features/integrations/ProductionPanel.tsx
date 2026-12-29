@@ -342,18 +342,21 @@ export function productionManagementUrl(
   return null;
 }
 
-export function ProductionPanel({
-  adapter,
-}: {
-  adapter: WebIntegrationsAdapter;
-}) {
-  const snapshot = useQuery({
+export function useProductionStatus(adapter: WebIntegrationsAdapter) {
+  return useQuery({
     queryKey: ['u4', 'web', 'production'],
     queryFn: ({ signal }) => adapter.production(signal),
     refetchInterval: 30_000,
     retry: false,
     gcTime: 0,
   });
+}
+
+export function ProductionPanel({
+  snapshot,
+}: {
+  snapshot: ReturnType<typeof useProductionStatus>;
+}) {
   const data = snapshot.data;
   if (data?.state === 'unmanaged' || snapshot.isPending) return null;
   const manage =
@@ -388,6 +391,51 @@ export function ProductionPanel({
           刷新状态
         </button>
       </header>
+      {data && !snapshot.isError && (
+        <>
+          <div className="operations-actions">
+            {manage && (
+              <a
+                href={manage}
+                target={local ? '_blank' : undefined}
+                rel="noopener noreferrer"
+              >
+                {local ? '打开本机配置' : '管理生产机'}
+              </a>
+            )}
+            <Link to="/portfolio?portfolio=subaccounts&tab=bind">
+              账户与策略绑定
+            </Link>
+          </div>
+          <p>在「连接与凭据」录入行情账号，在「采集与存储」选择产品和范围。</p>
+          <dl className="production-services production-sources">
+            <div>
+              <dt>美股与 ETF</dt>
+              <dd>Databento</dd>
+            </div>
+            <div>
+              <dt>个股与指数期权</dt>
+              <dd>ThetaData</dd>
+            </div>
+            <div>
+              <dt>指定期货、参考指数与市场宽度</dt>
+              <dd>IBKR</dd>
+            </div>
+          </dl>
+          <p>
+            在「双通道与停单」选择 IBKR Paper 或 Live
+            账户，点击「只读检查」。检查不会开启交易。
+            按账户绑定策略并设置交易开关，实盘还需本机授权和风控许可。
+          </p>
+          <p className="operations-source">
+            {local
+              ? '当前服务未提供同站配置入口。本机维护仅限回环地址，远程操作请先升级并配置 HTTPS 管理通道。'
+              : manage
+                ? '更改凭据或恢复快照时需要再次验证。'
+                : '远程管理需要已配置的 HTTPS 地址。'}
+          </p>
+        </>
+      )}
       {snapshot.isError ? (
         <p role="alert">暂时无法读取生产机状态，请稍后刷新。</p>
       ) : data?.state === 'invalid' ? (
@@ -407,29 +455,11 @@ export function ProductionPanel({
         )
       )}
       {data && !snapshot.isError && (
-        <>
-          <div className="operations-actions">
-            {manage && (
-              <a
-                href={manage}
-                target={local ? '_blank' : undefined}
-                rel="noopener noreferrer"
-              >
-                {local ? '打开本机配置' : '管理生产机'}
-              </a>
-            )}
-            <Link to="/system">系统运行与恢复水位 ↗</Link>
-            <Link to="/market/radar">查看市场雷达</Link>
-            <Link to="/strategies?library=studies">研究任务与结果</Link>
-          </div>
-          <p className="operations-source">
-            {local
-              ? '当前服务未提供同站配置入口。本机维护仅限回环地址，远程操作请先升级并配置 HTTPS 管理通道。'
-              : manage
-                ? '用当前会话配置连接、许可、存储和恢复。更改凭据或恢复快照时需要再次验证，实盘交易另行授权。'
-                : '远程管理需要已配置的 HTTPS 地址。'}
-          </p>
-        </>
+        <div className="operations-actions">
+          <Link to="/system">系统运行与恢复水位 ↗</Link>
+          <Link to="/market/radar">查看市场雷达</Link>
+          <Link to="/strategies?library=studies">研究任务与结果</Link>
+        </div>
       )}
     </section>
   );
