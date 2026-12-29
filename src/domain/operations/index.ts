@@ -192,6 +192,27 @@ export type AlertsAdapter = {
   manualSilence?: ManualSilenceActions;
 };
 
+export const ruleMaxSeconds = 604800;
+export const reminderMinSeconds = 60;
+
+export function validRuleIntervals(
+  severity: Severity,
+  cooldown: number | null,
+  reminder: number | null,
+) {
+  return (
+    (cooldown === null ||
+      (Number.isInteger(cooldown) &&
+        cooldown >= 0 &&
+        cooldown <= ruleMaxSeconds)) &&
+    (reminder === null ||
+      (severity === 'urgent' &&
+        Number.isInteger(reminder) &&
+        reminder >= reminderMinSeconds &&
+        reminder <= ruleMaxSeconds))
+  );
+}
+
 export type RuleSettings = {
   enabled: boolean;
   emailEnabled: boolean;

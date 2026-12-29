@@ -1,21 +1,13 @@
-import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSubaccountDetails } from '../../hooks/useSubaccountDetails';
+import { SubaccountDetailErrors } from '../../components/SubaccountDetailErrors';
+import { useStopOrders, useStopTarget } from '../../hooks/useStopOrders';
+import { StopOrderNotices } from '../../components/StopOrderNotices';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import type {
-  EntityAccountDetail,
-  EntityAccountView,
-  GatewayStopNewOrdersRequest,
-  StopNewOrdersResponse,
-} from '../../api/generated/types.gen';
-import {
-  createSubaccountIdempotencyKey,
-  normalizeSubaccountError,
-  readSubaccountEntityDetail,
-  readSubaccountOverview,
-  submitStopNewOrders,
-  type SubaccountControlError,
-} from '../../api/subaccountsWeb';
-import { StrategyRefCapsule } from '../../components/EntityPopover';
+import type { EntityAccountView } from '../../api/generated/types.gen';
+import { readSubaccountOverview } from '../../api/subaccountsWeb';
+import { BoundStrategyRefCapsule } from '../../components/BoundStrategyRefCapsule';
 import { SymbolBadge } from '../../components/SymbolBadge';
 import { DataState } from '../../components/TerminalStates';
 import { OperationError } from '../../domain/operations';
@@ -33,82 +25,32 @@ import {
 } from '../../domain/subaccountAttribution';
 
 export function RiskStopNewOrdersBar({
-  entities = [],
-  defaultAccountId = '',
+  entities,
+  defaultAccountId,
   onSettled,
 }: {
   entities?: readonly EntityAccountView[];
   defaultAccountId?: string;
   onSettled?: () => void;
 }) {
-  const [accountInput, setAccountInput] = useState(defaultAccountId);
-  const [subInput, setSubInput] = useState('');
+  const {
+    entity: accountInput,
+    sub: subInput,
+    selected: entityObj,
+    setEntity: setAccountInput,
+    setSub: setSubInput,
+  } = useStopTarget(entities, defaultAccountId);
+  const effectiveEntity = accountInput.trim();
+  const effectiveSub = subInput.trim();
   const [allowCloseOnly, setAllowCloseOnly] = useState(true);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [receipt, setReceipt] = useState<StopNewOrdersResponse | null>(null);
-  const [error, setError] = useState<SubaccountControlError | null>(null);
-  const [pending504, setPending504] = useState<{
-    body: GatewayStopNewOrdersRequest;
-    key: string;
-    verified: boolean;
-    error: SubaccountControlError;
-  } | null>(null);
-
-  const effectiveEntity =
-    accountInput.trim() || defaultAccountId || entities[0]?.account_id || '';
-  const entityObj = entities.find((e) => e.account_id === effectiveEntity);
-  const effectiveSub =
-    subInput.trim() || entityObj?.sub_accounts[0]?.sub_account_id || '';
-
-  async function trigger(
-    scope: 'sub_account' | 'entity' | 'global',
-    retry?: NonNullable<typeof pending504>,
-  ) {
-    setError(null);
-    const body: GatewayStopNewOrdersRequest = retry?.body ?? {
-      scope,
-      action: 'trigger',
-      allow_close_only: allowCloseOnly,
-      operator: 'web_admin',
-      reason: 'risk_page_stop_new_orders',
-      account_id: scope === 'global' ? null : effectiveEntity || null,
-      sub_account_id: scope === 'sub_account' ? effectiveSub || null : null,
-    };
-    const key =
-      retry?.key ?? createSubaccountIdempotencyKey(`risk-stop-${scope}`);
-    setBusy(scope);
-    try {
-      const resp = await submitStopNewOrders(body, key);
-      setReceipt(resp);
-      setPending504(null);
-      onSettled?.();
-    } catch (err) {
-      const norm = normalizeSubaccountError(err, {
-        idempotencyKey: key,
-        targetAccountId: body.account_id ?? undefined,
-      });
-      setError(norm);
-      if (norm.isTimeoutReadBeforeRetry) {
-        setPending504({ body, key, verified: false, error: norm });
-      }
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  async function verify504() {
-    if (!pending504) return;
-    try {
-      await readSubaccountOverview();
-      setPending504((current) =>
-        current === pending504 ? { ...pending504, verified: true } : current,
-      );
-      onSettled?.();
-    } catch (err) {
-      setError(normalizeSubaccountError(err));
-    }
-  }
-
+  const stop = useStopOrders({
+    entity: effectiveEntity,
+    sub: effectiveSub,
+    reason: 'risk_page_stop_new_orders',
+    allowCloseOnly,
+    onSettled,
+  });
+  const receipt = stop.receipt;
   const remainingList = receipt
     ? Object.entries(receipt.remaining_positions).flatMap(([owner, map]) =>
         Object.entries(map).map(([sym, qty]) => `${owner} · ${sym}: ${qty}`),
@@ -132,25 +74,25 @@ export function RiskStopNewOrdersBar({
         <div className="risk-actions">
           <button
             type="button"
-            disabled={busy !== null || !effectiveEntity || !effectiveSub}
-            onClick={() => void trigger('sub_account')}
+            disabled={stop.blocked('sub_account')}
+            onClick={() => stop.fire('sub_account')}
           >
-            {busy === 'sub_account' ? '提交中…' : '按虚拟子账户停止新增委托'}
+            按虚拟子账户停止新增委托
           </button>
           <button
             type="button"
-            disabled={busy !== null || !effectiveEntity}
-            onClick={() => void trigger('entity')}
+            disabled={stop.blocked('entity')}
+            onClick={() => stop.fire('entity')}
           >
-            {busy === 'entity' ? '提交中…' : '按实体账户停止新增委托'}
+            按实体账户停止新增委托
           </button>
           <button
             type="button"
             className="risk-stop-global"
-            disabled={busy !== null}
-            onClick={() => void trigger('global')}
+            disabled={stop.blocked('global')}
+            onClick={() => stop.fire('global')}
           >
-            {busy === 'global' ? '全局停单中…' : '全局停止新增委托'}
+            全局停止新增委托
           </button>
         </div>
       </div>
@@ -160,15 +102,17 @@ export function RiskStopNewOrdersBar({
         <div className="risk-form-row">
           <label>
             停单实体账户
-            {entities.length > 0 ? (
+            {entities ? (
               <select
                 aria-label="风险页停单实体账户"
                 value={effectiveEntity}
                 onChange={(e) => {
                   setAccountInput(e.currentTarget.value);
-                  setSubInput('');
                 }}
               >
+                {!effectiveEntity && (
+                  <option value="">请重新选择实体账户</option>
+                )}
                 {entities.map((ent) => (
                   <option key={ent.account_id} value={ent.account_id}>
                     {ent.account_id} ({ent.environment.toUpperCase()})
@@ -186,13 +130,14 @@ export function RiskStopNewOrdersBar({
           </label>
           <label>
             停单虚拟子账户
-            {entityObj && entityObj.sub_accounts.length > 0 ? (
+            {entities ? (
               <select
                 aria-label="风险页停单虚拟子账户"
                 value={effectiveSub}
                 onChange={(e) => setSubInput(e.currentTarget.value)}
               >
-                {entityObj.sub_accounts.map((sub) => (
+                {!effectiveSub && <option value="">请重新选择子账户</option>}
+                {entityObj?.sub_accounts.map((sub) => (
                   <option key={sub.sub_account_id} value={sub.sub_account_id}>
                     {sub.sub_account_id}
                   </option>
@@ -218,41 +163,7 @@ export function RiskStopNewOrdersBar({
         </div>
       </details>
 
-      {pending504 ? (
-        <div className="risk-alert" role="alert">
-          <strong>504 停单响应超时：请先回读核实再原键重试</strong>
-          <p>{pending504.error.message}</p>
-          <p>
-            原停单范围 {pending504.body.account_id ?? '全局'}{' '}
-            {pending504.body.sub_account_id ?? ''} ·{' '}
-            {pending504.body.allow_close_only ? '允许减仓平仓' : '禁止一切新单'}
-          </p>
-          <div className="risk-actions">
-            <button type="button" onClick={() => void verify504()}>
-              1. 先回读核实当前状态
-            </button>
-            <button
-              type="button"
-              disabled={!pending504.verified || busy !== null}
-              onClick={() =>
-                void trigger(
-                  pending504.body.scope as 'sub_account' | 'entity' | 'global',
-                  pending504,
-                )
-              }
-            >
-              2. 以原幂等键对账重试
-            </button>
-          </div>
-        </div>
-      ) : (
-        error && (
-          <div className="risk-alert" role="alert">
-            {error.message}
-          </div>
-        )
-      )}
-
+      <StopOrderNotices control={stop} className="risk-alert" />
       {receipt && (
         <div className="risk-receipt" role="status">
           <strong>
@@ -338,21 +249,11 @@ export function TwoTierPreOrderRisk({
   const riskEntity =
     entities.find((e) => e.account_id === focusedRiskEntity) ?? entities[0];
 
-  const detailQueries = useQueries({
-    queries: entities.map((e) => ({
-      queryKey: ['portfolio-risk', 'web', 'subaccounts-detail', e.account_id],
-      queryFn: ({ signal }: { signal: AbortSignal }) =>
-        readSubaccountEntityDetail(e.account_id, signal),
-      staleTime: 0,
-      gcTime: 0,
-      retry: false,
-    })),
-  });
-
-  const detailsByEntity: Record<string, EntityAccountDetail | undefined> =
-    Object.fromEntries(
-      entities.map((e, i) => [e.account_id, detailQueries[i]?.data]),
-    );
+  const { details: detailsByEntity, failures } = useSubaccountDetails(
+    'portfolio-risk',
+    entities.map((e) => e.account_id),
+    overviewQuery.data?.generated_ms,
+  );
 
   // Independent viewing target state for 5-bucket attribution & open/close/block trace
   const [viewTarget, setViewTarget] = useState<ViewingTargetSpec>({
@@ -448,6 +349,7 @@ export function TwoTierPreOrderRisk({
       })
     : null;
 
+  const visibleTarget = projected?.target ?? viewTarget;
   const resolvedCompareId =
     compareEntityId && entities.some((e) => e.account_id === compareEntityId)
       ? compareEntityId
@@ -562,8 +464,9 @@ export function TwoTierPreOrderRisk({
                         riskEntity.risk_profile,
                         sub.risk_profile,
                         sub.allocated_capital,
+                        riskEntity.verified_capital,
                       )
-                    : [];
+                    : ['缺少子级风控，无法完成核验'];
                   return (
                     <div
                       key={sub.sub_account_id}
@@ -574,7 +477,8 @@ export function TwoTierPreOrderRisk({
                         <h4>
                           子级虚拟子账户：{sub.sub_account_id} · 策略{' '}
                           {sub.strategy_version_ref ? (
-                            <StrategyRefCapsule
+                            <BoundStrategyRefCapsule
+                              digest={sub.strategy_digest}
                               strategyRef={sub.strategy_version_ref}
                               accountId={riskEntity.account_id}
                               subAccountId={sub.sub_account_id}
@@ -606,7 +510,7 @@ export function TwoTierPreOrderRisk({
                         · 父子支配核验：
                         {dominance.length === 0
                           ? '符合父级支配约束'
-                          : `违规（${dominance.join('；')}）`}
+                          : `未通过（${dominance.join('；')}）`}
                         {sub.block_reasons.length > 0 &&
                           ` · 阻断原因：${sub.block_reasons.join('、')}`}
                       </p>
@@ -622,7 +526,10 @@ export function TwoTierPreOrderRisk({
 
       <section className="risk-panel" aria-label="事前风控拦截审计记录">
         <h2>事前风控拦截审计记录</h2>
-        {!riskDetail ? (
+        <SubaccountDetailErrors failures={failures} />
+        {riskEntity && Object.hasOwn(failures, riskEntity.account_id) ? (
+          <p>拦截审计明细暂不可用</p>
+        ) : !riskDetail ? (
           <p className="risk-note">正在读取拦截审计明细…</p>
         ) : riskDetail.risk_block_history.length === 0 ? (
           <p className="risk-note">当前实体账户暂无事前风控拦截记录。</p>
@@ -728,7 +635,7 @@ export function TwoTierPreOrderRisk({
               value={resolvedViewEntityId}
               onChange={(e) =>
                 setViewTarget({
-                  ...viewTarget,
+                  ...visibleTarget,
                   entityId: e.currentTarget.value,
                   subAccountId: '',
                   strategyVersion: '',
@@ -747,10 +654,10 @@ export function TwoTierPreOrderRisk({
             观察虚拟子账户
             <select
               aria-label="风险页观察虚拟子账户"
-              value={viewTarget.subAccountId}
+              value={visibleTarget.subAccountId}
               onChange={(e) =>
                 setViewTarget({
-                  ...viewTarget,
+                  ...visibleTarget,
                   entityId: resolvedViewEntityId,
                   subAccountId: e.currentTarget.value,
                 })
@@ -771,10 +678,10 @@ export function TwoTierPreOrderRisk({
             观察策略版本
             <select
               aria-label="风险页观察策略版本"
-              value={viewTarget.strategyVersion}
+              value={visibleTarget.strategyVersion}
               onChange={(e) =>
                 setViewTarget({
-                  ...viewTarget,
+                  ...visibleTarget,
                   entityId: resolvedViewEntityId,
                   strategyVersion: e.currentTarget.value,
                 })
@@ -792,10 +699,10 @@ export function TwoTierPreOrderRisk({
             观察标的
             <select
               aria-label="风险页观察标的"
-              value={viewTarget.symbol}
+              value={visibleTarget.symbol}
               onChange={(e) =>
                 setViewTarget({
-                  ...viewTarget,
+                  ...visibleTarget,
                   entityId: resolvedViewEntityId,
                   symbol: e.currentTarget.value,
                 })
@@ -826,7 +733,7 @@ export function TwoTierPreOrderRisk({
                 {
                   id: `risk-preset-${Date.now()}`,
                   name: presetName.trim(),
-                  target: { ...viewTarget, entityId: resolvedViewEntityId },
+                  target: { ...visibleTarget, entityId: resolvedViewEntityId },
                 },
                 ...presets.filter((p) => p.name !== presetName.trim()),
               ].slice(0, 10);
@@ -909,34 +816,38 @@ export function TwoTierPreOrderRisk({
               aria-label="风险页五桶归因表"
               tabIndex={0}
             >
-              <table className="result-table">
-                <thead>
-                  <tr>
-                    <th scope="col">归因分桶</th>
-                    <th scope="col">完备状态</th>
-                    <th scope="col">已实现净收益</th>
-                    <th scope="col">未实现浮盈亏</th>
-                    <th scope="col">手续费</th>
-                    <th scope="col">未知原因</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {projected.buckets.map((b) => (
-                    <tr key={b.key}>
-                      <th scope="row">{b.label}</th>
-                      <td>{b.completenessBadge}</td>
-                      <td className="risk-number">{b.realizedDisplay}</td>
-                      <td className="risk-number">{b.unrealizedDisplay}</td>
-                      <td className="risk-number">{b.feesDisplay}</td>
-                      <td>
-                        {b.unknownReasonsText.length
-                          ? b.unknownReasonsText.join('、')
-                          : '—'}
-                      </td>
+              {projected.bucketNote ? (
+                <p>{projected.bucketNote}</p>
+              ) : (
+                <table className="result-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">归因分桶</th>
+                      <th scope="col">完备状态</th>
+                      <th scope="col">已实现净收益</th>
+                      <th scope="col">未实现浮盈亏</th>
+                      <th scope="col">手续费</th>
+                      <th scope="col">未知原因</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {projected.buckets.map((b) => (
+                      <tr key={b.key}>
+                        <th scope="row">{b.label}</th>
+                        <td>{b.completenessBadge}</td>
+                        <td className="risk-number">{b.realizedDisplay}</td>
+                        <td className="risk-number">{b.unrealizedDisplay}</td>
+                        <td className="risk-number">{b.feesDisplay}</td>
+                        <td>
+                          {b.unknownReasonsText.length
+                            ? b.unknownReasonsText.join('、')
+                            : '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
             </div>
 
             <div

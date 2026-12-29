@@ -2,6 +2,7 @@ import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -358,6 +359,67 @@ describe('U4 告警及邮件', () => {
     expect((await card('邮件渠道')).getByText('SMTP 中继已接受')).toBeVisible();
     expect(fetch).not.toHaveBeenCalled();
   });
+
+  it.each(['urgent', 'important'] as const)(
+    'enforces %s rule interval limits before saving',
+    async (severity) => {
+      const fixture = createOperationsFixture().notifications;
+      const state = await fixture.read();
+      const saveRule = vi
+        .fn<NotificationsAdapter['saveRule']>()
+        .mockResolvedValue();
+      const adapter = {
+        ...fixture,
+        saveRule,
+        read: async () => ({
+          ...state,
+          rules: [{ ...state.rules[0], severity, reminderSeconds: null }],
+        }),
+      };
+      const user = userEvent.setup();
+      mount(
+        <Notifications
+          adapter={adapter}
+          testKey={null}
+          setTestKey={() => {}}
+        />,
+      );
+      const reminder = await screen.findByLabelText('重复提醒间隔（秒）');
+      const cooldown = screen.getByLabelText('冷却时间（秒）');
+      const save = screen.getByRole('button', { name: '保存规则' });
+      if (severity === 'important') {
+        expect(reminder).toBeDisabled();
+        fireEvent.change(reminder, { target: { value: '60' } });
+        await user.click(save);
+        expect(saveRule).not.toHaveBeenCalled();
+        fireEvent.change(reminder, { target: { value: '' } });
+      } else {
+        fireEvent.change(reminder, { target: { value: '59' } });
+        expect(reminder).toBeInvalid();
+        await user.click(save);
+        fireEvent.change(reminder, { target: { value: '60' } });
+        fireEvent.change(cooldown, { target: { value: '604801' } });
+        expect(cooldown).toBeInvalid();
+        await user.click(save);
+        expect(saveRule).not.toHaveBeenCalled();
+      }
+      fireEvent.change(cooldown, { target: { value: '0' } });
+      for (const value of severity === 'urgent' ? ['60', '604800', ''] : ['']) {
+        fireEvent.change(reminder, { target: { value } });
+        await user.click(save);
+        await waitFor(() =>
+          expect(saveRule).toHaveBeenLastCalledWith(
+            state.rules[0].id,
+            state.rules[0].revision,
+            expect.objectContaining({
+              cooldownSeconds: 0,
+              reminderSeconds: value ? Number(value) : null,
+            }),
+          ),
+        );
+      }
+    },
+  );
 
   it('checks the original test key after a timeout and only retries the same key when missing', async () => {
     const fixture = createOperationsFixture().notifications;

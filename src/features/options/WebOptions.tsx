@@ -1,6 +1,10 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { SymbolBadge } from '../../components/SymbolBadge';
+import {
+  resolveCanonicalInstrument,
+  extractTickerRoot,
+} from '../../domain/market/watchlist';
 import { InterestLink } from './InterestLink';
 import { Chain, type SelectedOptionContract } from './web/Chain';
 import { Exposure } from './web/Exposure';
@@ -27,6 +31,20 @@ export function WebOptions({
   const [selectedMeta, setSelectedMeta] = useState<SelectedOptionContract>();
   const [flowFormKey, setFlowFormKey] = useState(0);
 
+  const selectedSymbol = selectedMeta?.symbol.trim().toUpperCase();
+  const resolved = selectedSymbol
+    ? resolveCanonicalInstrument(selectedSymbol)
+    : undefined;
+  const associatedInstrument = selectedSymbol
+    ? instrument && extractTickerRoot(instrument) === selectedSymbol
+      ? instrument
+      : resolved !== selectedSymbol
+        ? resolved
+        : undefined
+    : contractId === initialContractId
+      ? instrument
+      : undefined;
+
   function selectContract(conId: number, meta?: SelectedOptionContract) {
     const next = String(conId);
     setSelectedMeta(meta);
@@ -39,17 +57,17 @@ export function WebOptions({
   return (
     <section className="options-terminal">
       {!embedded && <h1>{page === 'flow' ? '期权流水' : '期权敞口'}</h1>}
-      {page === 'flow' && <InterestLink instrument={instrument} />}
-      {instrument && (
+      {page === 'flow' && <InterestLink instrument={associatedInstrument} />}
+      {associatedInstrument && (
         <p className="option-note">
-          关联标的 <SymbolBadge instrument={instrument} />
+          关联标的 <SymbolBadge instrument={associatedInstrument} />
           {page === 'flow'
             ? '。可直接从下方期权链点选合约行自动带入，无需手填数字 ConId。'
             : '。点击期权链任意合约行可一键带参核查该合约实时/历史流水。'}
         </p>
       )}
       <Chain
-        instrument={instrument}
+        instrument={associatedInstrument}
         selectedContractId={contractId}
         onSelect={selectContract}
       />
@@ -66,8 +84,8 @@ export function WebOptions({
           <Link
             to={
               `/options/flow?con_id=${encodeURIComponent(contractId)}` +
-              (instrument
-                ? `&instrument=${encodeURIComponent(instrument)}`
+              (associatedInstrument
+                ? `&instrument=${encodeURIComponent(associatedInstrument)}`
                 : '')
             }
           >
@@ -95,7 +113,10 @@ export function WebOptions({
           {!embedded && (
             <>
               <OptionsFlowSummaryPanel
-                defaultInstrument={instrument ?? 'SPY.ARCA'}
+                key={JSON.stringify([contractId, associatedInstrument])}
+                defaultInstrument={
+                  associatedInstrument ?? (contractId ? '' : 'SPY.ARCA')
+                }
                 defaultConId={contractId}
               />
               <OptionsHistoryBatchPanel />

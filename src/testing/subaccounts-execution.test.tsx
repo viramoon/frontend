@@ -1,3 +1,4 @@
+import { readSubaccountEntityDetail } from '../api/subaccountsWeb';
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
@@ -142,7 +143,7 @@ describe('exact BigInt subaccount domain math, non-double-counting & 5-bucket is
     const live = syntheticSubaccountOverview.entities[1];
 
     const tree = summarizeEntityCapitalTree(paper);
-    // 45000 + 30000 = 75000 allocated; 20000 unallocated; 1500 + 3500 = 5000 external_unassigned -> 100000 verified_capital
+    // 45000 + 30000 = 75000 allocated + 25000 unallocated = 100000; external_unassigned is separate
     expect(tree.canonicalVerifiedCapital).toBe('100000.00');
     expect(tree.childrenAllocatedSum).toBe('75000');
     expect(tree.externalUnassignedTotal).toBe('5000');
@@ -885,3 +886,679 @@ it.each([
     );
   },
 );
+
+it.each([
+  ['/portfolio?portfolio=subaccounts', 'portfolio', '停单目标'],
+  ['/trading?execution=1', 'trading', '交易页停单'],
+])(
+  'pins both stop IDs and clears removed targets on %s',
+  async (path, group, prefix) => {
+    const { calls } = mountRoute(path, { products: ['portfolio'] });
+    const [paper, live] = syntheticSubaccountOverview.entities;
+    const account = await screen.findByLabelText(
+      prefix + '实体账户',
+      {},
+      { timeout: 5000 },
+    );
+    const label = prefix + '虚拟子账户';
+    fireEvent.change(account, { target: { value: paper.account_id } });
+    const sub = screen.getByLabelText(label);
+    const replace = (entities: typeof syntheticSubaccountOverview.entities) =>
+      queryClient.setQueryData([group, 'web', 'subaccounts-overview'], {
+        ...syntheticSubaccountOverview,
+        entities,
+      });
+    replace([
+      live,
+      { ...paper, sub_accounts: [...paper.sub_accounts].reverse() },
+    ]);
+    await waitFor(() =>
+      expect(account.querySelector('option')).toHaveValue(live.account_id),
+    );
+    expect(account).toHaveValue(paper.account_id);
+    expect(sub).toHaveValue('alpha-intraday');
+    replace([live, { ...paper, sub_accounts: paper.sub_accounts.slice(1) }]);
+    await waitFor(() => expect(sub).toHaveValue(''));
+    expect(
+      screen.getByRole('button', { name: '按虚拟子账户停止新增委托' }),
+    ).toBeDisabled();
+    replace([live]);
+    await waitFor(() => expect(account).toHaveValue(''));
+    const entityButton = screen.getByRole('button', {
+      name: '按实体账户停止新增委托',
+    });
+    expect(entityButton).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: '全局停止新增委托' }),
+    ).toBeEnabled();
+    fireEvent.click(entityButton);
+    expect(calls.every((c) => c.method === 'GET')).toBe(true);
+    fireEvent.change(account, { target: { value: live.account_id } });
+    fireEvent.click(entityButton);
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({
+        account_id: 'live-main',
+      }),
+    );
+  },
+);
+
+it('does not fall back to the risk URL after clearing the stop input', async () => {
+  mountRoute('/portfolio/risk?view=preorder&account=paper-core', {
+    products: ['portfolio'],
+  });
+  const input = await screen.findByLabelText('风险页停单实体账户');
+  expect(input).toHaveValue('paper-core');
+  fireEvent.change(input, { target: { value: '' } });
+  expect(
+    screen.getByRole('button', { name: '按实体账户停止新增委托' }),
+  ).toBeDisabled();
+});
+
+it.each([
+  '/portfolio?portfolio=subaccounts',
+  '/portfolio/risk?view=preorder',
+  '/trading?execution=1',
+])(
+  'blocks duplicate stops after timeout, requires successful read and retires the old error on %s',
+  async (path) => {
+    const sent: CapturedCall[] = [];
+    let broken = false;
+    mountRoute(path, {
+      products: ['portfolio'],
+      handler(call) {
+        if (call.pathname === '/api/v1/accounts/subaccounts')
+          return broken
+            ? Response.json({}, { status: 502 })
+            : Response.json({
+                ...syntheticSubaccountOverview,
+                global_fence: { active: true },
+              });
+        if (call.pathname.startsWith('/api/v1/accounts/subaccounts/'))
+          return Response.json(
+            syntheticSubaccountDetails[call.pathname.split('/')[5]],
+          );
+        if (call.pathname === '/api/v1/execution/stop-new-orders') {
+          sent.push(call);
+          return sent.length === 1
+            ? Response.json({}, { status: 504 })
+            : Response.json(
+                { error: { code: 'fence_state_observed_read_first' } },
+                { status: 409 },
+              );
+        }
+        return Response.json({}, { status: 404 });
+      },
+    });
+    const button = await screen.findByRole('button', {
+      name: '全局停止新增委托',
+    });
+    fireEvent.click(button);
+    const retry = await screen.findByRole('button', {
+      name: '2. 以原幂等键对账重试',
+    });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(sent).toHaveLength(1);
+    broken = true;
+    fireEvent.click(screen.getByText('1. 先回读核实当前状态'));
+    expect(await screen.findByText(/回读失败，请重新核对/)).toBeInTheDocument();
+    expect(retry).toBeDisabled();
+    broken = false;
+    fireEvent.click(screen.getByText('1. 先回读核实当前状态'));
+    await waitFor(() => expect(retry).toBeEnabled());
+    fireEvent.click(retry);
+    expect(
+      await screen.findByText(/409 fence_state_observed_read_first/),
+    ).toBeVisible();
+    expect(screen.queryByText(/504 结果未知/)).toBeNull();
+    expect(screen.queryByText('2. 以原幂等键对账重试')).toBeNull();
+    expect(sent).toHaveLength(2);
+    expect(sent[0].headers.get('Idempotency-Key')).toEqual(
+      sent[1].headers.get('Idempotency-Key'),
+    );
+  },
+);
+
+it('retains separate unresolved stops across targets and scopes', async () => {
+  mountRoute('/portfolio?portfolio=subaccounts', {
+    products: ['portfolio'],
+    handler(call) {
+      if (call.pathname === '/api/v1/accounts/subaccounts')
+        return Response.json(syntheticSubaccountOverview);
+      if (call.pathname.startsWith('/api/v1/accounts/subaccounts/'))
+        return Response.json(
+          syntheticSubaccountDetails[call.pathname.split('/')[5]],
+        );
+      return Response.json({}, { status: 504 });
+    },
+  });
+  const entity = await screen.findByRole('button', {
+    name: '按实体账户停止新增委托',
+  });
+  fireEvent.click(entity);
+  await screen.findByText('1. 先回读核实当前状态');
+  fireEvent.change(screen.getByLabelText('停单目标实体账户'), {
+    target: { value: 'live-main' },
+  });
+  expect(entity).toBeEnabled();
+  fireEvent.click(entity);
+  fireEvent.click(screen.getByRole('button', { name: '全局停止新增委托' }));
+  await waitFor(() =>
+    expect(screen.getAllByText('1. 先回读核实当前状态')).toHaveLength(3),
+  );
+  expect(screen.getByText(/停单 · paper-core · 待核实/)).toBeVisible();
+  expect(screen.getByText(/停单 · live-main · 待核实/)).toBeVisible();
+});
+
+it('quantizes each ratio before adding retained allocations and replacing the same alias', async () => {
+  const rows = [{ subAccountId: 'alpha', value: '0.12345678' }];
+  expect(
+    previewAllocationDraft('100000', 'ratios', rows, '75000', '10'),
+  ).toMatchObject({ totalRequested: '87340', remainingUnallocated: '12660' });
+  expect(previewAllocationDraft('100000', 'ratios', rows)).toMatchObject({
+    totalRequested: '12345.67',
+  });
+  expect(previewAllocationDraft('100000', 'ratios', rows, '0', '0').valid).toBe(
+    false,
+  );
+  mountRoute('/portfolio?portfolio=subaccounts');
+  fireEvent.change(
+    await screen.findByLabelText('分配方式', {}, { timeout: 5000 }),
+    { target: { value: 'ratios' } },
+  );
+  fireEvent.change(screen.getByLabelText('分配数值'), {
+    target: { value: '0.30' },
+  });
+  expect(screen.getByText(/超额分配 5000/)).toBeVisible();
+  fireEvent.change(screen.getByLabelText('分配数值'), {
+    target: { value: '0.12345678' },
+  });
+  fireEvent.change(screen.getByLabelText('最小舍入步进'), {
+    target: { value: '10' },
+  });
+  expect(screen.getByText(/精确分配预检通过/)).toHaveTextContent('87340 USD');
+  fireEvent.change(
+    within(screen.getByLabelText('虚拟子账户资金分配表单')).getByLabelText(
+      '虚拟子账户别名',
+    ),
+    {
+      target: { value: 'beta-swing' },
+    },
+  );
+  expect(screen.getByText(/精确分配预检通过/)).toHaveTextContent('57340 USD');
+  fireEvent.click(screen.getByLabelText(/合并保留其余子账户既有分配/));
+  expect(screen.getByText(/精确分配预检通过/)).toHaveTextContent('12340 USD');
+});
+
+it('balances the principal pool independently of the external cash and cost ledger', () => {
+  const paper = structuredClone(syntheticSubaccountOverview.entities[0]);
+  expect(summarizeEntityCapitalTree(paper)).toMatchObject({
+    capitalPartitionBalanced: true,
+    bookBalancesMatch: true,
+  });
+  paper.unallocated_cash = '20000';
+  expect(summarizeEntityCapitalTree(paper).capitalPartitionBalanced).toBe(
+    false,
+  );
+  paper.unallocated_cash = '25000';
+  paper.reconciliation.external_unassigned_cash = '-1500';
+  expect(summarizeEntityCapitalTree(paper)).toMatchObject({
+    capitalPartitionBalanced: true,
+    bookBalancesMatch: false,
+  });
+});
+
+it('checks parent weights, effective symbol limits, each allocation ceiling and emergency stop independently', () => {
+  const paper = syntheticSubaccountOverview.entities[0];
+  const p = { ...paper.risk_profile!, max_symbol_weight: '0.05' };
+  const c = {
+    ...paper.sub_accounts[0].risk_profile!,
+    max_symbol_weight: null,
+    max_order_notional: '5000',
+    max_gross_exposure: '20000',
+    max_symbol_notional: '5000',
+    max_daily_buy_notional: '20000',
+  };
+  const check = (fields: Partial<typeof p>, parent = p) =>
+    evaluateParentChildDominance(
+      parent,
+      { ...c, ...fields },
+      '20000',
+      '100000',
+    );
+  expect(check({})).toEqual([]);
+  expect(check({ max_symbol_notional: '5000.01' }).join()).toContain(
+    '有效单标的上限',
+  );
+  expect(check({ max_symbol_weight: '0.06' }).join()).toContain('单标的权重');
+  expect(check({ max_daily_buy_notional: '20001' }).join()).toContain(
+    '日内买入额度超出',
+  );
+  expect(check({ max_symbol_notional: '25000' }).join()).toContain(
+    '单标的限额超出',
+  );
+  expect(check({}, { ...p, emergency_disabled: true }).join()).toContain(
+    '紧急停用',
+  );
+  expect(evaluateParentChildDominance(p, c, '20000').join()).toContain(
+    '无法完成核验',
+  );
+});
+
+it.each(['', 'alpha-intraday'])(
+  'preserves unknown equity and drawdown without replacing genuine zero for %s',
+  (subAccountId) => {
+    const detail = structuredClone(syntheticSubaccountDetails['paper-core']);
+    const entity = detail.entity;
+    const current = subAccountId ? entity.sub_accounts[0] : entity;
+    current.equity = null;
+    current.unrealized_pnl = null;
+    current.risk_utilization.current_drawdown_bps = null;
+    const target = {
+      entityId: 'paper-core',
+      subAccountId,
+      strategyVersion: '',
+      symbol: '',
+      fromDate: '',
+      toDate: '',
+    };
+    const meter = () =>
+      computeRiskMeters(
+        current.risk_profile,
+        current.risk_utilization,
+        'USD',
+      ).find((m) => m.key === 'drawdown_bps');
+    const projected = projectDetailForViewingTarget(detail, target);
+    expect(projected.navText).toContain('未知');
+    expect(projected.drawdownBpsText).toBe('未知');
+    expect(meter()).toMatchObject({
+      usedText: '未知',
+      remainingText: '未知',
+      utilizationPct: null,
+    });
+    current.equity = '0';
+    current.risk_utilization.current_drawdown_bps = '0';
+    expect(projectDetailForViewingTarget(detail, target)).toMatchObject({
+      navText: '0 USD',
+      drawdownBpsText: '0 bps',
+    });
+    expect(meter()?.usedText).toBe('0 bps');
+  },
+);
+
+it('keeps configured daily loss limits separate from unknown usage and remaining funds', async () => {
+  const overview = structuredClone(syntheticSubaccountOverview);
+  const paper = overview.entities[0];
+  paper.equity = null;
+  paper.unrealized_pnl = null;
+  paper.risk_utilization.current_drawdown_bps = null;
+  mountRoute('/portfolio/risk?view=preorder', {
+    handler: ({ pathname }) =>
+      pathname === '/api/v1/accounts/subaccounts'
+        ? Response.json(overview)
+        : Response.json({}, { status: 404 }),
+  });
+  const cards = await screen.findAllByText(
+    '日亏损熔断线',
+    {},
+    { timeout: 5000 },
+  );
+  const accounts = [paper, ...paper.sub_accounts];
+  expect(cards).toHaveLength(accounts.length);
+  accounts.forEach((account, i) => {
+    const card = cards[i].closest('.risk-meter-card');
+    expect(card).toHaveTextContent(
+      `已用 未知 / 限额 ${account.risk_profile!.max_daily_loss} USD`,
+    );
+    expect(card).toHaveTextContent('剩余额度：未知');
+    expect(card).not.toHaveTextContent('占用');
+  });
+});
+
+it('submits zero daily orders and subsecond ages exactly, never reviving superseded checks', async () => {
+  const posted: CapturedCall[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  mountRoute('/portfolio?portfolio=subaccounts', {
+    products: ['portfolio'],
+    async handler(call) {
+      if (call.pathname === '/api/v1/accounts/subaccounts')
+        return Response.json(syntheticSubaccountOverview);
+      if (
+        call.pathname.startsWith('/api/v1/accounts/subaccounts/') &&
+        call.method === 'GET'
+      )
+        return Response.json(
+          syntheticSubaccountDetails[call.pathname.split('/')[5]],
+        );
+      if (call.method === 'POST') {
+        posted.push(call);
+        if (posted.length === 1) await gate;
+        return Response.json({
+          applied: false,
+          valid: true,
+          dominance_violations: [],
+          state_breaches: [],
+        });
+      }
+      return Response.json({}, { status: 404 });
+    },
+  });
+  fireEvent.click(
+    await screen.findByRole('button', { name: '2. 策略与父子风控绑定' }),
+  );
+  const change = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  const preview = screen.getByText('预检校验（dry_run）');
+  const save = screen.getByText('确认保存绑定');
+  for (const invalid of ['', 'abc', '-1', '1.1']) {
+    change('日内最大委托笔数', invalid);
+    expect(preview).toBeDisabled();
+    expect(save).toBeDisabled();
+  }
+  change('日内最大委托笔数', '0');
+  change('行情最大时效', '0.0000000001');
+  expect(preview).toBeDisabled();
+  change('行情最大时效', '0.5');
+  change('信号最大时效', '0.5');
+  fireEvent.click(preview);
+  await waitFor(() => expect(posted).toHaveLength(1));
+  change('单笔上限', '30000');
+  release();
+  await waitFor(() => expect(preview).toBeEnabled());
+  expect(screen.queryByText(/支配校验通过/)).toBeNull();
+  change('单笔上限', '12000.00');
+  expect(screen.queryByText(/支配校验通过/)).toBeNull();
+  fireEvent.click(preview);
+  await screen.findByText(/支配校验通过/);
+  await waitFor(() => expect(preview).toBeEnabled());
+  change('单笔上限', '10000');
+  expect(screen.queryByText(/支配校验通过/)).toBeNull();
+  fireEvent.click(save);
+  await waitFor(() => expect(posted).toHaveLength(3));
+  for (const [i, call] of posted.entries())
+    expect(call.body).toMatchObject({
+      dry_run: i < 2,
+      risk_profile: {
+        max_daily_orders: 0,
+        max_quote_age_ns: 500000000,
+        max_signal_age_ns: 500000000,
+      },
+    });
+});
+
+describe('current account reconciliation', () => {
+  const target = {
+    entityId: 'paper-core',
+    subAccountId: '',
+    strategyVersion: '',
+    symbol: '',
+    fromDate: '',
+    toDate: '',
+  };
+  it('keeps all raw nanosecond fields on the right UTC day', async () => {
+    const wire = JSON.stringify(syntheticSubaccountDetails['paper-core']);
+    for (const [ns, day] of [
+      ['1798243199999999999', '2026-12-25'],
+      ['1798243200000000000', '2026-12-26'],
+    ]) {
+      vi.stubGlobal(
+        'fetch',
+        async () =>
+          new Response(
+            wire.replace(
+              /("(?:signal_ts_ns|updated_ns|created_ns|at_ns)":)\d+/g,
+              (_, k) => k + ns,
+            ),
+            { headers: { 'Content-Type': 'application/json' } },
+          ),
+      );
+      const detail = await readSubaccountEntityDetail('paper-core');
+      expect(detail.entity.sub_accounts[0].latest_signal?.signal_ts_ns).toBe(
+        ns,
+      );
+      const events = projectDetailForViewingTarget(detail, {
+        ...target,
+        fromDate: day,
+        toDate: day,
+      }).annotations;
+      for (const kind of ['risk_block', 'open_order', 'signal_open']) {
+        expect(
+          events.some((e) => e.kind === kind && e.isoTime.startsWith(day)),
+        ).toBe(true);
+      }
+    }
+  });
+  it('distinguishes known zero, paid and missing fees', () => {
+    for (const amount of ['0.00', '1.50', null]) {
+      const detail = structuredClone(syntheticSubaccountDetails['paper-core']);
+      const fill = detail.recent_fills[0];
+      fill.fee_status = amount === null ? 'unknown' : 'known';
+      fill.broker_fee = amount;
+      fill.allocations[0].apportioned_fee = amount ?? '0';
+      const event = projectDetailForViewingTarget(
+        detail,
+        target,
+      ).annotations.find((e) => e.kind === 'fill' && e.symbol === fill.symbol)!;
+      if (amount === null) {
+        expect(event.feeText).toContain('未知');
+        expect(event.pnlText).toContain('手续费未完备');
+      } else
+        expect(event.feeText).toContain(
+          amount === '0.00' ? '0 USD' : '1.5 USD',
+        );
+    }
+  });
+  it.each([
+    '/portfolio?portfolio=subaccounts',
+    '/portfolio/risk?view=preorder',
+  ])(
+    'stops loading on failure and retries a single account on %s',
+    async (route) => {
+      let fail = true;
+      mountRoute(route, {
+        handler: ({ pathname }) => {
+          if (pathname === '/api/v1/accounts/subaccounts')
+            return Response.json({
+              ...syntheticSubaccountOverview,
+              entities: syntheticSubaccountOverview.entities.slice(0, 1),
+            });
+          if (pathname.endsWith('/paper-core') && !fail)
+            return Response.json(syntheticSubaccountDetails['paper-core']);
+          return Response.json({}, { status: 502 });
+        },
+      });
+      const retry = await screen.findByRole('button', {
+        name: '重试读取 paper-core 明细',
+      });
+      expect(
+        screen.queryByText(
+          /正在读取该实体账户对账明细|正在读取拦截审计明细|正在加载所选观察对象/,
+        ),
+      ).toBeNull();
+      fail = false;
+      fireEvent.click(retry);
+      await waitFor(() =>
+        expect(screen.queryByText(/paper-core 明细读取失败/)).toBeNull(),
+      );
+      if (route.includes('subaccounts')) {
+        expect(await screen.findByText('fill-paper-501')).toBeInTheDocument();
+        fail = true;
+        fireEvent.click(
+          screen.getByRole('button', { name: '刷新子账户与风控状态' }),
+        );
+        expect(
+          await screen.findByText(/paper-core 明细读取失败/),
+        ).toBeInTheDocument();
+        expect(screen.queryByText('fill-paper-501')).toBeNull();
+        expect(
+          screen.getByRole('button', { name: '全局停止新增委托' }),
+        ).toBeEnabled();
+      }
+    },
+  );
+});
+
+describe('historical allocation evidence and account scope', () => {
+  const all = {
+    entityId: 'paper-core',
+    subAccountId: '',
+    strategyVersion: '',
+    symbol: '',
+    fromDate: '',
+    toDate: '',
+  };
+  it('attributes each tracked leg independently of array order and current bindings', () => {
+    const detail = structuredClone(syntheticSubaccountDetails['paper-core']);
+    const fill = detail.recent_fills[0];
+    const order = detail.open_orders[0];
+    order.parent_tracking_id = fill.parent_tracking_id!;
+    fill.allocations[0].filled_shares = 60;
+    fill.allocations[0].apportioned_fee = '0.90';
+    fill.allocations.push({
+      ...fill.allocations[0],
+      sub_account_id: 'beta-swing',
+      child_tracking_id: 'other',
+      filled_shares: 40,
+      apportioned_fee: '0.60',
+    });
+    order.children = fill.allocations.map((a, i) => ({
+      ...order.children[0],
+      ...a,
+      strategy_version_ref: detail.entity.sub_accounts[i].strategy_version_ref,
+    }));
+    detail.entity.sub_accounts[0].strategy_version_ref = 'other@v3';
+    for (const [strategyVersion, qty, fee] of [
+      ['momentum_orb@v2', '60', '0.9 USD'],
+      ['mean_revert@v1', '40', '0.6 USD'],
+    ]) {
+      for (let i = 0; i < 2; i++) {
+        fill.allocations.reverse();
+        const events = projectDetailForViewingTarget(detail, {
+          ...all,
+          strategyVersion,
+        }).annotations.filter((e) => e.kind === 'fill');
+        expect(events).toHaveLength(1);
+        expect(events[0]).toMatchObject({
+          quantityText: qty,
+          feeText: fee,
+          strategyVersion,
+        });
+        expect(events[0].slippageText).toContain('未知');
+      }
+    }
+    order.children.length = 0;
+    expect(
+      projectDetailForViewingTarget(detail, all).annotations.find(
+        (e) => e.kind === 'fill',
+      )?.strategyVersion,
+    ).toBeNull();
+  });
+  it.each([
+    {
+      stale: { strategyVersion: 'retired@v1' },
+      valid: { symbol: 'ALPHA.XNYS' },
+    },
+    {
+      stale: { symbol: 'REMOVED.XNYS' },
+      valid: { strategyVersion: 'momentum_orb@v2' },
+    },
+  ])(
+    'removes only a missing preset filter $stale and retains valid scope',
+    ({ stale, valid }) => {
+      const detail = syntheticSubaccountDetails['paper-core'];
+      const target = {
+        ...all,
+        subAccountId: 'alpha-intraday',
+        fromDate: '2026-01-01',
+        ...valid,
+      };
+      const restored = projectDetailForViewingTarget(detail, {
+        ...target,
+        ...stale,
+      });
+      expect(restored.target).toEqual(target);
+      expect(restored.annotations.length).toBeGreaterThan(0);
+      expect(restored.annotations).toEqual(
+        projectDetailForViewingTarget(detail, target).annotations,
+      );
+      expect(restored.scopeLabel).toContain('已清空失效筛选');
+    },
+  );
+  it.each([
+    ['/portfolio?portfolio=subaccounts', '', '视角预设名称', '保存视角预设'],
+    ['/portfolio/risk?view=preorder', '风险页', '风险页预设名称', '保存预设'],
+  ])(
+    'resaves only visible selections after restoring an obsolete preset on %s',
+    async (path, prefix, label, save) => {
+      window.localStorage.setItem(
+        VIEWING_PRESETS_STORAGE_KEY,
+        JSON.stringify([
+          {
+            id: 'prior',
+            name: '旧条件',
+            target: {
+              ...all,
+              strategyVersion: 'retired@v1',
+              symbol: 'REMOVED.XNYS',
+            },
+          },
+        ]),
+      );
+      mountRoute(path);
+      fireEvent.click(
+        await screen.findByText('套用预设：旧条件', {}, { timeout: 5000 }),
+      );
+      expect(await screen.findByText(/已清空失效筛选/)).toBeVisible();
+      expect(screen.getByLabelText(prefix + '观察策略版本')).toHaveValue('');
+      expect(screen.getByLabelText(prefix + '观察标的')).toHaveValue('');
+      fireEvent.change(screen.getByLabelText(label), {
+        target: { value: '新条件' },
+      });
+      fireEvent.click(screen.getByText(save));
+      const saved = JSON.parse(
+        window.localStorage.getItem(VIEWING_PRESETS_STORAGE_KEY)!,
+      );
+      expect(saved[0]).toMatchObject({ name: '新条件', target: all });
+      fireEvent.change(screen.getByLabelText(prefix + '观察策略版本'), {
+        target: { value: 'momentum_orb@v2' },
+      });
+      expect(screen.queryByText(/已清空失效筛选/)).not.toBeInTheDocument();
+      expect(screen.getByLabelText(prefix + '观察策略版本')).toHaveValue(
+        'momentum_orb@v2',
+      );
+    },
+  );
+  it('shows holds, withholds entity buckets and clears removed target presets', () => {
+    const detail = structuredClone(syntheticSubaccountDetails['paper-core']);
+    const sub = detail.entity.sub_accounts[0];
+    const target = { ...all, subAccountId: sub.sub_account_id };
+    sub.latest_signal!.delta_shares = 0;
+    sub.latest_signal!.target_shares = sub.latest_signal!.active_held_shares;
+    const a = projectDetailForViewingTarget(detail, target);
+    expect(a.annotations.find((e) => e.kind === 'signal_hold')?.side).toBe(
+      'HOLD',
+    );
+    for (const subAccountId of [
+      'alpha-intraday',
+      'beta-swing',
+      EXTERNAL_UNASSIGNED_KEY,
+    ]) {
+      const summary = projectDetailForViewingTarget(detail, {
+        ...all,
+        subAccountId,
+      });
+      expect(summary.buckets).toHaveLength(0);
+      expect(summary.bucketNote).toContain('整户');
+    }
+    detail.entity.sub_accounts.shift();
+    const restored = projectDetailForViewingTarget(detail, target);
+    expect(restored.target.subAccountId).toBe('');
+    expect(restored.annotations).toEqual(
+      projectDetailForViewingTarget(detail, all).annotations,
+    );
+  });
+});

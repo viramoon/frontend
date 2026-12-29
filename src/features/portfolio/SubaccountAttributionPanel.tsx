@@ -1,8 +1,6 @@
+import type { TimedEntityDetail as EntityAccountDetail } from '../../api/subaccountsWeb';
 import { useState } from 'react';
-import type {
-  EntityAccountDetail,
-  EntityAccountView,
-} from '../../api/generated/types.gen';
+import type { EntityAccountView } from '../../api/generated/types.gen';
 import {
   ENVIRONMENT_LABELS,
   EXTERNAL_UNASSIGNED_KEY,
@@ -93,52 +91,56 @@ function TargetSummaryCard({
       </dl>
       <p className="ac-muted">{projected.capitalTransferNote}</p>
 
-      <div
-        className="ac-scroll"
-        role="region"
-        aria-label={`${heading}五桶收益归因`}
-        tabIndex={0}
-      >
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">归因分桶</th>
-              <th scope="col">已实现计入口径</th>
-              <th scope="col">完备状态</th>
-              <th scope="col">已实现净收益</th>
-              <th scope="col">未实现浮盈亏</th>
-              <th scope="col">已知手续费</th>
-              <th scope="col">事件 / 成交笔数</th>
-              <th scope="col">未知原因</th>
-            </tr>
-          </thead>
-          <tbody>
-            {projected.buckets.map((b) => (
-              <tr key={b.key}>
-                <th scope="row">{b.label}</th>
-                <td>
-                  {b.countsTowardRealizedPnl
-                    ? '计入真实/模拟已实现'
-                    : '严禁计入已实现'}
-                </td>
-                <td>{b.completenessBadge}</td>
-                <td className="ac-amount">{b.realizedDisplay}</td>
-                <td className="ac-amount">{b.unrealizedDisplay}</td>
-                <td className="ac-amount">{b.feesDisplay}</td>
-                <td>
-                  {b.filledEventCount} / {b.eventCount}（
-                  {b.totalFilledSharesAbs} 股）
-                </td>
-                <td>
-                  {b.unknownReasonsText.length
-                    ? b.unknownReasonsText.join('、')
-                    : '—'}
-                </td>
+      {projected.bucketNote ? (
+        <p>{projected.bucketNote}</p>
+      ) : (
+        <div
+          className="ac-scroll"
+          role="region"
+          aria-label={`${heading}五桶收益归因`}
+          tabIndex={0}
+        >
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">归因分桶</th>
+                <th scope="col">已实现计入口径</th>
+                <th scope="col">完备状态</th>
+                <th scope="col">已实现净收益</th>
+                <th scope="col">未实现浮盈亏</th>
+                <th scope="col">已知手续费</th>
+                <th scope="col">事件 / 成交笔数</th>
+                <th scope="col">未知原因</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {projected.buckets.map((b) => (
+                <tr key={b.key}>
+                  <th scope="row">{b.label}</th>
+                  <td>
+                    {b.countsTowardRealizedPnl
+                      ? '计入真实/模拟已实现'
+                      : '严禁计入已实现'}
+                  </td>
+                  <td>{b.completenessBadge}</td>
+                  <td className="ac-amount">{b.realizedDisplay}</td>
+                  <td className="ac-amount">{b.unrealizedDisplay}</td>
+                  <td className="ac-amount">{b.feesDisplay}</td>
+                  <td>
+                    {b.filledEventCount} / {b.eventCount}（
+                    {b.totalFilledSharesAbs} 股）
+                  </td>
+                  <td>
+                    {b.unknownReasonsText.length
+                      ? b.unknownReasonsText.join('、')
+                      : '—'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }
@@ -347,10 +349,12 @@ function TimelineChartAndTrace({
 export function SubaccountAttributionPanel({
   entities,
   detailsByEntity,
+  failedDetails = {},
   onEnsureEntityDetail,
   executionTargetBadge,
 }: {
   entities: readonly EntityAccountView[];
+  failedDetails?: Record<string, () => void>;
   detailsByEntity: Readonly<Record<string, EntityAccountDetail | undefined>>;
   onEnsureEntityDetail?: (entityId: string) => void;
   executionTargetBadge?: string;
@@ -413,7 +417,7 @@ export function SubaccountAttributionPanel({
 
   function updatePrimary(patch: Partial<ViewingTargetSpec>) {
     const next = {
-      ...primaryTarget,
+      ...(primaryProjected?.target ?? primaryTarget),
       entityId: resolvedPrimaryEntityId,
       ...patch,
     };
@@ -428,7 +432,7 @@ export function SubaccountAttributionPanel({
 
   function updateCompare(patch: Partial<ViewingTargetSpec>) {
     const next = {
-      ...compareTarget,
+      ...(compareProjected?.target ?? compareTarget),
       entityId: resolvedCompareEntityId,
       ...patch,
     };
@@ -447,7 +451,10 @@ export function SubaccountAttributionPanel({
     const item: SavedViewingPreset = {
       id: `preset-${Date.now()}`,
       name: clean,
-      target: { ...primaryTarget, entityId: resolvedPrimaryEntityId },
+      target: {
+        ...(primaryProjected?.target ?? primaryTarget),
+        entityId: resolvedPrimaryEntityId,
+      },
     };
     const next = [item, ...presets.filter((p) => p.name !== clean)].slice(
       0,
@@ -509,7 +516,10 @@ export function SubaccountAttributionPanel({
           观察虚拟子账户
           <select
             aria-label="观察虚拟子账户"
-            value={primaryTarget.subAccountId}
+            value={
+              primaryProjected?.target.subAccountId ??
+              primaryTarget.subAccountId
+            }
             onChange={(e) =>
               updatePrimary({ subAccountId: e.currentTarget.value })
             }
@@ -535,7 +545,10 @@ export function SubaccountAttributionPanel({
           观察策略版本
           <select
             aria-label="观察策略版本"
-            value={primaryTarget.strategyVersion}
+            value={
+              primaryProjected?.target.strategyVersion ??
+              primaryTarget.strategyVersion
+            }
             onChange={(e) =>
               updatePrimary({ strategyVersion: e.currentTarget.value })
             }
@@ -552,7 +565,7 @@ export function SubaccountAttributionPanel({
           观察标的
           <select
             aria-label="观察标的"
-            value={primaryTarget.symbol}
+            value={primaryProjected?.target.symbol ?? primaryTarget.symbol}
             onChange={(e) => updatePrimary({ symbol: e.currentTarget.value })}
           >
             <option value="">全部标的</option>
@@ -646,7 +659,10 @@ export function SubaccountAttributionPanel({
             对比虚拟子账户
             <select
               aria-label="对比虚拟子账户"
-              value={compareTarget.subAccountId}
+              value={
+                compareProjected?.target.subAccountId ??
+                compareTarget.subAccountId
+              }
               onChange={(e) =>
                 updateCompare({ subAccountId: e.currentTarget.value })
               }
@@ -671,7 +687,9 @@ export function SubaccountAttributionPanel({
         </div>
       )}
 
-      {!primaryProjected ? (
+      {Object.hasOwn(failedDetails, resolvedPrimaryEntityId) ? (
+        <p>当前观察对象归因明细暂不可用</p>
+      ) : !primaryProjected ? (
         <p className="ac-note" role="status">
           正在加载所选观察对象的五桶归因与追溯明细…
         </p>
@@ -690,7 +708,11 @@ export function SubaccountAttributionPanel({
                 />
               ) : (
                 <div className="ac-panel">
-                  <p className="ac-note">正在读取对比观察对象明细…</p>
+                  <p className="ac-note">
+                    {Object.hasOwn(failedDetails, resolvedCompareEntityId)
+                      ? '对比观察对象明细暂不可用'
+                      : '正在读取对比观察对象明细…'}
+                  </p>
                 </div>
               ))}
           </div>

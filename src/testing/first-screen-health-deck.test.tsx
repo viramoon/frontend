@@ -113,13 +113,20 @@ describe('Wave 2 首屏健康态势总览舱、全局呼吸灯带与运维 SSE �
 
     const user = userEvent.setup();
     const view = mount('/alerts', false);
-    expect(await screen.findByRole('heading', { name: '事件' })).toBeVisible();
+    expect(
+      await screen.findByRole('heading', { name: '事件' }, { timeout: 5000 }),
+    ).toBeVisible();
     expect(screen.getByText('系统状态')).toBeVisible();
     expect(screen.getByText('按需核对')).toBeVisible();
-    expect(requested).toEqual(['/api/v1/me/capabilities']);
+    // The route heading can render before the asynchronous permission check.
+    await waitFor(() => expect(requested).toEqual(['/api/v1/me/capabilities']));
 
     await user.click(screen.getByRole('button', { name: '按需核对系统状态' }));
     expect(await screen.findByText('部分服务需检查')).toBeVisible();
+    expect(requested).toEqual([
+      '/api/v1/me/capabilities',
+      '/api/v1/system/status',
+    ]);
     expect(
       screen.getByRole('link', { name: '下钻分钟空洞图' }),
     ).toHaveAttribute('href', '/market/coverage');
@@ -631,4 +638,64 @@ describe('Wave 2 首屏健康态势总览舱、全局呼吸灯带与运维 SSE �
       ).toBe(true),
     );
   });
+});
+
+it('refreshes active stop status with the deck and separates internal simulation from Paper', async () => {
+  let state: 'open' | 'closed' | 'failed' = 'open';
+  let reads = 0;
+  vi.stubGlobal('fetch', async (request: Request) => {
+    switch (new URL(request.url).pathname) {
+      case '/api/v1/me/capabilities':
+        return Response.json({
+          subject: 'admin',
+          products: ['portfolio'],
+          csrf_token: 'csrf-syn-1',
+        });
+      case '/api/v1/system/status':
+        return Response.json(systemStatus);
+      case '/api/v1/accounts/subaccounts': {
+        reads++;
+        if (state === 'failed') return Response.json({}, { status: 502 });
+        const environments =
+          state === 'open' ? ['simulate'] : ['simulate', 'paper', 'live'];
+        return Response.json({
+          state: 'available',
+          generated_ms: 1798286400000,
+          global_fence: state === 'closed' ? { active: true } : null,
+          entities: environments.map((environment) => ({
+            environment,
+            active_fences: [],
+            sub_accounts: [{ execution_enabled: environment !== 'live' }],
+          })),
+        });
+      }
+      default:
+        return Response.json({}, { status: 404 });
+    }
+  });
+  const user = userEvent.setup();
+  mount('/dashboard');
+  expect(
+    await screen.findByText(
+      'Paper 0/0 · Live 0/0 · 内部模拟 1/1',
+      {},
+      { timeout: 5000 },
+    ),
+  ).toBeVisible();
+  for (const next of ['closed', 'open', 'failed'] as const) {
+    state = next;
+    await user.click(await screen.findByRole('button', { name: '刷新态势' }));
+    if (next === 'closed') {
+      expect(await screen.findByText('全局停单保护')).toBeVisible();
+      expect(
+        screen.getByText('Paper 1/1 · Live 0/1 · 内部模拟 1/1'),
+      ).toBeVisible();
+    } else if (next === 'open') {
+      expect(await screen.findByText('三级停单正常')).toBeVisible();
+    } else {
+      expect(await screen.findByText('子账户总览暂不可读')).toBeVisible();
+      expect(screen.queryByText(/全局 放行/)).toBeNull();
+    }
+  }
+  expect(reads).toBe(4);
 });

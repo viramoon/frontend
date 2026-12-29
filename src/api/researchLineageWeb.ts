@@ -22,6 +22,8 @@ import type {
   ResearchCapacityView,
 } from '../domain/research/lineage';
 
+import { lineageDigest } from '../domain/research/lineage';
+
 function readSignal(signal?: AbortSignal) {
   const parts = [adminWriteSignal(), AbortSignal.timeout(15_000)];
   if (signal) parts.push(signal);
@@ -242,7 +244,7 @@ export async function readResearchLineage(
       kind: ref.kind,
       id: ref.id,
       version: ref.version,
-      ...(ref.digest ? { digest: ref.digest } : {}),
+      ...(ref.digest ? { digest: lineageDigest(ref.digest) } : {}),
       transitive: true,
       limit: 50,
     },
@@ -356,6 +358,14 @@ export async function readRadarOptionOverlay(
   },
   signal?: AbortSignal,
 ): Promise<OptionOverlayView> {
+  if (
+    query.minute !== undefined &&
+    (!Number.isInteger(query.minute) ||
+      query.minute < 570 ||
+      query.minute > 959)
+  ) {
+    throw new Error('Invalid option overlay minute');
+  }
   const { data } = await marketRadarOptionOverlay({
     ...privateOptions,
     query: { max_contracts: 25, ...query },

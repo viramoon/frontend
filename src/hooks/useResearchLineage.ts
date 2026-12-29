@@ -11,6 +11,7 @@ import {
 import type { OverlayRequest } from '../components/ResearchLineageView';
 import {
   parseObjectRefParams,
+  lineageDigest,
   type CatalogFilterParams,
   type ObjectRefView,
   type ResearchPageTarget,
@@ -110,7 +111,7 @@ export function useResearchLineage({
       activeRef?.kind,
       activeRef?.id,
       activeRef?.version,
-      activeRef?.digest,
+      activeRef && lineageDigest(activeRef.digest),
     ],
     queryFn: ({ signal }) => readResearchLineage(activeRef!, signal),
     enabled: open && activeRef !== null,

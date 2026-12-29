@@ -16,6 +16,7 @@ import {
   hint,
   isSettledSparse,
   labels,
+  minuteStatus,
   reasons,
   segments,
 } from './model';
@@ -50,8 +51,10 @@ export function Detail({
   const label = (minute: number) => minuteLabel(minute, extended);
   const code = day.minutes[minute - start];
   const bar = data.bars.find((b) => b.minute === minute);
-  const ranges = segments(day).filter((s) => gap(s.code));
   const sparse = isSettledSparse(day) || drilldown?.settled_sparse === true;
+  const ranges = segments(day).filter(
+    (s) => gap(s.code) && !(sparse && s.code === 'n'),
+  );
   const status = dayStateLabel(day);
   const reason = day.reason ? reasons[day.reason] : '';
   const receipt = drilldown ?? day.receipt ?? null;
@@ -183,7 +186,7 @@ export function Detail({
             </strong>
             <span>
               <i className={'mc-dot mc-' + group(code)} />
-              {labels[code]}
+              {minuteStatus(day, code)}
             </span>
           </div>
           <div className="mc-scale">
@@ -191,7 +194,7 @@ export function Detail({
             <input
               type="range"
               aria-label="选择纽约分钟"
-              aria-valuetext={label(minute) + ' ' + labels[code]}
+              aria-valuetext={label(minute) + ' ' + minuteStatus(day, code)}
               step={1}
               min={start}
               max={end - 1}

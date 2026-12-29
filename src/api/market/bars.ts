@@ -1,3 +1,4 @@
+import { supportsChartProjection } from '../../domain/market/marketData';
 import { sameChartBar, type ChartIndicator } from '../../domain/market/chart';
 import type {
   MarketHistory,
@@ -189,7 +190,7 @@ export async function readChartHistory(
   }
   const track = projectionTrack(tracks);
   // Comparisons already checked this period before consulting raw partitions.
-  if (track && mode === 'primary') {
+  if (track && mode === 'primary' && supportsChartProjection(period)) {
     try {
       const published = await readProjectedMarketChart(
         track,

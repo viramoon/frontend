@@ -605,6 +605,8 @@ describe('Wave 4B · 新生成契约端点与未展示数据入口', () => {
 
     // 2. Market chart 1w + adjustment + beforeTime leftward merge
     const chartUrls: URL[] = [];
+    let flowReads = 0;
+    let historyReads = 0;
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -672,6 +674,7 @@ describe('Wave 4B · 新生成契约端点与未展示数据入口', () => {
           });
         }
         if (url.pathname === '/api/v1/options/flow') {
+          flowReads++;
           return Response.json({
             as_of: '2026-11-02T15:30:00Z',
             next_offset: null,
@@ -725,6 +728,7 @@ describe('Wave 4B · 新生成契约端点与未展示数据入口', () => {
           });
         }
         if (url.pathname === '/api/v1/options/history') {
+          historyReads++;
           return Response.json({
             underlying_con_id: 756733,
             start: '1793629800000000000',
@@ -826,6 +830,10 @@ describe('Wave 4B · 新生成契约端点与未展示数据入口', () => {
     );
     await user.click(screen.getByRole('button', { name: '查询历史批次台账' }));
     expect(await screen.findByText('3.05 → 3.05')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: '查询流水汇总' }));
+    await user.click(screen.getByRole('button', { name: '查询历史批次台账' }));
+    expect(flowReads).toBe(2);
+    expect(historyReads).toBe(2);
   });
 
   it('exposes multi-round factor evaluation history, historical SharpeComparison, and alert/notification duplicate, reminder_seconds, DND/digest delivery, unacknowledged=true & silence audit', async () => {

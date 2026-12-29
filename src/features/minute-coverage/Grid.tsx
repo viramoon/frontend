@@ -19,7 +19,8 @@ import {
   group,
   isSettledSparse,
   isUnresolvedGapDay,
-  labels,
+  minuteStatus,
+  confirmedNoTrade,
   reasons,
   segments,
 } from './model';
@@ -107,6 +108,12 @@ export function Summary({ data }: { data: MinuteCoverage }) {
   const usable = data.days.filter((d) => /[bp]/.test(d.minutes));
   const days = data.days.filter((d) => d.minutes.length > 0);
   const sparseDays = data.days.filter(isSettledSparse).length;
+  const confirmed = days.reduce(
+    (n, d) =>
+      n +
+      Array.from(d.minutes).filter((code) => confirmedNoTrade(d, code)).length,
+    0,
+  );
   const stats = [
     [
       '已收分钟柱',
@@ -114,7 +121,12 @@ export function Summary({ data }: { data: MinuteCoverage }) {
       '其中 ' + total.provisional + ' 根临时柱',
       'bar',
     ],
-    ['已查未给柱', total.empty, '无法确认是否有成交', 'empty'],
+    [
+      '已查未给柱',
+      total.empty,
+      total.empty ? '无法确认是否有成交' : '无待确认分钟',
+      'empty',
+    ],
     ['待采或异常', total.open, '未排程、等待或异常', 'error'],
     ['明确零成交', total.zero, '零量零笔，不补价格', 'zero'],
   ] as const;
@@ -135,6 +147,9 @@ export function Summary({ data }: { data: MinuteCoverage }) {
       <p>
         本区间 {days.length} 个交易日，已过{' '}
         {total.total.toLocaleString('en-US')} 分钟
+        {confirmed
+          ? '，已复核无成交 ' + confirmed + ' 分钟（不生成价格或零量柱）'
+          : ''}
         {total.stored > 0
           ? '，其中 ' + total.stored + ' 分钟为归档或独立种子'
           : ''}
@@ -333,7 +348,7 @@ export function Grid({ days, selected, minute, pick, future }: Props) {
             <b>
               {label(span.start)}–{label(span.end)}
             </b>
-            · {labels[span.code]} · {span.end - span.start} 分钟
+            · {minuteStatus(active, span.code)} · {span.end - span.start} 分钟
           </>
         ) : active.minutes.length && m < active.start_minute ? (
           <>{label(m)} · 当日未开市</>
@@ -353,6 +368,8 @@ export function Grid({ days, selected, minute, pick, future }: Props) {
 }
 
 export function startingMinute(d: CoverageDay) {
-  const first = segments(d).find((s) => gap(s.code));
+  const first = segments(d).find(
+    (s) => gap(s.code) && !confirmedNoTrade(d, s.code),
+  );
   return first?.start ?? d.start_minute;
 }

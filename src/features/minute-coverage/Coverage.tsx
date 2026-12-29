@@ -351,16 +351,25 @@ export function Coverage({
   const realtime = q.end === until && !replay;
   const read = useQuery<MinuteCoverage, unknown>({
     queryKey: ['options-web', 'coverage', replay ? 'replay' : 'live', q],
-    queryFn: async ({ signal }) =>
-      replay
-        ? (await import('./fixture')).sample(q)
-        : (
-            await marketMinuteCoverage({
-              ...privateOptions,
-              query: q,
-              signal: marketReadSignal(signal),
-            })
-          ).data,
+    queryFn: async ({ signal }) => {
+      if (replay) return (await import('./fixture')).sample(q);
+      const { data } = await marketMinuteCoverage({
+        ...privateOptions,
+        query: q,
+        signal: marketReadSignal(signal),
+      });
+      if (
+        data.days.some(
+          (day) =>
+            day.reason != null &&
+            (!Object.hasOwn(reasons, day.reason) ||
+              (day.reason === 'outside_lifecycle' &&
+                (data.asset !== 'future' || day.state !== 'blocked'))),
+        )
+      )
+        throw new Error('Invalid coverage reason');
+      return data;
+    },
     gcTime: 0,
     retry: false,
     networkMode: replay ? 'always' : 'online',

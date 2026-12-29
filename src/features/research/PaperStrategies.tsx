@@ -208,8 +208,9 @@ function Summary({ view }: { view: View }) {
         {state === 'stored' && <SyncStatus stamp={r.verifiedAt} />}
         <Link
           to={subaccountPrepareBindHref({
-            strategyId: `paper:${r.id}`,
-            version: `v${r.version}`,
+            strategyId: r.id,
+            paper: true,
+            version: r.version,
             digest: r.contentSha256,
           })}
         >
@@ -556,10 +557,7 @@ function PaperLibraryView({
 
   const ref = requestedObjectRef(urlSearch);
   const paperId = urlSearch.get('paper_id')?.trim();
-  const paperVersion = urlSearch
-    .get('paper_version')
-    ?.trim()
-    .replace(/^v/i, '');
+  const paperVersion = urlSearch.get('paper_version')?.trim();
   const hasPaperParams = paperId !== undefined || paperVersion !== undefined;
   const linked = hasPaperParams || ref !== undefined;
   const candidate =
@@ -571,7 +569,10 @@ function PaperLibraryView({
             (ref === undefined ||
               (ref?.kind === 'paper_strategy' &&
                 row.id === ref.id.replace(/^paper[:/]/, '') &&
-                row.version === ref.version.replace(/^v/i, '') &&
+                (row.version === ref.version ||
+                  (!hasPaperParams &&
+                    Boolean(ref.digest) &&
+                    row.version === ref.version.replace(/^v/i, ''))) &&
                 matchesObjectDigest(ref.digest, row.contentSha256))),
         )
       : undefined;
@@ -1002,8 +1003,9 @@ function PaperLibraryView({
                 <div className="backtest-actions">
                   <Link
                     to={subaccountPrepareBindHref({
-                      strategyId: `paper:${row.id}`,
-                      version: `v${row.version}`,
+                      strategyId: row.id,
+                      paper: true,
+                      version: row.version,
                       digest: row.contentSha256,
                     })}
                   >

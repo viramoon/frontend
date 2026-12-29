@@ -23,6 +23,8 @@ import {
   type MatrixStudy,
 } from '../domain/research/studies';
 
+import { webResearch } from '../api/researchWeb';
+import { studiesWeb } from '../api/studiesWeb';
 import { freshV4Example } from './studyFixture';
 
 const clients: QueryClient[] = [];
@@ -381,6 +383,48 @@ describe('W5a 水位、分区回执、实时因子排行、research.v4 与跨页
     );
   });
 
+  it('uses only an exact factor version across screener pages and otherwise withholds the universe', async () => {
+    const requests: string[] = [];
+    vi.stubGlobal('fetch', async (req: Request) => {
+      const cursor = new URL(req.url).searchParams.get('after') ?? '';
+      requests.push(cursor);
+      return Response.json({
+        freshness: 'fresh',
+        next_cursor: cursor ? null : 'next',
+        items: [
+          {
+            rank: cursor ? 2 : 1,
+            object_ref: pinnedRef(
+              'factor_definition',
+              cursor ? 'beta.growth' : 'alpha/mom',
+              '1.0.0',
+              '5',
+            ),
+            dataset_window: { as_of: '2026-11-19T21:00:00Z' },
+            applicability_bounds: {},
+            universes: [
+              {
+                id: cursor ? 'second' : 'first',
+                rows: [{ instrument: cursor ? 'RIGHT' : 'WRONG' }],
+              },
+            ],
+          },
+        ],
+      });
+    });
+    const read = (id: string, version: string) =>
+      webResearch.factorScreener!(
+        { id, version },
+        new AbortController().signal,
+      );
+    expect(await read('beta.growth', '2.0.0')).toBeNull();
+    expect(await read('gamma.mom', '1.0.0')).toBeNull();
+    expect((await read('alpha.mom', '1.0.0'))?.universes[0].id).toBe('first');
+    const match = await read('beta.growth', '1.0.0');
+    expect(match?.universes[0].rows[0].instrument).toBe('RIGHT');
+    expect(requests).toEqual(['', 'next', '', 'next', '', 'next', '', 'next']);
+  });
+
   it('connects /factors?view=screener to live GET /api/v1/factors/screener with exact decimals, ObjectRef digest, and review state', async () => {
     mountApp('/factors?view=screener', (_req, url) => {
       if (url.pathname === '/api/v1/me/capabilities') {
@@ -522,6 +566,73 @@ describe('W5a 水位、分区回执、实时因子排行、research.v4 与跨页
     expect(fieldText(plan, 'search_space')).toBe(
       `${plain} · archived_model_v2 (archived_weights_v1)`,
     );
+  });
+
+  it('reads v4-only methods and generated progress independently of factor naming', async () => {
+    const now = Date.UTC(2030, 0, 1);
+    const specs = [
+      freshV4Example([], now, 'factor_combination_search'),
+      freshV4Example([], now, 'deep_learning_factor'),
+      freshV4Example([], now, 'factor_correlation'),
+    ];
+    specs[0].search_space.method = 'coordinate_descent';
+    specs[1].search_space.method = 'adamw_deterministic';
+    specs[2].factor_refs[0].id = 'alpha/mom_20d';
+    const list = () => studiesWeb.list(new AbortController().signal);
+    vi.stubGlobal('fetch', async () =>
+      Response.json({
+        items: specs.map((spec) => {
+          const canonical = canonicalJson(spec);
+          return {
+            plan: {
+              research_id: spec.research_id,
+              version: 1,
+              digest: createHash('sha256').update(canonical).digest('hex'),
+              canonical,
+              max_attempts: spec.budget.max_attempts,
+              rounds: Math.ceil(
+                spec.search_space.trials / spec.search_space.batch_size,
+              ),
+              schema_version: 'research.v4',
+              task_type: spec.task_type,
+              request_id: spec.request_id,
+            },
+            state: 'active',
+            revision: 0,
+            actions: [],
+            priority: spec.budget.priority,
+            attempt_limit: spec.budget.max_attempts,
+            progress: {
+              revision: 0,
+              synced_at: Math.floor(Date.now() / 1000),
+              status: 'queued',
+              reason: 'none',
+              accepted: [],
+              pending: [1],
+              attempts: 0,
+              failures: 0,
+              duplicates: 0,
+              conflicts: 0,
+              permission: 'generated',
+              coverage: 'ready',
+              paper: 'matched',
+              resource_trend: 'stable',
+              verdict: 'unknown',
+              report: '',
+              sessions: [],
+            },
+          };
+        }),
+      }),
+    );
+    expect(await list()).toHaveLength(3);
+    expect(fieldText(specs[0], 'search_space')).toContain('坐标下降');
+    expect(fieldText(specs[1], 'search_space')).toContain('确定性 AdamW');
+    specs[2].universe_ref.id = 'snapshot/input';
+    await expect(list()).rejects.toThrow();
+    specs[2].universe_ref.id = 'synthetic/input';
+    Object.assign(specs[1].search_space, { method: 'unknown' });
+    await expect(list()).rejects.toThrow();
   });
 
   it('reads historical research.v4 matrix/GPU plans without writes, displays MatrixFinding shard/VRAM/degradation receipts, and renders Colab + 24h node capacity', async () => {
@@ -723,6 +834,7 @@ describe('W5a 水位、分区回执、实时因子排行、research.v4 与跨页
   });
 
   it('links pinned ObjectRef lineage across /research-library, /factors, /strategies, and /backtests while gating PIT option overlay by restricted_market_data', async () => {
+    const overlayMinutes: (string | null)[] = [];
     let marketGranted = false;
     const factorRef = pinnedRef(
       'factor_definition',
@@ -954,10 +1066,11 @@ describe('W5a 水位、分区回执、实时因子排行、research.v4 与跨页
         return Response.json({ items: [], next_cursor: null });
       }
       if (url.pathname === '/api/v1/market/radar/option-overlay') {
+        overlayMinutes.push(url.searchParams.get('minute'));
         return Response.json({
           symbol: 'SPY',
           session_date: '2025-11-28',
-          bar_minute: 959,
+          bar_minute: Number(url.searchParams.get('minute') ?? '779'),
           bar_open_ns: 1764363540000000000,
           bar_close_ns: 1764363600000000000,
           underlying_access: {
@@ -971,7 +1084,7 @@ describe('W5a 水位、分区回执、实时因子排行、research.v4 与跨页
             license: 'synthetic',
           },
           underlying_bar: {
-            minute: 959,
+            minute: Number(url.searchParams.get('minute') ?? '779'),
             open: '601.1250',
             high: '602.5000',
             low: '600.8750',
@@ -1094,6 +1207,20 @@ describe('W5a 水位、分区回执、实时因子排行、research.v4 与跨页
     );
     expect(chainTable.getByText('600.000')).toBeVisible();
     expect(chainTable.getByText('19800')).toBeVisible();
+    expect(overlayMinutes).toEqual([null]);
+    await user.click(screen.getByLabelText(/最后已收分钟/));
+    const minute = screen.getByLabelText('纽约分钟起点');
+    for (const value of ['', '569', '960', '600.5']) {
+      fireEvent.change(minute, { target: { value } });
+      expect(loadOverlay).toBeDisabled();
+    }
+    for (const value of ['570', '779']) {
+      fireEvent.change(minute, { target: { value } });
+      await waitFor(() => expect(loadOverlay).toBeEnabled());
+      await user.click(loadOverlay);
+      await waitFor(() => expect(overlayMinutes.at(-1)).toBe(value));
+    }
+    expect(overlayMinutes).toEqual([null, '570', '779']);
   });
 
   it('gates lineage expansion for anonymous viewers on /backtests and fails closed on tampered research.v4 receipts or floating-point declarations', async () => {

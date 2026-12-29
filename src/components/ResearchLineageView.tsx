@@ -1,3 +1,8 @@
+import {
+  cashUnderlyingSymbol,
+  extractTickerRoot,
+} from '../domain/market/watchlist';
+import { buildSymbolDestinationHref } from '../domain/market/symbolNavigation';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -104,8 +109,8 @@ function RefLinks({
         ))}
       <Link
         to={reviewJournalPrefillHref({
-          kind: 'run',
-          reference: `${refValue.id}@${refValue.version}`,
+          kind: 'object',
+          reference: `${refValue.kind}:${refValue.id}@${refValue.version}${refValue.digest ? '#' + refValue.digest : ''}`,
           title: `投研对象 ${refValue.id}@${refValue.version} 复盘`,
         })}
       >
@@ -296,7 +301,7 @@ function MetadataCards({ item }: { item: CatalogItemView }) {
                         <span key={sym}>
                           {idx > 0 && '、'}
                           <Link
-                            to={`/market/coverage?symbol=${encodeURIComponent(sym)}`}
+                            to={buildSymbolDestinationHref('coverage', sym, '')}
                           >
                             {sym}
                           </Link>
@@ -423,10 +428,15 @@ function OptionOverlayPanel({
     overlayRequest?.sessionDate ?? defaultDate,
   );
   const [minuteText, setMinuteText] = useState(
-    overlayRequest?.minute !== undefined
-      ? String(overlayRequest.minute)
-      : '959',
+    overlayRequest?.minute !== undefined ? String(overlayRequest.minute) : '',
   );
+  const [latestMinute, setLatestMinute] = useState(
+    overlayRequest?.minute === undefined,
+  );
+  const parsedMin = Number(minuteText);
+  const validMinute =
+    latestMinute ||
+    (/^\d{3}$/.test(minuteText) && parsedMin >= 570 && parsedMin <= 959);
   const [expiry, setExpiry] = useState(overlayRequest?.expiry ?? '');
 
   if (!marketEntitled) {
@@ -463,11 +473,21 @@ function OptionOverlayPanel({
           />
         </label>
         <label>
+          <input
+            type="checkbox"
+            checked={latestMinute}
+            onChange={(e) => setLatestMinute(e.currentTarget.checked)}
+          />
+          最后已收分钟（按交易日历）
+        </label>
+        <label>
           纽约分钟起点
           <input
             type="number"
             min={570}
             max={959}
+            disabled={latestMinute}
+            aria-invalid={!validMinute}
             value={minuteText}
             onChange={(e) => setMinuteText(e.target.value)}
           />
@@ -482,16 +502,18 @@ function OptionOverlayPanel({
         </label>
         <button
           type="button"
-          disabled={!symbol.trim() || !sessionDate.trim() || overlay.isPending}
+          disabled={
+            !symbol.trim() ||
+            !sessionDate.trim() ||
+            !validMinute ||
+            overlay.isPending
+          }
           onClick={() => {
-            const parsedMin = Number(minuteText);
+            if (!validMinute) return;
             onRequestOverlay({
               symbol: symbol.trim().toUpperCase(),
               sessionDate: sessionDate.trim(),
-              minute:
-                Number.isInteger(parsedMin) && parsedMin >= 0
-                  ? parsedMin
-                  : undefined,
+              minute: latestMinute ? undefined : parsedMin,
               expiry: expiry.trim() || undefined,
             });
           }}
@@ -499,6 +521,9 @@ function OptionOverlayPanel({
           {overlay.isPending ? '读取叠加中…' : '加载 K 线与点时期权叠加'}
         </button>
       </div>
+      {!validMinute && (
+        <p role="alert">请填写 570 至 959 的整数分钟，或选用最后已收分钟。</p>
+      )}
       {overlay.isError && (
         <div role="alert" className="job-message">
           <p>
@@ -1497,9 +1522,11 @@ export function ResearchLineageView({
 
                   <OptionOverlayPanel
                     key={`${lineage.data.root.objectRef.kind}:${lineage.data.root.objectRef.id}@${lineage.data.root.objectRef.version}`}
-                    defaultSymbol={
-                      lineage.data.root.instruments[0]?.split('.')[0] ?? 'SPY'
-                    }
+                    defaultSymbol={cashUnderlyingSymbol(
+                      extractTickerRoot(
+                        lineage.data.root.instruments[0] ?? 'SPY',
+                      ),
+                    )}
                     defaultDate={defaultSessionDateFromNanos(
                       lineage.data.root.asOfNs,
                     )}

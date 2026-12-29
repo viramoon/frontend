@@ -538,6 +538,11 @@ export function parseStrategyRefString(
   };
 }
 
+/** Finance adds exactly one literal v between the ID and the native version. */
+export function boundStrategyRef(rawRef: string) {
+  return rawRef.replace('@v', '@');
+}
+
 export function strategyRefVerificationHref(
   rawRef: string,
   options?: {
@@ -548,11 +553,11 @@ export function strategyRefVerificationHref(
 ): string {
   const parsed = parseStrategyRefString(rawRef, options?.digest);
   if (!parsed) return '/strategies';
-  if (options?.forcePaper || parsed.isPaper) {
+  if (options?.forcePaper ?? parsed.isPaper) {
     const params = new URLSearchParams();
     params.set('library', 'paper');
     params.set('paper_id', parsed.id);
-    params.set('paper_version', parsed.version.replace(/^v/i, ''));
+    params.set('paper_version', parsed.version);
     params.set('ref_kind', 'paper_strategy');
     params.set('ref_id', parsed.id);
     params.set('ref_version', parsed.version);
@@ -567,6 +572,7 @@ export function strategyRefVerificationHref(
 
 export function subaccountPrepareBindHref({
   strategyId,
+  paper,
   version,
   digest,
   accountId,
@@ -574,6 +580,7 @@ export function subaccountPrepareBindHref({
   replay,
 }: {
   strategyId: string;
+  paper?: boolean;
   version: string;
   digest?: string | null;
   accountId?: string;
@@ -588,6 +595,7 @@ export function subaccountPrepareBindHref({
     params.set('portfolio', 'subaccounts');
   }
   params.set('tab', 'bind');
+  if (paper) params.set('bind_kind', 'paper');
   if (accountId) params.set('account', accountId);
   if (subAccountId) params.set('subaccount', subAccountId);
   if (strategyId) params.set('bind_strategy', strategyId);
@@ -598,6 +606,10 @@ export function subaccountPrepareBindHref({
   return `/portfolio?${params.toString()}`;
 }
 
+export function lineageDigest(value: string): string {
+  return /^[0-9a-f]{64}$/.test(value) ? 'sha256:' + value : value;
+}
+
 export function reviewJournalPrefillHref({
   kind,
   reference,
@@ -605,7 +617,7 @@ export function reviewJournalPrefillHref({
   instrument,
   asOf,
 }: {
-  kind: 'market' | 'run' | 'fill';
+  kind: 'market' | 'run' | 'job' | 'object' | 'fill';
   reference: string;
   title?: string;
   instrument?: string;

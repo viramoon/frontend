@@ -1,14 +1,12 @@
-import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useSubaccountDetails } from '../../hooks/useSubaccountDetails';
+import { SubaccountDetailErrors } from '../../components/SubaccountDetailErrors';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { readChannelPermit } from '../../api/channelPermit';
 import { privateOptions } from '../../api/adminWeb';
-import {
-  paperStrategyVersions,
-  strategyVersions,
-} from '../../api/generated/sdk.gen';
+import { strategyVersions } from '../../api/generated/sdk.gen';
 import type {
-  EntityAccountDetail,
   EntityAccountView,
   StrategySwitchView,
   SubAccountBindingResponse,
@@ -17,6 +15,7 @@ import {
   createSubaccountIdempotencyKey,
   normalizeSubaccountError,
   readSubaccountEntityDetail,
+  type TimedEntityDetail as EntityAccountDetail,
   readSubaccountOverview,
   submitSubaccountAllocation,
   submitSubaccountBinding,
@@ -25,7 +24,7 @@ import {
   type SubaccountControlError,
 } from '../../api/subaccountsWeb';
 import { CausalLineageBar } from '../../components/CausalLineageBar';
-import { StrategyRefCapsule } from '../../components/EntityPopover';
+import { BoundStrategyRefCapsule } from '../../components/BoundStrategyRefCapsule';
 import { SymbolBadge } from '../../components/SymbolBadge';
 import { DataState } from '../../components/TerminalStates';
 import { OperationError } from '../../domain/operations';
@@ -33,11 +32,16 @@ import {
   ENVIRONMENT_LABELS,
   aggregateEntityCohorts,
   computeRiskMeters,
+  hasKnownFee,
   evaluateParentChildDominance,
+  parseAgeNs,
+  parseRiskInteger,
+  validRiskAmounts,
   executionModeLabel,
   previewAllocationDraft,
   summarizeEntityCapitalTree,
 } from '../../domain/subaccountAttribution';
+import { usePaperBindings } from '../../hooks/usePaperBindings';
 import { useAdminSession } from '../../hooks/useAdminProduct';
 import { Amount, Indicator, Stamp } from './AccountUI';
 import { PortfolioStopBar } from './PortfolioStopBar';
@@ -78,10 +82,10 @@ const SYNTHETIC_BINDABLE_STRATEGIES: readonly BindableStrategyOption[] = [
     title: '波动收敛突破 v3',
   },
   {
-    key: 'paper:orb_intraday@v1.0.0',
+    key: 'paper:orb_intraday@1.0.0',
     kindLabel: 'Paper 分钟',
-    strategyId: 'paper:orb_intraday',
-    version: 'v1.0.0',
+    strategyId: 'orb_intraday',
+    version: '1.0.0',
     digest: 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee',
     title: 'Paper 分钟开盘突破',
   },
@@ -214,8 +218,8 @@ function EntityCard({
         <span>
           资金树核验：
           {tree.capitalPartitionBalanced
-            ? '逐分对齐（子账户分配 + 未分配留存 + 外部未归属 = 实体核验本金）'
-            : `子账户分配合计 ${tree.childrenAllocatedSum} ${entity.currency}`}
+            ? '逐分对齐（子账户分配 + 未分配留存 = 实体核验本金）'
+            : `分配本金不一致，请核对。子账户分配合计 ${tree.childrenAllocatedSum} ${entity.currency}`}
         </span>
         {entity.environment === 'live' && (
           <span>
@@ -280,6 +284,8 @@ function EntityCard({
           <span className="ac-unit">
             对账状态：
             {entity.reconciliation.clean &&
+            tree.capitalPartitionBalanced &&
+            tree.bookBalancesMatch &&
             entity.reconciliation.invariant_holds
               ? '逐分闭合'
               : `待核查 (${entity.reconciliation.reason ?? '存在差异'})`}
@@ -360,7 +366,8 @@ function EntityCard({
                   <td>
                     {sub.strategy_version_ref ? (
                       <>
-                        <StrategyRefCapsule
+                        <BoundStrategyRefCapsule
+                          digest={sub.strategy_digest}
                           strategyRef={sub.strategy_version_ref}
                           replay={replay}
                           accountId={entity.account_id}
@@ -447,11 +454,13 @@ function EntityCard({
 }
 
 function OrderReconciliationTabs({
+  failedDetails,
   entities,
   detailsByEntity,
   replay = false,
 }: {
   entities: readonly EntityAccountView[];
+  failedDetails: Record<string, () => void>;
   detailsByEntity: Readonly<Record<string, EntityAccountDetail | undefined>>;
   replay?: boolean;
 }) {
@@ -502,7 +511,9 @@ function OrderReconciliationTabs({
                   {ent.currency}
                 </span>
               </div>
-              {!detail ? (
+              {Object.hasOwn(failedDetails, ent.account_id) ? (
+                <p>对账明细暂不可用</p>
+              ) : !detail ? (
                 <p className="ac-muted">正在读取该实体账户对账明细…</p>
               ) : (
                 <div className="ac-strip">
@@ -549,7 +560,7 @@ function OrderReconciliationTabs({
                               replay={replay}
                             />{' '}
                             @ {f.fill_price} · 佣金{' '}
-                            {f.fee_status === 'complete' && f.broker_fee != null
+                            {hasKnownFee(f)
                               ? `${f.broker_fee} ${ent.currency}`
                               : '未知（缺佣金回报）'}{' '}
                             · 归属{' '}
@@ -557,7 +568,7 @@ function OrderReconciliationTabs({
                               ? f.allocations
                                   .map(
                                     (a) =>
-                                      `${a.sub_account_id}(${a.filled_shares}股, 费${a.apportioned_fee})`,
+                                      `${a.sub_account_id}(${a.filled_shares}股, 费${hasKnownFee(f) ? a.apportioned_fee : '未知'})`,
                                   )
                                   .join(', ')
                               : f.attribution_source}
@@ -610,35 +621,12 @@ export function SubaccountControlCenter({
   const overview = replay ? syntheticSubaccountOverview : overviewQuery.data;
   const entities = overview?.entities ?? [];
 
-  const [requestedDetailIds, setRequestedDetailIds] = useState<string[]>([]);
-  const detailIds = Array.from(
-    new Set([
-      ...entities.map((e) => e.account_id),
-      ...requestedDetailIds.filter((id) =>
-        entities.some((e) => e.account_id === id),
-      ),
-    ]),
+  const { details, failures } = useSubaccountDetails(
+    'portfolio',
+    replay ? [] : entities.map((e) => e.account_id),
+    overview?.generated_ms,
   );
-
-  const detailQueries = useQueries({
-    queries: replay
-      ? []
-      : detailIds.map((id) => ({
-          queryKey: ['portfolio', 'web', 'subaccounts-detail', id],
-          queryFn: ({ signal }: { signal: AbortSignal }) =>
-            readSubaccountEntityDetail(id, signal),
-          staleTime: 0,
-          gcTime: 0,
-          retry: false,
-        })),
-  });
-
-  const detailsByEntity: Record<string, EntityAccountDetail | undefined> =
-    replay
-      ? syntheticSubaccountDetails
-      : Object.fromEntries(
-          detailIds.map((id, idx) => [id, detailQueries[idx]?.data]),
-        );
+  const detailsByEntity = replay ? syntheticSubaccountDetails : details;
 
   // Admin execution target state (strictly decoupled from ViewingTargetSpec!)
   const [selectedAdminEntity, setSelectedAdminEntity] = useState(
@@ -678,20 +666,7 @@ export function SubaccountControlCenter({
     retry: false,
   });
 
-  const paperStrategiesQuery = useQuery({
-    queryKey: ['portfolio', 'web', 'bindable-paper-strategies'],
-    queryFn: async ({ signal }) => {
-      const { data } = await paperStrategyVersions({
-        ...privateOptions,
-        signal,
-      });
-      return data.items;
-    },
-    enabled: canQueryStrategyCatalogs,
-    staleTime: 30_000,
-    gcTime: 0,
-    retry: false,
-  });
+  const paperStrategiesQuery = usePaperBindings(canQueryStrategyCatalogs);
 
   const bindableStrategies: readonly BindableStrategyOption[] = replay
     ? SYNTHETIC_BINDABLE_STRATEGIES
@@ -707,8 +682,8 @@ export function SubaccountControlCenter({
         ...(paperStrategiesQuery.data ?? []).map((item) => ({
           key: `paper:${item.id}@${item.version}`,
           kindLabel: 'Paper 分钟',
-          strategyId: `paper:${item.id}`,
-          version: `v${item.version}`,
+          strategyId: item.id,
+          version: item.version,
           digest: item.content_sha256,
           title: item.title || item.id,
         })),
@@ -767,8 +742,10 @@ export function SubaccountControlCenter({
   const [bindStrategyDigest, setBindStrategyDigest] = useState(
     () => urlBindDigest || DEFAULT_STRATEGY_DIGEST,
   );
-  const [bindingReceipt, setBindingReceipt] =
-    useState<SubAccountBindingResponse | null>(null);
+  const [bindingResult, setBindingReceipt] = useState<{
+    draft: object;
+    response: SubAccountBindingResponse;
+  } | null>(null);
 
   // Form 3: Execution Mode & Live Grant Confirmation
   const [targetExecMode, setTargetExecMode] = useState<
@@ -931,38 +908,80 @@ export function SubaccountControlCenter({
         adminEntity.verified_capital,
         allocMode,
         [{ subAccountId: allocSubAlias, value: allocValue }],
-        allocMode === 'fixed' ? existingOtherAllocated : '0',
+        existingOtherAllocated,
+        allocQuantum,
       )
     : null;
 
   // Exact parent-child dominance precheck
-  const candidateRiskSpec = {
-    risk_profile_id: riskProfileId.trim() || 'sub-custom-guard',
-    version: Math.max(1, Number.parseInt(riskVersion, 10) || 1),
+  const riskAmounts = {
     max_order_notional: maxOrderNotional.trim(),
     max_symbol_notional: maxSymbolNotional.trim() || null,
     max_symbol_weight: null,
     max_gross_exposure: maxGrossExposure.trim(),
     max_daily_buy_notional: maxDailyBuy.trim(),
-    max_daily_orders: Math.max(1, Number.parseInt(maxDailyOrders, 10) || 1),
     max_daily_loss: maxDailyLoss.trim(),
     max_drawdown_bps: maxDrawdownBps.trim(),
-    max_quote_age_ns:
-      Math.max(1, Number.parseInt(maxQuoteAgeSec, 10) || 3) * 1_000_000_000,
-    max_signal_age_ns:
-      Math.max(1, Number.parseInt(maxSignalAgeSec, 10) || 15) * 1_000_000_000,
-    emergency_disabled: false,
   };
-
+  const version = parseRiskInteger(riskVersion, 1);
+  const orders = parseRiskInteger(maxDailyOrders, 0);
+  const quoteNs = parseAgeNs(maxQuoteAgeSec, 86400);
+  const signalNs = parseAgeNs(maxSignalAgeSec, 96 * 3600);
+  const candidateRiskSpec =
+    riskProfileId.trim() &&
+    version !== null &&
+    orders !== null &&
+    quoteNs !== null &&
+    signalNs !== null &&
+    validRiskAmounts(riskAmounts)
+      ? {
+          ...riskAmounts,
+          risk_profile_id: riskProfileId.trim(),
+          version,
+          max_daily_orders: orders,
+          max_quote_age_ns: quoteNs,
+          max_signal_age_ns: signalNs,
+          emergency_disabled: false,
+        }
+      : null;
+  // Changing the draft and then reverting it still requires a fresh receipt.
+  const signature = JSON.stringify([
+    adminEntityId,
+    adminSubId,
+    bindTarget,
+    candidateRiskSpec,
+    bindStrategyId,
+    bindStrategyVersion,
+    bindStrategyDigest,
+    adminEntity?.verified_capital,
+    adminEntity?.risk_profile?.digest,
+    adminSub?.allocated_capital,
+    adminSub?.binding_revision,
+    adminSub?.risk_profile?.digest,
+  ]);
+  const draft = useMemo(() => ({ signature }), [signature]);
+  const bindingReceipt =
+    bindingResult?.draft === draft ? bindingResult.response : null;
   const clientDominanceIssues =
-    bindTarget === 'sub_account' && adminEntity
-      ? evaluateParentChildDominance(
-          adminEntity.risk_profile,
-          candidateRiskSpec,
-          adminSub?.allocated_capital,
-        )
+    candidateRiskSpec && adminEntity
+      ? bindTarget === 'sub_account'
+        ? evaluateParentChildDominance(
+            adminEntity.risk_profile,
+            candidateRiskSpec,
+            adminSub?.allocated_capital,
+            adminEntity.verified_capital,
+          )
+        : adminEntity.sub_accounts.flatMap((sub) =>
+            sub.risk_profile
+              ? evaluateParentChildDominance(
+                  candidateRiskSpec,
+                  sub.risk_profile,
+                  sub.allocated_capital,
+                  adminEntity.verified_capital,
+                ).map((message) => sub.sub_account_id + '：' + message)
+              : [],
+          )
       : [];
-
   // Precheck values for execution_enabled confirmation card
   const precheckRiskProfile = adminSub
     ? adminSub.risk_profile
@@ -1056,8 +1075,8 @@ export function SubaccountControlCenter({
         <p className="ac-muted">
           1. <strong>父子资金不重复累加</strong>
           ：同环境、同币种总本金仅统计顶层实体账户核验本金（子账户分配额 +
-          未分配留存现金 + <code>external_unassigned</code> 单列隔离 =
-          实体核验本金）。
+          未分配留存现金 =
+          实体核验本金）。外部未归属只参与账面现金和持仓成本核对。
           <br />
           2. <strong>配置、信号与委托三分离</strong>
           ：策略预填与绑定默认落入关闭或仅运行信号，绝不自动开启模拟或实盘下单；Live
@@ -1170,7 +1189,9 @@ export function SubaccountControlCenter({
             ))}
           </div>
 
+          <SubaccountDetailErrors failures={failures} />
           <OrderReconciliationTabs
+            failedDetails={failures}
             entities={entities}
             detailsByEntity={detailsByEntity}
             replay={replay}
@@ -1385,7 +1406,7 @@ export function SubaccountControlCenter({
                   <label>
                     {allocMode === 'fixed'
                       ? `定额本金（${adminEntity.currency}）`
-                      : '比例值（0 < r ≤ 1，如 0.25）'}
+                      : '比例值（0 ≤ r ≤ 1，如 0.25）'}
                     <input
                       aria-label="分配数值"
                       value={allocValue}
@@ -1689,6 +1710,13 @@ export function SubaccountControlCenter({
                   </>
                 )}
 
+                {!candidateRiskSpec && (
+                  <div className="ac-alert" role="alert">
+                    风控输入无效。请填写标识、正整数版本、合法限额及非负整数笔数（最多
+                    100 万）。行情与信号时效须为正数，最多 9 位小数，分别不超过
+                    24 和 96 小时。
+                  </div>
+                )}
                 {clientDominanceIssues.length > 0 && (
                   <div className="ac-alert" role="alert">
                     <strong>检测到父子风控支配约束违规：</strong>
@@ -1726,13 +1754,15 @@ export function SubaccountControlCenter({
                 <div className="ac-row">
                   <button
                     type="button"
-                    disabled={busyAction !== null}
+                    disabled={!candidateRiskSpec || busyAction !== null}
                     onClick={() =>
+                      candidateRiskSpec &&
                       void runGuardedWrite(
                         '风控与策略预检',
                         adminEntity.account_id,
                         'bind-dry',
                         async (key) => {
+                          setBindingReceipt(null);
                           const resp = await submitSubaccountBinding(
                             adminEntity.account_id,
                             {
@@ -1758,7 +1788,7 @@ export function SubaccountControlCenter({
                             },
                             key,
                           );
-                          setBindingReceipt(resp);
+                          setBindingReceipt({ draft, response: resp });
                         },
                       )
                     }
@@ -1769,15 +1799,18 @@ export function SubaccountControlCenter({
                     type="button"
                     className="ac-primary"
                     disabled={
+                      !candidateRiskSpec ||
                       busyAction !== null ||
                       (bindTarget === 'sub_account' && !adminSubId)
                     }
                     onClick={() =>
+                      candidateRiskSpec &&
                       void runGuardedWrite(
                         '确认绑定风控与策略',
                         adminEntity.account_id,
                         'bind',
                         async (key) => {
+                          setBindingReceipt(null);
                           const resp = await submitSubaccountBinding(
                             adminEntity.account_id,
                             {
@@ -1803,12 +1836,7 @@ export function SubaccountControlCenter({
                             },
                             key,
                           );
-                          setBindingReceipt(resp);
-                          if (resp.applied) {
-                            setStatusMessage(
-                              `已应用 ${resp.target} 绑定（首次绑定自动保持信号态，不自动开启实盘或模拟委托）。`,
-                            );
-                          }
+                          setBindingReceipt({ draft, response: resp });
                         },
                       )
                     }
@@ -2419,11 +2447,7 @@ export function SubaccountControlCenter({
           <SubaccountAttributionPanel
             entities={entities}
             detailsByEntity={detailsByEntity}
-            onEnsureEntityDetail={(id) => {
-              if (!requestedDetailIds.includes(id)) {
-                setRequestedDetailIds([...requestedDetailIds, id]);
-              }
-            }}
+            failedDetails={failures}
             executionTargetBadge={`当前执行管理目标：${adminEntityId}${adminSubId ? ` / ${adminSubId}` : ''}`}
           />
 

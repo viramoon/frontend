@@ -31,7 +31,14 @@ export type ChartIndicator = {
   id: string;
   label: string;
   pane: number;
-  lines: readonly { label: string; color: string; histogram?: boolean }[];
+  lines: readonly {
+    label: string;
+    color: string;
+    histogram?: boolean;
+    displacement?: number;
+  }[];
+  /** Undisplaced points indexed by source bar, retained for paging. */
+  rawPoints?: readonly IndicatorPoint[];
   points: readonly IndicatorPoint[];
 };
 

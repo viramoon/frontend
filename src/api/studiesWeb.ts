@@ -33,6 +33,7 @@ import {
   studyFields,
   allFields,
   methods,
+  v4Methods,
   computeModes,
   budgetModes,
   studyBytes,
@@ -139,7 +140,7 @@ function decodeV4(v: MatrixStudy, canonical: string): MatrixStudy {
       Array.isArray(v.model_refs) &&
       v.model_refs.every(validObjectRef) &&
       v.search_space &&
-      choice(methods, v.search_space.method) &&
+      choice(v4Methods, v.search_space.method) &&
       count(v.search_space.trials, 4096, 1) &&
       count(v.search_space.batch_size, v.search_space.trials, 1) &&
       count(v.search_space.seed, 2147483647) &&

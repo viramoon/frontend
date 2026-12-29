@@ -1,3 +1,7 @@
+import {
+  findFactorVersion,
+  normalizeFactorId,
+} from '../../domain/research/adapter';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
@@ -56,7 +60,6 @@ const phaseSeriesLabel = {
   out_of_sample: '样本外期',
 };
 const digits = (value: string | null) => value ?? '不可用';
-const normalizeFactorId = (id: string) => id.replaceAll('.', '/');
 
 export function FactorCatalog({ adapter }: { adapter: ResearchAdapter }) {
   const [search] = useSearchParams();
@@ -107,13 +110,7 @@ function FactorContext({ adapter }: { adapter: ResearchAdapter }) {
     (urlObjectRef.kind === 'factor_definition' ||
       urlObjectRef.kind === 'factor' ||
       urlObjectRef.kind === 'factor_panel')
-      ? catalog.data?.find(
-          (factor) =>
-            (factor.id === urlObjectRef.id ||
-              normalizeFactorId(factor.id) ===
-                normalizeFactorId(urlObjectRef.id)) &&
-            factor.version === urlObjectRef.version,
-        )
+      ? findFactorVersion(catalog.data ?? [], urlObjectRef, (item) => item)
       : undefined;
   const selected = link
     ? catalog.data?.find(

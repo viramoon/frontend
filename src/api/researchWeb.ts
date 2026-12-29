@@ -1,3 +1,4 @@
+import { findFactorVersion } from '../domain/research/adapter';
 import type {
   Compilation,
   CompiledPlan,
@@ -723,14 +724,12 @@ export const webResearch: ResearchAdapter = {
       }
     } while (after !== undefined);
     if (!items.length) return null;
-    const normalizeId = (value: string) => value.replaceAll('.', '/');
-    const matched =
-      items.find(
-        (item) =>
-          (item.object_ref.id === selection.id ||
-            normalizeId(item.object_ref.id) === normalizeId(selection.id)) &&
-          item.object_ref.version === selection.version,
-      ) ?? items[0];
+    const matched = findFactorVersion(
+      items,
+      selection,
+      (item) => item.object_ref,
+    );
+    if (!matched) return null;
     const leaderboard: FactorLeaderboardItem[] = [...items]
       .sort((left, right) => left.rank - right.rank)
       .map((item) => ({
@@ -777,7 +776,7 @@ export const webResearch: ResearchAdapter = {
           regimeNotes: item.applicability_bounds.regime_notes ?? [],
         },
       }));
-    const universes = (matched?.universes ?? []).map((universe) => ({
+    const universes = (matched.universes ?? []).map((universe) => ({
       id: universe.id,
       label: universe.label,
       tradedValueCurrency: universe.traded_value_currency ?? null,
@@ -793,7 +792,7 @@ export const webResearch: ResearchAdapter = {
       })),
     }));
     return {
-      asOf: asOf ?? matched?.dataset_window.as_of ?? '',
+      asOf: asOf ?? matched.dataset_window.as_of ?? '',
       freshness,
       universes,
       leaderboard,

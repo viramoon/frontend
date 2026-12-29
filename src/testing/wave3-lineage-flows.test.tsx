@@ -11,6 +11,7 @@ import {
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { readResearchLineage } from '../api/researchLineageWeb';
 import { createOperationsFixture } from '../api/operationsFixture';
 import { AppRoutes } from '../app/routes/AppRoutes';
 import { MarketSession } from '../app/routes/MarketSession';
@@ -25,6 +26,7 @@ import { buildSymbolDestinationHref } from '../domain/market/symbolNavigation';
 import { alertInvestigationLinks } from '../domain/operations';
 import {
   parseDependencyObjectRef,
+  boundStrategyRef,
   parseStrategyRefString,
   requestedObjectRef,
   reviewJournalPrefillHref,
@@ -99,6 +101,29 @@ afterEach(() => {
 });
 
 describe('Wave 3 · 五类核心实体胶囊与渐进上下文小菜单', () => {
+  it.each([
+    ['TEST.B.XNYS', 'TEST.B', 'TEST.B'],
+    ['TEST.B', 'TEST.B', 'TEST.B'],
+    ['SPXW.INDEX', 'SPX', 'SPXW'],
+    ['6E-20261218.CME', '6E-20261218', '6E-20261218'],
+    ['3ABC.XNAS', '3ABC', '3ABC'],
+    ['BTC-USD', 'BTC', 'BTC'],
+    ['TEST.ZZ', 'TEST.ZZ', 'TEST.ZZ'],
+  ])(
+    'retains the correct root when navigating from %s',
+    (symbol, cash, root) => {
+      expect(buildSymbolDestinationHref('radar', symbol, '')).toBe(
+        `/market/radar?symbol=${cash}`,
+      );
+      expect(buildSymbolDestinationHref('coverage', symbol, '')).toBe(
+        `/market/coverage?symbol=${cash}`,
+      );
+      expect(buildSymbolDestinationHref('heatmap', symbol, '')).toBe(
+        `/options/heatmap?root=${root}`,
+      );
+    },
+  );
+
   it('supports bare ticker and full InstrumentId in SymbolBadge with all 10 destinations, live strategy backtest fix, and keyboard navigation', async () => {
     const user = userEvent.setup();
     vi.stubGlobal(
@@ -545,6 +570,57 @@ describe('Wave 3 · 投研证据链深链自动聚焦、资料卡血缘与复盘
     expect(localStorage.length + sessionStorage.length).toBe(0);
   });
 
+  it.each([
+    ['job', '9223372036854775806', '/backtests?job=9223372036854775806'],
+    ['run', '901', '/backtests?run=901'],
+    [
+      'object',
+      'factor_definition:test.momentum@1.0.0#sha256:' + 'a'.repeat(64),
+      '/factors?ref_kind=factor_definition&ref_id=test.momentum&ref_version=1.0.0&ref_digest=sha256%3A' +
+        'a'.repeat(64),
+    ],
+  ] as const)(
+    'preserves the %s reference when saving locally',
+    async (kind, reference, href) => {
+      const user = userEvent.setup();
+      mountWithRouter(
+        reviewJournalPrefillHref({ kind, reference, title: '合成引用' }),
+        <ReviewJournal />,
+      );
+      expect(localStorage.length).toBe(0);
+      const form = within(screen.getByRole('form', { name: '新增复盘' }));
+      await user.type(form.getByLabelText('复盘内容'), '本地复盘');
+      await user.click(form.getByRole('button', { name: '保存复盘' }));
+      expect(screen.getByRole('link', { name: reference })).toHaveAttribute(
+        'href',
+        href,
+      );
+    },
+  );
+
+  it('sends exactly one SHA-256 prefix and omits genuinely absent digests', async () => {
+    const sent: (string | null)[] = [];
+    vi.stubGlobal('fetch', async (request: Request) => {
+      sent.push(new URL(request.url).searchParams.get('digest'));
+      return Response.json({}, { status: 409 });
+    });
+    for (const digest of ['a'.repeat(64), 'sha256:' + 'a'.repeat(64), '']) {
+      await expect(
+        readResearchLineage({
+          kind: 'study_plan',
+          id: 'example',
+          version: 'v1',
+          digest,
+        }),
+      ).rejects.toThrow();
+    }
+    expect(sent).toEqual([
+      'sha256:' + 'a'.repeat(64),
+      'sha256:' + 'a'.repeat(64),
+      null,
+    ]);
+  });
+
   it('prefills ReviewJournal from URL query params without writing Web Storage until save and renders SymbolBadge on market refs', async () => {
     const user = userEvent.setup();
     mountWithRouter(
@@ -678,6 +754,32 @@ describe('Wave 3 · 子账户策略绑定下拉、权限门控、四步安全确
     );
     expect(screen.getByText('① 预检摘要')).toBeVisible();
     expect(screen.getByText('④ 504 超时恢复')).toBeVisible();
+  });
+
+  it('uses exact catalog identity for Paper binding and reverses only the ledger separator', async () => {
+    const user = userEvent.setup();
+    mountSubaccounts('/portfolio?portfolio=subaccounts&tab=bind', [
+      'portfolio',
+      'strategy_research',
+    ]);
+    const form = within(
+      await screen.findByRole('region', { name: '策略与版本化风控绑定表单' }),
+    );
+    const select = await form.findByLabelText('从已登记策略选择');
+    await within(select).findByRole('option', { name: /Paper 分钟突破/ });
+    await user.selectOptions(select, 'paper:paper.orb_live@1.2.0');
+    expect(form.getByLabelText('策略标识')).toHaveValue('paper.orb_live');
+    expect(form.getByLabelText('策略版本')).toHaveValue('1.2.0');
+    expect(form.getByLabelText('策略内容摘要')).toHaveValue('34'.repeat(32));
+    expect(
+      strategyRefVerificationHref(boundStrategyRef('test.daily@v1.0.0')),
+    ).toBe('/strategies/test.daily?version=1.0.0');
+    const paper = strategyRefVerificationHref(
+      boundStrategyRef('test.minute@vv1.0.0'),
+      { forcePaper: true },
+    );
+    expect(paper).toContain('paper_version=v1.0.0');
+    expect(paper).toContain('ref_version=v1.0.0');
   });
 
   it('auto-populates version and 64-char SHA-256 digest from registered strategy selector when strategy_research is also granted, without auto-enabling execution', async () => {
