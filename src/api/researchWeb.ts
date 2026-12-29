@@ -4,16 +4,15 @@ import {
   pinnedObject,
   type ObjectRefView,
 } from '../domain/research/lineage';
-import { findFactorVersion } from '../domain/research/adapter';
+import { factorSeries } from '../domain/research/factorSeries';
+import { readFactorScreener, readFactorUniverse } from './factorScreenerWeb';
 import type {
   Compilation,
   CompiledPlan,
   Diagnostic,
   Factor,
   FactorEvaluationRound,
-  FactorLeaderboardItem,
   FactorReport,
-  FactorScreenerSnapshot,
   ResearchAdapter,
   Revision,
   RunDetail,
@@ -39,10 +38,10 @@ import {
   type WebJob,
 } from './backtestsWeb';
 import {
+  factorCorrelations,
   factorEvaluation,
   factorEvaluations,
   factorList,
-  factorScreener,
   register,
   strategyVersion,
   strategyVersions,
@@ -53,7 +52,6 @@ import type {
   BundleRequestView,
   FactorEvaluationItem,
   FactorReadItem,
-  FactorScreenerItem,
   RegisteredStrategy,
   StrategyBundlePreview,
 } from './generated/types.gen';
@@ -426,7 +424,7 @@ function evaluationRef(report: FactorEvaluationItem) {
 }
 
 function evaluationView(report: FactorEvaluationItem): FactorReport {
-  return {
+  const result: FactorReport = {
     evaluationId: report.evaluation_id,
     objectRef: evaluationRef(report),
     dataVersion: report.data_version,
@@ -441,6 +439,9 @@ function evaluationView(report: FactorEvaluationItem): FactorReport {
     windows: report.windows.map(
       ({
         window,
+        rolling_ic_series,
+        quantile_equity_series,
+        series_truncated,
         scored_coverage,
         factor_coverage,
         gross_information,
@@ -453,6 +454,9 @@ function evaluationView(report: FactorEvaluationItem): FactorReport {
         start: window.start,
         end: window.end,
         phase: window.phase,
+        rollingIcSeries: rolling_ic_series,
+        quantileEquitySeries: quantile_equity_series,
+        seriesTruncated: series_truncated ?? undefined,
         coverage: scored_coverage ?? null,
         factorCoverage: factor_coverage ?? null,
         grossInformation: gross_information
@@ -486,7 +490,7 @@ function evaluationView(report: FactorEvaluationItem): FactorReport {
               )
             : undefined,
         decay: Object.entries(ic).map(([sessions, point]) => ({
-          sessions: Number(sessions),
+          sessions: horizon(sessions),
           observations: point.count,
           rankIc: point.mean ?? null,
           icir: point.ratio ?? null,
@@ -503,6 +507,15 @@ function evaluationView(report: FactorEvaluationItem): FactorReport {
       }),
     ),
   };
+  if (result.windows.some((window) => factorSeries(window) === null))
+    throw new Error('Invalid evaluation series');
+  return result;
+}
+
+function horizon(value: string) {
+  if (!/^[1-9][0-9]{0,9}$/.test(value) || BigInt(value) > 4294967295n)
+    throw new Error('Invalid IC horizon');
+  return Number(value);
 }
 
 function requestView(request: BundleRequestView, bars?: string): RunRequest {
@@ -735,116 +748,31 @@ export const webResearch: ResearchAdapter = {
       nextCursor: data.next_cursor ?? null,
     };
   },
-  async factorScreener(
-    selection,
-    signal,
-  ): Promise<FactorScreenerSnapshot | null> {
-    const requestSignal = AbortSignal.any([
-      signal,
-      AbortSignal.timeout(10_000),
-    ]);
-    const items: FactorScreenerItem[] = [];
-    const cursors = new Set<string>();
-    let after: string | undefined;
-    let asOf: string | undefined;
-    let freshness: FactorScreenerSnapshot['freshness'] = 'unknown';
-    do {
-      try {
-        const { data } = await factorScreener({
-          ...privateOptions,
-          signal: requestSignal,
-          query: { after, limit: 100 },
-        });
-        if (asOf === undefined && data.as_of) asOf = data.as_of;
-        freshness = data.freshness;
-        items.push(...data.items);
-        after = data.next_cursor ?? undefined;
-        if (after !== undefined) {
-          if (cursors.has(after)) throw new Error('Repeated screener cursor');
-          cursors.add(after);
-        }
-      } catch (error) {
-        if (error instanceof WebRequestError && error.status === 404) {
-          return null;
-        }
-        throw error;
-      }
-    } while (after !== undefined);
-    if (!items.length) return null;
-    const matched = findFactorVersion(
-      items,
-      selection,
-      (item) => item.object_ref,
-    );
-    if (!matched) return null;
-    const leaderboard: FactorLeaderboardItem[] = [...items]
-      .sort((left, right) => left.rank - right.rank)
-      .map((item) => ({
-        rank: item.rank,
-        title: item.title,
-        objectRef: {
-          kind: item.object_ref.kind,
-          id: item.object_ref.id,
-          version: item.object_ref.version,
-          digest: item.object_ref.digest,
-        },
-        reviewState: item.review_state,
-        tradable: item.tradable,
-        studyDigest: item.study_digest,
-        rankIc: item.rank_ic,
-        icir: item.icir,
-        netReturn: item.net_return,
-        grossReturn: item.gross_return ?? null,
-        turnover: item.turnover,
-        maxPairwiseCorr: item.max_pairwise_corr ?? null,
-        coverageRatio: item.coverage_ratio ?? null,
-        datasetWindow: {
-          asOf: item.dataset_window.as_of,
-          barFrequency: item.dataset_window.bar_frequency,
-          start: item.dataset_window.start,
-          end: item.dataset_window.end,
-          datasetRef: item.dataset_window.dataset_ref
-            ? {
-                kind: item.dataset_window.dataset_ref.kind,
-                id: item.dataset_window.dataset_ref.id,
-                version: item.dataset_window.dataset_ref.version,
-                digest: item.dataset_window.dataset_ref.digest,
-              }
-            : null,
-        },
-        applicabilityBounds: {
-          assetScope: item.applicability_bounds.asset_scope,
-          horizonBars: item.applicability_bounds.horizon_bars,
-          universeId: item.applicability_bounds.universe_id,
-          minLiquidityNotional:
-            item.applicability_bounds.min_liquidity_notional ?? null,
-          maxCapacityNotional:
-            item.applicability_bounds.max_capacity_notional ?? null,
-          regimeNotes: item.applicability_bounds.regime_notes ?? [],
-        },
-      }));
-    const universes = (matched.universes ?? []).map((universe) => ({
-      id: universe.id,
-      label: universe.label,
-      tradedValueCurrency: universe.traded_value_currency ?? null,
-      rows: universe.rows.map((row) => ({
-        rank: row.rank,
-        instrument: row.instrument,
-        value: row.value ?? null,
-        percentile: row.percentile ?? null,
-        return5dPercent: row.return_5d_percent ?? null,
-        return20dPercent: row.return_20d_percent ?? null,
-        tradedValue: row.traded_value ?? null,
-        freshness: row.freshness,
-      })),
-    }));
+  async factorCorrelations(uri, { rowStart, columnStart, limit }, signal) {
+    const lifetime = AbortSignal.any([signal, AbortSignal.timeout(10000)]);
+    const { data } = await factorCorrelations({
+      ...privateOptions,
+      signal: lifetime,
+      query: {
+        corr_matrix_ref: uri,
+        row_start: rowStart,
+        column_start: columnStart,
+        limit,
+      },
+    });
+    lifetime.throwIfAborted();
     return {
-      asOf: asOf ?? matched.dataset_window.as_of ?? '',
-      freshness,
-      universes,
-      leaderboard,
+      reference: data.corr_matrix_ref,
+      factorCount: data.factor_count,
+      rowStart: data.row_start,
+      columnStart: data.column_start,
+      rows: data.rows,
+      columns: data.columns,
+      cells: data.cells,
     };
   },
+  factorScreener: readFactorScreener,
+  factorUniverse: readFactorUniverse,
   async listRuns() {
     return (await listRunPage()).runs;
   },

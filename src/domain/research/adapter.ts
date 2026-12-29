@@ -260,7 +260,14 @@ export type FactorLeaderboardItem = {
   };
 };
 
+export type FactorPublication = {
+  objectRef: ObjectRefView;
+  studyDigest: string;
+  asOf: string;
+};
+
 export type FactorScreenerSnapshot = {
+  publication?: FactorPublication;
   asOf: string;
   freshness: FactorFreshness;
   universes: readonly FactorUniverseRanks[];
@@ -466,6 +473,11 @@ export interface ResearchAdapter {
     items: readonly FactorEvaluationRound[];
     nextCursor: string | null;
   }>;
+  factorUniverse?(
+    publication: FactorPublication,
+    universe: FactorUniverseRanks,
+    signal: AbortSignal,
+  ): Promise<FactorUniverseRanks | null>;
   factorScreener?(
     selection: Version,
     signal: AbortSignal,

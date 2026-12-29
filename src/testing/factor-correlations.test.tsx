@@ -191,3 +191,38 @@ it('does not infer missing cells or accept conflicting axes, repeated cells or r
       correlationGrid(reference, first, { ...valid, ...invalid }),
     ).toBeNull();
 });
+
+it('sends the immutable URI once through the same-origin generated correlation client', async () => {
+  const { webResearch } = await import('../api/researchWeb');
+  const calls: URL[] = [];
+  vi.stubGlobal('fetch', async (request: Request) => {
+    expect(request.method).toBe('GET');
+    expect(request.cache).toBe('no-store');
+    const url = new URL(request.url);
+    calls.push(url);
+    const { reference, factorCount, rowStart, columnStart, ...slice } = page();
+    return Response.json({
+      ...slice,
+      corr_matrix_ref: reference,
+      factor_count: factorCount,
+      row_start: rowStart,
+      column_start: columnStart,
+    });
+  });
+  try {
+    mount(webResearch.factorCorrelations!);
+    expect(calls).toHaveLength(0);
+    fireEvent.click(screen.getByText('读取相关系数'));
+    expect(await screen.findByText(observed)).toBeVisible();
+    expect(calls).toHaveLength(1);
+    expect(calls[0].pathname).toBe('/api/v1/factors/correlations');
+    expect(Object.fromEntries(calls[0].searchParams)).toEqual({
+      corr_matrix_ref: expected,
+      row_start: '0',
+      column_start: '0',
+      limit: '32',
+    });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

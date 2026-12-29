@@ -143,6 +143,7 @@ function mount({
   catalogFailure = 0,
   feedback = undefined as ((url: URL) => Response) | undefined,
   studies = undefined as ((url: URL) => Response) | undefined,
+  curve = undefined as ((url: URL) => Response) | undefined,
 } = {}) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
@@ -169,6 +170,7 @@ function mount({
     if (req.method === 'GET') {
       if (url.pathname === root + '/feedback' && feedback) return feedback(url);
       if (url.pathname === root + '/studies' && studies) return studies(url);
+      if (url.pathname === root + '/study-curve' && curve) return curve(url);
       if (url.pathname === root + '/execution' && execution)
         return execution(url.pathname);
       if (catalogFailure)
@@ -2010,6 +2012,7 @@ function projectedHistory() {
       documents,
     }),
   });
+  const details = new Map<string, object>();
   let parent: string | null = null;
   for (const r of study.rounds) {
     const trials = Array.from({ length: 11 }, (_, i) => {
@@ -2074,19 +2077,46 @@ function projectedHistory() {
       })),
     });
     Object.assign(r, { projection_digest: sha(r) });
+    for (const [trial, entry] of trials.entries()) {
+      const detail = {
+        schema: 'strategy-curve.v1',
+        study: id,
+        number: r.number,
+        digest,
+        trial,
+        original_points: dates.length,
+        validation_start,
+        curve_digest: entry.curve_digest,
+        label: entry.label,
+        curve: dates.map((date, j) => ({
+          date,
+          total_return: j ? entry.result.metrics.total_return : '0',
+          drawdown: '0',
+        })),
+      };
+      details.set(digest + '@' + trial, {
+        ...detail,
+        projection_digest: sha(detail),
+      });
+    }
     parent = digest;
   }
-  return ledger;
+  return { ledger, details };
 }
 
 it('selects the highest round number on one ascending projected page and follows independent archived trials', async () => {
   vi.stubGlobal('crypto', webcrypto);
-  const ledger = projectedHistory();
+  const { ledger, details } = projectedHistory();
   const studies = vi.fn(() => Response.json(ledger));
+  const curve = vi.fn((url: URL) => {
+    const q = url.searchParams;
+    return Response.json(details.get(q.get('digest') + '@' + q.get('trial')));
+  });
   const { writes } = mount({
     path: studyPath,
     data: { ...catalog(), scope: studyScope },
     studies,
+    curve,
   });
   expect(await screen.findByText('synth-2-1 · v3')).toBeVisible();
   expect(screen.getByText(/原始 1488 点，当前展示 779 点/)).toBeVisible();
@@ -2110,5 +2140,24 @@ it('selects the highest round number on one ascending projected page and follows
   expect(screen.queryByText('synth-2-1 · v3')).toBeNull();
   expect(screen.queryByText('买入持有基准')).toBeNull();
   expect(studies).toHaveBeenCalledTimes(1);
+  expect(curve).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText('读取曲线明细'));
+  expect(
+    await screen.findByText(/原始 1488 点，当前展示 1488 点/),
+  ).toBeVisible();
+  expect(curve).toHaveBeenCalledTimes(1);
+  expect(Object.fromEntries(curve.mock.calls[0][0].searchParams)).toEqual({
+    study: 'trend-study',
+    number: '1',
+    digest: ledger.studies[0].rounds[0].digest,
+    trial: '9',
+  });
+  expect(screen.queryByText('买入持有基准')).toBeNull();
+  fireEvent.click(screen.getByRole('link', { name: /跟进第 2 轮/ }));
+  expect(
+    await screen.findByText(/原始 1488 点，当前展示 779 点/),
+  ).toBeVisible();
+  expect(screen.queryByText(/原始 1488 点，当前展示 1488 点/)).toBeNull();
+  expect(curve).toHaveBeenCalledTimes(1);
   expect(writes).toEqual([]);
 });

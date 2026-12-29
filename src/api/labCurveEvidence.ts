@@ -1,5 +1,10 @@
 import { canonicalJson } from '../domain/research/studies';
-import type { LabPoint } from '../domain/research/strategyLab';
+import { privateOptions } from './adminWeb';
+import { strategyLabStudyCurve } from './generated/sdk.gen';
+import type {
+  LabStudyCurve,
+  StrategyLabStudyCurveData,
+} from './generated/types.gen';
 import {
   labDigest,
   originalPoints,
@@ -65,26 +70,24 @@ export type CurveSelection = {
   round: CurveRound;
   index: number;
 };
-export type CurveRequest = {
-  study: string;
-  number: number;
-  digest: string;
-  trial: number;
-};
-export type CurveEvidence = CurveRequest & {
-  schema: string;
-  label: string;
-  original_points: number;
-  curve_digest: string;
-  validation_start: string;
-  validation_start_at?: string;
-  projection_digest?: string;
-  curve: readonly LabPoint[];
-};
+export type CurveRequest = StrategyLabStudyCurveData['query'];
+export type CurveEvidence = LabStudyCurve;
 export type CurveReader = (
   request: CurveRequest,
   signal: AbortSignal,
 ) => Promise<CurveEvidence>;
+
+export const readStudyCurve: CurveReader = async (query, signal) => {
+  const lifetime = AbortSignal.any([signal, AbortSignal.timeout(20000)]);
+  const { data } = await strategyLabStudyCurve({
+    ...privateOptions,
+    query,
+    signal: lifetime,
+    redirect: 'error',
+  });
+  lifetime.throwIfAborted();
+  return data;
+};
 
 export function curveRequest({
   study,

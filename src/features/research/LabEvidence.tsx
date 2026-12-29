@@ -1,7 +1,10 @@
 import { Link } from 'react-router-dom';
 import { objectRefHref } from '../../domain/research/lineage';
 import { StudyCurve } from './LabCurves';
-import type { CurveSelection } from '../../api/labCurveEvidence';
+import {
+  readStudyCurve,
+  type CurveSelection,
+} from '../../api/labCurveEvidence';
 import { LabDiagnostics } from './LabDiagnostics';
 import { useViewportTiers } from '../../hooks/useViewportTiers';
 import { useState } from 'react';
@@ -284,7 +287,11 @@ export function ValidationPath({
   return (
     <section className="lab-panel">
       {t.result.validation_start ? (
-        <StudyCurve selection={selection} onAccessChange={onAccessChange} />
+        <StudyCurve
+          read={readStudyCurve}
+          selection={selection}
+          onAccessChange={onAccessChange}
+        />
       ) : (
         <>
           <div className="lab-heading">

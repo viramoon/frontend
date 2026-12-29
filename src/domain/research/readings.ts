@@ -86,6 +86,15 @@ export function histogramCount(
   return observations || null;
 }
 
+export function histogramBin(bins: readonly HistogramBin[], score: string) {
+  return bins.findIndex(
+    ({ lower, upper }, j) =>
+      compareDecimals(score, lower) !== -1 &&
+      (compareDecimals(score, upper) === -1 ||
+        (j === bins.length - 1 && compareDecimals(score, upper) === 0)),
+  );
+}
+
 export function validLossCurve(
   points: readonly EpochLoss[],
   source: 'model' | 'trial' = 'model',

@@ -1,5 +1,10 @@
 import { compareDecimals } from '../decimal';
-import { histogramCount, trialDecimal, validLossCurve } from './readings';
+import {
+  histogramBin,
+  histogramCount,
+  trialDecimal,
+  validLossCurve,
+} from './readings';
 import type { MatrixStudy, StudyProgress, TrialEvidence } from './studies';
 
 export type TrialProgress = Pick<
@@ -158,12 +163,7 @@ export function validTrialEvidence(
       )
         return false;
     }
-    const bin = bins.findIndex(
-      ({ lower, upper }, j) =>
-        compareDecimals(score, lower) !== -1 &&
-        (compareDecimals(score, upper) === -1 ||
-          (j === bins.length - 1 && compareDecimals(score, upper) === 0)),
-    );
+    const bin = histogramBin(bins, score);
     if (bin < 0 || remaining[bin] === 0) return false;
     if (
       !i &&
