@@ -18,6 +18,7 @@ import {
   specMethod,
   specTrials,
   phaseNames,
+  planHref,
   studyStates,
   utc,
   type StudyItem,
@@ -87,9 +88,12 @@ function describe(row: StudyItem, now: number) {
   const drive = row.kind === 'drive';
   const p = row.progress;
   const status = p?.status;
-  const title = drive
+  const identity = drive
     ? row.plan.spec.task_id
     : row.plan.spec.research_id + ' · v' + row.plan.spec.version;
+  const title = row.context?.title
+    ? row.context.title + ' · ' + identity
+    : identity;
   const phase = drive
     ? driveLabel(row.progress)
     : row.state !== 'active'
@@ -206,7 +210,7 @@ export function StudyPlans({ library, factors }: Props) {
     );
   return (
     <PrivateStudies
-      key={JSON.stringify(urlRef)}
+      key={JSON.stringify([urlRef, search.getAll('plan_digest')])}
       urlRef={urlRef}
       library={library}
       factors={factors}
@@ -407,19 +411,27 @@ function PrivateStudies({
   const card = sources.data?.cards?.find(
     (c) => requested && sameCard(c, requested.card),
   );
-  const linkedPlan = !dismissed && urlRef !== undefined;
+  const digests = searchParams.getAll('plan_digest');
+  const linkedPlan = !dismissed && (urlRef !== undefined || digests.length > 0);
   const linked = directed || linkedPlan;
   const candidates =
-    !directed && !selected && linkedPlan && urlRef?.kind === 'study_plan'
-      ? items.filter(({ row }) =>
-          row.objectRef
+    !directed && !selected && linkedPlan
+      ? items.filter(({ row }) => {
+          if (
+            digests.length &&
+            (digests.length !== 1 || digests[0] !== row.plan.digest)
+          )
+            return false;
+          if (urlRef === undefined) return true;
+          if (urlRef?.kind !== 'study_plan') return false;
+          return row.objectRef
             ? matchesReference(urlRef, row.objectRef)
             : row.kind === 'history' &&
-              row.plan.spec.research_id === urlRef.id &&
-              String(row.plan.spec.version) ===
-                urlRef.version.replace(/^v/i, '') &&
-              matchesObjectDigest(urlRef.digest, row.plan.digest),
-        )
+                row.plan.spec.research_id === urlRef.id &&
+                String(row.plan.spec.version) ===
+                  urlRef.version.replace(/^v/i, '') &&
+                matchesObjectDigest(urlRef.digest, row.plan.digest);
+        })
       : [];
   const urlMatchedItem = candidates.length === 1 ? candidates[0] : undefined;
   const active = directed
@@ -568,6 +580,33 @@ function PrivateStudies({
                     </a>
                   </div>
                 </div>
+                {row.context?.hypothesis && <p>{row.context.hypothesis}</p>}
+                {(row.context?.study || row.context?.parent) && (
+                  <nav className="study-buttons" aria-label="研究关联">
+                    {row.context.study && (
+                      <Link
+                        to={
+                          '/strategies?' +
+                          new URLSearchParams({
+                            library: 'lab',
+                            view: 'research',
+                            study: row.context.study.id,
+                            number: String(row.context.study.round),
+                            plan_digest: row.plan.digest,
+                          })
+                        }
+                      >
+                        核对课题 {row.context.study.id} 第{' '}
+                        {row.context.study.round} 轮 ↗
+                      </Link>
+                    )}
+                    {row.context.parent && (
+                      <Link to={planHref(row.context.parent)}>
+                        回看上一份计划 ↗
+                      </Link>
+                    )}
+                  </nav>
+                )}
                 {(active.expired || active.stale) && (
                   <p className="study-callout" data-warn>
                     {active.expired && '声明已过期，仅供历史核对。'}

@@ -59,6 +59,7 @@ import {
   type V4LifecycleStage,
   type AnyStudySpec,
   type StudyIndexEntry,
+  type StudyContext,
   type StudySpec,
   type StudyPlan,
   type StudyLibrary,
@@ -581,6 +582,66 @@ function currentProgress(
   return p;
 }
 
+function publishedLabel(label: unknown, limit: number) {
+  if (label == null) return undefined;
+  check(
+    typeof label === 'string' &&
+      label.length > 0 &&
+      label.trim() === label &&
+      Array.from(label).length <= limit,
+  );
+  check(
+    !/(?:^|[^a-z])d?u[0-9]+|[/\\]|\.\.|\.pkl|\.pickle|\.joblib|\b(?:eval|exec)\s*\(|__import__|torch\.load|\p{C}/iu.test(
+      label,
+    ),
+  );
+  check(
+    !/javascript:|<\s*!?[a-z][^>]*>|\b(?:bearer\s+|password\s*[:=]|token\s*[:=]|api[_-]?key\s*[:=])/i.test(
+      label,
+    ),
+  );
+  return label;
+}
+
+// These fields describe the published envelope only. They are never merged
+// into the plan, whose original canonical bytes have their own digest.
+function studyContext(input: {
+  plan: { digest: string };
+  title?: string | null;
+  hypothesis_summary?: string | null;
+  study_id?: string | null;
+  round_number?: number | null;
+  parent_plan_digest?: string | null;
+}): StudyContext | undefined {
+  const title = publishedLabel(input.title, 160);
+  const hypothesis = publishedLabel(input.hypothesis_summary, 512);
+  const id = publishedLabel(input.study_id, 64);
+  const round = input.round_number;
+  const parent = input.parent_plan_digest ?? undefined;
+  if (
+    id === undefined &&
+    round == null &&
+    title === undefined &&
+    hypothesis === undefined &&
+    parent === undefined
+  )
+    return;
+  check(
+    parent === undefined || (digest(parent) && parent !== input.plan.digest),
+  );
+  check(
+    id === undefined
+      ? round == null
+      : /^[a-z0-9][a-z0-9_-]{0,63}$/.test(id) && count(round, 999999, 1),
+  );
+  return {
+    title,
+    hypothesis,
+    parent,
+    study: id && round != null ? { id, round } : undefined,
+  };
+}
+
 async function entry(input: StudyEntry): Promise<StudyIndexEntry> {
   check(
     input &&
@@ -597,6 +658,7 @@ async function entry(input: StudyEntry): Promise<StudyIndexEntry> {
   );
   const bytes = new TextEncoder().encode(raw.canonical);
   check(bytes.length <= matrixBytes && (await sha256(bytes)) === raw.digest);
+  const context = studyContext(input);
   const expected =
     raw.request_id == null
       ? raw.research_id
@@ -636,6 +698,7 @@ async function entry(input: StudyEntry): Promise<StudyIndexEntry> {
     return {
       kind: 'history',
       objectRef,
+      context,
       ...(rawStage && rawStage in v4LifecycleStages
         ? { lifecycleStage: rawStage as V4LifecycleStage }
         : {}),
@@ -653,12 +716,13 @@ async function entry(input: StudyEntry): Promise<StudyIndexEntry> {
   check(bytes.length <= studyBytes);
   rejectMatrixFields(input);
   if (spec?.schema === 'colab-task.v1')
-    return { ...driveTask(input, spec), objectRef };
+    return { ...driveTask(input, spec), objectRef, context };
   const preview = historicalPlan(raw, spec);
   const audit = journal(input, spec.priority);
   return {
     kind: 'history',
     objectRef,
+    context,
     plan: preview,
     ...audit,
     progress: currentProgress(input, preview.spec, audit.state, preview.digest),

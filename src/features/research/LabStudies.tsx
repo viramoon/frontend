@@ -1,9 +1,14 @@
+import { planHref } from '../../domain/research/studies';
 import {
   matchesReference,
   requestedObjectRef,
   setObjectRef,
 } from '../../domain/research/lineage';
-import { labWindow, type CurveTrial } from '../../domain/research/labCurves';
+import {
+  labWindow,
+  type CurveTrial,
+  type CurveRound,
+} from '../../domain/research/labCurves';
 import { useViewportTiers } from '../../hooks/useViewportTiers';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
@@ -711,10 +716,16 @@ export function StudyReader({
       ? rounds.find((r) => String(r.number) === p.get('number'))
       : rounds[0];
   const sample = r && labWindow(r.data, r.verdict === 'aborted');
+  const links: CurveRound | undefined = r;
+  const plan = p.get('plan_digest');
   const pos = Number(p.get('trial') ?? '1') - 1;
   const valid =
     (!p.has('number') || (p.has('study') && !p.has('round'))) &&
-    ['study', 'round', 'trial', 'number'].every(
+    (plan === null ||
+      (p.has('study') &&
+        (p.has('number') || p.has('round')) &&
+        !!links?.plan_digests?.includes(plan))) &&
+    ['study', 'round', 'trial', 'number', 'plan_digest'].every(
       (k) => p.getAll(k).length <= 1,
     ) &&
     (!p.has('trial') ||
@@ -824,6 +835,37 @@ export function StudyReader({
                   </details>
                 )}
               </nav>
+              {(!!links?.plan_digests?.length ||
+                !!links?.transfer_requests?.length) && (
+                <nav className="ledger-nav" aria-label="计划与补采请求">
+                  {links.plan_digests?.map((digest, index) => (
+                    <Link
+                      key={'plan-' + digest}
+                      to={planHref(digest)}
+                      title={digest}
+                      aria-current={plan === digest ? 'location' : undefined}
+                    >
+                      研究计划 {index + 1} · {digest.slice(0, 12)} ↗
+                    </Link>
+                  ))}
+                  {links.transfer_requests?.map((request, index) => (
+                    <Link
+                      key={'transfer-' + request}
+                      to={
+                        '/strategies?' +
+                        new URLSearchParams({
+                          library: 'lab',
+                          view: 'feedback',
+                          transfer: request,
+                        })
+                      }
+                      title={request}
+                    >
+                      行情补采 {index + 1} · {request.slice(0, 12)} ↗
+                    </Link>
+                  ))}
+                </nav>
+              )}
               <div className="lab-panel">
                 <div className="lab-heading">
                   <h3>第 {r.number} 轮 · 预注册与检验</h3>

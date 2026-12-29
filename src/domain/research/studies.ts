@@ -419,7 +419,22 @@ export const v4LifecycleStages = {
 } as const;
 export type V4LifecycleStage = keyof typeof v4LifecycleStages;
 
+export type StudyContext = {
+  title?: string;
+  hypothesis?: string;
+  parent?: string;
+  study?: { id: string; round: number };
+};
+
+export function planHref(digest: string) {
+  return (
+    '/strategies?' +
+    new URLSearchParams({ library: 'studies', plan_digest: digest })
+  );
+}
+
 export type StudyRow = {
+  context?: StudyContext;
   objectRef?: ObjectRefView;
   kind: 'history';
   lifecycleStage?: V4LifecycleStage;

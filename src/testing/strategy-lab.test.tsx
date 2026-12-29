@@ -1919,3 +1919,55 @@ it('does not substitute a different source coverage ticket for missing or repeat
   expect(screen.queryByText('已登记待补交易日')).toBeNull();
   expect(screen.getByText('观察期偏短')).toBeVisible();
 });
+
+it.each([true, false])(
+  'requires the full linked plan digest on the chosen study round (matching %s)',
+  async (matching) => {
+    vi.stubGlobal('crypto', webcrypto);
+    const ledger = published();
+    const round = ledger.studies[0].rounds[0];
+    ledger.studies[0].rounds = [round];
+    const plan = '2'.repeat(64);
+    const transfer = 'd'.repeat(64);
+    Object.assign(round, {
+      plan_digests: [plan],
+      transfer_requests: [transfer],
+    });
+    const record = { ...round };
+    Reflect.deleteProperty(record, 'digest');
+    round.digest = createHash('sha256')
+      .update(canonicalJson(JSON.parse(JSON.stringify(record))) + '\n')
+      .digest('hex');
+    const { writes } = mount({
+      path:
+        studyPath +
+        '&study=trend-study&number=1&plan_digest=' +
+        (matching ? plan : '3'.repeat(64)),
+      data: { ...catalog(), scope: studyScope },
+      studies: () => Response.json(ledger),
+      feedback: () => Response.json(reviewReport()),
+    });
+    if (matching) {
+      const links = within(
+        await screen.findByRole('navigation', { name: '计划与补采请求' }),
+      );
+      const link = links.getByRole('link', { name: /研究计划 1/ });
+      expect(link).toHaveAttribute(
+        'href',
+        '/strategies?library=studies&plan_digest=' + plan,
+      );
+      expect(link).toHaveAttribute('aria-current', 'location');
+      const ticket = links.getByRole('link', { name: /行情补采 1/ });
+      expect(ticket).toHaveAttribute(
+        'href',
+        reviewsPath + '&transfer=' + transfer,
+      );
+      fireEvent.click(ticket);
+      expect(await screen.findByText('已登记待补交易日')).toBeVisible();
+    } else {
+      expect(await screen.findByText(/试验无法核对/)).toBeVisible();
+      expect(screen.queryByText('高成本不稳定')).toBeNull();
+    }
+    expect(writes).toHaveLength(0);
+  },
+);

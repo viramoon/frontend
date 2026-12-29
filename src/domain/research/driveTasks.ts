@@ -1,3 +1,4 @@
+import type { StudyContext } from './studies';
 import type { SourceReading } from './sourceCoverage';
 import type { ObjectRefView } from './lineage';
 // Display-only projection. Neither the manifest nor its payload reaches the browser.
@@ -61,6 +62,7 @@ export const driveReasons = {
 };
 
 export type DriveTask = {
+  context?: StudyContext;
   objectRef?: ObjectRefView;
   kind: 'drive';
   plan: { spec: DriveSpec; digest: string };

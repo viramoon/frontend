@@ -1458,3 +1458,66 @@ it.each([
   vi.stubGlobal('fetch', async () => Response.json({ items: [item] }));
   await expect(studiesWeb.list(new AbortController().signal)).rejects.toThrow();
 });
+
+it('opens only the linked plan digest and preserves the Chinese envelope, parent and reciprocal study link', async () => {
+  const parent = pinnedPlan('previous');
+  const current = {
+    ...pinnedPlan('current'),
+    title: '市场切换期的稳健性',
+    hypothesis_summary: '调整后能否保持原有排序？',
+    study_id: 'trend-study',
+    round_number: 3,
+    parent_plan_digest: parent.plan.digest,
+  };
+  mount(
+    (req) =>
+      new URL(req.url).pathname === path
+        ? Response.json({ items: [parent, current] })
+        : denied(404),
+    true,
+    route + '&plan_digest=' + current.plan.digest,
+  );
+  const detail = within(
+    await screen.findByRole('article', { name: '计划详情' }),
+  );
+  expect(
+    detail.getByRole('heading', { name: /市场切换期的稳健性/ }),
+  ).toBeVisible();
+  expect(detail.getByText(current.hypothesis_summary)).toBeVisible();
+  expect(
+    detail.getByRole('link', { name: /核对课题 trend-study 第 3 轮/ }),
+  ).toHaveAttribute(
+    'href',
+    '/strategies?library=lab&view=research&study=trend-study&number=3&plan_digest=' +
+      current.plan.digest,
+  );
+  fireEvent.click(detail.getByText('版本证据与规范内容'));
+  expect(detail.getByText(current.plan.canonical)).toBeVisible();
+  fireEvent.click(detail.getByRole('link', { name: /回看上一份计划/ }));
+  await waitFor(() =>
+    expect(screen.queryByText(current.hypothesis_summary)).toBeNull(),
+  );
+  fireEvent.click(await screen.findByText('版本证据与规范内容'));
+  expect(screen.getByText(parent.plan.digest)).toBeVisible();
+});
+
+it.each([
+  { title: ' 过长空白' },
+  { title: '界'.repeat(161) },
+  { title: '个人路径 /private/data' },
+  { title: '自定义 DU1234567' },
+  { hypothesis_summary: '指标\n不应换行' },
+  { hypothesis_summary: '甲'.repeat(513) },
+  { hypothesis_summary: 'token=redacted' },
+  { study_id: 'trend-study' },
+  { round_number: 2 },
+  { study_id: 'trend-study', round_number: 0 },
+  { study_id: 'trend-study', round_number: 1000000 },
+  { study_id: 'ambiguous.id', round_number: 2 },
+  { parent_plan_digest: 'a'.repeat(63) },
+])('rejects a malformed linked plan envelope %o', async (fields) => {
+  vi.stubGlobal('crypto', webcrypto);
+  const item = { ...row(), ...fields };
+  vi.stubGlobal('fetch', async () => Response.json({ items: [item] }));
+  await expect(studiesWeb.list(new AbortController().signal)).rejects.toThrow();
+});
