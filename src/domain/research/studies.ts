@@ -1,3 +1,4 @@
+import type { EpochLoss, HistogramBin } from './readings';
 import type { DriveTask } from './driveTasks';
 import type { ObjectRefView } from './lineage';
 import {
@@ -217,7 +218,17 @@ export type MatrixStudy = {
   };
 };
 
-export type MatrixFindingView = {
+export type TrialEvidence = {
+  trial_score_histogram?: readonly HistogramBin[];
+  top_trials?: readonly {
+    trial_index: number;
+    score: string;
+    parameters: Record<string, string>;
+  }[];
+  loss_curve?: readonly EpochLoss[];
+};
+
+export type MatrixFindingView = TrialEvidence & {
   schema: string;
   task_type: string;
   request_digest: string;
@@ -380,6 +391,7 @@ export type StudyProgress = {
   event_finding?: EventFinding | null;
   event_gaps?: EventGaps | null;
   matrix_finding?: MatrixFindingView | null;
+  observed_trials?: number;
   finding?: {
     chosen_lag: number;
     at_boundary: boolean;

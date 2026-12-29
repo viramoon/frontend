@@ -12,6 +12,7 @@ import {
   objectRefHref,
   verificationModeLabels,
 } from '../../domain/research/lineage';
+import { TrialReadings } from './TrialReadings';
 import { EventReport } from './EventReport';
 import {
   actionNames,
@@ -465,7 +466,14 @@ export function Evidence({ row }: { row: StudyRow }) {
             <EventReport p={p} spec={spec} />
           ) : spec.schema === 'research.v4' ? (
             p.matrix_finding && (
-              <MatrixResult progress={p} finding={p.matrix_finding} />
+              <>
+                <MatrixResult progress={p} finding={p.matrix_finding} />
+                <TrialReadings
+                  spec={spec}
+                  progress={p}
+                  finding={p.matrix_finding}
+                />
+              </>
             )
           ) : (
             <Result progress={p} />
