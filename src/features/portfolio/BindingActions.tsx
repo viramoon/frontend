@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type {
   GatewayRiskProfileSpec,
   SubAccountBindingResponse,
@@ -13,7 +13,7 @@ import {
   strategyIdentity,
   type StrategyIdentity,
 } from '../../domain/accountStrategies';
-import { StrategyPicker } from './AccountStrategyPanel';
+import { StrategyPicker } from './StrategyPicker';
 import {
   bindingApplied,
   bindingReceiptMatches,
@@ -28,7 +28,10 @@ import {
 type BindingProps = AccountControlProps & {
   level: 'entity' | 'sub_account';
   profile: GatewayRiskProfileSpec | null;
+  allowSave?: boolean;
+  preserveRisk?: boolean;
   requested?: StrategyIdentity;
+  clearRequested?: () => void;
   switchInstead: (requested: StrategyIdentity) => void;
 };
 
@@ -42,7 +45,8 @@ function BindingForm(props: BindingProps) {
     props;
   const [candidate, select] = useState(requested);
   const [riskOnly, setRiskOnly] = useState(false);
-  const wantsStrategy = level === 'sub_account' && !riskOnly;
+  const wantsStrategy =
+    level === 'sub_account' && (!riskOnly || props.preserveRisk);
   const choice = wantsStrategy
     ? selectedStrategy(catalog, candidate)
     : undefined;
@@ -53,10 +57,15 @@ function BindingForm(props: BindingProps) {
   );
   const allowed =
     !!profile &&
+    (!props.preserveRisk ||
+      (!!choice &&
+        !!sub?.risk_profile &&
+        profile.digest === sub.risk_profile.digest)) &&
     (level === 'entity' || !!sub) &&
     (!wantsStrategy ||
       (!!choice &&
         sub?.switch_state === 'steady' &&
+        (sub.strategy_version_ref == null) === (sub.strategy_digest == null) &&
         sub.pending_strategy_ref == null &&
         sub.pending_strategy_digest == null &&
         !mustSwitch));
@@ -65,20 +74,34 @@ function BindingForm(props: BindingProps) {
     <>
       {level === 'sub_account' && (
         <>
-          <label className="ac-check-inline">
-            <input
-              type="checkbox"
-              checked={riskOnly}
-              disabled={busy}
-              onChange={(event) => setRiskOnly(event.currentTarget.checked)}
-            />
-            仅更新子账户风控，保留当前策略绑定
-          </label>
+          {!props.preserveRisk && (
+            <label className="ac-check-inline">
+              <input
+                type="checkbox"
+                checked={riskOnly}
+                disabled={busy}
+                onChange={(event) => setRiskOnly(event.currentTarget.checked)}
+              />
+              仅更新子账户风控，保留当前策略绑定
+            </label>
+          )}
+          {choice && candidate === requested && (
+            <p className="ac-note" role="status">
+              已从投研策略页预填候选策略{' '}
+              <code>
+                {choice.strategy_id}@{choice.strategy_version}
+              </code>
+              （仅预填绑定草稿，未修改运行状态、绝不自动开启委托）。
+            </p>
+          )}
           {wantsStrategy && (
             <StrategyPicker
               value={candidate}
               catalog={catalog}
-              onSelect={select}
+              onSelect={(value) => {
+                props.clearRequested?.();
+                select(value);
+              }}
               disabled={busy}
             />
           )}
@@ -100,7 +123,12 @@ function BindingForm(props: BindingProps) {
         {...props}
         allowed={allowed}
         requested={choice}
-        key={JSON.stringify([choice, profile, riskOnly])}
+        signature={JSON.stringify([
+          choice,
+          profile,
+          riskOnly,
+          props.preserveRisk,
+        ])}
       />
     </>
   );
@@ -118,10 +146,20 @@ function BindingReview({
   write,
   notify,
   allowed,
-}: BindingProps & { allowed: boolean }) {
-  const [preview, setPreview] = useState<SubAccountBindingResponse>();
+  allowSave = true,
+  preserveRisk,
+  signature,
+}: BindingProps & { allowed: boolean; signature: string }) {
+  // Never reuse a dry run, even after an edit followed by an undo.
+  const draft = useMemo(() => ({ signature }), [signature]);
+  const [checked, setChecked] = useState<{
+    draft: object;
+    receipt: SubAccountBindingResponse;
+  }>();
+  const preview = checked?.draft === draft ? checked.receipt : undefined;
   const choice = selectedStrategy(catalog, requested);
   const canSave =
+    allowSave &&
     preview?.valid &&
     !preview.applied &&
     !preview.dominance_violations.length &&
@@ -134,10 +172,10 @@ function BindingReview({
       sub_account_id: level === 'entity' ? null : sub?.sub_account_id,
       operator: 'web_admin',
       dry_run: dry,
-      risk_profile: profile,
+      risk_profile: preserveRisk ? null : profile,
       strategy: choice ? strategyIdentity(choice) : null,
     };
-    setPreview(undefined);
+    setChecked(undefined);
     void write(
       dry ? '风控与策略预检' : '确认绑定风控与策略',
       id,
@@ -154,15 +192,21 @@ function BindingReview({
         );
         const receipt = await submitSubaccountBinding(id, body, key, signal);
         signal.throwIfAborted();
-        requireReadback(bindingReceiptMatches(id, body, receipt));
+        requireReadback(
+          bindingReceiptMatches(id, body, receipt) &&
+            (!preserveRisk ||
+              receipt.risk_profile_digest == null ||
+              receipt.risk_profile_digest === profile.digest),
+        );
         if (dry) {
-          setPreview(receipt);
+          setChecked({ draft, receipt });
           return;
         }
         const { entity: after } = await readSubaccountEntityDetail(id, signal);
         signal.throwIfAborted();
         requireReadback(
-          receipt.risk_profile_digest === preview?.risk_profile_digest &&
+          (receipt.risk_profile_digest ?? null) ===
+            (preview?.risk_profile_digest ?? null) &&
             bindingApplied(entity, body, receipt, after),
         );
         notify('绑定已回读核验。请单独核对账户开关与许可。');
@@ -186,7 +230,8 @@ function BindingReview({
             <p>{preview.state_breaches.join('、')}</p>
           )}
           <p>
-            风控摘要 <code>{preview.risk_profile_digest}</code>
+            {preserveRisk ? '沿用风控摘要' : '风控摘要'}{' '}
+            <code>{preview.risk_profile_digest ?? profile?.digest}</code>
           </p>
         </div>
       )}

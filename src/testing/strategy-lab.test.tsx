@@ -8,9 +8,14 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../app/routes/AppRoutes';
+import type { AccountStrategy } from '../domain/accountStrategies';
+import {
+  syntheticSubaccountDetails,
+  syntheticSubaccountOverview,
+} from '../features/portfolio/subaccountSyntheticData';
 import {
   barWidths,
   parameterChanges,
@@ -130,6 +135,14 @@ const sample: LabRun = {
   validation_sharpe: '0.8',
 };
 const queries: QueryClient[] = [];
+function LocationProbe() {
+  const { pathname, search, state } = useLocation();
+  return (
+    <output aria-label="当前地址与历史状态">
+      {JSON.stringify({ pathname, search, state })}
+    </output>
+  );
+}
 function mount({
   data = catalog(),
   admin = true,
@@ -142,6 +155,7 @@ function mount({
   catalogFailure = 0,
   feedback = undefined as ((url: URL) => Response) | undefined,
   studies = undefined as ((url: URL) => Response) | undefined,
+  approvals = undefined as ((writes: number) => AccountStrategy[]) | undefined,
 } = {}) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
@@ -157,15 +171,33 @@ function mount({
         admin
           ? {
               subject: 'admin',
-              products: ['strategy_research'],
+              products: approvals
+                ? ['strategy_research', 'portfolio']
+                : ['strategy_research'],
               csrf_token: token,
             }
           : { subject: 'anonymous', products: [] },
       );
+    if (approvals && url.pathname.startsWith('/api/v1/accounts/')) {
+      requests.push(req);
+      if (req.method !== 'GET') throw Error('Unexpected account write');
+      if (url.pathname === '/api/v1/accounts/subaccounts')
+        return Response.json(syntheticSubaccountOverview);
+      const detail = syntheticSubaccountDetails[url.pathname.split('/')[5]];
+      return detail
+        ? Response.json(detail)
+        : Response.json({}, { status: 404 });
+    }
     if (!url.pathname.startsWith(root))
       return Response.json({}, { status: 404 });
     requests.push(req);
     if (req.method === 'GET') {
+      if (url.pathname === root + '/account-strategies' && approvals)
+        return Response.json({
+          schema: 'account-strategies.v1',
+          strategies: approvals(writes.length),
+          receipts: [],
+        });
       if (url.pathname === root + '/feedback' && feedback) return feedback(url);
       if (url.pathname === root + '/studies' && studies) return studies(url);
       if (url.pathname === root + '/execution' && execution)
@@ -216,6 +248,7 @@ function mount({
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
         <AppRoutes />
+        {approvals && <LocationProbe />}
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -435,6 +468,137 @@ it('deactivates the exact preview even if another selected run remains under the
     confirm: true,
   });
 });
+
+const approvedRun = (digest: string): AccountStrategy => ({
+  strategy_id: 'trend',
+  strategy_version: '3',
+  strategy_digest: digest,
+  kind: 'lab',
+  title: '波动突破',
+  frequency: '1d',
+  instrument: 'ALPHA.XNYS',
+  inputs: ['ALPHA.XNYS', 'BETA.XNAS'],
+  holding_bars: 4,
+});
+const earlier = approvedRun('a'.repeat(64));
+const preview = approvedRun(sample.run_id);
+function twoRuns() {
+  const data = catalog();
+  data.strategies[0].active = { config, run_id: sample.run_id };
+  return data;
+}
+
+it('only requests the private account catalog when portfolio is granted as well as strategy research', async () => {
+  const { requests } = mount({ data: twoRuns() });
+  expect(await screen.findByText('停用本地信号')).toBeVisible();
+  expect(screen.queryByLabelText('已选回测与账户绑定')).toBeNull();
+  expect(requests.map((r) => new URL(r.url).pathname)).not.toContain(
+    root + '/account-strategies',
+  );
+});
+
+it('revokes a selected non-preview digest exactly while the other approved parameters remain', async () => {
+  const data = twoRuns();
+  const { writes, requests } = mount({
+    data,
+    remainingSignal: data.strategies[0].active,
+    approvals: (writes) => (writes ? [preview] : [earlier, preview]),
+  });
+  fireEvent.click(await screen.findByText('停用此编号'));
+  const dialog = within(screen.getByRole('group', { name: '确认停用' }));
+  expect(dialog.getByText(earlier.strategy_digest)).toBeVisible();
+  expect(dialog.queryByText(preview.strategy_digest)).toBeNull();
+  expect(writes).toHaveLength(0);
+  fireEvent.click(dialog.getByText('确认停用本地信号'));
+  expect(await screen.findByText('已停用该版本的本地信号。')).toBeVisible();
+  expect(writes).toHaveLength(1);
+  expect(writes[0].path).toBe(root + '/deactivate');
+  expect(writes[0].body).toEqual({
+    strategy_id: 'trend',
+    version: '3',
+    run_id: earlier.strategy_digest,
+    confirm: true,
+  });
+  expect(
+    requests.filter(
+      (r) => new URL(r.url).pathname === root + '/account-strategies',
+    ),
+  ).toHaveLength(3);
+  expect(screen.getByTitle(preview.strategy_digest)).toBeVisible();
+  expect(screen.queryByText('停用此编号')).toBeNull();
+});
+
+it('refuses to revoke a non-preview digest that disappeared during confirmation', async () => {
+  let selected = [earlier, preview];
+  const { writes } = mount({ data: twoRuns(), approvals: () => selected });
+  fireEvent.click(await screen.findByText('停用此编号'));
+  selected = [preview];
+  fireEvent.click(screen.getByText('确认停用本地信号'));
+  expect(
+    await screen.findByText('该回测编号已不在审核目录中，请重新核对。'),
+  ).toBeVisible();
+  expect(screen.getByTitle(preview.strategy_digest)).toBeVisible();
+  expect(writes).toHaveLength(0);
+});
+
+it.each([true, false])(
+  'carries one exact digest to the account draft without writing, publishing it or substituting a sibling version (still approved %s)',
+  async (valid) => {
+    let selected = [
+      earlier,
+      preview,
+      { ...earlier, strategy_version: '4' },
+      { ...earlier, kind: 'minute' as const, strategy_digest: 'd'.repeat(64) },
+    ];
+    const { requests, writes } = mount({
+      data: twoRuns(),
+      approvals: () => selected,
+    });
+    const links = await screen.findAllByRole('button', {
+      name: /去子账户准备绑定/,
+    });
+    expect(links).toHaveLength(2);
+    if (!valid) selected = [preview];
+    fireEvent.click(links[0]);
+    const nav = screen.getByLabelText('当前地址与历史状态').textContent!;
+    expect(JSON.parse(nav)).toEqual({
+      pathname: '/portfolio',
+      search: '?portfolio=subaccounts&tab=bind',
+      state: { researchLink: expect.stringMatching(/^[a-f0-9-]{36}$/) },
+    });
+    const form = within(
+      await screen.findByRole('region', { name: '策略与版本化风控绑定表单' }),
+    );
+    const selector = await form.findByLabelText('从已登记策略选择');
+    expect(selector).toHaveValue(
+      valid ? 'trend@v3#' + earlier.strategy_digest : '',
+    );
+    expect(form.getByLabelText('策略内容摘要')).toHaveValue(
+      valid ? earlier.strategy_digest : '',
+    );
+    expect(form.getByLabelText('策略内容摘要')).toHaveAttribute('readonly');
+    expect(form.getByRole('button', { name: '确认保存绑定' })).toBeDisabled();
+    if (valid) {
+      expect(form.getByText(/已从投研策略页预填候选策略/)).toBeVisible();
+      fireEvent.change(selector, {
+        target: { value: 'trend@v3#' + preview.strategy_digest },
+      });
+      expect(form.queryByText(/已从投研策略页预填候选策略/)).toBeNull();
+      expect(form.getByLabelText('策略内容摘要')).toHaveValue(
+        preview.strategy_digest,
+      );
+    } else {
+      expect(form.getByText(/指定版本或摘要未获核验/)).toBeVisible();
+      expect(form.getByRole('button', { name: /预检校验/ })).toBeDisabled();
+    }
+    for (const store of [window.localStorage, window.sessionStorage]) {
+      expect(JSON.stringify(store)).not.toContain(earlier.strategy_digest);
+      expect(JSON.stringify(store)).not.toContain(preview.strategy_digest);
+    }
+    expect(requests.every((req) => req.method === 'GET')).toBe(true);
+    expect(writes).toHaveLength(0);
+  },
+);
 
 it('permits a gate-only factor only as a zero-weight prerequisite', async () => {
   const data = catalog();

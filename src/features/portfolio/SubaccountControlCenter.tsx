@@ -1,27 +1,26 @@
 import { useSubaccountDetails } from '../../hooks/useSubaccountDetails';
 import { SubaccountDetailErrors } from '../../components/SubaccountDetailErrors';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { readChannelPermit } from '../../api/channelPermit';
-import { privateOptions } from '../../api/adminWeb';
-import { strategyVersions } from '../../api/generated/sdk.gen';
+import { adminWriteSignal } from '../../api/adminWeb';
+import type { EntityAccountView } from '../../api/generated/types.gen';
+import { useStudyLink } from '../../hooks/useStudyLink';
+import { useAccountStrategies } from '../../hooks/useAccountStrategies';
 import type {
-  EntityAccountView,
-  StrategySwitchView,
-  SubAccountBindingResponse,
-} from '../../api/generated/types.gen';
+  AccountStrategies,
+  StrategyIdentity,
+} from '../../domain/accountStrategies';
+import { BindingActions } from './BindingActions';
+import { StrategyHandoff } from './StrategyHandoff';
+import { ExecutionModeControl } from './ExecutionModeControl';
 import {
   createSubaccountIdempotencyKey,
   normalizeSubaccountError,
   readSubaccountEntityDetail,
   type TimedEntityDetail as EntityAccountDetail,
-  readAccountStrategies,
   readSubaccountOverview,
   submitSubaccountAllocation,
-  submitSubaccountBinding,
-  submitSubaccountExecutionMode,
-  submitSubaccountStrategySwitch,
   type SubaccountControlError,
 } from '../../api/subaccountsWeb';
 import { CausalLineageBar } from '../../components/CausalLineageBar';
@@ -42,7 +41,6 @@ import {
   previewAllocationDraft,
   summarizeEntityCapitalTree,
 } from '../../domain/subaccountAttribution';
-import { usePaperBindings } from '../../hooks/usePaperBindings';
 import { useAdminSession } from '../../hooks/useAdminProduct';
 import { Amount, Indicator, Stamp } from './AccountUI';
 import { AccountStrategyReceipts } from './AccountStrategyReceipts';
@@ -54,44 +52,46 @@ import {
   syntheticSubaccountOverview,
 } from './subaccountSyntheticData';
 
-const DEFAULT_STRATEGY_DIGEST =
-  'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc';
-
-type BindableStrategyOption = {
-  key: string;
-  kindLabel: string;
-  strategyId: string;
-  version: string;
-  digest: string;
-  title: string;
+// The explicit replay route never queries the holder projection.
+const replayCatalog: AccountStrategies = {
+  schema: 'account-strategies.v1',
+  receipts: [],
+  strategies: [
+    {
+      strategy_id: 'momentum_orb',
+      strategy_version: '2',
+      strategy_digest: 'a'.repeat(64),
+      title: '开盘区间动量日线',
+      kind: 'declaration',
+      instrument: 'ALPHA.XNYS',
+      inputs: ['ALPHA.XNYS'],
+      frequency: '1d',
+      holding_bars: 7,
+    },
+    {
+      strategy_id: 'breakout_v3',
+      strategy_version: 'v3',
+      strategy_digest: 'd'.repeat(64),
+      title: '波动收敛突破 v3',
+      kind: 'lab',
+      instrument: 'BETA.XNAS',
+      inputs: ['BETA.XNAS', 'ALPHA.XNYS'],
+      frequency: '1d',
+      holding_bars: 5,
+    },
+    {
+      strategy_id: 'orb_intraday',
+      strategy_version: '1.0.0',
+      strategy_digest: 'e'.repeat(64),
+      title: '分钟开盘突破',
+      kind: 'minute',
+      instrument: 'ALPHA.XNYS',
+      inputs: ['ALPHA.XNYS'],
+      frequency: '1m',
+      holding_bars: null,
+    },
+  ],
 };
-
-const SYNTHETIC_BINDABLE_STRATEGIES: readonly BindableStrategyOption[] = [
-  {
-    key: 'daily:momentum_orb@v2',
-    kindLabel: '日线策略',
-    strategyId: 'momentum_orb',
-    version: 'v2',
-    digest: DEFAULT_STRATEGY_DIGEST,
-    title: '开盘区间动量日线',
-  },
-  {
-    key: 'daily:breakout_v3@v3',
-    kindLabel: '日线策略',
-    strategyId: 'breakout_v3',
-    version: 'v3',
-    digest: 'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd',
-    title: '波动收敛突破 v3',
-  },
-  {
-    key: 'paper:orb_intraday@1.0.0',
-    kindLabel: 'Paper 分钟',
-    strategyId: 'orb_intraday',
-    version: '1.0.0',
-    digest: 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee',
-    title: 'Paper 分钟开盘突破',
-  },
-];
 
 type AdminTab = 'allocate' | 'bind' | 'mode' | 'switch';
 
@@ -599,16 +599,40 @@ export function SubaccountControlCenter({
   const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const session = useAdminSession();
-  const hasStrategyResearch = Boolean(
-    session?.products?.includes('strategy_research'),
-  );
+  const link = useStudyLink();
+  const writing = useRef<AbortController | null>(null);
+  useEffect(() => () => writing.current?.abort(), [session?.generation]);
 
   const urlAccount = searchParams.get('account')?.trim() || '';
   const urlSubaccount = searchParams.get('subaccount')?.trim() || '';
   const urlTabRaw = searchParams.get('tab')?.trim() || '';
-  const urlBindStrategy = searchParams.get('bind_strategy')?.trim() || '';
-  const urlBindVersion = searchParams.get('bind_version')?.trim() || '';
-  const urlBindDigest = searchParams.get('bind_digest')?.trim() || '';
+  const urlBindStrategy = searchParams.get('bind_strategy') ?? '';
+  const [requested, setRequested] = useState<StrategyIdentity | undefined>(
+    () => {
+      if (link.lost) return;
+      if (!replay && link.target?.page === 'binding')
+        return link.target.strategy;
+      const version = searchParams.get('bind_version') ?? '';
+      const digest = searchParams.get('bind_digest') ?? '';
+      if (
+        ['bind_strategy', 'bind_version', 'bind_digest'].some(
+          (key) => searchParams.getAll(key).length > 1,
+        ) ||
+        !/^[a-z][a-z0-9_.-]{0,78}$/.test(urlBindStrategy) ||
+        !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,31}$/.test(version) ||
+        /(?:^|[^a-z0-9])(?:d?u[0-9]{4,}|0x[a-f0-9]{40})(?:$|[^a-z0-9])/i.test(
+          urlBindStrategy + '@' + version,
+        )
+      )
+        return;
+      return {
+        strategy_id: urlBindStrategy,
+        strategy_version: version,
+        strategy_digest: /^[a-f0-9]{64}$/.test(digest) ? digest : '',
+      };
+    },
+  );
+  const [switchChoice, setSwitchChoice] = useState<StrategyIdentity>();
 
   const overviewQuery = useQuery({
     queryKey: ['portfolio', 'web', 'subaccounts-overview'],
@@ -623,26 +647,10 @@ export function SubaccountControlCenter({
   const overview = replay ? syntheticSubaccountOverview : overviewQuery.data;
   const entities = overview?.entities ?? [];
 
-  const canReadReceipts =
-    !replay &&
-    !session?.offline &&
-    !session?.failed &&
-    Boolean(session?.products?.includes('portfolio')) &&
-    overviewQuery.isSuccess &&
-    entities.length > 0;
-  const accountStrategiesQuery = useQuery({
-    queryKey: ['portfolio', 'web', 'account-strategies', session?.generation],
-    queryFn: ({ signal }) => readAccountStrategies(signal),
-    enabled: canReadReceipts,
-    staleTime: 0,
-    gcTime: 0,
-    retry: false,
-    refetchInterval: canReadReceipts ? 15_000 : false,
-  });
-  const catalog =
-    canReadReceipts && accountStrategiesQuery.isSuccess
-      ? accountStrategiesQuery.data
-      : undefined;
+  const strategies = useAccountStrategies(
+    !replay && overviewQuery.isSuccess && entities.length > 0,
+  );
+  const catalog = replay ? replayCatalog : strategies.catalog;
 
   const { details, failures } = useSubaccountDetails(
     'portfolio',
@@ -667,75 +675,6 @@ export function SubaccountControlCenter({
     }
     return urlBindStrategy ? 'bind' : 'allocate';
   });
-
-  const canQueryStrategyCatalogs =
-    !replay &&
-    hasStrategyResearch &&
-    (adminTab === 'bind' || adminTab === 'switch');
-
-  const dailyStrategiesQuery = useQuery({
-    queryKey: ['portfolio', 'web', 'bindable-daily-strategies'],
-    queryFn: async ({ signal }) => {
-      const { data } = await strategyVersions({
-        ...privateOptions,
-        signal,
-        query: { limit: 100 },
-      });
-      return data.items;
-    },
-    enabled: canQueryStrategyCatalogs,
-    staleTime: 30_000,
-    gcTime: 0,
-    retry: false,
-  });
-
-  const paperStrategiesQuery = usePaperBindings(canQueryStrategyCatalogs);
-
-  const bindableStrategies: readonly BindableStrategyOption[] = replay
-    ? SYNTHETIC_BINDABLE_STRATEGIES
-    : [
-        ...(catalog?.strategies ?? []).map((item) => ({
-          key:
-            'approved:' +
-            item.strategy_id +
-            '@' +
-            item.strategy_version +
-            ':' +
-            item.strategy_digest,
-          kindLabel: '账户已核准 · ' + item.frequency,
-          strategyId: item.strategy_id,
-          version: item.strategy_version,
-          digest: item.strategy_digest,
-          title:
-            item.title +
-            ' · ' +
-            item.instrument +
-            ' · 依赖 ' +
-            item.inputs.join('、'),
-        })),
-        ...(canQueryStrategyCatalogs
-          ? (dailyStrategiesQuery.data ?? [])
-          : []
-        ).map((item) => ({
-          key: `daily:${item.id}@${item.version}`,
-          kindLabel: '日线策略',
-          strategyId: item.id,
-          version: item.version,
-          digest: item.content_sha256,
-          title: item.id,
-        })),
-        ...(canQueryStrategyCatalogs
-          ? (paperStrategiesQuery.data ?? [])
-          : []
-        ).map((item) => ({
-          key: `paper:${item.id}@${item.version}`,
-          kindLabel: 'Paper 分钟',
-          strategyId: item.id,
-          version: item.version,
-          digest: item.content_sha256,
-          title: item.title || item.id,
-        })),
-      ];
 
   // Pin the initial choice once. Refreshes may reorder or remove accounts.
   // Never silently move an execution draft to another entity or subaccount.
@@ -770,6 +709,7 @@ export function SubaccountControlCenter({
   const [bindTarget, setBindTarget] = useState<'sub_account' | 'entity'>(
     'sub_account',
   );
+  const [editRisk, setEditRisk] = useState<string>();
   const [riskProfileId, setRiskProfileId] = useState('sub-custom-guard');
   const [riskVersion, setRiskVersion] = useState('2');
   const [maxOrderNotional, setMaxOrderNotional] = useState('12000.00');
@@ -781,69 +721,6 @@ export function SubaccountControlCenter({
   const [maxDrawdownBps, setMaxDrawdownBps] = useState('250');
   const [maxQuoteAgeSec, setMaxQuoteAgeSec] = useState('3');
   const [maxSignalAgeSec, setMaxSignalAgeSec] = useState('15');
-  const [bindStrategyId, setBindStrategyId] = useState(
-    () => urlBindStrategy || 'momentum_orb',
-  );
-  const [bindStrategyVersion, setBindStrategyVersion] = useState(
-    () => urlBindVersion || 'v2',
-  );
-  const [bindStrategyDigest, setBindStrategyDigest] = useState(
-    () => urlBindDigest || DEFAULT_STRATEGY_DIGEST,
-  );
-  const [bindingResult, setBindingReceipt] = useState<{
-    draft: object;
-    response: SubAccountBindingResponse;
-  } | null>(null);
-
-  // Form 3: Execution Mode & Live Grant Confirmation
-  const [targetExecMode, setTargetExecMode] = useState<
-    'disabled' | 'signal_only' | 'execution_enabled'
-  >('disabled');
-  const [liveGrantRef, setLiveGrantRef] = useState('');
-  const [liveGrantOperator, setLiveGrantOperator] = useState('local_admin');
-  const [liveGrantTtlMinutes, setLiveGrantTtlMinutes] = useState('60');
-  const [liveGrantExpiresNsText, setLiveGrantExpiresNsText] = useState('');
-
-  const managed =
-    !replay &&
-    window.location.protocol === 'https:' &&
-    (adminEntity?.environment === 'live' ||
-      adminEntity?.environment === 'paper');
-  const permitQuery = useQuery({
-    queryKey: [
-      'portfolio',
-      'web',
-      'channel-permit',
-      adminEntity?.environment,
-      adminEntityId,
-      adminSubId,
-    ],
-    queryFn: ({ signal }) =>
-      readChannelPermit(adminEntity?.environment ?? '', adminEntityId, signal),
-    enabled:
-      managed && adminTab === 'mode' && targetExecMode === 'execution_enabled',
-    gcTime: 0,
-    staleTime: 0,
-    retry: false,
-    refetchInterval: 10000,
-  });
-  const permit =
-    permitQuery.isError || permitQuery.isPaused || permitQuery.isFetching
-      ? null
-      : permitQuery.data;
-
-  // Form 4: Safe Strategy Switch FSM
-  const [switchNewStrategyId, setSwitchNewStrategyId] = useState('breakout_v3');
-  const [switchNewVersion, setSwitchNewVersion] = useState('v3');
-  const [switchNewDigest, setSwitchNewDigest] = useState(
-    DEFAULT_STRATEGY_DIGEST,
-  );
-  const [handoffMode, setHandoffMode] = useState<
-    'retain_legacy' | 'transfer_to_new_binding'
-  >('retain_legacy');
-  const [switchSnapshot, setSwitchSnapshot] =
-    useState<StrategySwitchView | null>(null);
-
   // Unified mutation feedback & 504 read-before-retry state
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -857,13 +734,11 @@ export function SubaccountControlCenter({
     if (busyAction || pending504) return;
     setSelectedAdminEntity(account);
     setSelectedAdminSub(sub);
-    setTargetExecMode('disabled');
-    setLiveGrantRef('');
-    setLiveGrantExpiresNsText('');
+    setRequested(undefined);
+    setSwitchChoice(undefined);
+    setEditRisk(undefined);
     setStatusMessage(null);
     setActionError(null);
-    setBindingReceipt(null);
-    setSwitchSnapshot(null);
   }
 
   async function refreshAll() {
@@ -883,30 +758,46 @@ export function SubaccountControlCenter({
     label: string,
     targetAccountId: string,
     prefix: string,
-    fn: (key: string) => Promise<void>,
+    fn: (key: string, signal: AbortSignal) => Promise<void>,
     existingKey?: string,
   ) {
-    if (pending504 && !existingKey) return;
+    if (writing.current || (pending504 && !existingKey)) return;
     if (replay) {
       setStatusMessage(
         `合成回放模式仅演示界面交互，未发起真实写请求（${label}）。`,
       );
       return;
     }
+    const controller = new AbortController();
+    writing.current = controller;
+    const signal = AbortSignal.any([controller.signal, adminWriteSignal()]);
     const key = existingKey ?? createSubaccountIdempotencyKey(prefix);
     setBusyAction(label);
     setActionError(null);
     setStatusMessage(null);
     try {
-      await fn(key);
+      await fn(key, signal);
+      signal.throwIfAborted();
       setPending504(null);
-      await refreshAll();
+      if (prefix !== 'bind-dry') await refreshAll();
     } catch (err) {
+      if (signal.aborted) return;
       const norm = normalizeSubaccountError(err, {
         idempotencyKey: key,
         targetAccountId,
       });
       setActionError(norm);
+      if (
+        [
+          'switch_state_changed_read_first',
+          'strategy_approval_required',
+          'confirmation_mismatch',
+          'host_channel_mismatch',
+          'readback_mismatch',
+        ].includes(norm.code)
+      ) {
+        await refreshAll();
+      }
       if (norm.isTimeoutReadBeforeRetry) {
         setPending504({
           label,
@@ -919,7 +810,8 @@ export function SubaccountControlCenter({
         });
       }
     } finally {
-      setBusyAction(null);
+      writing.current = null;
+      if (!controller.signal.aborted) setBusyAction(null);
     }
   }
 
@@ -978,13 +870,26 @@ export function SubaccountControlCenter({
   const orders = parseRiskInteger(maxDailyOrders, 0);
   const quoteNs = parseAgeNs(maxQuoteAgeSec, 86400);
   const signalNs = parseAgeNs(maxSignalAgeSec, 96 * 3600);
-  const candidateRiskSpec =
-    riskProfileId.trim() &&
-    version !== null &&
-    orders !== null &&
-    quoteNs !== null &&
-    signalNs !== null &&
-    validRiskAmounts(riskAmounts)
+  // A holder arriving from the lab can bind an approved strategy to a funded
+  // child without replacing its existing limits with the editor defaults.
+  const existingRisk =
+    bindTarget === 'sub_account' &&
+    adminSub &&
+    adminSub.strategy_version_ref == null &&
+    adminSub.strategy_digest == null &&
+    adminSub.risk_profile &&
+    /^[a-f0-9]{64}$/.test(adminSub.risk_profile.digest)
+      ? adminSub.risk_profile
+      : undefined;
+  const preserveRisk = !!existingRisk && editRisk !== existingRisk.digest;
+  const candidateRiskSpec = preserveRisk
+    ? existingRisk
+    : riskProfileId.trim() &&
+        version !== null &&
+        orders !== null &&
+        quoteNs !== null &&
+        signalNs !== null &&
+        validRiskAmounts(riskAmounts)
       ? {
           ...riskAmounts,
           risk_profile_id: riskProfileId.trim(),
@@ -995,24 +900,6 @@ export function SubaccountControlCenter({
           emergency_disabled: false,
         }
       : null;
-  // Changing the draft and then reverting it still requires a fresh receipt.
-  const signature = JSON.stringify([
-    adminEntityId,
-    adminSubId,
-    bindTarget,
-    candidateRiskSpec,
-    bindStrategyId,
-    bindStrategyVersion,
-    bindStrategyDigest,
-    adminEntity?.verified_capital,
-    adminEntity?.risk_profile?.digest,
-    adminSub?.allocated_capital,
-    adminSub?.binding_revision,
-    adminSub?.risk_profile?.digest,
-  ]);
-  const draft = useMemo(() => ({ signature }), [signature]);
-  const bindingReceipt =
-    bindingResult?.draft === draft ? bindingResult.response : null;
   const clientDominanceIssues =
     candidateRiskSpec && adminEntity
       ? bindTarget === 'sub_account'
@@ -1033,18 +920,22 @@ export function SubaccountControlCenter({
               : [],
           )
       : [];
-  // Precheck values for execution_enabled confirmation card
-  const precheckRiskProfile = adminSub
-    ? adminSub.risk_profile
-    : adminEntity?.risk_profile;
-  const precheckCapital =
-    adminSub?.allocated_capital ?? adminEntity?.verified_capital ?? '0';
+  const controls = adminEntity && {
+    entity: adminEntity,
+    sub: adminSub,
+    catalog,
+    readCatalog: strategies.readCatalog,
+    write: runGuardedWrite,
+    notify: setStatusMessage,
+    busy: !!busyAction || !!pending504,
+    replay,
+  };
 
   const safetyStep = pending504
     ? 4
     : statusMessage
       ? 3
-      : clientDominanceIssues.length > 0 || bindingReceipt
+      : adminTab === 'bind'
         ? 2
         : 1;
 
@@ -1240,13 +1131,13 @@ export function SubaccountControlCenter({
             ))}
           </div>
 
-          {canReadReceipts && (
+          {strategies.available && (
             <AccountStrategyReceipts
               entities={entities}
               catalog={catalog}
-              asOf={accountStrategiesQuery.dataUpdatedAt}
-              failed={accountStrategiesQuery.isError}
-              refresh={() => void accountStrategiesQuery.refetch()}
+              asOf={strategies.asOf}
+              failed={strategies.failed}
+              refresh={strategies.refresh}
             />
           )}
           <SubaccountDetailErrors failures={failures} />
@@ -1348,13 +1239,9 @@ export function SubaccountControlCenter({
               </li>
             </ol>
 
-            {urlBindStrategy && (
-              <p className="ac-note" role="status">
-                已从投研策略页预填候选策略{' '}
-                <code>
-                  {bindStrategyId}@{bindStrategyVersion}
-                </code>
-                （仅预填绑定草稿，未修改运行状态、绝不自动开启委托）。
+            {link.lost && (
+              <p className="ac-alert" role="alert">
+                会话内的策略引用已失效，请从已审核目录重新选择。
               </p>
             )}
 
@@ -1424,6 +1311,7 @@ export function SubaccountControlCenter({
                   key={key}
                   type="button"
                   aria-pressed={adminTab === key}
+                  disabled={!!busyAction || !!pending504}
                   onClick={() => setAdminTab(key)}
                 >
                   {title}
@@ -1532,7 +1420,7 @@ export function SubaccountControlCenter({
                         '虚拟子账户资金分配',
                         adminEntity.account_id,
                         'alloc',
-                        async (key) => {
+                        async (key, signal) => {
                           const updated = await submitSubaccountAllocation(
                             adminEntity.account_id,
                             {
@@ -1548,7 +1436,9 @@ export function SubaccountControlCenter({
                               operator: 'web_admin',
                             },
                             key,
+                            signal,
                           );
+                          signal.throwIfAborted();
                           setStatusMessage(
                             `账户 ${updated.account_id} 子账户资金分配已更新（当前已分配合计 ${updated.allocated_capital} ${updated.currency}，新子账户默认关闭委托）。`,
                           );
@@ -1588,189 +1478,144 @@ export function SubaccountControlCenter({
                       <option value="entity">实体账户（父级总风控）</option>
                     </select>
                   </label>
-                  <label>
-                    风控配置标识（risk_profile_id）
-                    <input
-                      aria-label="风控配置标识"
-                      value={riskProfileId}
-                      onChange={(e) => setRiskProfileId(e.currentTarget.value)}
-                    />
-                  </label>
-                  <label>
-                    风控版本号
-                    <input
-                      aria-label="风控版本号"
-                      value={riskVersion}
-                      onChange={(e) => setRiskVersion(e.currentTarget.value)}
-                    />
-                  </label>
-                  <label>
-                    单笔上限（{adminEntity.currency}）
-                    <input
-                      aria-label="单笔上限"
-                      value={maxOrderNotional}
-                      onChange={(e) =>
-                        setMaxOrderNotional(e.currentTarget.value)
-                      }
-                    />
-                  </label>
-                  <label>
-                    单标的上限（{adminEntity.currency}）
-                    <input
-                      aria-label="单标的上限"
-                      value={maxSymbolNotional}
-                      onChange={(e) =>
-                        setMaxSymbolNotional(e.currentTarget.value)
-                      }
-                    />
-                  </label>
-                  <label>
-                    总敞口上限（{adminEntity.currency}）
-                    <input
-                      aria-label="总敞口上限"
-                      value={maxGrossExposure}
-                      onChange={(e) =>
-                        setMaxGrossExposure(e.currentTarget.value)
-                      }
-                    />
-                  </label>
-                  <label>
-                    日内买入上限（{adminEntity.currency}）
-                    <input
-                      aria-label="日内买入上限"
-                      value={maxDailyBuy}
-                      onChange={(e) => setMaxDailyBuy(e.currentTarget.value)}
-                    />
-                  </label>
-                  <label>
-                    日内最大委托笔数
-                    <input
-                      aria-label="日内最大委托笔数"
-                      value={maxDailyOrders}
-                      onChange={(e) => setMaxDailyOrders(e.currentTarget.value)}
-                    />
-                  </label>
-                  <label>
-                    日亏损熔断线（{adminEntity.currency}）
-                    <input
-                      aria-label="日亏损熔断线"
-                      value={maxDailyLoss}
-                      onChange={(e) => setMaxDailyLoss(e.currentTarget.value)}
-                    />
-                  </label>
-                  <label>
-                    回撤熔断（bps）
-                    <input
-                      aria-label="回撤熔断"
-                      value={maxDrawdownBps}
-                      onChange={(e) => setMaxDrawdownBps(e.currentTarget.value)}
-                    />
-                  </label>
-                  <label>
-                    行情最大时效（秒）
-                    <input
-                      aria-label="行情最大时效"
-                      value={maxQuoteAgeSec}
-                      onChange={(e) => setMaxQuoteAgeSec(e.currentTarget.value)}
-                    />
-                  </label>
-                  <label>
-                    信号最大时效（秒）
-                    <input
-                      aria-label="信号最大时效"
-                      value={maxSignalAgeSec}
-                      onChange={(e) =>
-                        setMaxSignalAgeSec(e.currentTarget.value)
-                      }
-                    />
-                  </label>
+                  {existingRisk && (
+                    <label className="ac-check-inline">
+                      <input
+                        type="checkbox"
+                        disabled={!!busyAction || !!pending504}
+                        checked={preserveRisk}
+                        onChange={(e) =>
+                          setEditRisk(
+                            e.currentTarget.checked
+                              ? undefined
+                              : existingRisk.digest,
+                          )
+                        }
+                      />
+                      沿用现有子账户风控，仅绑定策略
+                    </label>
+                  )}
+                  {preserveRisk ? (
+                    <p className="ac-strategy">
+                      当前风控 {existingRisk.risk_profile_id} · 版本{' '}
+                      {existingRisk.version} ·{' '}
+                      <code>{existingRisk.digest}</code>
+                    </p>
+                  ) : (
+                    <>
+                      <label>
+                        风控配置标识（risk_profile_id）
+                        <input
+                          aria-label="风控配置标识"
+                          value={riskProfileId}
+                          onChange={(e) =>
+                            setRiskProfileId(e.currentTarget.value)
+                          }
+                        />
+                      </label>
+                      <label>
+                        风控版本号
+                        <input
+                          aria-label="风控版本号"
+                          value={riskVersion}
+                          onChange={(e) =>
+                            setRiskVersion(e.currentTarget.value)
+                          }
+                        />
+                      </label>
+                      <label>
+                        单笔上限（{adminEntity.currency}）
+                        <input
+                          aria-label="单笔上限"
+                          value={maxOrderNotional}
+                          onChange={(e) =>
+                            setMaxOrderNotional(e.currentTarget.value)
+                          }
+                        />
+                      </label>
+                      <label>
+                        单标的上限（{adminEntity.currency}）
+                        <input
+                          aria-label="单标的上限"
+                          value={maxSymbolNotional}
+                          onChange={(e) =>
+                            setMaxSymbolNotional(e.currentTarget.value)
+                          }
+                        />
+                      </label>
+                      <label>
+                        总敞口上限（{adminEntity.currency}）
+                        <input
+                          aria-label="总敞口上限"
+                          value={maxGrossExposure}
+                          onChange={(e) =>
+                            setMaxGrossExposure(e.currentTarget.value)
+                          }
+                        />
+                      </label>
+                      <label>
+                        日内买入上限（{adminEntity.currency}）
+                        <input
+                          aria-label="日内买入上限"
+                          value={maxDailyBuy}
+                          onChange={(e) =>
+                            setMaxDailyBuy(e.currentTarget.value)
+                          }
+                        />
+                      </label>
+                      <label>
+                        日内最大委托笔数
+                        <input
+                          aria-label="日内最大委托笔数"
+                          value={maxDailyOrders}
+                          onChange={(e) =>
+                            setMaxDailyOrders(e.currentTarget.value)
+                          }
+                        />
+                      </label>
+                      <label>
+                        日亏损熔断线（{adminEntity.currency}）
+                        <input
+                          aria-label="日亏损熔断线"
+                          value={maxDailyLoss}
+                          onChange={(e) =>
+                            setMaxDailyLoss(e.currentTarget.value)
+                          }
+                        />
+                      </label>
+                      <label>
+                        回撤熔断（bps）
+                        <input
+                          aria-label="回撤熔断"
+                          value={maxDrawdownBps}
+                          onChange={(e) =>
+                            setMaxDrawdownBps(e.currentTarget.value)
+                          }
+                        />
+                      </label>
+                      <label>
+                        行情最大时效（秒）
+                        <input
+                          aria-label="行情最大时效"
+                          value={maxQuoteAgeSec}
+                          onChange={(e) =>
+                            setMaxQuoteAgeSec(e.currentTarget.value)
+                          }
+                        />
+                      </label>
+                      <label>
+                        信号最大时效（秒）
+                        <input
+                          aria-label="信号最大时效"
+                          value={maxSignalAgeSec}
+                          onChange={(e) =>
+                            setMaxSignalAgeSec(e.currentTarget.value)
+                          }
+                        />
+                      </label>
+                    </>
+                  )}
                 </div>
-
-                {bindTarget === 'sub_account' && (
-                  <>
-                    <div className="ac-filters">
-                      {replay ||
-                      hasStrategyResearch ||
-                      catalog?.strategies.length ? (
-                        <label>
-                          从已登记策略选择（自动带出版本与 64 位 SHA-256）
-                          <select
-                            aria-label="从已登记策略选择"
-                            value={
-                              bindableStrategies.find(
-                                (item) =>
-                                  item.strategyId === bindStrategyId &&
-                                  item.version === bindStrategyVersion &&
-                                  item.digest === bindStrategyDigest,
-                              )?.key ?? ''
-                            }
-                            onChange={(e) => {
-                              const picked = bindableStrategies.find(
-                                (item) => item.key === e.currentTarget.value,
-                              );
-                              if (!picked) return;
-                              setBindStrategyId(picked.strategyId);
-                              setBindStrategyVersion(picked.version);
-                              setBindStrategyDigest(picked.digest);
-                            }}
-                          >
-                            <option value="">
-                              {bindableStrategies.length > 0
-                                ? '手动填写或选择已登记策略版本…'
-                                : '正在读取或暂无已登记策略…'}
-                            </option>
-                            {bindableStrategies.map((item) => (
-                              <option key={item.key} value={item.key}>
-                                [{item.kindLabel}] {item.title} (
-                                {item.strategyId}@{item.version} ·{' '}
-                                {item.digest.slice(0, 12)})
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                      ) : null}
-                      <label>
-                        策略标识（strategy_id）
-                        <input
-                          aria-label="策略标识"
-                          value={bindStrategyId}
-                          onChange={(e) =>
-                            setBindStrategyId(e.currentTarget.value)
-                          }
-                        />
-                      </label>
-                      <label>
-                        策略版本（strategy_version）
-                        <input
-                          aria-label="策略版本"
-                          value={bindStrategyVersion}
-                          onChange={(e) =>
-                            setBindStrategyVersion(e.currentTarget.value)
-                          }
-                        />
-                      </label>
-                    </div>
-                    <details className="ac-advanced-digest" open>
-                      <summary className="ac-muted">
-                        锁定 64 位 SHA-256 摘要：
-                        <code>{bindStrategyDigest.slice(0, 16)}…</code>
-                        （高级：核对或覆盖完整摘要）
-                      </summary>
-                      <div className="ac-filters">
-                        <label>
-                          策略内容摘要（64位 SHA-256）
-                          <input
-                            aria-label="策略内容摘要"
-                            value={bindStrategyDigest}
-                            onChange={(e) =>
-                              setBindStrategyDigest(e.currentTarget.value)
-                            }
-                          />
-                        </label>
-                      </div>
-                    </details>
-                  </>
-                )}
 
                 {!candidateRiskSpec && (
                   <div className="ac-alert" role="alert">
@@ -1790,722 +1635,49 @@ export function SubaccountControlCenter({
                   </div>
                 )}
 
-                {bindingReceipt && (
-                  <div
-                    className={bindingReceipt.valid ? 'ac-note' : 'ac-alert'}
-                    role={bindingReceipt.valid ? 'status' : 'alert'}
-                  >
-                    <strong>
-                      绑定{bindingReceipt.applied ? '已生效' : '预检结果'}：
-                      {bindingReceipt.valid ? '支配校验通过' : '存在约束违规'}
-                    </strong>
-                    {bindingReceipt.dominance_violations.length > 0 && (
-                      <p>
-                        父子支配违规：
-                        {bindingReceipt.dominance_violations.join('；')}
-                      </p>
-                    )}
-                    {bindingReceipt.state_breaches.length > 0 && (
-                      <p>
-                        现存仓位越界：{bindingReceipt.state_breaches.join('；')}
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                <div className="ac-row">
-                  <button
-                    type="button"
-                    disabled={!candidateRiskSpec || busyAction !== null}
-                    onClick={() =>
-                      candidateRiskSpec &&
-                      void runGuardedWrite(
-                        '风控与策略预检',
-                        adminEntity.account_id,
-                        'bind-dry',
-                        async (key) => {
-                          setBindingReceipt(null);
-                          const resp = await submitSubaccountBinding(
-                            adminEntity.account_id,
-                            {
-                              target: bindTarget,
-                              sub_account_id:
-                                bindTarget === 'sub_account'
-                                  ? adminSubId
-                                  : null,
-                              dry_run: true,
-                              operator: 'web_admin',
-                              risk_profile: candidateRiskSpec,
-                              strategy:
-                                bindTarget === 'sub_account' &&
-                                bindStrategyId.trim()
-                                  ? {
-                                      strategy_id: bindStrategyId.trim(),
-                                      strategy_version:
-                                        bindStrategyVersion.trim(),
-                                      strategy_digest:
-                                        bindStrategyDigest.trim(),
-                                    }
-                                  : null,
-                            },
-                            key,
-                          );
-                          setBindingReceipt({ draft, response: resp });
-                        },
-                      )
-                    }
-                  >
-                    预检校验（dry_run）
-                  </button>
-                  <button
-                    type="button"
-                    className="ac-primary"
-                    disabled={
-                      !candidateRiskSpec ||
-                      busyAction !== null ||
-                      (bindTarget === 'sub_account' && !adminSubId)
-                    }
-                    onClick={() =>
-                      candidateRiskSpec &&
-                      void runGuardedWrite(
-                        '确认绑定风控与策略',
-                        adminEntity.account_id,
-                        'bind',
-                        async (key) => {
-                          setBindingReceipt(null);
-                          const resp = await submitSubaccountBinding(
-                            adminEntity.account_id,
-                            {
-                              target: bindTarget,
-                              sub_account_id:
-                                bindTarget === 'sub_account'
-                                  ? adminSubId
-                                  : null,
-                              dry_run: false,
-                              operator: 'web_admin',
-                              risk_profile: candidateRiskSpec,
-                              strategy:
-                                bindTarget === 'sub_account' &&
-                                bindStrategyId.trim()
-                                  ? {
-                                      strategy_id: bindStrategyId.trim(),
-                                      strategy_version:
-                                        bindStrategyVersion.trim(),
-                                      strategy_digest:
-                                        bindStrategyDigest.trim(),
-                                    }
-                                  : null,
-                            },
-                            key,
-                          );
-                          setBindingReceipt({ draft, response: resp });
-                        },
-                      )
-                    }
-                  >
-                    确认保存绑定
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {adminTab === 'mode' && adminEntity && (
-              <div
-                className="ac-admin-box"
-                role="region"
-                aria-label="配置、信号与委托三分离控制"
-              >
-                <p className="ac-muted">
-                  配置登记与策略绑定默认关闭委托（disabled /
-                  signal_only）。开启委托（execution_enabled）必须核对下方自动生成的预检摘要并单次明确确认；Live
-                  实盘额外核验本机预授权短期临时授权引用，严禁输入券商密码，重启绝不自动开启。
-                </p>
-                <div
-                  className="ac-toggle"
-                  role="group"
-                  aria-label="目标执行模式"
-                >
-                  {(
-                    [
-                      ['disabled', '已关闭（disabled）'],
-                      ['signal_only', '仅运行信号（signal_only）'],
-                      ['execution_enabled', '开启委托（需核对预检摘要）'],
-                    ] as const
-                  ).map(([m, label]) => (
-                    <button
-                      key={m}
-                      type="button"
-                      aria-pressed={targetExecMode === m}
-                      onClick={() => setTargetExecMode(m)}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-
-                {targetExecMode !== 'execution_enabled' ? (
-                  <div className="ac-row">
-                    <button
-                      type="button"
-                      className="ac-primary"
-                      disabled={busyAction !== null}
-                      onClick={() =>
-                        void runGuardedWrite(
-                          `切换至${EXECUTION_MODE_LABELS_LOCAL[targetExecMode]}`,
-                          adminEntity.account_id,
-                          'mode',
-                          async (key) => {
-                            const receipt = await submitSubaccountExecutionMode(
-                              adminEntity.account_id,
-                              {
-                                mode: targetExecMode,
-                                sub_account_id: adminSubId || null,
-                                operator: 'web_admin',
-                                confirmation: null,
-                                live_grant: null,
-                              },
-                              key,
-                            );
-                            const observed = adminSubId
-                              ? receipt.sub_accounts.find(
-                                  (sub) => sub.sub_account_id === adminSubId,
-                                )
-                              : receipt;
-                            if (
-                              receipt.account_id !== adminEntityId ||
-                              receipt.environment !== adminEntity.environment ||
-                              observed?.execution_enabled !== false ||
-                              observed.execution_mode !== targetExecMode
-                            ) {
-                              setStatusMessage(
-                                '尚未确认目标账户生效，请回读并核对风控，不要重复提交。',
-                              );
-                              return;
-                            }
-                            setStatusMessage(
-                              `已将 ${adminEntity.account_id}${adminSubId ? ` / ${adminSubId}` : ''} 切换为 ${executionModeLabel(targetExecMode)}。`,
-                            );
-                          },
-                        )
-                      }
-                    >
-                      确认切换为{executionModeLabel(targetExecMode)}
-                    </button>
-                  </div>
-                ) : (
-                  <div
-                    className="ac-precheck-card"
-                    role="region"
-                    aria-label="开启委托预检确认摘要卡"
-                  >
-                    <h4>开启委托前预检摘要确认卡</h4>
-                    {!precheckRiskProfile ? (
-                      <p className="ac-alert" role="alert">
-                        当前目标尚未绑定版本化风控配置，无法开启委托；请先在「2.
-                        策略与父子风控绑定」完成绑定。
-                      </p>
-                    ) : (
-                      <>
-                        <dl className="ac-detail-grid">
-                          <Indicator name="目标交易环境">
-                            {ENVIRONMENT_LABELS[adminEntity.environment] ??
-                              adminEntity.environment}
-                          </Indicator>
-                          <Indicator name="脱敏实体账户别名">
-                            {adminEntity.account_id}
-                          </Indicator>
-                          <Indicator name="目标虚拟子账户">
-                            {adminSubId || '实体账户级'}
-                          </Indicator>
-                          <Indicator name="绑定策略版本">
-                            {adminSub?.strategy_version_ref ?? '未绑定'}
-                          </Indicator>
-                          <Indicator name="核验/分配本金">
-                            {precheckCapital} {adminEntity.currency}
-                          </Indicator>
-                          <Indicator name="生效风控版本与摘要">
-                            {precheckRiskProfile.risk_profile_id}@v
-                            {precheckRiskProfile.version} (
-                            {precheckRiskProfile.digest.slice(0, 12)})
-                          </Indicator>
-                          <Indicator name="单笔 / 总敞口上限">
-                            {precheckRiskProfile.max_order_notional} /{' '}
-                            {precheckRiskProfile.max_gross_exposure}{' '}
-                            {adminEntity.currency}
-                          </Indicator>
-                          <Indicator name="日亏损 / 回撤熔断">
-                            {precheckRiskProfile.max_daily_loss}{' '}
-                            {adminEntity.currency} /{' '}
-                            {precheckRiskProfile.max_drawdown_bps} bps
-                          </Indicator>
-                        </dl>
-
-                        {managed && (
-                          <div className="ac-note">
-                            <p>
-                              {permit
-                                ? `主机许可已核验 · ${adminEntityId}${permit.expiry ? ' · 到期 ' + permit.expiry : ''}`
-                                : '尚未核实此通道与账户的主机许可。请在生产机双通道页面核对账户并单独确认授权。'}
-                            </p>
-                            <a href="/manage/production/">打开生产机授权</a>{' '}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                void permitQuery.refetch();
-                                void refreshAll();
-                              }}
-                            >
-                              回读许可与执行状态
-                            </button>
-                            <p>
-                              许可和预检仅是开启条件。实际执行以目标账户的委托模式及风控回读为准。
-                            </p>
-                          </div>
-                        )}
-                        {!managed && adminEntity.environment === 'live' && (
-                          <div className="ac-filters">
-                            <label>
-                              本机临时实盘授权引用（live_grant_ref）
-                              <input
-                                aria-label="本机临时实盘授权引用"
-                                value={liveGrantRef}
-                                maxLength={79}
-                                onChange={(e) =>
-                                  setLiveGrantRef(e.currentTarget.value)
-                                }
-                                placeholder="如 grant-20261226-01（非券商密码）"
-                              />
-                            </label>
-                            <label>
-                              授权签发人（operator）
-                              <input
-                                aria-label="授权签发人"
-                                value={liveGrantOperator}
-                                maxLength={64}
-                                onChange={(e) =>
-                                  setLiveGrantOperator(e.currentTarget.value)
-                                }
-                              />
-                            </label>
-                            <label>
-                              授权有效时长（分钟，≤ 480）
-                              <input
-                                aria-label="授权有效时长"
-                                value={liveGrantTtlMinutes}
-                                onChange={(e) =>
-                                  setLiveGrantTtlMinutes(e.currentTarget.value)
-                                }
-                              />
-                            </label>
-                            <label>
-                              上游签发到期纳秒（expires_ns，留空则按当前有效授权或时长核算）
-                              <input
-                                aria-label="上游签发到期纳秒"
-                                value={liveGrantExpiresNsText}
-                                onChange={(e) =>
-                                  setLiveGrantExpiresNsText(
-                                    e.currentTarget.value,
-                                  )
-                                }
-                                placeholder={
-                                  adminEntity.live_grant_expires_ns
-                                    ? String(adminEntity.live_grant_expires_ns)
-                                    : '如 1798290000000000000'
-                                }
-                              />
-                            </label>
-                          </div>
-                        )}
-
-                        <div className="ac-row">
-                          <button
-                            type="button"
-                            className="ac-primary"
-                            disabled={
-                              busyAction !== null ||
-                              (managed
-                                ? !permit ||
-                                  Boolean(pending504) ||
-                                  (adminEntity.environment === 'live' &&
-                                    !adminEntity.live_authorized)
-                                : adminEntity.environment === 'live' &&
-                                  !liveGrantRef.trim())
-                            }
-                            onClick={() =>
-                              void runGuardedWrite(
-                                '核对预检摘要开启委托',
-                                adminEntity.account_id,
-                                'arm',
-                                async (key) => {
-                                  if (
-                                    managed &&
-                                    (!permit ||
-                                      (permit.expiry &&
-                                        Date.parse(permit.expiry) <=
-                                          Date.now()))
-                                  ) {
-                                    void permitQuery.refetch();
-                                    throw new OperationError('forbidden');
-                                  }
-                                  const ttlMin = Math.min(
-                                    480,
-                                    Math.max(
-                                      1,
-                                      Number.parseInt(
-                                        liveGrantTtlMinutes,
-                                        10,
-                                      ) || 60,
-                                    ),
-                                  );
-                                  const ttlNs = ttlMin * 60 * 1_000_000_000;
-                                  const explicitExpires =
-                                    liveGrantExpiresNsText.trim()
-                                      ? Number(liveGrantExpiresNsText.trim())
-                                      : adminEntity.live_grant_expires_ns;
-                                  const nowNs = Date.now() * 1_000_000;
-                                  const expiresNs =
-                                    adminEntity.environment === 'live'
-                                      ? (explicitExpires ?? nowNs + ttlNs)
-                                      : null;
-                                  const issuedNs =
-                                    expiresNs !== null
-                                      ? expiresNs - ttlNs
-                                      : nowNs;
-
-                                  const receipt =
-                                    await submitSubaccountExecutionMode(
-                                      adminEntity.account_id,
-                                      {
-                                        mode: 'execution_enabled',
-                                        sub_account_id: adminSubId || null,
-                                        operator: 'web_admin',
-                                        confirmation: {
-                                          environment: adminEntity.environment,
-                                          masked_account_id:
-                                            adminEntity.account_id,
-                                          sub_account_id: adminSubId || null,
-                                          strategy_version_ref:
-                                            adminSub?.strategy_version_ref ??
-                                            null,
-                                          capital: precheckCapital,
-                                          risk_limits_digest:
-                                            precheckRiskProfile.digest,
-                                          max_order_notional:
-                                            precheckRiskProfile.max_order_notional,
-                                          max_gross_exposure:
-                                            precheckRiskProfile.max_gross_exposure,
-                                          max_daily_loss:
-                                            precheckRiskProfile.max_daily_loss,
-                                          max_drawdown_bps:
-                                            precheckRiskProfile.max_drawdown_bps,
-                                          live_grant_ref:
-                                            adminEntity.environment === 'live'
-                                              ? managed
-                                                ? (permit?.reference ?? null)
-                                                : liveGrantRef.trim()
-                                              : null,
-                                          expires_ns: managed
-                                            ? null
-                                            : expiresNs,
-                                        },
-                                        live_grant:
-                                          !managed &&
-                                          adminEntity.environment === 'live'
-                                            ? {
-                                                operator:
-                                                  liveGrantOperator.trim() ||
-                                                  'local_admin',
-                                                issued_ns: issuedNs,
-                                                ttl_ns: ttlNs,
-                                              }
-                                            : null,
-                                      },
-                                      key,
-                                    );
-                                  if (managed) {
-                                    const verified = adminSubId
-                                      ? receipt.sub_accounts.find(
-                                          (item) =>
-                                            item.sub_account_id === adminSubId,
-                                        )
-                                      : receipt;
-                                    const enabled =
-                                      receipt.account_id === adminEntityId &&
-                                      receipt.environment ===
-                                        adminEntity.environment &&
-                                      verified?.execution_enabled &&
-                                      verified.execution_mode ===
-                                        'execution_enabled' &&
-                                      (receipt.environment !== 'live' ||
-                                        receipt.live_authorized);
-                                    setStatusMessage(
-                                      enabled
-                                        ? '执行端已确认所选目标开启。'
-                                        : '尚未确认目标账户生效，请回读并核对风控，不要重复提交。',
-                                    );
-                                    return;
-                                  }
-                                  setStatusMessage(
-                                    `已核对预检摘要并开启 ${adminEntity.account_id}${adminSubId ? ` / ${adminSubId}` : ''} 委托模式。`,
-                                  );
-                                },
-                              )
-                            }
-                          >
-                            核对预检摘要并确认开启委托
-                          </button>
-                        </div>
-                      </>
-                    )}
-                  </div>
+                {controls && (
+                  <BindingActions
+                    {...controls}
+                    level={bindTarget}
+                    preserveRisk={preserveRisk}
+                    profile={candidateRiskSpec}
+                    allowSave={!clientDominanceIssues.length}
+                    requested={requested}
+                    clearRequested={() => {
+                      setRequested(undefined);
+                      setSwitchChoice(undefined);
+                    }}
+                    switchInstead={(choice) => {
+                      setSwitchChoice(choice);
+                      setAdminTab('switch');
+                    }}
+                  />
                 )}
               </div>
             )}
-
-            {adminTab === 'switch' && adminEntity && (
-              <div
-                className="ac-admin-box"
-                role="region"
-                aria-label="安全策略切换向导"
-              >
-                <p className="ac-muted">
-                  安全切换顺序：第一步先暂停旧绑定新单（begin），核查在途未结委托、残余持仓与保留中的当日风控占用（不静默平仓、不重置当日风控配额）；在途单结清后，显式选择旧仓处理方式完成交接（complete），交接后自动落入「仅运行信号」。
-                </p>
-                <div className="ac-filters">
-                  {replay ||
-                  hasStrategyResearch ||
-                  catalog?.strategies.length ? (
-                    <label>
-                      从已登记新策略选择（自动带出版本与 64 位 SHA-256）
-                      <select
-                        aria-label="从已登记新策略选择"
-                        value={
-                          bindableStrategies.find(
-                            (item) =>
-                              item.strategyId === switchNewStrategyId &&
-                              item.version === switchNewVersion &&
-                              item.digest === switchNewDigest,
-                          )?.key ?? ''
-                        }
-                        onChange={(e) => {
-                          const picked = bindableStrategies.find(
-                            (item) => item.key === e.currentTarget.value,
-                          );
-                          if (!picked) return;
-                          setSwitchNewStrategyId(picked.strategyId);
-                          setSwitchNewVersion(picked.version);
-                          setSwitchNewDigest(picked.digest);
-                        }}
-                      >
-                        <option value="">
-                          {bindableStrategies.length > 0
-                            ? '手动填写或选择已登记策略版本…'
-                            : '正在读取或暂无已登记策略…'}
-                        </option>
-                        {bindableStrategies.map((item) => (
-                          <option key={item.key} value={item.key}>
-                            [{item.kindLabel}] {item.title} ({item.strategyId}@
-                            {item.version} · {item.digest.slice(0, 12)})
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  ) : null}
-                  <label>
-                    新策略标识
-                    <input
-                      aria-label="新策略标识"
-                      value={switchNewStrategyId}
-                      onChange={(e) =>
-                        setSwitchNewStrategyId(e.currentTarget.value)
-                      }
-                    />
-                  </label>
-                  <label>
-                    新策略版本
-                    <input
-                      aria-label="新策略版本"
-                      value={switchNewVersion}
-                      onChange={(e) =>
-                        setSwitchNewVersion(e.currentTarget.value)
-                      }
-                    />
-                  </label>
-                </div>
-                <details className="ac-advanced-digest" open>
-                  <summary className="ac-muted">
-                    锁定新策略 64 位 SHA-256 摘要：
-                    <code>{switchNewDigest.slice(0, 16)}…</code>
-                    （高级：核对或覆盖完整摘要）
-                  </summary>
-                  <div className="ac-filters">
-                    <label>
-                      新策略摘要（64位 SHA-256）
-                      <input
-                        aria-label="新策略摘要"
-                        value={switchNewDigest}
-                        onChange={(e) =>
-                          setSwitchNewDigest(e.currentTarget.value)
-                        }
-                      />
-                    </label>
-                  </div>
-                </details>
-
-                <div
-                  className="ac-filters"
-                  role="radiogroup"
-                  aria-label="残余持仓交接方式"
-                >
-                  <label className="ac-check-inline">
-                    <input
-                      type="radio"
-                      name="handoff_mode"
-                      checked={handoffMode === 'retain_legacy'}
-                      onChange={() => setHandoffMode('retain_legacy')}
-                    />
-                    保留原归属（retain_legacy：旧仓隔离保留，不混入新策略开仓）
-                  </label>
-                  <label className="ac-check-inline">
-                    <input
-                      type="radio"
-                      name="handoff_mode"
-                      checked={handoffMode === 'transfer_to_new_binding'}
-                      onChange={() => setHandoffMode('transfer_to_new_binding')}
-                    />
-                    显式交接转移（transfer_to_new_binding：移交新策略统一管理）
-                  </label>
-                </div>
-
-                {switchSnapshot && (
-                  <div
-                    className="ac-precheck-card"
-                    role="region"
-                    aria-label="策略切换在途与残余仓位检查摘要"
-                  >
-                    <strong>
-                      切换状态：{switchSnapshot.switch_state} · 执行状态：
-                      {executionModeLabel(
-                        switchSnapshot.execution_mode,
-                        switchSnapshot.execution_enabled,
-                      )}{' '}
-                      · 绑定修订号 rev {switchSnapshot.binding_revision}
-                    </strong>
-                    <p className="ac-muted">
-                      在途未结订单：{switchSnapshot.in_flight_orders.length} 笔
-                      · 残余持仓：
-                      {Object.entries(switchSnapshot.residual_positions)
-                        .map(([s, q]) => `${s}:${q}`)
-                        .join(', ') || '无'}{' '}
-                      · 当日已用风控预算（保留不重置）：
-                      {switchSnapshot.daily_orders_used} 笔 /{' '}
-                      {switchSnapshot.daily_buy_notional_used}{' '}
-                      {adminEntity.currency}
-                    </p>
-                  </div>
-                )}
-
-                <div className="ac-row">
-                  <button
-                    type="button"
-                    disabled={busyAction !== null || !adminSubId}
-                    onClick={() =>
-                      void runGuardedWrite(
-                        '暂停旧绑定新单',
-                        adminEntity.account_id,
-                        'sw-begin',
-                        async (key) => {
-                          const snap = await submitSubaccountStrategySwitch(
-                            adminEntity.account_id,
-                            {
-                              sub_account_id: adminSubId,
-                              action: 'begin',
-                              operator: 'web_admin',
-                              new_strategy: {
-                                strategy_id: switchNewStrategyId.trim(),
-                                strategy_version: switchNewVersion.trim(),
-                                strategy_digest: switchNewDigest.trim(),
-                              },
-                              handoff_mode: null,
-                            },
-                            key,
-                          );
-                          setSwitchSnapshot(snap);
-                          setStatusMessage(
-                            `已暂停 ${adminSubId} 旧策略新增委托，请核对在途单与残余持仓后确认交接。`,
-                          );
-                        },
-                      )
-                    }
-                  >
-                    1. 暂停旧绑定新单并检查仓位（begin）
-                  </button>
-                  <button
-                    type="button"
-                    className="ac-primary"
-                    disabled={busyAction !== null || !adminSubId}
-                    onClick={() =>
-                      void runGuardedWrite(
-                        '完成策略交接',
-                        adminEntity.account_id,
-                        'sw-complete',
-                        async (key) => {
-                          const snap = await submitSubaccountStrategySwitch(
-                            adminEntity.account_id,
-                            {
-                              sub_account_id: adminSubId,
-                              action: 'complete',
-                              operator: 'web_admin',
-                              handoff_mode: handoffMode,
-                              new_strategy: {
-                                strategy_id: switchNewStrategyId.trim(),
-                                strategy_version: switchNewVersion.trim(),
-                                strategy_digest: switchNewDigest.trim(),
-                              },
-                            },
-                            key,
-                          );
-                          setSwitchSnapshot(snap);
-                          setStatusMessage(
-                            `已完成 ${adminSubId} 策略交接（${handoffMode}），当前处于仅运行信号模式。`,
-                          );
-                        },
-                      )
-                    }
-                  >
-                    2. 确认交接并切入仅运行信号（complete）
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busyAction !== null || !adminSubId}
-                    onClick={() =>
-                      void runGuardedWrite(
-                        '中止策略切换',
-                        adminEntity.account_id,
-                        'sw-abort',
-                        async (key) => {
-                          const snap = await submitSubaccountStrategySwitch(
-                            adminEntity.account_id,
-                            {
-                              sub_account_id: adminSubId,
-                              action: 'abort',
-                              operator: 'web_admin',
-                              handoff_mode: null,
-                              new_strategy: null,
-                            },
-                            key,
-                          );
-                          setSwitchSnapshot(snap);
-                          setStatusMessage(`已中止 ${adminSubId} 策略切换。`);
-                        },
-                      )
-                    }
-                  >
-                    中止切换（abort）
-                  </button>
-                </div>
-              </div>
+            {adminTab === 'mode' && controls && (
+              <ExecutionModeControl
+                {...controls}
+                standalone={
+                  window.location.protocol === 'http:' &&
+                  ['localhost', '127.0.0.1', '[::1]'].includes(
+                    window.location.hostname,
+                  )
+                }
+              />
             )}
+            {adminTab === 'switch' &&
+              controls &&
+              (adminSub ? (
+                <StrategyHandoff
+                  {...controls}
+                  sub={adminSub}
+                  detail={detailsByEntity[adminEntityId]}
+                  requested={switchChoice ?? requested}
+                />
+              ) : (
+                <p className="ac-note">请选择要交接策略的虚拟子账户。</p>
+              ))}
           </section>
 
           <SubaccountAttributionPanel
@@ -2521,9 +1693,3 @@ export function SubaccountControlCenter({
     </div>
   );
 }
-
-const EXECUTION_MODE_LABELS_LOCAL: Record<string, string> = {
-  disabled: '已关闭',
-  signal_only: '仅运行信号',
-  execution_enabled: '已开启委托',
-};

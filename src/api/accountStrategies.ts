@@ -3,6 +3,7 @@ import {
   strategyKey,
   type AccountStrategies,
   type AccountStrategy,
+  type AccountStrategyReceipt,
   type StrategyIdentity,
 } from '../domain/accountStrategies';
 
@@ -14,9 +15,7 @@ const safeText = (value: unknown): value is string =>
   typeof value === 'string' &&
   !/(?:^|[^a-z0-9])(?:d?u\d{4,}|0x[a-f0-9]{40})(?:$|[^a-z0-9])/i.test(value);
 const alias = (s: string) =>
-  typeof s === 'string' &&
-  /^[a-z][a-z\d_-]{0,30}$/.test(s) &&
-  !/^d?u\d+$/.test(s);
+  safeText(s) && /^[a-z][a-z\d_-]{0,30}$/.test(s) && !/^d?u\d+$/.test(s);
 const timestamp = (s: string) =>
   typeof s === 'string' && /^[1-9]\d{0,18}$/.test(s);
 const quantity = (n: number) => Number.isSafeInteger(n) && n >= 0;
@@ -51,6 +50,23 @@ function dependencies(target: string | null, inputs: string[]) {
       (symbol) =>
         safeText(symbol) && /^[A-Za-z\d][A-Za-z\d._:-]{0,127}$/.test(symbol),
     )
+  );
+}
+
+function validOrder(order: AccountStrategyReceipt['last_order']) {
+  if (order == null) return true;
+  return (
+    fields(order, 5) &&
+    (order.side === 'buy' || order.side === 'sell') &&
+    quantity(order.requested) &&
+    order.requested > 0 &&
+    quantity(order.filled) &&
+    timestamp(order.at_ns) &&
+    ((order.status === 'filled' && order.filled === order.requested) ||
+      (order.status === 'cancelled' && order.filled === 0) ||
+      (order.status === 'partially_filled_cancelled' &&
+        order.filled > 0 &&
+        order.filled < order.requested))
   );
 }
 
@@ -90,7 +106,9 @@ export function parseAccountStrategies(raw: unknown): AccountStrategies {
   const observed = new Set<string>();
   for (const r of catalog.receipts) {
     ensure(
-      fields(r, 16) &&
+      r != null &&
+        fields(r, Object.hasOwn(r, 'last_order') ? 17 : 16) &&
+        validOrder(r.last_order) &&
         identity(r) &&
         (r.channel === 'paper' || r.channel === 'live') &&
         alias(r.account_id) &&
@@ -101,13 +119,23 @@ export function parseAccountStrategies(raw: unknown): AccountStrategies {
         Object.hasOwn(receiptStatuses, r.status) &&
         (r.reason === null ||
           (safeText(r.reason) && /^[a-z][a-z\d_]{0,79}$/.test(r.reason))) &&
+        (r.reason !== 'commission_over_reserve' ||
+          r.status === 'reconcile_required') &&
         timestamp(r.at_ns) &&
         (r.signal_ns === null || timestamp(r.signal_ns)) &&
         (r.held === null || quantity(r.held)) &&
         (r.target === null || quantity(r.target)) &&
         (r.stop_price === null || price(r.stop_price)),
     );
-    const key = [r.channel, r.account_id, r.sub_account_id].join('/');
+    // Never collapse rows from different versions of the same ledger into one
+    // observation. Ambiguous copies of the exact observation are rejected.
+    const key = [
+      r.channel,
+      r.account_id,
+      r.sub_account_id,
+      strategyKey(r),
+      r.binding_revision,
+    ].join('/');
     ensure(!observed.has(key));
     observed.add(key);
     const choice = approved.get(strategyKey(r));

@@ -19,3 +19,17 @@
 .ac-strategy .ac-detail-grid {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
 }
+
+.ac-execution-receipts :is(th, td) {
+  max-width: 28rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.ac-execution-receipts time {
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ac-execution-receipts summary {
+  cursor: pointer;
+}

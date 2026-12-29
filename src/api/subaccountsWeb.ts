@@ -29,6 +29,7 @@ import type {
   SubAccountOverview,
   SubaccountAuditEntry as WireAuditEntry,
 } from './generated/types.gen';
+import { parseAccountStrategies } from './accountStrategies';
 import { WebRequestError } from './index';
 import { OperationError } from '../domain/operations';
 
@@ -89,6 +90,8 @@ const ERROR_EXPLANATIONS: Record<string, string> = {
     '待交接版本或修订已变化。请先回读账户和审计记录（switch_state_changed_read_first）。',
   confirmation_mismatch:
     '开启委托确认摘要与上游最新预检状态不一致，请先刷新核对本金、策略摘要、绑定修订和风控后再确认（409 confirmation_mismatch）。',
+  live_grant_requires_enable:
+    '停发或仅运行信号时不能签发实盘许可，请重新核对目标。',
   live_grant_required:
     '开启实盘（Live）委托必须提供预授权的本机短期临时授权引用与匹配到期时间（禁止输入券商密码）。',
   live_grant_expired:
@@ -133,9 +136,11 @@ export function normalizeSubaccountError(
           : 'request_failed');
     // Show local explanations and a bounded machine code. A rejected write
     // can contain private host information in the service's raw message.
-    const code = /^[a-z][a-z0-9_]{0,79}$/.test(rawCode)
-      ? rawCode
-      : 'request_failed';
+    const code =
+      /^[a-z][a-z0-9_]{0,79}$/.test(rawCode) &&
+      !/(?:^|_)(?:d?u[0-9]{4,}|0x[a-f0-9]{40})(?:$|_)/.test(rawCode)
+        ? rawCode
+        : 'request_failed';
     const base = Object.hasOwn(ERROR_EXPLANATIONS, code)
       ? ERROR_EXPLANATIONS[code]
       : status === 504
@@ -169,14 +174,7 @@ export function readAccountStrategies(signal: AbortSignal) {
       signal: marketReadSignal(signal),
       redirect: 'error',
     });
-    if (
-      data?.schema !== 'account-strategies.v1' ||
-      !Array.isArray(data.strategies) ||
-      !Array.isArray(data.receipts)
-    ) {
-      throw new OperationError('unavailable');
-    }
-    return data;
+    return parseAccountStrategies(data);
   });
 }
 

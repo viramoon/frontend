@@ -316,20 +316,56 @@ describe('multi-account & virtual subaccount workspace, risk, 3-tier stop & attr
   });
 
   it('executes allocation, dominance-checked binding, Paper & Live precheck execution arming, and safe strategy switch with CSRF & Idempotency-Key', async () => {
+    const overview = structuredClone(syntheticSubaccountOverview);
+    const [paper, live] = overview.entities;
+    const original = {
+      strategy_id: 'momentum_orb',
+      strategy_version: '2',
+      strategy_digest: 'a'.repeat(64),
+    };
+    const next = {
+      strategy_id: 'breakout_v3',
+      strategy_version: 'v3',
+      strategy_digest: 'd'.repeat(64),
+    };
+    const approved = [original, next].map((identity) => ({
+      ...identity,
+      title: '合成策略',
+      kind: 'lab',
+      frequency: '1d',
+      holding_bars: 3,
+      instrument: 'ALPHA.XNYS',
+      inputs: ['ALPHA.XNYS'],
+    }));
     const { calls } = mountRoute('/portfolio?portfolio=subaccounts', {
       handler: (call) => {
+        if (call.pathname === '/api/v1/strategy-lab/account-strategies')
+          return Response.json({
+            schema: 'account-strategies.v1',
+            strategies: approved,
+            receipts: [],
+          });
+        if (call.method === 'POST') {
+          expect(call.headers.get('X-CSRF-Token')).toBe('csrf-w5b-token');
+          expect(call.headers.get('Origin')).toBe(window.location.origin);
+          expect(call.headers.get('Idempotency-Key')).toBeTruthy();
+        }
         if (
           call.pathname === '/api/v1/accounts/subaccounts' &&
           call.method === 'GET'
         ) {
-          return Response.json(syntheticSubaccountOverview);
+          return Response.json(overview);
         }
         if (
           call.pathname.startsWith('/api/v1/accounts/subaccounts/') &&
           call.method === 'GET'
         ) {
           const id = call.pathname.split('/')[5];
-          return Response.json(syntheticSubaccountDetails[id]);
+          return Response.json({
+            ...syntheticSubaccountDetails[id],
+            active_reservations: [],
+            entity: overview.entities.find((row) => row.account_id === id),
+          });
         }
         if (
           call.pathname ===
@@ -362,6 +398,12 @@ describe('multi-account & virtual subaccount workspace, risk, 3-tier stop & attr
             '/api/v1/accounts/subaccounts/paper-core/bindings' &&
           call.method === 'POST'
         ) {
+          expect(call.body).toMatchObject({
+            dry_run: true,
+            target: 'sub_account',
+            sub_account_id: 'alpha-intraday',
+            strategy: null,
+          });
           return Response.json(
             {
               error: {
@@ -383,12 +425,19 @@ describe('multi-account & virtual subaccount workspace, risk, 3-tier stop & attr
           expect(body.mode).toBe('execution_enabled');
           expect(body.confirmation.environment).toBe('live');
           expect(body.confirmation.live_grant_ref).toBe('grant-local-2026-01');
-          return Response.json({
-            ...syntheticSubaccountOverview.entities[1],
-            execution_mode: 'execution_enabled',
-            execution_enabled: true,
-            live_authorized: true,
+          expect(body.confirmation).toMatchObject({
+            strategy_version_ref: 'momentum_orb@v2',
+            strategy_digest: original.strategy_digest,
+            binding_revision: 1,
           });
+          expect(body).toMatchObject({
+            sub_account_id: 'live-quant-a',
+            live_grant: { operator: 'local_admin', ttl_ns: 3600000000000 },
+          });
+          live.live_authorized = true;
+          live.sub_accounts[0].execution_mode = 'execution_enabled';
+          live.sub_accounts[0].execution_enabled = true;
+          return Response.json(live);
         }
         if (
           call.pathname ===
@@ -399,14 +448,38 @@ describe('multi-account & virtual subaccount workspace, risk, 3-tier stop & attr
             action: string;
             handoff_mode?: string | null;
           };
+          expect(call.body).toMatchObject({
+            binding_revision: 3,
+            new_strategy: next,
+            sub_account_id: 'alpha-intraday',
+            handoff_mode:
+              body.action === 'begin' ? null : 'transfer_to_new_binding',
+          });
+          const beginning = body.action === 'begin';
+          const child = Object.assign(paper.sub_accounts[0], {
+            switch_state: beginning ? 'pausing_old_binding' : 'steady',
+            execution_mode: beginning ? 'pausing_old_binding' : 'signal_only',
+            execution_enabled: false,
+            binding_revision: beginning ? 3 : 4,
+            strategy_version_ref: beginning
+              ? 'momentum_orb@v2'
+              : 'breakout_v3@vv3',
+            strategy_digest: beginning
+              ? original.strategy_digest
+              : next.strategy_digest,
+            pending_strategy_ref: beginning ? 'breakout_v3@vv3' : null,
+            pending_strategy_digest: beginning ? next.strategy_digest : null,
+          });
           return Response.json({
             account_id: 'paper-core',
             sub_account_id: 'alpha-intraday',
-            switch_state:
-              body.action === 'begin' ? 'pausing_old_orders' : 'steady',
-            execution_mode: 'signal_only',
-            execution_enabled: false,
-            binding_revision: body.action === 'begin' ? 3 : 4,
+            switch_state: child.switch_state,
+            execution_mode: child.execution_mode,
+            execution_enabled: child.execution_enabled,
+            binding_revision: child.binding_revision,
+            pending_strategy_ref: child.pending_strategy_ref,
+            pending_strategy_digest: child.pending_strategy_digest,
+            active_strategy_ref: child.strategy_version_ref,
             legacy_positions: { 'ALPHA.XNYS': '100' },
             in_flight_orders: [],
             residual_positions: { 'ALPHA.XNYS': '100' },
@@ -472,21 +545,36 @@ describe('multi-account & virtual subaccount workspace, risk, 3-tier stop & attr
       target: { value: '30000.00' },
     });
     expect(screen.getByText(/检测到父子风控支配约束违规/)).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: '确认保存绑定' }));
+    fireEvent.click(screen.getByLabelText(/仅更新子账户风控/));
+    const bindingSave = screen.getByRole('button', { name: '确认保存绑定' });
+    expect(bindingSave).toBeDisabled();
+    fireEvent.click(bindingSave);
+    expect(
+      calls.filter((call) => call.pathname.endsWith('/bindings')),
+    ).toHaveLength(0);
+    fireEvent.click(screen.getByText('预检校验（dry_run）'));
     expect(await screen.findByText(/409 父子风控支配违规/)).toBeVisible();
 
     // 3. Safe Strategy Switch wizard (begin -> inspect -> complete)
     fireEvent.click(
       screen.getByRole('button', { name: '4. 安全策略切换向导' }),
     );
+    expect(screen.getByText(/暂停旧绑定新单并检查仓位/)).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('选择换绑策略'), {
+      target: { value: 'breakout_v3@vv3#' + next.strategy_digest },
+    });
     fireEvent.click(
       screen.getByRole('button', {
         name: '1. 暂停旧绑定新单并检查仓位（begin）',
       }),
     );
     expect(
-      await screen.findByText(/切换状态：pausing_old_orders/),
+      await screen.findByText(/切换状态 · pausing_old_binding · 修订 3/),
     ).toBeVisible();
+    expect(screen.getByText(/确认交接并切入仅运行信号/)).toBeDisabled();
+    await waitFor(() =>
+      expect(screen.getByLabelText(/显式交接转移/)).toBeEnabled(),
+    );
     fireEvent.click(
       screen.getByLabelText(/显式交接转移（transfer_to_new_binding/),
     );
@@ -499,6 +587,15 @@ describe('multi-account & virtual subaccount workspace, risk, 3-tier stop & attr
       await screen.findByText(/已完成 alpha-intraday 策略交接/),
     ).toBeVisible();
 
+    expect(paper.sub_accounts[0]).toMatchObject({
+      binding_revision: 4,
+      execution_mode: 'signal_only',
+      execution_enabled: false,
+      strategy_digest: next.strategy_digest,
+    });
+    await waitFor(() =>
+      expect(screen.getByLabelText('管理目标实体账户')).toBeEnabled(),
+    );
     // 4. Live execution mode requires temporary local live_grant_ref
     fireEvent.change(screen.getByLabelText('管理目标实体账户'), {
       target: { value: 'live-main' },
@@ -522,6 +619,15 @@ describe('multi-account & virtual subaccount workspace, risk, 3-tier stop & attr
       await screen.findByText(/已核对预检摘要并开启 live-main/),
     ).toBeVisible();
     expect(calls.length).toBeGreaterThan(4);
+    const posts = calls.filter((call) => call.method === 'POST');
+    expect(
+      posts.filter((call) => call.pathname.endsWith('/mode')),
+    ).toHaveLength(1);
+    expect(
+      new Set(posts.map((call) => call.headers.get('Idempotency-Key'))).size,
+    ).toBe(posts.length);
+    expect(live.execution_enabled).toBe(false);
+    expect(live.sub_accounts[0].execution_enabled).toBe(true);
   });
 
   it('enforces 504 read-before-retry recovery and reuses the exact original Idempotency-Key', async () => {
@@ -1238,8 +1344,15 @@ it('submits zero daily orders and subsecond ages exactly, never reviving superse
         posted.push(call);
         if (posted.length === 1) await gate;
         return Response.json({
-          applied: false,
+          applied: posted.length === 4,
           valid: true,
+          target: 'sub_account',
+          account_id: 'paper-core',
+          sub_account_id: 'alpha-intraday',
+          risk_profile_digest:
+            syntheticSubaccountOverview.entities[0].sub_accounts[0]
+              .risk_profile!.digest,
+          strategy_version_ref: null,
           dominance_violations: [],
           state_breaches: [],
         });
@@ -1252,6 +1365,7 @@ it('submits zero daily orders and subsecond ages exactly, never reviving superse
   );
   const change = (label: string, value: string) =>
     fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  fireEvent.click(screen.getByLabelText(/仅更新子账户风控/));
   const preview = screen.getByText('预检校验（dry_run）');
   const save = screen.getByText('确认保存绑定');
   for (const invalid of ['', 'abc', '-1', '1.1']) {
@@ -1277,11 +1391,19 @@ it('submits zero daily orders and subsecond ages exactly, never reviving superse
   await waitFor(() => expect(preview).toBeEnabled());
   change('单笔上限', '10000');
   expect(screen.queryByText(/支配校验通过/)).toBeNull();
+  expect(save).toBeDisabled();
   fireEvent.click(save);
+  expect(posted).toHaveLength(2);
+  fireEvent.click(preview);
   await waitFor(() => expect(posted).toHaveLength(3));
+  await waitFor(() => expect(save).toBeEnabled());
+  fireEvent.click(save);
+  await waitFor(() => expect(posted).toHaveLength(4));
+  expect(await screen.findByText(/绑定已回读核验/)).toBeVisible();
   for (const [i, call] of posted.entries())
     expect(call.body).toMatchObject({
-      dry_run: i < 2,
+      dry_run: i < 3,
+      strategy: null,
       risk_profile: {
         max_daily_orders: 0,
         max_quote_age_ns: 500000000,

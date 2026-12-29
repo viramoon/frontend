@@ -651,13 +651,48 @@ describe('Wave 3 · 投研证据链深链自动聚焦、资料卡血缘与复盘
 });
 
 describe('Wave 3 · 子账户策略绑定下拉、权限门控、四步安全确认流与双层风控双向互跳', () => {
-  function mountSubaccounts(url: string, products: string[]) {
+  const approvals = '/api/v1/strategy-lab/account-strategies';
+  function mountSubaccounts(url: string, products: string[], status = 200) {
     const requestedPaths: string[] = [];
+    const writes: string[] = [];
     vi.stubGlobal(
       'fetch',
       vi.fn(async (req: Request) => {
         const u = new URL(req.url);
         requestedPaths.push(u.pathname);
+        if (req.method !== 'GET') writes.push(u.pathname);
+        if (u.pathname === approvals)
+          return Response.json(
+            {
+              schema: 'account-strategies.v1',
+              strategies: [
+                {
+                  strategy_id: 'alpha.breakout',
+                  strategy_version: '2.1.0',
+                  strategy_digest: '12'.repeat(32),
+                  title: '日线突破二号',
+                  instrument: 'ALPHA.XNYS',
+                  inputs: ['ALPHA.XNYS'],
+                  kind: 'declaration',
+                  frequency: '1d',
+                  holding_bars: 5,
+                },
+                {
+                  strategy_id: 'paper.orb_live',
+                  strategy_version: '1.2.0',
+                  strategy_digest: '34'.repeat(32),
+                  title: 'Paper 分钟突破',
+                  instrument: 'BETA.XNAS',
+                  inputs: ['BETA.XNAS'],
+                  kind: 'minute',
+                  frequency: '1m',
+                  holding_bars: null,
+                },
+              ],
+              receipts: [],
+            },
+            { status },
+          );
         if (u.pathname === '/api/v1/me/capabilities') {
           return Response.json({
             subject: 'admin',
@@ -725,7 +760,7 @@ describe('Wave 3 · 子账户策略绑定下拉、权限门控、四步安全确
     );
 
     const view = mountWithRouter(url);
-    return { requestedPaths, view };
+    return { requestedPaths, writes, view };
   }
 
   it('never fires /api/v1/strategies when session holds only portfolio capability', async () => {
@@ -733,6 +768,7 @@ describe('Wave 3 · 子账户策略绑定下拉、权限门控、四步安全确
     const { requestedPaths } = mountSubaccounts(
       '/portfolio?portfolio=subaccounts&tab=bind',
       ['portfolio'],
+      404,
     );
 
     await waitFor(() =>
@@ -741,6 +777,10 @@ describe('Wave 3 · 子账户策略绑定下拉、权限门控、四步安全确
     expect(
       await screen.findByRole('region', { name: '策略与版本化风控绑定表单' }),
     ).toBeVisible();
+    expect(
+      await screen.findByText('尚未核验账户策略，不能新增绑定或换绑。'),
+    ).toBeVisible();
+    expect(requestedPaths).toContain(approvals);
     expect(screen.queryByLabelText('从已登记策略选择')).toBeNull();
     expect(requestedPaths).not.toContain('/api/v1/strategies');
     expect(requestedPaths).not.toContain('/api/v1/paper-strategies');
@@ -767,7 +807,10 @@ describe('Wave 3 · 子账户策略绑定下拉、权限门控、四步安全确
     );
     const select = await form.findByLabelText('从已登记策略选择');
     await within(select).findByRole('option', { name: /Paper 分钟突破/ });
-    await user.selectOptions(select, 'paper:paper.orb_live@1.2.0');
+    await user.selectOptions(
+      select,
+      'paper.orb_live@v1.2.0#' + '34'.repeat(32),
+    );
     expect(form.getByLabelText('策略标识')).toHaveValue('paper.orb_live');
     expect(form.getByLabelText('策略版本')).toHaveValue('1.2.0');
     expect(form.getByLabelText('策略内容摘要')).toHaveValue('34'.repeat(32));
@@ -802,10 +845,20 @@ describe('Wave 3 · 子账户策略绑定下拉、权限门控、四步安全确
     await waitFor(() =>
       expect(within(selector).getAllByRole('option').length).toBeGreaterThan(2),
     );
-    expect(requestedPaths).toContain('/api/v1/strategies');
+    expect(selector).toHaveValue('');
+    expect(form.getByLabelText('策略内容摘要')).toHaveValue('');
+    expect(form.getByText(/指定版本或摘要未获核验/)).toBeVisible();
+    expect(form.getByRole('button', { name: /预检校验/ })).toBeDisabled();
+    expect(form.getByRole('button', { name: '确认保存绑定' })).toBeDisabled();
+    expect(requestedPaths.filter((x) => x === approvals)).toHaveLength(1);
+    expect(requestedPaths).not.toContain('/api/v1/strategies');
+    // Only the historical lineage capsule may consult the Paper directory.
     expect(requestedPaths).toContain('/api/v1/paper-strategies');
 
-    await user.selectOptions(selector, 'daily:alpha.breakout@2.1.0');
+    await user.selectOptions(
+      selector,
+      'alpha.breakout@v2.1.0#' + '12'.repeat(32),
+    );
     expect(form.getByLabelText('策略标识')).toHaveValue('alpha.breakout');
     expect(form.getByLabelText('策略版本')).toHaveValue('2.1.0');
     expect(form.getByLabelText('策略内容摘要')).toHaveValue(
@@ -818,6 +871,43 @@ describe('Wave 3 · 子账户策略绑定下拉、权限门控、四步安全确
       ),
     ).toHaveLength(0);
   });
+
+  it.each([404, 503])(
+    'never offers legacy entries or enables orders after approval read returns %s, but still permits shutdown',
+    async (status) => {
+      const user = userEvent.setup();
+      const { requestedPaths, writes } = mountSubaccounts(
+        '/portfolio?portfolio=subaccounts&tab=bind&bind_strategy=paper.orb_live&bind_version=1.2.0&bind_digest=' +
+          '34'.repeat(32),
+        ['portfolio', 'strategy_research'],
+        status,
+      );
+      const form = within(
+        await screen.findByRole('region', { name: '策略与版本化风控绑定表单' }),
+      );
+      expect(
+        await form.findByText('尚未核验账户策略，不能新增绑定或换绑。'),
+      ).toBeVisible();
+      expect(form.queryByLabelText('从已登记策略选择')).toBeNull();
+      expect(form.getByLabelText('策略内容摘要')).toHaveValue('');
+      expect(form.getByRole('button', { name: /预检校验/ })).toBeDisabled();
+      expect(form.getByRole('button', { name: '确认保存绑定' })).toBeDisabled();
+      await user.click(
+        screen.getByRole('button', { name: '3. 配置 / 信号 / 委托三分离控制' }),
+      );
+      expect(screen.getByRole('button', { name: /确认切换为/ })).toBeEnabled();
+      await user.click(
+        screen.getByRole('button', { name: /开启委托（需核对预检摘要）/ }),
+      );
+      expect(screen.getByText(/不能开启委托。/)).toBeVisible();
+      expect(
+        screen.getByRole('button', { name: '核对预检摘要并确认开启委托' }),
+      ).toBeDisabled();
+      expect(requestedPaths.filter((x) => x === approvals)).toHaveLength(1);
+      expect(requestedPaths).not.toContain('/api/v1/strategies');
+      expect(writes).toEqual([]);
+    },
+  );
 
   it('links blocked pre-order risk audit rows back to subaccount binding & risk adjustment view', async () => {
     mountSubaccounts('/portfolio/risk?view=preorder', ['portfolio']);

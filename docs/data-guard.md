@@ -6,7 +6,7 @@ v1 的付费数据、真实行情及衍生样本、截图、录屏、数据库�
 
 | 种子 | 生成方式 | 使用位置 |
 | --- | --- | --- |
-| 绑定账户策略 | [固定合成子账户](../src/features/portfolio/subaccountSyntheticData.ts)配合虚构标的、重复字符摘要、手写十进制值和纳秒时间。内存请求模拟主机许可、审核变化、旧仓、委托和回执，无真实账户或交易连接 | [双通道组件测试](../src/testing/account-strategies.test.tsx) |
+| 绑定账户策略 | [固定合成子账户](../src/features/portfolio/subaccountSyntheticData.ts)配合虚构标的、重复字符摘要、手写十进制值和纳秒时间。内存请求模拟主机许可、审核变化、旧仓、委托和回执，无真实账户或交易连接 | [双通道组件测试](../src/testing/account-strategies.test.tsx)、[子账户工作台](../src/testing/subaccounts-execution.test.tsx)、[研究与账户跳转](../src/testing/strategy-lab.test.tsx) |
 | 策略实验室 | 手工编写虚构文档、因子、版本、十进制参数与回测分组。固定 UTC 时点及重复字符摘要模拟主机绑定、版本变化和回执，不读取私人资料、行情、账户或外部连接 | [研究及执行测试](../src/testing/strategy-lab.test.tsx) |
 | `market-terminal-v1` | 固定的虚构基价、价格步长、48 个收盘偏移及成交量公式。U2a 的扩展标的按数值种子用 32 位线性同余序列扰动偏移。以固定 UTC 时钟生成 1 小时 K 线及报价，以 BigInt 聚合 4 小时 K 线。价格和数量分别以十进制字符串保存精度。 | 终端、自选列表、精确读数、组件与浏览器渲染测试 |
 | `options-terminal-v1` | SPY 和 AAPL 分别使用 1801 和 1802 的 32 位线性同余序列，由 BigInt 生成虚构报价、流量、IV、gamma、权利金和 GEX。时钟、OI、缺口与条件码由代码设定，flip 由合成情景网格点推导。QQQ 使用固定空态。 | 期权流水、敞口、组件和离线浏览器测试。[期权生成器](../src/features/options/optionsFixture.ts) · [持仓量回放](../src/features/options/interest/fixture.ts) 复用合成合约，按固定日期与离散偏移构造两日变化，不读取真实行情 |

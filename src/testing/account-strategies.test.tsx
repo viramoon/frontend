@@ -29,7 +29,8 @@ import {
   type AccountStrategy,
   type AccountStrategyReceipt,
 } from '../domain/accountStrategies';
-import { AccountStrategyPanel } from '../features/portfolio/AccountStrategyPanel';
+import { AccountStrategyReceipts } from '../features/portfolio/AccountStrategyReceipts';
+import { localGrant } from '../api/localGrant';
 import { BindingActions } from '../features/portfolio/BindingActions';
 import { StrategyHandoff } from '../features/portfolio/StrategyHandoff';
 import { ExecutionModeControl } from '../features/portfolio/ExecutionModeControl';
@@ -284,54 +285,67 @@ describe('account, parameter and revision scope', () => {
   it('keeps historical observations separate from approval, exact position, current grant and full execution', () => {
     const { entity, sub } = account();
     const page = catalog();
-    const props = { entity, sub, now, refreshing: false, refresh: vi.fn() };
-    const ui = render(<AccountStrategyPanel {...props} catalog={page} />);
-    expect(screen.getByText('最近运行回执 · 已提交委托')).toBeVisible();
+    const props = {
+      entities: [{ ...entity, sub_accounts: [sub] }],
+      asOf: now,
+      failed: false,
+      refresh: vi.fn(),
+    };
+    const ui = render(<AccountStrategyReceipts {...props} catalog={page} />);
+    expect(screen.getByText('已提交')).toBeVisible();
     expect(screen.getByText(/未成交的剩余数量已取消/)).toBeVisible();
     expect(screen.queryByText(/全部成交/)).toBeNull();
-    expect(screen.getByText('0 / 9007199254740991')).toBeVisible();
-    expect(screen.getByText(receipt.stop_price!)).toBeVisible();
+    expect(screen.getByText('0 / 9007199254740991 股')).toBeVisible();
+    expect(screen.getByText('止损 ' + receipt.stop_price!)).toBeVisible();
     expect(screen.getByTitle(receipt.at_ns)).toHaveTextContent(
       '2026-12-30 01:38:19.999999999Z',
     );
     expect(screen.getByTitle(receipt.signal_ns!)).toHaveTextContent(
       '2026-12-30 01:38:19.123456789Z',
     );
-    expect(screen.getByText('7 根日线')).toBeVisible();
-    fireEvent.click(screen.getByText('刷新策略与回执'));
+    fireEvent.click(screen.getByText(/合成趋势 · 1d/));
+    expect(screen.getByText('持有期 7 根日线')).toBeVisible();
+    fireEvent.click(screen.getByText('刷新回执'));
     expect(props.refresh).toHaveBeenCalledTimes(1);
     ui.rerender(
-      <AccountStrategyPanel
+      <AccountStrategyReceipts
         {...props}
         catalog={{ ...page, strategies: [second] }}
-        now={now + 301_000}
+        asOf={now + 301_000}
       />,
     );
     expect(screen.getByText(/当前绑定不在已审核目录/)).toBeVisible();
     expect(screen.getByText(/仅供历史核对/)).toBeVisible();
     expect(screen.queryByText(second.strategy_digest)).toBeNull();
+    ui.rerender(<AccountStrategyReceipts {...props} catalog={page} failed />);
+    expect(screen.getByRole('status')).toHaveTextContent('无法核验候选');
+    expect(screen.queryByText('止损 ' + receipt.stop_price!)).toBeNull();
     ui.rerender(
-      <AccountStrategyPanel
+      <AccountStrategyReceipts
         {...props}
         catalog={page}
-        error="无法核验账户策略"
+        entities={[{ ...entity, sub_accounts: [entity.sub_accounts[1]] }]}
       />,
     );
-    expect(screen.getByRole('alert')).toHaveTextContent('无法核验账户策略');
-    expect(screen.queryByText(receipt.stop_price!)).toBeNull();
-    ui.rerender(
-      <AccountStrategyPanel
-        {...props}
-        catalog={page}
-        sub={entity.sub_accounts[1]}
-      />,
-    );
-    expect(screen.queryByText(receipt.stop_price!)).toBeNull();
-    expect(screen.getByText(/尚无匹配此账户/)).toBeVisible();
+    expect(screen.queryByText('止损 ' + receipt.stop_price!)).toBeNull();
+    expect(screen.getByText(/当前绑定暂无匹配回执/)).toBeVisible();
   });
 
   it.each([
     ['blocked', 'stale_quote', '下单前报价已过期'],
+    ['blocked', 'local_quote_unavailable', '本地报价源没有可用快照'],
+    [
+      'reconcile_required',
+      'commission_over_reserve',
+      '实际佣金超过预留，请先核对成交、费用与资金，再重新授权',
+    ],
+    ['blocked', 'invalid_fee_reserve', '费用预留无效'],
+    ['blocked', 'insufficient_cash', '资金不足'],
+    ['blocked', 'wrong_quote_source', '行情来源不符'],
+    ['blocked', 'quote_changed', '报价已变'],
+    ['blocked', 'quote_changed_before_send', '发单前报价已变'],
+    ['blocked', 'position_changed', '持仓已变'],
+    ['blocked', 'stale_signal_before_send', '发单前信号已过期'],
     ['blocked', 'authorization_required', '缺少当前账户的执行许可'],
     ['blocked', 'future_block', '原因未识别'],
     ['signal_only', 'signal_only', '仅观察，不发委托'],
@@ -348,16 +362,15 @@ describe('account, parameter and revision scope', () => {
         receipts: [{ ...receipt, status, reason }],
       });
       render(
-        <AccountStrategyPanel
-          now={now}
-          refreshing={false}
+        <AccountStrategyReceipts
+          asOf={now}
+          failed={false}
           refresh={vi.fn()}
           catalog={page}
-          entity={entity}
-          sub={sub}
+          entities={[{ ...entity, sub_accounts: [sub] }]}
         />,
       );
-      const panel = screen.getByRole('region', { name: '账户绑定与运行回执' });
+      const panel = screen.getByRole('region', { name: '账户策略回执' });
       expect(panel).toHaveTextContent(text);
       expect(panel).toHaveTextContent(reason);
       if (status !== 'filled') expect(panel).not.toHaveTextContent('全部成交');
@@ -487,6 +500,7 @@ function controls(channel: 'paper' | 'live' = 'paper') {
   const calls: { path: string; body: unknown; headers: Headers }[] = [];
   const options = {
     wrongDigest: false,
+    changedRisk: false,
     denied: false,
     wrongAccount: false,
     refused: false,
@@ -550,6 +564,7 @@ function controls(channel: 'paper' | 'live' = 'paper') {
             ? first.strategy_digest
             : request.strategy.strategy_digest;
           child.execution_mode = 'signal_only';
+          if (options.changedRisk) child.risk_profile!.max_daily_orders = 999;
         }
         return Response.json({
           target: request.target,
@@ -560,7 +575,9 @@ function controls(channel: 'paper' | 'live' = 'paper') {
           strategy_version_ref: request.strategy
             ? versionRef(request.strategy)
             : null,
-          risk_profile_digest: child.risk_profile?.digest,
+          risk_profile_digest: request.risk_profile
+            ? child.risk_profile?.digest
+            : null,
           dominance_violations: options.blocked
             ? ['parent_child_dominance_violation']
             : [],
@@ -640,7 +657,7 @@ describe('reviewed strategy and risk binding', () => {
       switchInstead: vi.fn(),
     };
     const ui = render(<BindingActions {...props} />);
-    const select = screen.getByLabelText('选择绑定策略');
+    const select = screen.getByLabelText('从已登记策略选择');
     const dry = () => screen.getByText('预检校验（dry_run）');
     const save = () => screen.getByText('确认保存绑定');
     return { ...page, props, ui, select, dry, save };
@@ -677,6 +694,75 @@ describe('reviewed strategy and risk binding', () => {
     expect(sessionStorage.length + localStorage.length).toBe(0);
   });
 
+  it.each([false, true])(
+    'keeps existing child limits when binding a strategy and verifies the readback (limits changed %s)',
+    async (changed) => {
+      const { props, ui, select, dry, save, calls, options, notify, fail } =
+        binding();
+      options.changedRisk = changed;
+      ui.rerender(<BindingActions {...props} preserveRisk />);
+      expect(
+        screen.queryByRole('checkbox', { name: /仅更新子账户风控/ }),
+      ).toBeNull();
+      fireEvent.change(select, { target: { value: strategyKey(second) } });
+      fireEvent.click(dry());
+      await waitFor(() => expect(save()).toBeEnabled());
+      expect(screen.getByRole('status')).toHaveTextContent('沿用风控摘要');
+      expect(screen.getByRole('status')).toHaveTextContent(
+        props.profile.digest,
+      );
+      fireEvent.click(save());
+      await waitFor(() =>
+        expect(fail.mock.calls.length + notify.mock.calls.length).toBe(1),
+      );
+      expect(calls).toHaveLength(2);
+      calls.forEach((call, i) =>
+        expect(call.body).toMatchObject({
+          dry_run: i === 0,
+          risk_profile: null,
+          strategy: strategyIdentity(second),
+        }),
+      );
+      if (changed) {
+        expect(fail).toHaveBeenCalledWith(
+          expect.objectContaining({ code: 'readback_mismatch' }),
+        );
+        expect(notify).not.toHaveBeenCalled();
+      } else
+        expect(notify).toHaveBeenCalledWith(
+          expect.stringContaining('绑定已回读核验'),
+        );
+    },
+  );
+
+  it.each(['parent', 'child', 'binding'])(
+    'rechecks current %s after the risk preview before the final bind request',
+    async (changed) => {
+      const { props, ui, select, dry, save, calls, fail, ledger, child } =
+        binding();
+      ui.rerender(<BindingActions {...props} preserveRisk />);
+      fireEvent.change(select, { target: { value: strategyKey(second) } });
+      fireEvent.click(dry());
+      await waitFor(() => expect(save()).toBeEnabled());
+      if (changed === 'parent')
+        ledger.entity.risk_profile!.max_order_notional = '500';
+      if (changed === 'child') child.risk_profile!.digest = 'c'.repeat(64);
+      if (changed === 'binding') child.strategy_digest = first.strategy_digest;
+      fireEvent.click(save());
+      await waitFor(() =>
+        expect(fail).toHaveBeenCalledWith(
+          expect.objectContaining({ code: 'confirmation_mismatch' }),
+        ),
+      );
+      expect(calls).toHaveLength(1);
+      expect(calls[0].body).toMatchObject({
+        dry_run: true,
+        risk_profile: null,
+      });
+      expect(save()).toBeDisabled();
+    },
+  );
+
   it('discards dry runs on edits, rejects wrong targets and never silently substitutes another approved digest', async () => {
     const { select, dry, save, ui, props, fail, options } = binding();
     fireEvent.change(select, { target: { value: strategyKey(second) } });
@@ -706,9 +792,10 @@ describe('reviewed strategy and risk binding', () => {
       />,
     );
     expect(screen.getByRole('alert')).toHaveTextContent('未选择其他版本');
-    expect(screen.getByLabelText('选择绑定策略')).toHaveValue('');
+    expect(screen.getByLabelText('从已登记策略选择')).toHaveValue('');
     expect(dry()).toBeDisabled();
-    expect(screen.queryByRole('textbox')).toBeNull();
+    for (const input of screen.getAllByRole('textbox'))
+      expect(input).toHaveAttribute('readonly');
   });
 
   it('never saves a rejected preview and rechecks the selected identity before posting', async () => {
@@ -971,7 +1058,6 @@ describe('account execution confirmation', () => {
         mode: 'execution_enabled',
         operator: 'web_admin',
         sub_account_id: 'alpha-intraday',
-        live_grant: null,
         confirmation: {
           environment: channel,
           masked_account_id: 'paper-core',
@@ -1106,7 +1192,6 @@ describe('account execution confirmation', () => {
       sub_account_id: 'alpha-intraday',
       operator: 'web_admin',
       confirmation: null,
-      live_grant: null,
     });
   });
 
@@ -1143,4 +1228,72 @@ describe('account execution confirmation', () => {
     entity.reconciliation.external_quarantined = true;
     expect(confirm).toThrow();
   });
+});
+
+it('preserves exact standalone nanosecond integers, rejecting stale, excessive or unsafe grants', () => {
+  const draft = {
+    reference: 'grant-local-2026-01',
+    operator: 'local_admin',
+    ttl: '1',
+    expiry: '1798594700000000001',
+  };
+  const value = localGrant(draft, now);
+  expect(JSON.stringify(value?.request)).toContain(
+    '"issued_ns":1798594640000000001',
+  );
+  expect(JSON.stringify({ expires_ns: value?.expiresNs })).toBe(
+    '{"expires_ns":1798594700000000001}',
+  );
+  for (const bad of [
+    { ttl: '0' },
+    { ttl: '481' },
+    { ttl: '1x' },
+    { expiry: '1798594699999999999' },
+    { expiry: '1798594800000000001' },
+    { reference: 'secret' },
+    { operator: 'cookie' },
+  ]) {
+    expect(localGrant({ ...draft, ...bad }, now)).toBeNull();
+  }
+});
+
+it('validates optional order state, side, quantities, independent UTC time and fee reconciliation', () => {
+  const order = {
+    side: 'sell',
+    status: 'partially_filled_cancelled',
+    requested: 10,
+    filled: 6,
+    at_ns: '1798594699211111111',
+  };
+  const page = (last_order: unknown) => ({
+    ...catalog(),
+    receipts: [{ ...receipt, last_order }],
+  });
+  expect(parseAccountStrategies(page(order)).receipts[0].last_order).toEqual(
+    order,
+  );
+  expect(parseAccountStrategies(page(null)).receipts[0].last_order).toBeNull();
+  for (const invalid of [
+    { side: 'buyback' },
+    { status: 'cancelled' },
+    { status: 'filled' },
+    { status: 'unknown' },
+    { requested: 0 },
+    { filled: 0 },
+    { filled: 10 },
+    { filled: 3.5 },
+    { at_ns: 11 },
+    { at_ns: '00' },
+    { raw: 'blocked' },
+  ]) {
+    expect(() =>
+      parseAccountStrategies(page({ ...order, ...invalid })),
+    ).toThrow();
+  }
+  expect(() =>
+    parseAccountStrategies({
+      ...catalog(),
+      receipts: [{ ...receipt, reason: 'commission_over_reserve' }],
+    }),
+  ).toThrow();
 });

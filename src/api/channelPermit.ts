@@ -42,7 +42,8 @@ export function currentPermit(
     !accountId
   )
     return null;
-  if (environment === 'paper') return { reference: null, expiry: null };
+  if (environment === 'paper')
+    return { reference: null, expiry: null, issuedNs: null, expiresNs: null };
   const grant = slot.liveGrant;
   if (
     environment !== 'live' ||
@@ -62,6 +63,8 @@ export function currentPermit(
   if (issued > now || end <= now || end - issued > 28800000000000n) return null;
   return {
     reference: grant.reference,
+    issuedNs: grant.issuedNs,
+    expiresNs: grant.expiresNs,
     expiry: new Date(Number(end / 1000000n)).toISOString(),
   };
 }
@@ -99,7 +102,7 @@ export async function readChannelPermit(
   environment: string,
   accountId: string,
   signal: AbortSignal,
-  child: (ChildConfirmation & { sub_account_id: string }) | null = null,
+  child: (ChildConfirmation & { sub_account_id: string }) | null,
 ) {
   signal = AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
   const headers = await adminMutationHeaders('portfolio', signal);

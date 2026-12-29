@@ -9,7 +9,7 @@ import {
   pendingStrategy,
   selectedStrategy,
   strategyIdentity,
-  validRevision,
+  childConfirmation,
   versionRef,
   type AccountStrategy,
   type StrategyIdentity,
@@ -18,7 +18,7 @@ import type {
   DomainEntityDetail,
   DomainVirtualSubAccount,
 } from '../../domain/subaccountAttribution';
-import { StrategyPicker } from './AccountStrategyPanel';
+import { StrategyPicker } from './StrategyPicker';
 import {
   findChild,
   requireCurrent,
@@ -111,8 +111,7 @@ function HandoffForm({
   const canBegin =
     !!choice &&
     !switching &&
-    validRevision(sub.binding_revision) &&
-    !!sub.strategy_version_ref &&
+    !!childConfirmation(sub) &&
     !matchesBinding(sub, choice);
   const canComplete =
     verified &&

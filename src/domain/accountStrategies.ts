@@ -19,14 +19,16 @@ export type AccountStrategy = StrategyIdentity & {
 };
 
 export const receiptStatuses = {
-  disabled: '已关闭',
-  signal_only: '仅观察信号',
-  waiting: '等待执行条件',
-  submitted: '已提交委托',
+  disabled: '已停用',
+  signal_only: '仅运行信号',
+  waiting: '等待信号',
+  submitted: '已提交',
   holding: '持仓中',
   filled: '全部成交',
+  partially_filled_cancelled: '部分成交，余单已撤',
+  cancelled: '零成交，已撤单',
   blocked: '已阻断',
-  reconcile_required: '待人工对账',
+  reconcile_required: '待对账',
 };
 
 export type AccountStrategyReceipt = StrategyIdentity & {
@@ -43,6 +45,13 @@ export type AccountStrategyReceipt = StrategyIdentity & {
   held: number | null;
   target: number | null;
   stop_price: string | null;
+  last_order?: {
+    status: 'filled' | 'partially_filled_cancelled' | 'cancelled';
+    side: 'buy' | 'sell';
+    filled: number;
+    requested: number;
+    at_ns: string;
+  } | null;
 };
 
 export type AccountStrategies = {
@@ -128,6 +137,16 @@ const reasons: Record<string, string> = {
   source_unavailable: '数据源不可用',
   stale_input: '输入数据已过期',
   stale_quote: '下单前报价已过期',
+  local_quote_unavailable: '本地报价源没有可用快照',
+  commission_over_reserve:
+    '实际佣金超过预留，请先核对成交、费用与资金，再重新授权',
+  invalid_fee_reserve: '费用预留无效',
+  insufficient_cash: '资金不足',
+  wrong_quote_source: '行情来源不符',
+  quote_changed: '报价已变',
+  quote_changed_before_send: '发单前报价已变',
+  position_changed: '持仓已变',
+  stale_signal_before_send: '发单前信号已过期',
   unsupported_execution_asset: '该资产没有可用的执行适配',
   contract_not_approved: '交易合约未获准',
   contract_mismatch: '交易合约与核准记录不符',

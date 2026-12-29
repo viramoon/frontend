@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
+import { localGrant } from '../../api/localGrant';
 import { readChannelPermit } from '../../api/channelPermit';
 import {
   readSubaccountEntityDetail,
@@ -32,7 +33,8 @@ type Mode = 'disabled' | 'signal_only' | 'execution_enabled';
 export function ExecutionModeControl(props: AccountControlProps) {
   const { entity, sub, catalog } = props;
   const key =
-    targetKey(entity, sub) + (executionBlock(entity, sub, catalog) ?? '');
+    targetKey(entity, sub) +
+    (executionBlock(entity, sub, catalog, props.standalone) ?? '');
   return <ModeForm key={key} {...props} />;
 }
 
@@ -45,10 +47,16 @@ function ModeForm({
   notify,
   busy,
   replay,
+  standalone,
 }: AccountControlProps) {
   const [mode, setMode] = useState<Mode>('disabled');
   const risk = sub ? sub.risk_profile : entity.risk_profile;
-  const blocked = executionBlock(entity, sub, catalog);
+  const blocked = executionBlock(entity, sub, catalog, standalone);
+  const [reference, setReference] = useState('');
+  const [operator, setOperator] = useState('local_admin');
+  const [ttl, setTtl] = useState('60');
+  const [expiry, setExpiry] = useState('');
+  const needsGrant = standalone && entity.environment === 'live';
   const binding = sub && childConfirmation(sub);
   const target =
     sub && binding ? { ...binding, sub_account_id: sub.sub_account_id } : null;
@@ -66,7 +74,7 @@ function ModeForm({
     ],
     queryFn: ({ signal }) =>
       readChannelPermit(entity.environment, id, signal, target),
-    enabled: enabling && !replay && !blocked,
+    enabled: enabling && !replay && !blocked && !standalone,
     gcTime: 0,
     staleTime: 0,
     retry: false,
@@ -77,10 +85,19 @@ function ModeForm({
       ? permitQuery.data
       : null;
 
+  const grant =
+    enabling && needsGrant
+      ? localGrant({ reference, operator, ttl, expiry })
+      : null;
+  const authorized = standalone ? !needsGrant || !!grant : !!permit;
   function change() {
-    if (busy || (enabling && (blocked || !permit))) return;
+    if (busy || (enabling && (blocked || !authorized || replay))) return;
     // A failed attempt cannot leave an active confirmation behind.
-    if (enabling) setMode('disabled');
+    if (enabling) {
+      setMode('disabled');
+      setReference('');
+      setExpiry('');
+    }
     void write(
       enabling ? '核对预检摘要开启委托' : '切换至' + executionModeLabel(mode),
       id,
@@ -90,19 +107,29 @@ function ModeForm({
         if (enabling) {
           const [{ entity: latest }, fresh, authorization] = await Promise.all([
             readSubaccountEntityDetail(id, signal),
-            sub ? readCatalog(signal) : undefined,
-            readChannelPermit(entity.environment, id, signal, target),
+            readCatalog(signal),
+            standalone
+              ? null
+              : readChannelPermit(entity.environment, id, signal, target),
           ]);
           signal.throwIfAborted();
-          requireCurrent(
-            permit &&
-              authorization &&
-              authorization.reference === permit.reference &&
-              authorization.expiry === permit.expiry &&
-              (!authorization.expiry ||
-                Date.parse(authorization.expiry) > Date.now()) &&
-              sameTarget(entity, sub, latest),
-          );
+          requireCurrent(sameTarget(entity, sub, latest));
+          if (!standalone) {
+            requireCurrent(
+              permit &&
+                authorization &&
+                authorization.reference === permit.reference &&
+                authorization.issuedNs === permit.issuedNs &&
+                authorization.expiresNs === permit.expiresNs &&
+                (!authorization.expiresNs ||
+                  BigInt(authorization.expiresNs) >
+                    BigInt(Date.now()) * 1_000_000n),
+            );
+          } else if (needsGrant) {
+            requireCurrent(
+              grant && grant.end > BigInt(Date.now()) * 1_000_000n,
+            );
+          }
           if (sub) {
             const approved = boundStrategy(catalog, sub);
             requireCurrent(
@@ -113,7 +140,8 @@ function ModeForm({
             latest,
             sub && findChild(latest, sub.sub_account_id),
             fresh,
-            authorization.reference,
+            authorization?.reference ?? grant?.reference ?? null,
+            standalone,
           );
         }
         const result = await submitSubaccountExecutionMode(
@@ -122,8 +150,11 @@ function ModeForm({
             mode,
             sub_account_id: sub?.sub_account_id ?? null,
             operator: 'web_admin',
-            confirmation,
-            live_grant: null,
+            confirmation:
+              confirmation && grant
+                ? { ...confirmation, expires_ns: grant.expiresNs }
+                : confirmation,
+            ...(grant ? { live_grant: grant.request } : {}),
           },
           key,
           signal,
@@ -137,7 +168,7 @@ function ModeForm({
         signal.throwIfAborted();
         requireReadback(modeApplied(entity, sub, mode, observed));
         notify(
-          '已核对 ' +
+          (enabling ? '已核对预检摘要并开启 ' : '已核对 ') +
             label +
             ' 的委托开关 · ' +
             executionModeLabel(sub ? mode : observed.execution_mode) +
@@ -240,7 +271,56 @@ function ModeForm({
                   {blocked}
                 </p>
               )}
-              {!blocked && (
+              {!blocked && needsGrant && (
+                <div className="ac-filters">
+                  <label>
+                    本机临时实盘授权引用
+                    <input
+                      aria-label="本机临时实盘授权引用"
+                      value={reference}
+                      maxLength={79}
+                      autoComplete="off"
+                      onChange={(e) => setReference(e.currentTarget.value)}
+                    />
+                  </label>
+                  <label>
+                    授权签发人
+                    <input
+                      aria-label="授权签发人"
+                      maxLength={64}
+                      value={operator}
+                      onChange={(e) => setOperator(e.currentTarget.value)}
+                    />
+                  </label>
+                  <label>
+                    授权有效时长（1–480 分钟）
+                    <input
+                      aria-label="授权有效时长"
+                      inputMode="numeric"
+                      value={ttl}
+                      onChange={(e) => setTtl(e.currentTarget.value)}
+                    />
+                  </label>
+                  <label>
+                    到期纳秒（可选）
+                    <input
+                      aria-label="上游签发到期纳秒"
+                      inputMode="numeric"
+                      value={expiry}
+                      onChange={(e) => setExpiry(e.currentTarget.value)}
+                    />
+                  </label>
+                  <p>
+                    限独立本机服务使用。只填临时引用，禁止输入账户凭据。授权与本次确认一并提交。
+                  </p>
+                  {!grant && (
+                    <p>
+                      请核对许可引用、签发人、时长和有效期。浏览器须支持精确的纳秒整数传输。
+                    </p>
+                  )}
+                </div>
+              )}
+              {!blocked && !standalone && (
                 <p role="status">
                   {permit
                     ? '主机许可已核验 · ' +
@@ -252,11 +332,13 @@ function ModeForm({
                 </p>
               )}
               <div className="ac-row">
-                <a href="/manage/production/">打开生产机授权</a>
+                {!standalone && (
+                  <a href="/manage/production/">打开生产机授权</a>
+                )}
                 <button
                   type="button"
                   className="ac-primary"
-                  disabled={busy || !!blocked || !permit}
+                  disabled={busy || !!blocked || !authorized}
                   onClick={change}
                 >
                   核对预检摘要并确认开启委托

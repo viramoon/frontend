@@ -26,6 +26,7 @@ export type AccountControlProps = {
   readCatalog: (signal: AbortSignal) => Promise<AccountStrategies>;
   busy: boolean;
   replay?: boolean;
+  standalone?: boolean;
   write: GuardedWrite;
   notify: (message: string) => void;
 };
@@ -178,8 +179,12 @@ export function bindingApplied(
   if (
     !sub ||
     !previous ||
-    (request.risk_profile &&
-      sub.risk_profile?.digest !== receipt.risk_profile_digest)
+    (request.risk_profile
+      ? sub.risk_profile?.digest !== receipt.risk_profile_digest
+      : JSON.stringify(riskKey(sub.risk_profile)) !==
+          JSON.stringify(riskKey(previous.risk_profile)) ||
+        JSON.stringify(riskKey(after.risk_profile)) !==
+          JSON.stringify(riskKey(before.risk_profile)))
   )
     return false;
   if (!request.strategy)
@@ -250,14 +255,21 @@ export function executionBlock(
   entity: Entity,
   sub: Child | undefined,
   catalog?: AccountStrategies,
+  standalone = false,
 ) {
   if (entity.environment !== 'paper' && entity.environment !== 'live')
     return '该账户不属于 Paper 或 Live 委托通道。';
-  if (!entity.risk_profile || (sub && !sub.risk_profile))
+  if (
+    !entity.risk_profile ||
+    !/^[a-f0-9]{64}$/.test(entity.risk_profile.digest) ||
+    (sub &&
+      (!sub.risk_profile || !/^[a-f0-9]{64}$/.test(sub.risk_profile.digest)))
+  )
     return '请先核对并绑定父子风控。';
   if (sub && !sameTarget(entity, sub, entity)) return '当前子账户与账本不符。';
   if (sub && (!childConfirmation(sub) || !boundStrategy(catalog, sub)))
     return '当前绑定未获核验或正在交接，不能开启委托。';
+  if (!catalog) return '账户策略目录无法核验，不能开启委托。';
   if (
     entity.risk_profile.emergency_disabled ||
     sub?.risk_profile?.emergency_disabled
@@ -279,7 +291,7 @@ export function executionBlock(
     return '存在账本差异或外部持仓隔离，请先完成对账。';
   if (
     entity.environment === 'live' &&
-    (!entity.live_authorized ||
+    ((!standalone && !entity.live_authorized) ||
       !entity.connection.preflight_passed ||
       !entity.connection.read_only_market_gateway)
   )
@@ -291,11 +303,12 @@ export function confirmationFor(
   sub: Child | undefined,
   catalog: AccountStrategies | undefined,
   reference: string | null,
+  standalone = false,
 ) {
   const risk = sub ? sub.risk_profile : entity.risk_profile;
   const child = sub && childConfirmation(sub);
   requireCurrent(
-    !executionBlock(entity, sub, catalog) &&
+    !executionBlock(entity, sub, catalog, standalone) &&
       risk &&
       (entity.environment === 'live' ? !!reference : reference === null),
   );
