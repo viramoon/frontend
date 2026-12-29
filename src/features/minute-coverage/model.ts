@@ -201,6 +201,9 @@ export function formatDueMs(dueMs?: number | null) {
   return new Date(dueMs).toISOString().slice(0, 19).replace('T', ' ') + ' UTC';
 }
 export const reasons: Record<string, string> = {
+  outside_lifecycle: '请求日期超出期货合约有效期',
+  no_trade_confirmed: '已复核无成交',
+  settled_sparse: '已复核无成交稀疏日',
   not_entitled: '行情权限不足',
   contract: '合约未确认',
   invalid: '无效合约或数据',
@@ -264,6 +267,12 @@ export function segments(day: CoverageDay): Segment[] {
 export function gap(code: string) {
   return 'nlwrxu'.includes(code) && code.length === 1;
 }
+export function confirmedNoTrade(day: CoverageDay, code: string) {
+  return code === 'n' && isSettledSparse(day);
+}
+export function minuteStatus(day: CoverageDay, code: string) {
+  return confirmedNoTrade(day, code) ? '已复核无成交' : labels[code];
+}
 export function counts(days: CoverageDay[]) {
   const result = {
     bars: 0,
@@ -281,7 +290,7 @@ export function counts(days: CoverageDay[]) {
       if (c === 'b' || c === 'p') result.bars++;
       if (c === 'p') result.provisional++;
       if (c === 'z' || c === 'q') result.zero++;
-      if (c === 'n' || c === 'l') result.empty++;
+      if ((c === 'n' || c === 'l') && !confirmedNoTrade(d, c)) result.empty++;
       if ('wrxu'.includes(c)) result.open++;
       if ('as'.includes(c)) result.stored++;
     }
@@ -294,7 +303,7 @@ export function hint(day: CoverageDay, code: string, option: boolean) {
   if (day.state === 'closed') return '休市日不计入应采分钟。';
   if (day.state === 'unlisted')
     return '名录中没有该日有效的标的，请核对上市日期、历史代码和名录版本。';
-  if (isSettledSparse(day))
+  if (confirmedNoTrade(day, code))
     return '已由多轮回补复核确认为无成交稀疏日，不计入可重试或受阻缺口。';
   switch (code) {
     case 'u':

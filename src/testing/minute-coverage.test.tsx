@@ -17,6 +17,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../app/routes/AppRoutes';
 import { coverageLink } from '../app/routes/coverageLinks';
+import { Summary } from '../features/minute-coverage/Grid';
 import { sample } from '../features/minute-coverage/fixture';
 import {
   clock,
@@ -24,6 +25,8 @@ import {
   coverageMinute,
   lastSession,
   counts,
+  minuteStatus,
+  reasons,
   period,
   replayDay,
   segments,
@@ -159,6 +162,31 @@ it('bounds inclusive windows, validates complete option tuples and pages over le
   ])
     expect(read(params), params).toBeUndefined();
 });
+it('separates confirmed no-trade minutes from retry gaps and actual bars', () => {
+  const data = sample(base);
+  const day = {
+    session_date: '2025-11-26',
+    start_minute: 570,
+    minutes: 'n'.repeat(390),
+    state: 'settled_sparse',
+    reason: 'no_trade_confirmed',
+  };
+  const short = { ...day, minutes: 'b' + 'n'.repeat(208) + 'b' };
+  const retry = { ...day, minutes: 'nn', state: 'retry', reason: 'partial' };
+  expect(counts([day, short, retry])).toMatchObject({
+    total: 602,
+    bars: 2,
+    zero: 0,
+    empty: 2,
+  });
+  expect(minuteStatus(day, 'n')).toBe('已复核无成交');
+  expect(minuteStatus(short, 'b')).toBe('已返回分钟柱');
+  expect(reasons.outside_lifecycle).toContain('合约有效期');
+  render(<Summary data={{ ...data, days: [day], bars: [] }} />);
+  expect(screen.queryByText(/无法确认是否有成交|待排查/)).toBeNull();
+  expect(screen.getByText(/已复核无成交 390 分钟/)).toBeInTheDocument();
+});
+
 it('does not add unclosed, unavailable, provisional zero or archived minutes to returned bars', () => {
   const d = {
     session_date: base.end,

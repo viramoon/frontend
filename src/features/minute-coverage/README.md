@@ -26,3 +26,5 @@
 “仅看有缺口日”只筛选未复核为稀疏日的未给柱和待采/异常交易日。正式模式可展示源三级数据水位、缺口标的快捷选择与当日 `PartitionReceiptDrilldown`（`partition_key`、`receipt_sha256`、`history-drive` 双副本校验、研究快照发布、尝试次数、`due_ms` 下次重试时间与失败原因）。统计与起止日期只描述所选区间。空洞图不衡量逐笔、Greeks 或每日 OI 的完整性。选中别的交易日时立即清空原始柱，读取失败或失去授权时隐藏统计与明细。切换会话不复用上一会话的内容。
 
 [路由](../../app/routes/CoverageRoute.tsx) · [覆盖测试](../../testing/minute-coverage.test.tsx) · [功能索引](../README.md)
+
+稀疏日中已复核无成交的 n 分钟单列，既不计入缺口也不构造零量价格柱。期货阻塞原因 outside_lifecycle 表示请求日期超出合约有效期。
