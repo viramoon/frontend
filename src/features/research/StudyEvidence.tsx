@@ -10,6 +10,7 @@ import {
 import {
   formatObjectRefShort,
   objectRefHref,
+  pinnedObject,
   verificationModeLabels,
 } from '../../domain/research/lineage';
 import { TrialReadings } from './TrialReadings';
@@ -36,6 +37,7 @@ import {
   utc,
   verdictNames,
   type MatrixFindingView,
+  type MatrixReference,
   type StudyRow,
   type AnyStudySpec,
   type StudyProgress,
@@ -49,6 +51,37 @@ const v4PipelineOrder: readonly { id: V4LifecycleStage; label: string }[] = [
   { id: 'claimed', label: '4. 节点认领' },
   { id: 'verified_complete', label: '5. 等价核验' },
 ];
+
+function MatrixObjects({
+  refs,
+  input = false,
+}: {
+  refs: MatrixReference[];
+  input?: boolean;
+}) {
+  return (
+    <div className="study-buttons">
+      {refs.map((ref, i) => {
+        const key = `${ref.kind}:${ref.id}@${ref.version}#${i}`;
+        const prefix = input ? '输入 · ' : '';
+        if (pinnedObject(ref))
+          return (
+            <Link key={key} to={objectRefHref(ref)}>
+              {prefix}
+              {formatObjectRefShort(ref)} ↗
+            </Link>
+          );
+        return (
+          <code key={key}>
+            {prefix}
+            {ref.kind}:{ref.id}@{ref.version}#{ref.digest}
+            {typeof ref.version === 'number' ? '（整数版本）' : '（仅供核对）'}
+          </code>
+        );
+      })}
+    </div>
+  );
+}
 
 function Fields({ spec }: { spec: AnyStudySpec }) {
   const labels =
@@ -170,17 +203,8 @@ function MatrixResult({
       </dl>
       {mf.emitted_refs.length > 0 && (
         <div>
-          <h5>产出锁定版本对象（ObjectRef 跨页深链）</h5>
-          <div className="study-buttons">
-            {mf.emitted_refs.map((ref) => (
-              <Link
-                key={`${ref.kind}:${ref.id}@${ref.version}#${ref.digest}`}
-                to={objectRefHref(ref)}
-              >
-                {formatObjectRefShort(ref)} ↗
-              </Link>
-            ))}
-          </div>
+          <h5>产出锁定版本对象</h5>
+          <MatrixObjects refs={mf.emitted_refs} />
         </div>
       )}
       <p className="study-small">
@@ -364,22 +388,16 @@ export function Evidence({ row }: { row: StudyRow }) {
               </dd>
             </div>
           </dl>
-          <div className="study-buttons">
-            {[
+          <MatrixObjects
+            input
+            refs={[
               spec.universe_ref,
               ...spec.dataset_refs,
               ...spec.factor_refs,
               ...spec.corr_matrix_refs,
               ...spec.model_refs,
-            ].map((ref, idx) => (
-              <Link
-                key={`${ref.kind}:${ref.id}@${ref.version}#${idx}`}
-                to={objectRefHref(ref)}
-              >
-                输入 · {formatObjectRefShort(ref)} ↗
-              </Link>
-            ))}
-          </div>
+            ]}
+          />
         </section>
       )}
       <section className="study-block" aria-label="研究进度">

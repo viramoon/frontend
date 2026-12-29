@@ -127,7 +127,15 @@ export function runtimeEvidence(
         review.reviewed_at > now + 5 ||
         review.reviewed_at !== reviews[0].reviewed_at ||
         !pinnedObject(review.object_ref) ||
-        !refs.some((ref) => sameObjectRef(ref, review.object_ref))
+        // The disposition has an independently published string ObjectRef.
+        // Match its exact spelling against one output only. Never mutate
+        // canonical references or pick between e.g. 1 and "1".
+        refs.filter((ref) =>
+          sameObjectRef(
+            { ...ref, version: String(ref.version) },
+            review.object_ref,
+          ),
+        ).length !== 1
       )
         return null;
       const { kind, id, version } = review.object_ref;

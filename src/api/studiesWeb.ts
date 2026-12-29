@@ -92,11 +92,12 @@ function validObjectRef(value: unknown): boolean {
     r.kind.length > 0 &&
     typeof r.id === 'string' &&
     r.id.length > 0 &&
-    typeof r.version === 'string' &&
-    r.version.length > 0 &&
-    !/^(?:latest|current|head|main|master|trunk|tip|mutable|draft|unpinned|default|\*)$/i.test(
-      r.version.trim(),
-    ) &&
+    (count(r.version, 2147483647, 1) ||
+      (typeof r.version === 'string' &&
+        r.version.length > 0 &&
+        !/^(?:latest|current|head|main|master|trunk|tip|mutable|draft|unpinned|default|\*)$/i.test(
+          r.version.trim(),
+        ))) &&
     prefixedDigest(r.digest)
   );
 }
@@ -750,9 +751,8 @@ async function entry(input: StudyEntry): Promise<StudyIndexEntry> {
   if (spec?.schema === 'research.v4') {
     checkMatrixIdentity(input, spec);
     const audit = journal(input, spec.budget.priority);
-    // Deep links require string versions. An integer version anywhere in
-    // the inputs or outputs would lose its type in the URL. Keep only the
-    // verified envelope notice for such records.
+    // Preserve the legacy notice when integer references lack a verified
+    // study_plan identity. New envelopes keep their canonical version types.
     const groups = [
       [spec.universe_ref],
       spec.dataset_refs,
@@ -763,6 +763,7 @@ async function entry(input: StudyEntry): Promise<StudyIndexEntry> {
     ];
     check(groups.every(Array.isArray));
     if (
+      !objectRef &&
       groups.some((group) =>
         group.some((ref) => count(ref?.version, 2147483647, 1)),
       )

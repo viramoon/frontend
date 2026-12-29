@@ -1595,6 +1595,89 @@ function measuredPlan() {
   };
 }
 
+function integerOutput() {
+  const item = measuredPlan();
+  const ref = item.dispositions[0].object_ref;
+  ref.version = '1';
+  const spec = JSON.parse(item.plan.canonical);
+  spec.universe_ref.version = 1;
+  const canonical = canonicalJson(spec);
+  const digest = createHash('sha256').update(canonical).digest('hex');
+  return {
+    ...item,
+    object_ref: { ...item.object_ref, digest: 'sha256:' + digest },
+    plan: { ...item.plan, canonical, digest },
+    progress: {
+      ...item.progress,
+      matrix_finding: {
+        ...item.progress.matrix_finding,
+        request_digest: digest,
+        emitted_refs: [{ ...ref, version: 1 }],
+      },
+    },
+  };
+}
+
+it('preserves integer plan references and verifies the separately published review', async () => {
+  const item = integerOutput();
+  const { client } = mount((req) =>
+    new URL(req.url).pathname === path
+      ? Response.json({ items: [item] })
+      : denied(404),
+  );
+  const reviews = within(
+    await screen.findByRole('region', { name: '产出审核回执' }),
+  );
+  expect(reviews.getByText('反例证伪')).toBeVisible();
+  expect(reviews.getByRole('link')).toHaveAttribute(
+    'href',
+    objectRefHref(item.dispositions[0].object_ref),
+  );
+  expect(screen.getAllByText(/（整数版本）/)).toHaveLength(2);
+  for (const code of screen.getAllByText(/（整数版本）/)) {
+    expect(code).toHaveTextContent('sha256:');
+    expect(code.closest('a')).toBeNull();
+  }
+  const cache = client.getQueryData(['research', 'web', 'studies']);
+  expect(cache).toMatchObject([
+    {
+      kind: 'history',
+      plan: {
+        canonical: item.plan.canonical,
+        spec: { universe_ref: { version: 1 } },
+      },
+      progress: { matrix_finding: { emitted_refs: [{ version: 1 }] } },
+    },
+  ]);
+  expect(screen.getByRole('region', { name: '领先试验' })).toHaveTextContent(
+    item.progress.matrix_finding.top_trials[0].score,
+  );
+  expectReadOnly();
+});
+
+it('rejects ambiguous review mappings, incorrect digests and out-of-range integer references', async () => {
+  const item = integerOutput();
+  const output = item.progress.matrix_finding.emitted_refs[0];
+  const replaceOutputs = (emitted_refs: unknown[]) => ({
+    ...item,
+    progress: {
+      ...item.progress,
+      matrix_finding: { ...item.progress.matrix_finding, emitted_refs },
+    },
+  });
+  for (const refs of [
+    [output, item.dispositions[0].object_ref],
+    [{ ...output, digest: 'sha256:' + 'b'.repeat(64) }],
+    [output, { ...output, version: 0 }],
+    [output, { ...output, version: 2147483648 }],
+    [output, { ...output, version: 1.1 }],
+  ])
+    await expect(readIndex([replaceOutputs(refs)])).rejects.toThrow();
+  const { object_ref, ...legacy } = item;
+  expect(object_ref.kind).toBe('study_plan');
+  expect(await readIndex([legacy])).toEqual([{ kind: 'matrix' }]);
+});
+
 it('links reported stage times, observed trials and exact reviewed outputs without inferring acceptance', async () => {
   const item = measuredPlan();
   mount((req) =>

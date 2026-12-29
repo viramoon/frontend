@@ -138,6 +138,12 @@ export const v4DegradationReasons: Record<string, string> = {
   colab_quota_fallback: 'Colab 配额受限，转由在线 24h 研究节点执行',
 };
 
+// Canonical v4 plans and findings preserve the JSON type of each version.
+// Only the separately published navigation references are always strings.
+export type MatrixReference = Omit<ObjectRefView, 'version'> & {
+  version: string | number;
+};
+
 export type MatrixStudy = {
   schema: 'research.v4';
   task_type: keyof typeof v4TaskTypes;
@@ -146,11 +152,11 @@ export type MatrixStudy = {
   version: number;
   as_of_ns: string;
   execution_venue: keyof typeof v4ExecutionVenues;
-  universe_ref: ObjectRefView;
-  dataset_refs: ObjectRefView[];
-  factor_refs: ObjectRefView[];
-  corr_matrix_refs: ObjectRefView[];
-  model_refs: ObjectRefView[];
+  universe_ref: MatrixReference;
+  dataset_refs: MatrixReference[];
+  factor_refs: MatrixReference[];
+  corr_matrix_refs: MatrixReference[];
+  model_refs: MatrixReference[];
   windows: {
     train: { start_ns: string; end_ns: string; bars: number };
     validation: { start_ns: string; end_ns: string; bars: number };
@@ -252,7 +258,7 @@ export type MatrixFindingView = TrialEvidence & {
   rank_ic?: string | null;
   net_return?: string | null;
   turnover?: string | null;
-  emitted_refs: ObjectRefView[];
+  emitted_refs: MatrixReference[];
 };
 
 export type StudySpec = DailyStudy | EventStudy;
