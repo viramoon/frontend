@@ -1,3 +1,4 @@
+import type { SourceReading } from './sourceCoverage';
 import type { ObjectRefView } from './lineage';
 // Display-only projection. Neither the manifest nor its payload reaches the browser.
 export type DriveSpec = {
@@ -68,6 +69,8 @@ export type DriveTask = {
     status: keyof typeof driveStages;
     reason: keyof typeof driveReasons;
     synced_at: number;
+    instrumentCount?: number;
+    sources?: readonly SourceReading[];
     verified: number;
     required: number;
     excluded: number;

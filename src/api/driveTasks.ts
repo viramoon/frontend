@@ -1,3 +1,4 @@
+import { driveSources } from '../domain/research/sourceCoverage';
 import type { StudyEntry } from './generated/types.gen';
 import {
   driveReasons,
@@ -83,14 +84,25 @@ export function driveTask(input: StudyEntry, spec: DriveSpec): DriveTask {
       typeof p.coverage === 'string' &&
       p.coverage.length <= 18,
   );
-  // Web versions can omit null findings. No extra fields or findings may
-  // accompany the 17 required progress fields.
+  // Cross-check optional ticket metadata against the immutable manifest.
+  const scope = {
+    frequency: spec.frequency,
+    start_date: spec.start_date,
+    end_date: spec.end_date,
+    instrument_count: spec.symbol_count + spec.option_count,
+  };
+  for (const [name, expected] of Object.entries(scope)) {
+    const value: unknown = Reflect.get(p, name);
+    check(value === undefined || value === expected);
+  }
   const { finding, event_finding, event_gaps, ...requiredFields } = p;
   check(
     finding == null &&
       event_finding == null &&
       event_gaps == null &&
-      Object.keys(requiredFields).length === 17,
+      Object.keys(requiredFields).filter(
+        (name) => name !== 'source_coverage' && !Object.hasOwn(scope, name),
+      ).length === 17,
   );
   const parts = p.coverage.split('/');
   check(parts.length === 3 && parts.every((n) => /^(0|[1-9]\d{0,5})$/.test(n)));
@@ -102,6 +114,12 @@ export function driveTask(input: StudyEntry, spec: DriveSpec): DriveTask {
         (required > 0 && verified === required)) &&
       excluded <= spec.symbol_count + spec.option_count,
   );
+  const sources = driveSources(
+    'source_coverage' in p ? p.source_coverage : undefined,
+    verified,
+    required,
+  );
+  check(sources !== null);
   return {
     kind: 'drive',
     plan: { spec, digest: plan.digest },
@@ -110,6 +128,9 @@ export function driveTask(input: StudyEntry, spec: DriveSpec): DriveTask {
       status: choice(driveStages, p.status) ? p.status : 'UNKNOWN',
       reason: p.reason,
       synced_at: p.synced_at,
+      sources,
+      instrumentCount:
+        'instrument_count' in p ? scope.instrument_count : undefined,
       verified,
       required,
       excluded,

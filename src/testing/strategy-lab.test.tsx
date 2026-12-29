@@ -1871,3 +1871,51 @@ it('never chooses a default catalog record for a duplicated embedded digest para
   expect(await screen.findByText(/未找到链接中的精确版本/)).toBeVisible();
   expect(screen.queryByText('vol(20)')).toBeNull();
 });
+
+it('shows only the linked source coverage ticket with exact scope and partial verification', async () => {
+  const report = reviewReport();
+  const ticket = report.transfers[0];
+  report.transfers.push({ ...ticket, request: 'e'.repeat(64) });
+  report.transfer_count = 2;
+  Object.assign(ticket, {
+    frequency: '1m',
+    start_date: '2026-01-05',
+    end_date: '2026-01-07',
+    instrument_count: 1,
+    source_coverage: [
+      {
+        source: 'databento',
+        state: 'partial',
+        required: 3,
+        verified: 1,
+        code: 'missing',
+      },
+    ],
+  });
+  const { writes } = mount({
+    path: reviewsPath + '&transfer=' + ticket.request,
+    feedback: () => Response.json(report),
+  });
+  const table = within(
+    await screen.findByRole('region', { name: '行情来源进度明细' }),
+  );
+  expect(table.getByText('Databento')).toBeVisible();
+  expect(table.getByText('部分核验')).toBeVisible();
+  expect(
+    screen.getByText(/分钟线 · 2026-01-05 至 2026-01-07 · 1 个标的/),
+  ).toBeVisible();
+  expect(screen.queryByText(/eeeeeeeeee/)).toBeNull();
+  expect(writes).toHaveLength(0);
+});
+
+it('does not substitute a different source coverage ticket for missing or repeated references', async () => {
+  const report = reviewReport();
+  const id = report.transfers[0].request;
+  mount({
+    path: reviewsPath + '&transfer=' + id + '&transfer=' + id,
+    feedback: () => Response.json(report),
+  });
+  expect(await screen.findByText(/未找到这项补采请求/)).toBeVisible();
+  expect(screen.queryByText('已登记待补交易日')).toBeNull();
+  expect(screen.getByText('观察期偏短')).toBeVisible();
+});

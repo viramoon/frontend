@@ -1369,3 +1369,92 @@ it('does not guess between request-specific versions on an ambiguous legacy link
   expect(list.querySelector('[aria-current]')).toBeNull();
   expect(screen.queryByRole('article', { name: '计划详情' })).toBeNull();
 });
+
+it('shows only explicit Drive source coverage when some legacy partitions have no supplied route', async () => {
+  const item = driveEntry('PULLING_BOTH', 'none', '3/6/0');
+  const count = driveSpec.symbol_count + driveSpec.option_count;
+  Object.assign(item.progress, {
+    frequency: driveSpec.frequency,
+    start_date: driveSpec.start_date,
+    end_date: driveSpec.end_date,
+    instrument_count: count,
+    source_coverage: [
+      {
+        source: 'databento',
+        required: 2,
+        verified: 2,
+        state: 'ready',
+        code: 'verified',
+      },
+      {
+        source: 'thetadata',
+        required: 2,
+        verified: 1,
+        state: 'partial',
+        code: 'syncing',
+      },
+      {
+        source: 'drive_macro',
+        required: 1,
+        verified: 0,
+        state: 'blocked',
+        code: 'permission',
+      },
+    ],
+  });
+  mount(() => Response.json({ items: [item] }));
+  const table = within(
+    await screen.findByRole('region', { name: '分源分区进度明细' }),
+  );
+  expect(table.getByText('Databento')).toBeVisible();
+  expect(table.getByText('部分核验')).toBeVisible();
+  expect(table.getByText('受阻')).toBeVisible();
+  expect(table.queryByText('IBKR 参考数据')).toBeNull();
+  expect(
+    screen.getByText('标的和期权根合计').nextElementSibling,
+  ).toHaveTextContent(String(count));
+  expectReadOnly();
+});
+
+it.each([
+  { instrument_count: 987654321 },
+  { start_date: '2008-12-02' },
+  {
+    source_coverage: [
+      { source: 'unlisted_feed', state: 'ready', required: 1, verified: 1 },
+    ],
+  },
+  {
+    source_coverage: [
+      { source: 'thetadata', state: 'ready', required: 3, verified: 3 },
+    ],
+  },
+  {
+    source_coverage: [
+      { source: 'thetadata', state: 'pending', required: 1, verified: 0 },
+      { source: 'thetadata', state: 'pending', required: 1, verified: 0 },
+    ],
+  },
+  {
+    source_coverage: [
+      { source: 'databento', state: 'pending', required: 5, verified: 0 },
+    ],
+  },
+  {
+    source_coverage: [
+      {
+        source: 'drive_macro',
+        state: 'blocked',
+        required: 1,
+        verified: 0,
+        code: 'undisclosed',
+      },
+    ],
+  },
+])('rejects invalid source coverage or scope %o', async (fields) => {
+  const item = driveEntry('PULLING_BOTH', 'none', '2/5/0');
+  Object.assign(item.progress, fields);
+  vi.stubGlobal('crypto', webcrypto);
+  vi.stubGlobal('fetch', async () => Response.json({ items: [item] }));
+  await expect(studiesWeb.list(new AbortController().signal)).rejects.toThrow();
+});

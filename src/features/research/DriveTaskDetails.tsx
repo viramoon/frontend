@@ -1,3 +1,4 @@
+import { SourceCoverage } from './SourceCoverage';
 import { Link } from 'react-router-dom';
 import { objectRefHref } from '../../domain/research/lineage';
 import { useViewportTiers } from '../../hooks/useViewportTiers';
@@ -117,6 +118,12 @@ export function DriveTaskDetails({ task }: { task: DriveTask }) {
           <p>尚无待核验分区计数，无法据此确认数据齐备。</p>
         )}
         <dl className="study-values drive-values">
+          {p.instrumentCount !== undefined && (
+            <div>
+              <dt>标的和期权根合计</dt>
+              <dd>{p.instrumentCount}</dd>
+            </div>
+          )}
           <div>
             <dt>标的数量</dt>
             <dd>{spec.symbol_count}</dd>
@@ -134,6 +141,7 @@ export function DriveTaskDetails({ task }: { task: DriveTask }) {
             <dd>{spec.allow_partial_symbols ? '是' : '否'}</dd>
           </div>
         </dl>
+        {p.sources && <SourceCoverage rows={p.sources} />}
         <p className="study-small">最近更新 {utc(p.synced_at)}</p>
       </section>
       <section className="study-block" aria-label="Colab 运行与回执">
