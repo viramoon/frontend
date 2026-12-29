@@ -1,4 +1,5 @@
 // Hand-designed synthetic observations. Fixed in-memory examples only.
+import { morningSeries as am } from '../../../domain/market/reference';
 import type {
   OptionCell,
   OptionSession,
@@ -46,8 +47,6 @@ const tick = (root: string) => (base(root) > 1000 ? 5 : 1);
 function ns(day: string) {
   return String(BigInt(Date.parse(day + 'T15:45:00-05:00')) * 1000000n);
 }
-const am = (root: string) =>
-  ['SPX', 'NDX', 'VIX', 'VIXW', 'RUT'].includes(root);
 const fixed = (n: number, places = 0) =>
   fixedText({ units: BigInt(n), places }, true);
 function fraction(n: number, d: number) {

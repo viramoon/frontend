@@ -30,6 +30,11 @@ case "$mode" in
         sha=$(git -C "$2" rev-parse --verify "$sha^{commit}")
         # Commit timestamps can predate a cached exporter from a different revision.
         git -C "$2" archive "$sha" | tar -xm -C "$work/web"
+        test -s "$work/web/src/market-names.json"
+        # Keep the code projection under the frontend formatter, just like
+        # the handwritten domain modules. Compare the same output in CI.
+        (cd "$root" && pnpm exec prettier --stdin-filepath src/domain/market/market-names.json) \
+            < "$work/web/src/market-names.json" > "$work/market-names.json"
         # The archive has no Git metadata for web/build.rs.
         (cd "$work/web" && GITHUB_SHA="$sha" cargo run --locked --quiet -- export-openapi) > "$work/web.json"
         input="$work/web.json"
@@ -60,6 +65,9 @@ if [[ "$mode" == --check ]]; then
 else
     mkdir -p "$(dirname "$snapshot")"
     if [[ ! $input -ef $snapshot ]]; then cp -- "$input" "$snapshot"; fi
+    if [[ $mode == from-web ]]; then
+        cp -- "$work/market-names.json" "$root/src/domain/market/market-names.json"
+    fi
     printf '%s\n' "$sha" > "$provenance"
     # Discard obsolete modules when the upstream schema drops an operation.
     find "$client" -mindepth 1 -maxdepth 1 ! -name README.md -exec rm -rf -- {} +

@@ -8,6 +8,7 @@ v1 的付费数据、真实行情及衍生样本、截图、录屏、数据库�
 | --- | --- | --- |
 | 策略实验室 | 手工编写虚构文档、因子、版本、十进制参数与回测分组。固定 UTC 时点及重复字符摘要模拟主机绑定、版本变化和回执，不读取私人资料、行情、账户或外部连接 | [研究及执行测试](../src/testing/strategy-lab.test.tsx) |
 | `market-terminal-v1` | 固定的虚构基价、价格步长、48 个收盘偏移及成交量公式。U2a 的扩展标的按数值种子用 32 位线性同余序列扰动偏移。以固定 UTC 时钟生成 1 小时 K 线及报价，以 BigInt 聚合 4 小时 K 线。价格和数量分别以十进制字符串保存精度。 | 终端、自选列表、精确读数、组件与浏览器渲染测试 |
+| 合约时点与金额 | [合成系列](../src/testing/syntheticSeries.ts)在固定 UTC 分钟构造两个虚构到期日、价格、成交数、授权和缺失乘数。账户、挂牌与金额边界均手写定点向量，不读取源数据。 | [叠加](../src/testing/series-overlay.test.tsx)、[持仓](../src/testing/holding-units.test.tsx)、[权利金](../src/testing/series-amounts.test.ts)、[身份](../src/testing/series-identity.test.ts)和[断网浏览器](../scripts/visual-market.test.mjs) |
 | `options-terminal-v1` | SPY 和 AAPL 分别使用 1801 和 1802 的 32 位线性同余序列，由 BigInt 生成虚构报价、流量、IV、gamma、权利金和 GEX。时钟、OI、缺口与条件码由代码设定，flip 由合成情景网格点推导。QQQ 使用固定空态。 | 期权流水、敞口、组件和离线浏览器测试。[期权生成器](../src/features/options/optionsFixture.ts) · [持仓量回放](../src/features/options/interest/fixture.ts) 复用合成合约，按固定日期与离散偏移构造两日变化，不读取真实行情 |
 | `radar-session-2026-11-19` | [固定时钟样本](../src/features/radar/fixture.ts) 以循环位置和整数公式生成虚构的候选、名额、异动、逐笔依据、复盘及 3 个公布日的持仓量。按美东 11 月 19 日校验默认日，合成日历仅演示工作日。 | 市场雷达、组件回归和断网 Chromium 验收。无真实账户、持仓或历史行情。 |
 | W2a 测试 WAL | 固定 UTC 时间和虚构的 SYNTH.XNAS 定点价格与数量，按位置生成事件和超过安全整数的序号，含分离的交易所、接收及首次可用时钟，无交易所时间的逐笔，以及跨页盘口与逐笔的固定位置用例。完全替换 HTTP、WebSocket 和 SSE。 | 正式路由接入用例。[测试生成器](../src/testing/market-web.test.tsx) |

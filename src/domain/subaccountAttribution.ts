@@ -39,6 +39,9 @@ export type DomainRiskUtilization = {
 };
 
 export type DomainHolding = {
+  quantity_unit?: string | null;
+  multiplier?: string | null;
+  mark_amount?: string | null;
   symbol: string;
   asset: string;
   currency: string;

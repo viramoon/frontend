@@ -10,6 +10,7 @@ import { InterestLink } from '../InterestLink';
 import { ReadState, Source, Table, unknownReading } from './ReadComponents';
 
 export type SelectedOptionContract = {
+  underlyingConId: number;
   conId: number;
   summary: string;
   symbol: string;
@@ -51,8 +52,8 @@ export function Chain({
     queryKey: ['options-web', 'chain', underlying, expiry, after],
     enabled: Boolean(underlying),
     gcTime: 0,
-    queryFn: async ({ signal }) =>
-      (
+    queryFn: async ({ signal }) => {
+      const data = (
         await optionsChain({
           ...privateOptions,
           signal,
@@ -63,7 +64,15 @@ export function Chain({
             limit: 30,
           },
         })
-      ).data,
+      ).data;
+      if (
+        data.underlying_con_id !== Number(underlying) ||
+        new Set(data.items.map((i) => i.con_id)).size !== data.items.length ||
+        data.items.some((i) => expiry && i.expiry !== expiry)
+      )
+        throw new Error('Inconsistent chain identity');
+      return data;
+    },
   });
   const page = read.isError ? undefined : read.data;
   return (
@@ -180,6 +189,7 @@ export function Chain({
                         ? () =>
                             onSelect(item.con_id, {
                               conId: item.con_id,
+                              underlyingConId: page.underlying_con_id,
                               symbol: item.symbol,
                               summary,
                             })
@@ -198,6 +208,7 @@ export function Chain({
                             event.stopPropagation();
                             onSelect(item.con_id, {
                               conId: item.con_id,
+                              underlyingConId: page.underlying_con_id,
                               symbol: item.symbol,
                               summary,
                             });

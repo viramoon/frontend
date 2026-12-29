@@ -12,12 +12,13 @@ import { ReadState, Source } from './ReadComponents';
 
 export function Exposure({
   initialInstrument = 'SPY.ARCA',
-}: { initialInstrument?: string } = {}) {
+  contractScope,
+}: { initialInstrument?: string; contractScope?: string } = {}) {
   const [instrument, setInstrument] = useState(initialInstrument);
   const [scenario, setScenario] = useState<DealerScenario>('absolute');
   const [slice, setSlice] = useState<ExposureSlice>('all');
   const read = useQuery({
-    queryKey: ['options-web', 'exposure', instrument, scenario],
+    queryKey: ['options-web', 'exposure', instrument, scenario, contractScope],
     gcTime: 0,
     queryFn: async ({ signal }) =>
       (

@@ -2,6 +2,8 @@
 
 从[总仓总览](https://github.com/viramoon/fertile/blob/main/docs/agent-map.md)查运行进程、数据目录、安装与回滚，从[页面清单](architecture.md)查路由。这里是 Web 托管的 SPA。浏览器没有数据库、常驻工作进程或云盘客户端。历史阅读、研究任务、回测、Paper 与交易各自鉴权。初始化 issue #1 的文档范围只适用于当时的初始化工作。后续交付必须遵守 [AGENTS.md](../AGENTS.md) 的功能依赖、生成和测试规则。
 
+从 [Web 契约生成](build.md#更新生成客户端)追踪代码格式和底层别名。[实际系列](../src/domain/market/reference.ts)用于[缺口链接](../src/app/routes/coverageLinks.ts)、[点时响应核验](../src/api/seriesOverlay.ts)和[原始波动率点](../src/components/SeriesSurface.tsx)。[账户单位](../src/features/portfolio/HoldingUnits.tsx)区分报价金额和权益市值。验收见[离线核对](../RUNBOOK.md#核对合约身份和金额)。
+
 ## 从页面定位代码
 
 表中「可用」指已接到正式界面。「需配置」还要在 Web 或 Finance 配置对应授权和输入。「实验」仅走带 Fixture 标记的本地回放。最右列的文件名均位于 [src/testing](../src/testing)，在仓库根执行 `pnpm exec vitest run src/testing/文件名`。测试使用[合成输入](data-guard.md)。受管站点的浏览器只通过同源 Web 访问应用、接口和管理页。下表的匿名健康概览和独立回放仅适用于未启用游客看板的开发环境。行情时间按面板标注的时区显示，协议时间点按 UTC，价格、收益及数量的精确值保留十进制字符串。空值按各接口定义保留未知。
