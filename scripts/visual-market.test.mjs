@@ -2844,7 +2844,9 @@ test('PIT option series show exact weekly points and clear the index on an adjus
         const ivLabel = panel.locator('.series-iv span').first();
         assert.ok(
           (await ivLabel.evaluate((el) =>
-            parseFloat(getComputedStyle(el).fontSize),
+            parseFloat(
+              el.ownerDocument.defaultView.getComputedStyle(el).fontSize,
+            ),
           )) >= 12,
         );
         for (const marker of await term.locator('g').all()) {
