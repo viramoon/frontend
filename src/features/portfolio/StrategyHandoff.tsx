@@ -347,6 +347,9 @@ function HandoffForm({
               当日已用风控预算 · {pending.receipt.daily_orders_used} 笔 /{' '}
               {pending.receipt.daily_buy_notional_used} {entity.currency}
             </p>
+            <p className="ac-muted">
+              预览仅反映最近一次回读。提交时按服务端最新账本处理仓位，价格和数量均未锁定。
+            </p>
             <div
               className="ac-filters"
               role="radiogroup"

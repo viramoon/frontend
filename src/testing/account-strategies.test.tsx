@@ -17,7 +17,11 @@ import type {
   GatewaySetExecutionModeRequest,
   GatewayStrategySwitchRequest,
 } from '../api/generated/types.gen';
-import { createSubaccountIdempotencyKey } from '../api/subaccountsWeb';
+import { WebRequestError } from '../api';
+import {
+  createSubaccountIdempotencyKey,
+  normalizeSubaccountError,
+} from '../api/subaccountsWeb';
 import {
   childConfirmation,
   currentReceipt,
@@ -842,6 +846,31 @@ describe('reviewed strategy and risk binding', () => {
   });
 });
 
+it.each([
+  ['strategy_switch_in_progress', '交接'],
+  ['subaccount_state_conflict', '隔离旧仓'],
+  ['reconciliation_or_quarantine_block', '对账差异'],
+  ['stop_new_orders_active', '停发新单'],
+  ['live_authorization_missing', '临时许可'],
+  ['missing_parent_risk_profile', '父级限额'],
+  ['missing_child_risk_profile', '子级限额'],
+  ['missing_strategy_binding', '尚未绑定策略'],
+])('explains %s without leaking the upstream message', (code, hint) => {
+  const detail = 'private host details';
+  const error = normalizeSubaccountError(
+    new WebRequestError(
+      code === 'live_authorization_missing' ? 403 : 409,
+      detail,
+      code,
+      { message: detail },
+    ),
+  );
+  expect(error.message).toContain(hint);
+  expect(error.message).toContain(code);
+  expect(error.message).not.toContain(detail);
+  expect(error.serverMessage).toBeUndefined();
+});
+
 describe('exact strategy handoff', () => {
   function handoff() {
     const page = controls();
@@ -880,6 +909,11 @@ describe('exact strategy handoff', () => {
       expect(waiting.active_reservations.length).toBeGreaterThan(0);
       reread(waiting);
       expect(screen.getByLabelText('选择换绑策略')).toBeDisabled();
+      expect(
+        screen.getByText(
+          /最近一次回读。提交时按服务端最新账本处理仓位，价格和数量均未锁定/,
+        ),
+      ).toBeVisible();
       expect(screen.getByText(/100.01/)).toBeVisible();
       expect(screen.getByLabelText(/显式交接转移/)).toBeDisabled();
       expect(complete()).toBeDisabled();

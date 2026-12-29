@@ -790,6 +790,15 @@ export function SubaccountControlCenter({
       if (
         [
           'switch_state_changed_read_first',
+          'strategy_switch_in_progress',
+          'strategy_switch_required',
+          'in_flight_orders_pending',
+          'subaccount_state_conflict',
+          'reconciliation_or_quarantine_block',
+          'stop_new_orders_active',
+          'missing_strategy_binding',
+          'missing_parent_risk_profile',
+          'missing_child_risk_profile',
           'strategy_approval_required',
           'confirmation_mismatch',
           'host_channel_mismatch',
