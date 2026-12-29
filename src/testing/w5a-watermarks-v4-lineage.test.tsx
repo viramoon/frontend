@@ -23,6 +23,7 @@ import {
   type MatrixStudy,
 } from '../domain/research/studies';
 
+import { webResearch } from '../api/researchWeb';
 import { studiesWeb } from '../api/studiesWeb';
 import { freshV4Example } from './studyFixture';
 
@@ -380,6 +381,47 @@ describe('W5a 水位、分区回执、实时因子排行、research.v4 与跨页
         'symbol=NVDA',
       ),
     );
+  });
+
+  it('uses only an exact factor version across screener pages and otherwise withholds the universe', async () => {
+    const requests: string[] = [];
+    vi.stubGlobal('fetch', async (req: Request) => {
+      const cursor = new URL(req.url).searchParams.get('after') ?? '';
+      requests.push(cursor);
+      return Response.json({
+        freshness: 'fresh',
+        next_cursor: cursor ? null : 'next',
+        items: [
+          {
+            rank: cursor ? 2 : 1,
+            object_ref: pinnedRef(
+              'factor_definition',
+              cursor ? 'beta.growth' : 'alpha/mom',
+              '1.0.0',
+              '5',
+            ),
+            dataset_window: { as_of: '2026-11-19T21:00:00Z' },
+            applicability_bounds: {},
+            universes: [
+              {
+                id: cursor ? 'second' : 'first',
+                rows: [{ instrument: cursor ? 'RIGHT' : 'WRONG' }],
+              },
+            ],
+          },
+        ],
+      });
+    });
+    const read = (id: string, version: string) =>
+      webResearch.factorScreener!(
+        { id, version },
+        new AbortController().signal,
+      );
+    expect(await read('beta.growth', '2.0.0')).toBeNull();
+    expect(await read('alpha.mom', '1.0.0')).toBeNull();
+    const match = await read('beta.growth', '1.0.0');
+    expect(match?.universes[0].rows[0].instrument).toBe('RIGHT');
+    expect(requests).toEqual(['', 'next', '', 'next', '', 'next']);
   });
 
   it('connects /factors?view=screener to live GET /api/v1/factors/screener with exact decimals, ObjectRef digest, and review state', async () => {
