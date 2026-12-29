@@ -24,7 +24,7 @@ fertile 的前端界面与 submodule。采用 React + TypeScript + Vite SPA，�
 
 管理员打开 [Paper 分钟策略库](src/features/research/README.md#paper-分钟策略库)（`/strategies?library=paper`），可以导入 YAML 或 JSON，核对限额、摘要和本机版本的云盘回执。v2 模板还能核对开发与回测标的，明确选择目标和只读参考后下载绑定请求。登记后仍需独立的发布、审批和执行流程。
 
-`/strategies`、`/factors` 和 `/backtests?view=strategy` 通过 W2b 读取管理员研究数据。上传 YAML 可校验并登记不可变版本，也可直接选择登记版本，再提交配置回测。作业可按原键找回，`?run=<id>` 显示运行清单与模拟成交。`/backtests?job=<id>` 保留历史均线深链，匿名列表按 web 返回的整数游标翻页。`?research=replay` 可使用完整的合成工作流。旧 `/strategies/example` 与 `/backtests?run=fixture-<序号>` 链接继续访问本地合成记录。旧目录的版本深链优先使用可访问的 W2b 登记版本，也可在缺少登记时打开对应合成示例。[研究工作台操作](RUNBOOK.md#验证策略因子与配置回测)
+`/strategies`、`/factors` 和 `/backtests?view=strategy` 通过 W2b 读取管理员研究数据。上传 YAML 可校验并登记不可变版本，也可直接选择登记版本，再提交配置回测。作业可按原键找回，`?run=<id>` 显示运行清单与模拟成交。`/backtests?job=<id>` 保留历史均线深链。受管站点在登录管理会话后读取历史列表和详情。只有非受管开发环境允许匿名读取旧版作业。翻页沿用 Web 返回的整数游标。`?research=replay` 可使用完整的合成工作流。旧 `/strategies/example` 与 `/backtests?run=fixture-<序号>` 链接继续访问本地合成记录。旧目录的版本深链优先使用可访问的 W2b 登记版本，也可在缺少登记时打开对应合成示例。[研究工作台操作](RUNBOOK.md#验证策略因子与配置回测)
 
 成功作业的复盘工作台通过同源 Web 读取逐会话净值、回撤和可用的基准，以及分页成交和订单审计。配置策略的配对表可定位开平仓期间及附近的研究日线，按同一账户和价格口径比较多个 Run。旧作业仍可查看原有摘要。[回测复盘](RUNBOOK.md#验证回测复盘)
 

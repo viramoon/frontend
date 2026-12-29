@@ -8,7 +8,7 @@
 
 离线浏览器用例读取本地构建，并拦截模拟的系统状态、示例回测、管理员能力检查、W8 敞口和场所深度响应。[浏览器测试边界](../../docs/data-guard.md#浏览器测试)
 
-仪表盘使用 `statusOptions` 和 `sampleOptions` 获取系统与示例摘要。历史回测工作台读取公共目录、列表与详情。历史和配置回测的列表都请求 `include_summary=false`，报告在查看详情或比较选中的作业时读取。历史提交与原键确认携带临时 Bearer 令牌，配置回测使用管理会话。两种工作台都用同一 `Idempotency-Key` 提交和确认。[作业请求](backtestsWeb.ts)
+仪表盘使用 `statusOptions` 和 `sampleOptions` 获取系统与示例摘要。受管站点读取系统状态、行情状态、示例回测、数据集、作业列表、详情和复盘都需要管理员身份。非受管开发环境允许匿名读取上述状态、示例和数据集，匿名作业及复盘仅限 `DemoStrategy` 与 `SmaCrossover`。复盘 K 线始终单独核验权限。历史和配置回测的列表都请求 `include_summary=false`，报告在查看详情或比较选中的作业时读取。历史提交与原键确认携带临时 Bearer 令牌，配置回测使用管理会话。两种工作台都用同一 `Idempotency-Key` 提交和确认。[作业请求](backtestsWeb.ts)
 
 [配置策略回测](researchWeb.ts) 读取 UTC 半开时间窗，转换到页面使用的 `YYYY-MM-DD`。提交时先核对时间窗，只给已换算的日期附加一次 `T00:00:00Z`。含时区偏移的旧记录按同一规则恢复，结束日保持原 UTC 边界。无效时间窗在请求管理凭据前返回参数错误。[日期约定](../features/research/README.md#在线编辑与复制参数)
 
@@ -54,7 +54,7 @@ W16 流要求管理员会话或 bearer，重连重新鉴权。收到 `reset_requ
 | --- | --- |
 | W2b 策略 | 新增 `GET /strategies`（版本页）、`POST /strategies`（登记）、`POST /strategies/validate`（带计划预览的校验）和 `GET /strategies/{id}/versions/{version}`（固定版本的计划预览）。同源会话写入要求 Origin 和 CSRF。单份源文件 UTF-8 上限 256 KiB。 |
 | W2b 因子 | 新增 `GET /factors`、`GET /factors/{id}/evaluations`、`GET /factors/{id}/evaluations/{evaluation_id}`，分别返回目录、评价分页及指定因子版本的评价详情。鉴权只对管理员开放。 |
-| W2b 回测 | `POST /backtests` 接受 `JobRequest \| BundleSubmission`，新增 404，保留原有 413，并更新同源会话的 `Origin` 参数说明。`GET /backtests` 和 `GET /backtests/{id}` 区分公开历史作业与管理会话可见的配置作业。游标保持 int64，指向本页末个可见作业。原按键查询路径与历史深链沿用。 |
+| W2b 回测 | `POST /backtests` 接受 `JobRequest \| BundleSubmission`，新增 404，保留原有 413，并更新同源会话的 `Origin` 参数说明。`GET /backtests` 和 `GET /backtests/{id}` 在受管模式下要求管理员身份，配置作业在两种模式下都仅限管理员读取。游标保持 int64，指向本页末个可见作业。原按键查询路径与历史深链沿用。 |
 | W8 期权链 | `GET /options/chain` 增加 `underlying_con_id`、`expiry`、`after_con_id`，新增 200（`OptionChainPage`）、502、504，补充 401、403、429、503 的响应说明。只使用旧 `instrument_id` 的查询仍可收到 `finance_contract_pending`。 |
 | W8 敞口 | `GET /options/exposure` 新增 `underlying_id`，保留 `instrument_id` 别名与 `as_of`，说明四种 `scenario`。新增 200（`OptionExposureResponse`）、404、502、504，并补充 401、403、429、503 的响应说明。未支持的情景仍可返回 `finance_contract_pending`。 |
 | W8 场所、历史与调度 | 新增 `GET /market/depth`（股票场所档位）、`GET /options/history`（采用纳秒字符串表示区间）、`GET /market/subscriptions/budget`（券商额度）、`GET /market/subscriptions/coverage`（合约订阅区间）。上述路由都需授权。 |
@@ -147,7 +147,7 @@ F16 每 15 秒发送保活。观察连接的空闲上限与 W16 网关一致，�
 
 ## 研究工作台适配层
 
-[W2b 适配层](researchWeb.ts) 使用生成 SDK 映射策略计划、因子、作业与报告。W2b 的 `BundleSubmission.source` 支持 `inline` 和 `registered`。前端发送 `strategy: "StrategyBundle"`、`source: { kind: "registered", id, version }`、`start` 与 `end`，并通过 `Idempotency-Key` 请求头传递作业键。版本内容与回放输入由 finance 固定。旧公开均线列表向 web 匿名读取，使用服务提供的 int64 游标。由于 JavaScript `number` 无法精确承载全部 int64，读取作业相关 JSON 时保留游标和作业 ID 的数字原文，并按十进制文本构造同源请求。浏览器需要支持 JSON 解析器的原始数字文本才能读取超出安全整数范围的 ID。[研究工作台接口](../features/research/README.md)
+[W2b 适配层](researchWeb.ts) 使用生成 SDK 映射策略计划、因子、作业与报告。W2b 的 `BundleSubmission.source` 支持 `inline` 和 `registered`。前端发送 `strategy: "StrategyBundle"`、`source: { kind: "registered", id, version }`、`start` 与 `end`，并通过 `Idempotency-Key` 请求头传递作业键。版本内容与回放输入由 finance 固定。[历史工作台](../features/backtest/Backtests.tsx)读取列表和详情时，受管站点使用同源会话，非受管开发环境省略凭据。列表续页使用服务提供的 int64 游标。由于 JavaScript `number` 无法精确承载全部 int64，读取作业相关 JSON 时保留游标和作业 ID 的数字原文，并按十进制文本构造同源请求。浏览器需要支持 JSON 解析器的原始数字文本才能读取超出安全整数范围的 ID。[研究工作台接口](../features/research/README.md)
 
 已发布作业仍通过详情接口读取汇总、最长完整绩效窗和旧版成交审计。带 `review_schema` 的作业通过[复盘读取适配层](backtestReview.ts)调用 `/api/v1/backtests/{id}/review` 及其 `/fills`、`/blocked`、`/bars` 子路由。适配层保留精确十进制文本与缺值，按作业保存的游标读取完整成交或限制记录，按会话和实际日线行数定位图表。复盘日线沿用行情授权，取自该作业记录的获准研究数据。授权失败、旧作业、无行情和数据源限制各自呈现。[复盘口径](../features/research/README.md#复盘已发布结果)
 
