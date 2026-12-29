@@ -6,13 +6,20 @@ import {
   screen,
   within,
 } from '@testing-library/react';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
+import {
+  readResearchLineage,
+  readRadarOptionOverlay,
+} from '../api/researchLineageWeb';
 import { LineageMetrics } from '../components/LineageMetrics';
 import { OptionSurface } from '../components/OptionSurface';
 import { optionSurface } from '../domain/research/optionSurface';
 import type { LineageNeighborView } from '../domain/research/lineage';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 function surface() {
   const termStructure = Array.from({ length: 128 }, (_, i) => ({
@@ -139,5 +146,163 @@ it('exposes only approved development neighbor readings with exact scores, zero 
   ]) {
     view.rerender(<LineageMetrics item={{ ...item, ...blocked }} />);
     expect(view.container).toBeEmptyDOMElement();
+  }
+});
+
+it('uses the generated option overlay for the requested minute and all published expiries irrespective of the chain page', async () => {
+  const { sessionDate, termStructure, smilePoints } = surface();
+  const query = {
+    symbol: 'TEST',
+    session_date: sessionDate,
+    minute: 580,
+    max_contracts: 1,
+  };
+  const response = {
+    symbol: query.symbol,
+    session_date: sessionDate,
+    bar_minute: query.minute,
+    term_structure: termStructure.map(({ expiry, atmStrike, atmIv }) => ({
+      expiry,
+      atm_strike: atmStrike,
+      atm_iv: atmIv,
+    })),
+    smile_points: smilePoints,
+    chain: [smilePoints[0]],
+    activity_summary: {},
+    skew_summary: {},
+  };
+  const urls: URL[] = [];
+  vi.stubGlobal('fetch', async (request: Request) => {
+    urls.push(new URL(request.url));
+    return Response.json(response);
+  });
+  const result = await readRadarOptionOverlay(query);
+  expect(urls[0].pathname).toBe('/api/v1/market/radar/option-overlay');
+  expect(Object.fromEntries(urls[0].searchParams)).toEqual({
+    symbol: 'TEST',
+    session_date: sessionDate,
+    minute: '580',
+    max_contracts: '1',
+  });
+  expect(result.chain).toHaveLength(1);
+  expect(result.termStructure).toEqual(termStructure);
+  expect(result.smilePoints).toHaveLength(8192);
+  expect(result.smilePoints?.at(-1)).toEqual(smilePoints.at(-1));
+  for (const change of [
+    { minute: 581 },
+    { symbol: 'OTHER' },
+    { expiry: termStructure[0].expiry },
+  ])
+    await expect(
+      readRadarOptionOverlay({ ...query, ...change }),
+    ).rejects.toThrow('Invalid point-in-time');
+});
+
+it('keeps validated neighbor metrics and exact gaps, excluding forbidden metadata and unrevealed holdout values before caching', async () => {
+  const root = {
+    kind: 'factor_definition',
+    id: 'mix',
+    version: '1',
+    digest: 'sha256:' + 'a'.repeat(64),
+  };
+  const ref = { ...root, id: 'trend', digest: 'sha256:' + 'b'.repeat(64) };
+  const envelope = {
+    object_ref: root,
+    quality_status: 'verified',
+    visibility_partition: 'dev',
+    review_state: 'approved',
+    as_of_ns: 1,
+    license: { display_allowed: true },
+  };
+  const score = '0.00000000000000000000000000000001';
+  const metadata = {
+    title: 'Approved',
+    gap_spans: [
+      {
+        start: '2026-01-02T14:00:00.000000001Z',
+        end: '2026-01-02T14:00:00.000000002Z',
+        reason: 'market_closed',
+      },
+    ],
+    data_gaps: [{ count: 2 }, { count: 1 }],
+    validation_and_holdout: {
+      primary_metric: 'rank_ic',
+      validation_score: score,
+      multiple_testing_deflated_score: '0.00',
+      holdout_revealed: false,
+      holdout_score: '0.859999',
+    },
+  };
+  const neighbor = {
+    object_ref: ref,
+    envelope: { ...envelope, object_ref: ref },
+    metadata,
+    tainted_license: false,
+    distance: 1,
+    relation: 'depends_on',
+    primary_metric: 'rank_ic',
+    validation_score: score,
+    deflated_score: '0.00',
+    gap_count: 3,
+    combination_weight: '-0.2',
+  };
+  let patch: object = {};
+  vi.stubGlobal('fetch', async (request: Request) => {
+    expect(new URL(request.url).pathname).toBe('/api/v1/research/lineage');
+    return Response.json({
+      root: {
+        envelope,
+        metadata,
+        dependencies: [ref],
+        outputs: [],
+        consumers: [],
+      },
+      forward_dependencies: [{ ...neighbor, ...patch }],
+      reverse_consumers: [],
+      edges: [],
+      integrity: {},
+    });
+  });
+  const result = await readResearchLineage(root);
+  expect(result.root.metadata?.gapSpans).toEqual(metadata.gap_spans);
+  expect(result.root.metadata?.validationAndHoldout?.holdoutScore).toBeNull();
+  expect(result.forwardDependencies[0]).toMatchObject({
+    title: 'Approved',
+    primaryMetric: 'rank_ic',
+    validationScore: score,
+    deflatedScore: '0.00',
+    gapCount: 3,
+    combinationWeight: '-0.2',
+  });
+  for (const change of [
+    { license: { display_allowed: false } },
+    { license: { display_allowed: true, expires_at_ns: 1 } },
+    { object_ref: root },
+    { visibility_partition: 'holdout' },
+    { quality_status: 'rejected' },
+    { review_state: 'revoked' },
+  ]) {
+    patch = { envelope: { ...neighbor.envelope, ...change } };
+    const hidden = (await readResearchLineage(root)).forwardDependencies[0];
+    expect(hidden).toMatchObject({ displayAllowed: false, title: null });
+    for (const field of [
+      'primaryMetric',
+      'validationScore',
+      'deflatedScore',
+      'gapCount',
+      'combinationWeight',
+    ])
+      expect(hidden).not.toHaveProperty(field);
+  }
+  for (const change of [
+    { primary_metric: 'foreign' },
+    { gap_count: 0 },
+    { validation_score: '1' },
+    { relation: 'produced_output' },
+  ]) {
+    patch = change;
+    await expect(readResearchLineage(root)).rejects.toThrow(
+      'Invalid lineage summary',
+    );
   }
 });

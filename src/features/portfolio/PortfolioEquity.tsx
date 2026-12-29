@@ -12,16 +12,11 @@ import { displayDataTime } from '../../components/TerminalStates';
 
 const PortfolioPlot = lazy(() => import('./PortfolioPlot'));
 
-type Valuation = PortfolioEquityPoint & {
-  net_cash_flow?: string | null;
-  twr_return_pct?: string | null;
-};
-
 export function PortfolioEquity({
   history,
   currency,
 }: {
-  history: Valuation[];
+  history: PortfolioEquityPoint[];
   currency: string;
 }) {
   const viewport = useViewportTiers();
@@ -136,7 +131,8 @@ export function PortfolioEquity({
                   ? [
                       {
                         title: '本期净现金流',
-                        read: (point: Valuation) => point.net_cash_flow,
+                        read: (point: PortfolioEquityPoint) =>
+                          point.net_cash_flow,
                       },
                     ]
                   : []),
@@ -144,7 +140,8 @@ export function PortfolioEquity({
                   ? [
                       {
                         title: '累计 TWR（%）',
-                        read: (point: Valuation) => point.twr_return_pct,
+                        read: (point: PortfolioEquityPoint) =>
+                          point.twr_return_pct,
                       },
                     ]
                   : []),

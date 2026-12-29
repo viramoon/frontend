@@ -6,9 +6,14 @@ import {
   screen,
   within,
 } from '@testing-library/react';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { readSubaccountEntityDetail } from '../api/subaccountsWeb';
 import { PortfolioEquity } from '../features/portfolio/PortfolioEquity';
-import { DailyAttribution } from '../features/portfolio/DailyAttribution';
+import {
+  DailyAttribution,
+  PagedDailyAttribution,
+} from '../features/portfolio/DailyAttribution';
 import { GapSpans } from '../components/GapSpans';
 import { validGapSpans, type GapSpan } from '../domain/gapSpans';
 import {
@@ -21,7 +26,10 @@ import {
   type DomainAttributionBucket,
 } from '../domain/subaccountAttribution';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 it('switches to reported cumulative TWR, preserving intraday valuations, exact flows and unavailable observations', () => {
   const small = '-0.00000000000000000000000000000001';
@@ -211,4 +219,151 @@ it('keeps adjacent UTC nanosecond gaps separate and never fabricates a coverage 
   expect(screen.getByRole('alert')).toHaveTextContent('无法核验');
   view.rerender(<GapSpans />);
   expect(view.container).toBeEmptyDOMElement();
+});
+
+function recentDays(child: string) {
+  return Array.from({ length: 1500 }, (_, i) => ({
+    ...day,
+    date: new Date(Date.UTC(2020, 0, i + 1)).toISOString().slice(0, 10),
+    sub_account_id: child,
+  }));
+}
+
+const entity = { account_id: 'parent', currency: 'USD' };
+const cursor = '2020-01-01@child-b';
+function mountRecentDays(child = '', onDenied = vi.fn()) {
+  const client = new QueryClient();
+  const detail = {
+    entity,
+    daily_attribution_series: recentDays('child-b'),
+    daily_attribution_next_cursor: cursor,
+  };
+  const view = render(
+    <QueryClientProvider client={client}>
+      <PagedDailyAttribution
+        detail={detail}
+        target={{ ...target, subAccountId: child }}
+        onDenied={onDenied}
+      />
+    </QueryClientProvider>,
+  );
+  return { ...view, onDenied };
+}
+
+it('fetches an independent child page before its older rows, retaining exact values and alias scope', async () => {
+  const requests: URL[] = [];
+  vi.stubGlobal('fetch', async (request: Request) => {
+    expect(request.method).toBe('GET');
+    expect(request.cache).toBe('no-store');
+    const url = new URL(request.url);
+    requests.push(url);
+    return Response.json(
+      requests.length === 1
+        ? {
+            entity,
+            daily_attribution_series: recentDays('child-a'),
+            daily_attribution_next_cursor: '2020-01-01@child-a',
+          }
+        : {
+            entity,
+            daily_attribution_series: [{ ...day, date: '2019-12-31' }],
+          },
+    );
+  });
+  mountRecentDays('child-a');
+  expect(requests).toHaveLength(0);
+  fireEvent.click(
+    screen.getByRole('button', { name: '按当前子账户读取逐日归因' }),
+  );
+  fireEvent.click(
+    await screen.findByRole('button', { name: '加载更早的逐日归因' }),
+  );
+  expect(await screen.findByText('2019-12-31')).toBeVisible();
+  expect(screen.getByRole('region', { name: '逐日五桶归因' })).toHaveAttribute(
+    'data-observation-count',
+    '1501',
+  );
+  expect(screen.queryByText('child-b')).toBeNull();
+  expect(screen.queryByText(/尚有更早记录/)).toBeNull();
+  expect(requests).toHaveLength(2);
+  for (const request of requests) {
+    expect(request.pathname).toBe('/api/v1/accounts/subaccounts/parent');
+    expect(request.searchParams.get('daily_limit')).toBe('1500');
+    expect(request.searchParams.get('daily_sub_account_id')).toBe('child-a');
+  }
+  expect(requests[0].searchParams.has('daily_after')).toBe(false);
+  expect(requests[1].searchParams.get('daily_after')).toBe(
+    '2020-01-01@child-a',
+  );
+});
+
+it('keeps same-day children across the cursor, rejecting overlap and preserving the last good page on retry', async () => {
+  let attempt = 0;
+  vi.stubGlobal('fetch', async (request: Request) => {
+    const query = new URL(request.url).searchParams;
+    expect(query.get('daily_after')).toBe(cursor);
+    expect(query.has('daily_sub_account_id')).toBe(false);
+    return Response.json({
+      entity,
+      daily_attribution_series: [
+        {
+          ...day,
+          date: '2020-01-01',
+          sub_account_id: ++attempt === 1 ? 'child-b' : 'child-a',
+        },
+      ],
+    });
+  });
+  mountRecentDays();
+  fireEvent.click(screen.getByRole('button', { name: '加载更早的逐日归因' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('已保留此前读数');
+  expect(screen.getByRole('region', { name: '逐日五桶归因' })).toHaveAttribute(
+    'data-observation-count',
+    '1500',
+  );
+  fireEvent.click(screen.getByRole('button', { name: '加载更早的逐日归因' }));
+  expect(await screen.findByText('child-a')).toBeVisible();
+  expect(screen.getAllByText('2020-01-01')).toHaveLength(2);
+});
+
+it.each([401, 403])(
+  'hides all daily history and reports a private access change on %i',
+  async (status) => {
+    const cancel = vi.fn();
+    vi.stubGlobal(
+      'fetch',
+      async () => new Response(new ReadableStream({ cancel }), { status }),
+    );
+    const { onDenied } = mountRecentDays();
+    fireEvent.click(screen.getByRole('button', { name: '加载更早的逐日归因' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('当前许可');
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(onDenied).toHaveBeenCalledTimes(1);
+    expect(cancel).toHaveBeenCalledTimes(1);
+  },
+);
+
+it('rejects cross-child cursors before requesting data, and rejects drift or a forged continuation in a response', async () => {
+  const fetcher = vi.fn(async () =>
+    Response.json({
+      entity,
+      daily_attribution_series: [day],
+      daily_attribution_next_cursor: day.date + '@child-a',
+    }),
+  );
+  vi.stubGlobal('fetch', fetcher);
+  for (const scope of [
+    { child: 'child-a', after: cursor },
+    { child: 'u1234' },
+    { after: '2020-01-01@child-b@' },
+  ])
+    await expect(
+      readSubaccountEntityDetail('parent', undefined, scope),
+    ).rejects.toMatchObject({ code: 'invalid' });
+  expect(fetcher).not.toHaveBeenCalled();
+  for (const child of ['child-a', 'child-b'])
+    await expect(
+      readSubaccountEntityDetail('parent', undefined, { child }),
+    ).rejects.toMatchObject({ code: 'invalid' });
+  expect(fetcher).toHaveBeenCalledTimes(2);
 });

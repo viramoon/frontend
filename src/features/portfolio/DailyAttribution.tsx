@@ -1,3 +1,7 @@
+import { useInfiniteQuery } from '@tanstack/react-query';
+import { readSubaccountEntityDetail } from '../../api/subaccountsWeb';
+import { OperationError } from '../../domain/operations';
+import { useAdminSession } from '../../hooks/useAdminProduct';
 import { useMemo } from 'react';
 import { ReadingTable } from '../../components/ReadingTable';
 import {
@@ -114,5 +118,118 @@ export function DailyAttribution({
         ]}
       />
     </section>
+  );
+}
+
+// The first entity page may contain other children. For a selected child,
+// request a fresh child-scoped first page before following that child's cursors.
+export function PagedDailyAttribution({
+  detail,
+  target,
+  onDenied,
+}: {
+  detail: DailyDetail;
+  target: ViewingTargetSpec;
+  onDenied: () => void;
+}) {
+  const session = useAdminSession();
+  const { entityId, subAccountId, symbol, strategyVersion } = target;
+  const child = subAccountId || undefined;
+  const initial = detail.daily_attribution_next_cursor;
+  const blocked =
+    !!session &&
+    (session.offline ||
+      session.failed ||
+      session.signOut ||
+      !session.products?.includes('portfolio'));
+  const pages = useInfiniteQuery({
+    queryKey: [
+      'portfolio',
+      'web',
+      'daily-attribution',
+      session?.generation,
+      entityId,
+      child,
+      initial,
+    ],
+    initialPageParam: child ? undefined : (initial ?? undefined),
+    queryFn: async ({ signal, pageParam }) => {
+      try {
+        const result = await readSubaccountEntityDetail(entityId, signal, {
+          child,
+          after: pageParam,
+        });
+        signal.throwIfAborted();
+        if (result.entity.currency !== detail.entity.currency)
+          throw new OperationError('invalid');
+        return {
+          days: result.daily_attribution_series ?? [],
+          next: result.daily_attribution_next_cursor,
+        };
+      } catch (error) {
+        if (
+          !signal.aborted &&
+          error instanceof OperationError &&
+          error.code === 'forbidden'
+        )
+          onDenied();
+        throw error;
+      }
+    },
+    getNextPageParam: (page) => page.next ?? undefined,
+    enabled: false,
+    retry: false,
+    gcTime: 0,
+  });
+  const loaded = pages.data?.pages;
+  const rows = useMemo(() => {
+    if (!loaded?.length) return detail.daily_attribution_series;
+    const older = loaded
+      .slice()
+      .reverse()
+      .flatMap((page) => page.days);
+    return child
+      ? older
+      : [...older, ...(detail.daily_attribution_series ?? [])];
+  }, [loaded, child, detail.daily_attribution_series]);
+  const cursor = loaded?.length ? loaded.at(-1)?.next : initial;
+  if (
+    blocked ||
+    (pages.error instanceof OperationError && pages.error.code === 'forbidden')
+  )
+    return <p role="alert">当前许可无法查看逐日归因。</p>;
+  if (
+    !initial ||
+    symbol ||
+    strategyVersion ||
+    subAccountId === EXTERNAL_UNASSIGNED_KEY ||
+    entityId !== detail.entity.account_id
+  )
+    return <DailyAttribution detail={detail} target={target} />;
+  return (
+    <>
+      <DailyAttribution
+        detail={{
+          entity: detail.entity,
+          daily_attribution_series: rows,
+          daily_attribution_next_cursor: cursor,
+        }}
+        target={target}
+      />
+      {pages.isError && <p role="alert">未能核对逐日归因，已保留此前读数。</p>}
+      {cursor && (
+        <button
+          type="button"
+          disabled={pages.isFetching}
+          onClick={() => void pages.fetchNextPage({ cancelRefetch: false })}
+        >
+          {pages.isFetching
+            ? '正在读取逐日归因…'
+            : child && !loaded?.length
+              ? '按当前子账户读取逐日归因'
+              : '加载更早的逐日归因'}
+        </button>
+      )}
+    </>
   );
 }

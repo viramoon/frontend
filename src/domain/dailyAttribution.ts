@@ -88,13 +88,7 @@ export function validDailyAttribution(days: readonly AttributionDay[]) {
     )
       return false;
     const child = day.sub_account_id;
-    if (
-      child != null &&
-      (typeof child !== 'string' ||
-        !/^[a-z][a-z0-9_-]{0,30}$/.test(child) ||
-        /^d?u\d+$/.test(child))
-    )
-      return false;
+    if (child != null && !accountAlias(child)) return false;
     const key = day.date + '@' + (child ?? '');
     if (
       key <= previous ||
@@ -107,4 +101,40 @@ export function validDailyAttribution(days: readonly AttributionDay[]) {
     previous = key;
   }
   return true;
+}
+
+export function accountAlias(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    /^[a-z][a-z0-9_-]{0,30}$/.test(value) &&
+    !/^d?u\d+$/.test(value)
+  );
+}
+
+export function dailyCursor(value: string, child?: string) {
+  const parts = value.split('@');
+  return (
+    parts.length === 2 &&
+    !!sessionDate(parts[0]) &&
+    (!parts[1] || accountAlias(parts[1])) &&
+    (!child || parts[1] === child)
+  );
+}
+
+export const dailyLimit = 1500;
+
+export function validDailyPage(
+  days: readonly AttributionDay[],
+  cursor?: string | null,
+  after?: string,
+  child?: string,
+) {
+  if (!validDailyAttribution(days) || days.length > dailyLimit) return false;
+  const key = (day: AttributionDay) =>
+    day.date + '@' + (day.sub_account_id ?? '');
+  return (
+    (!child || days.every((day) => day.sub_account_id === child)) &&
+    (!after || !days.length || key(days[days.length - 1]) < after) &&
+    (cursor == null || (days.length === dailyLimit && key(days[0]) === cursor))
+  );
 }

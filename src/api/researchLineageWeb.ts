@@ -1,3 +1,6 @@
+import { validGapSpans } from '../domain/gapSpans';
+import { optionSurface } from '../domain/research/optionSurface';
+import { researchDecimal } from '../domain/research/readings';
 import { planBindings } from '../domain/research/studyRuntime';
 import {
   marketRadarOptionOverlay,
@@ -25,7 +28,7 @@ import type {
   ResearchCapacityView,
 } from '../domain/research/lineage';
 
-import { lineageDigest } from '../domain/research/lineage';
+import { lineageDigest, sameObjectRef } from '../domain/research/lineage';
 
 function readSignal(signal?: AbortSignal) {
   const parts = [adminWriteSignal(), AbortSignal.timeout(15_000)];
@@ -46,6 +49,8 @@ function mapMetadata(
   meta?: ResearchArtifactMetadata | null,
 ): ArtifactMetadataView | null {
   if (!meta) return null;
+  if (meta.gap_spans !== undefined && !validGapSpans(meta.gap_spans, 4096))
+    throw new Error('Invalid research gap spans');
   return {
     title: meta.title ?? null,
     hypothesis: meta.hypothesis ?? null,
@@ -78,6 +83,7 @@ function mapMetadata(
           calendar: meta.sample_interval.calendar ?? null,
         }
       : null,
+    gapSpans: meta.gap_spans,
     dataGaps: (meta.data_gaps ?? []).map((gap) => ({
       gapClass: gap.gap_class,
       count: gap.count,
@@ -96,7 +102,10 @@ function mapMetadata(
           holdoutRevealCount: meta.validation_and_holdout.holdout_reveal_count,
           holdoutRevealedAt:
             meta.validation_and_holdout.holdout_revealed_at ?? null,
-          holdoutScore: meta.validation_and_holdout.holdout_score ?? null,
+          holdoutScore:
+            meta.validation_and_holdout.holdout_revealed === true
+              ? (meta.validation_and_holdout.holdout_score ?? null)
+              : null,
         }
       : null,
     correlationBlocks: meta.correlation_blocks
@@ -114,8 +123,33 @@ function mapMetadata(
   };
 }
 
+function licensed(envelope: ResearchCatalogItem['envelope']) {
+  const { license, as_of_ns: asOf } = envelope;
+  const expiry = license?.expires_at_ns;
+  const now = BigInt(Date.now()) * 1000000n;
+  return (
+    ['verified', 'synthetic'].includes(envelope.quality_status) &&
+    envelope.review_state !== 'revoked' &&
+    Number.isInteger(asOf) &&
+    BigInt(asOf) <= now &&
+    license?.display_allowed === true &&
+    !license.revoked &&
+    (expiry == null || (Number.isInteger(expiry) && BigInt(expiry) > now))
+  );
+}
+
 function mapCatalogItem(item: ResearchCatalogItem): CatalogItemView {
   const { envelope } = item;
+  // Older private catalogs used their own partition label. Preserve the
+  // licensed title for navigation, without exposing any of the new metrics.
+  const metadata = !licensed(envelope)
+    ? null
+    : envelope.visibility_partition === 'dev'
+      ? mapMetadata(item.metadata)
+      : envelope.visibility_partition === 'research_private' &&
+          item.metadata?.title
+        ? mapMetadata({ title: item.metadata.title })
+        : null;
   return {
     objectRef: mapObjectRef(envelope.object_ref),
     category: envelope.category,
@@ -144,7 +178,7 @@ function mapCatalogItem(item: ResearchCatalogItem): CatalogItemView {
     outputs: item.outputs.map(mapObjectRef),
     consumers: item.consumers.map(mapObjectRef),
     legacyAliases: item.legacy_aliases,
-    metadata: mapMetadata(item.metadata),
+    metadata,
   };
 }
 
@@ -259,9 +293,15 @@ export async function readResearchCatalog(
 }
 
 function mapNeighbor(neighbor: ResearchLineageNeighbor): LineageNeighborView {
-  const envelope = neighbor.envelope;
-  return {
-    objectRef: mapObjectRef(neighbor.object_ref),
+  const { envelope, metadata, object_ref } = neighbor;
+  const visible =
+    !!envelope &&
+    !neighbor.tainted_license &&
+    sameObjectRef(envelope.object_ref, object_ref) &&
+    envelope.visibility_partition === 'dev' &&
+    licensed(envelope);
+  const base = {
+    objectRef: mapObjectRef(object_ref),
     relation: neighbor.relation,
     distance: neighbor.distance,
     taintedLicense: neighbor.tainted_license,
@@ -269,9 +309,51 @@ function mapNeighbor(neighbor: ResearchLineageNeighbor): LineageNeighborView {
     reviewState: envelope?.review_state ?? null,
     qualityStatus: envelope?.quality_status ?? null,
     visibilityPartition: envelope?.visibility_partition,
-    displayAllowed:
-      envelope?.license?.display_allowed === true && !envelope.license.revoked,
-    title: neighbor.metadata?.title ?? null,
+    displayAllowed: visible,
+    title: visible ? (metadata?.title ?? null) : null,
+  };
+  // Never place metrics from an undisclosed partition into the query cache.
+  if (!visible) return base;
+  const summary = metadata?.validation_and_holdout;
+  const gaps = metadata?.data_gaps;
+  const {
+    primary_metric: primaryMetric,
+    validation_score: validationScore,
+    deflated_score: deflatedScore,
+    gap_count: gapCount,
+    combination_weight: combinationWeight,
+  } = neighbor;
+  if (
+    (primaryMetric != null &&
+      (primaryMetric !== summary?.primary_metric ||
+        !/^[a-z0-9][a-z0-9_.-]{0,63}$/.test(primaryMetric))) ||
+    (validationScore != null &&
+      validationScore !== summary?.validation_score) ||
+    (deflatedScore != null &&
+      deflatedScore !== summary?.multiple_testing_deflated_score) ||
+    [validationScore, deflatedScore, combinationWeight].some(
+      (value) => value != null && !researchDecimal(value),
+    ) ||
+    (combinationWeight != null &&
+      !['depends_on', 'consumed_by'].includes(neighbor.relation)) ||
+    (gapCount != null &&
+      (!Number.isSafeInteger(gapCount) ||
+        gapCount < 0 ||
+        !gaps?.length ||
+        !gaps.every(
+          (gap) => Number.isSafeInteger(gap.count) && gap.count >= 0,
+        ) ||
+        BigInt(gapCount) !==
+          gaps.reduce((sum, gap) => sum + BigInt(gap.count), 0n)))
+  )
+    throw new Error('Invalid lineage summary');
+  return {
+    ...base,
+    primaryMetric,
+    validationScore,
+    deflatedScore,
+    gapCount,
+    combinationWeight,
   };
 }
 
@@ -394,9 +476,27 @@ export async function readRadarOptionOverlay(
     query: { max_contracts: 25, ...query },
     signal: marketReadSignal(signal ?? AbortSignal.timeout(15_000)),
   });
-  return {
-    symbol: data.symbol,
+  const surface = {
     sessionDate: data.session_date,
+    termStructure: data.term_structure?.map((point) => ({
+      expiry: point.expiry,
+      atmStrike: point.atm_strike,
+      atmIv: point.atm_iv,
+    })),
+    smilePoints: data.smile_points,
+  };
+  if (data.term_structure !== undefined || data.smile_points !== undefined) {
+    if (
+      data.symbol !== query.symbol ||
+      data.session_date !== query.session_date ||
+      (query.minute !== undefined && data.bar_minute !== query.minute) ||
+      !optionSurface(surface, query.expiry)
+    )
+      throw new Error('Invalid point-in-time option surface');
+  }
+  return {
+    ...surface,
+    symbol: data.symbol,
     barMinute: data.bar_minute,
     barOpenNs: data.bar_open_ns,
     barCloseNs: data.bar_close_ns,

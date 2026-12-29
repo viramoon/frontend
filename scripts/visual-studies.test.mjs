@@ -912,3 +912,175 @@ test('research containers follow the available 4K canvas and same-session DPR ch
     await browser.close();
   }
 });
+
+test('keeps server filters keyboard accessible on a phone and 1500 private portfolio valuations intact at 4K', async () => {
+  const { driveEntry, driveSpec } = await import(
+    '../src/testing/studyFixture.ts'
+  );
+  const cursor = 'b'.repeat(64);
+  const rows = Array.from({ length: 17 }, (_, i) =>
+    driveEntry('DISCOVERED', 'none', '0/0/0', {
+      ...driveSpec,
+      task_id: 'batch-' + (i + 1),
+      manifest_sha256: (i + 1).toString(16).padStart(64, '0'),
+    }),
+  );
+  const history = Array.from({ length: 1500 }, (_, i) => ({
+    at: new Date(Date.UTC(2020, 0, i + 1)).toISOString(),
+    equity: String(10000 + i) + '.000000000000000001',
+    net_cash_flow: i === 1499 ? '-1.000000000000000009' : '0.00',
+    twr_return_pct: i === 4 ? null : '0.' + String(i).padStart(20, '0'),
+  }));
+  const last = history.at(-1);
+  const planQueries = [];
+  let portfolioReads = 0;
+  const problems = [];
+  const browser = await chromium.launch({
+    ...(process.env.CHROME_BIN
+      ? { executablePath: process.env.CHROME_BIN }
+      : { channel: 'chrome' }),
+    args: ['--host-resolver-rules=MAP * ~NOTFOUND', '--no-proxy-server'],
+  });
+  try {
+    const context = await browser.newContext({
+      viewport: { width: 375, height: 760 },
+      serviceWorkers: 'block',
+      acceptDownloads: false,
+    });
+    await context.routeWebSocket('**/*', async (socket) => {
+      problems.push('socket');
+      await socket.close();
+    });
+    await context.route('**/*', async (route) => {
+      const request = route.request();
+      const { origin: host, pathname, searchParams } = new URL(request.url());
+      if (host === origin && request.method() === 'GET') {
+        if (pathname === '/portfolio')
+          return route.fulfill(assets.get('/strategies'));
+        if (assets.has(pathname)) return route.fulfill(assets.get(pathname));
+        if (pathname === '/api/v1/me/capabilities')
+          return route.fulfill({
+            json: {
+              subject: 'admin',
+              products: ['strategy_research', 'portfolio'],
+              csrf_token: 'synthetic',
+            },
+          });
+        if (pathname === plans) {
+          planQueries.push(Object.fromEntries(searchParams));
+          if (!searchParams.size)
+            return route.fulfill({ json: { items: [driveEntry()] } });
+          return route.fulfill({
+            json: searchParams.has('after')
+              ? { items: rows.slice(16) }
+              : { items: rows.slice(0, 16), next_cursor: cursor },
+          });
+        }
+        if (pathname === '/api/v1/portfolio') {
+          portfolioReads++;
+          return route.fulfill({
+            json: {
+              state: 'available',
+              snapshot: {
+                as_of: last.at,
+                session_date: last.at.slice(0, 10),
+                currency: 'USD',
+                equity: last.equity,
+                balances: {
+                  cash: last.equity,
+                  margin_used: null,
+                  margin_available: null,
+                },
+                daily_pnl: { realized: null, unrealized: null },
+                cumulative_pnl: { realized: null, unrealized: null },
+                equity_history: history,
+                positions: [],
+                exposure: { asset_classes: [], sectors: [] },
+              },
+            },
+          });
+        }
+        if (
+          [
+            '/favicon.ico',
+            '/api/v1/system/status',
+            '/api/v1/backtests/sample',
+          ].includes(pathname)
+        )
+          return route.fulfill({ status: 404 });
+      }
+      problems.push(request.method() + ' ' + pathname);
+      return route.abort();
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(8000);
+    page.on('pageerror', (e) => problems.push(e.message));
+    await page.goto(origin + '/strategies?library=studies');
+    const section = page.getByRole('region', { name: '只读研究任务' });
+    await section.locator('.study-pipeline').waitFor();
+    const enter = async (name) =>
+      section.getByRole('button', { name, exact: true }).press('Enter');
+    await enter('筛选服务端列表');
+    await enter('Drive 补数');
+    await enter('排队中 · DISCOVERED');
+    await enter('16');
+    await fit(page);
+    await enter('应用筛选');
+    await enter('加载更多任务');
+    await section.getByRole('button', { name: /batch-17/ }).press('Enter');
+    await section
+      .getByRole('article', { name: '任务详情' })
+      .getByText(/batch-17/)
+      .first()
+      .waitFor();
+    await fit(page);
+    const filters = {
+      schema: 'colab-task.v1',
+      state: 'DISCOVERED',
+      limit: '16',
+    };
+    assert.deepEqual(planQueries, [{}, filters, { ...filters, after: cursor }]);
+    assert.equal(await section.locator('form,select,textarea').count(), 0);
+    assert.equal(
+      await page.evaluate(() => sessionStorage.length + localStorage.length),
+      0,
+    );
+
+    await page.setViewportSize({ width: 3840, height: 2160 });
+    await page.goto(origin + '/portfolio');
+    const panel = page.locator(
+      '.portfolio-panel[data-point-count="1500"][data-viewport-tier="4k"]',
+    );
+    await panel.locator('canvas').first().waitFor();
+    await panel.getByRole('button', { name: 'TWR 收益率' }).press('Enter');
+    const plot = panel.locator(
+      'figure[data-point-count="1500"] .analysis-chart-plot svg',
+    );
+    await plot.waitFor();
+    assert.ok((await plot.boundingBox()).width >= 2440);
+    await panel.getByText('净权益历史明细').click();
+    const table = panel.getByRole('region', { name: '净权益历史表' });
+    await table.getByText(history[0].equity, { exact: true }).waitFor();
+    await panel.getByRole('button', { name: '末页' }).press('Enter');
+    for (const value of [last.equity, last.net_cash_flow, last.twr_return_pct])
+      await table.getByText(value, { exact: true }).waitFor();
+    await page.setViewportSize({ width: 375, height: 760 });
+    await panel.locator('svg').first().waitFor({ state: 'detached' });
+    await page
+      .locator(
+        '.portfolio-panel[data-viewport-tier="compact"] figure[data-point-count="1500"] svg',
+      )
+      .waitFor();
+    assert.ok(
+      await page.evaluate(
+        () =>
+          globalThis.document.documentElement.scrollWidth <=
+          globalThis.innerWidth + 1,
+      ),
+    );
+    assert.equal(portfolioReads, 1);
+    assert.deepEqual(problems, []);
+  } finally {
+    await browser.close();
+  }
+});

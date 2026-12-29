@@ -38,7 +38,11 @@ export function LineageMetrics({ item }: { item: LineageNeighborView }) {
   )
     return null;
   return (
-    <dl className="lineage-dl" aria-label="关联对象指标">
+    <dl
+      className="lineage-dl"
+      aria-label="关联对象指标"
+      data-neighbor-relation={item.relation}
+    >
       {[
         ['主指标', primaryMetric],
         ['验证得分', validationScore],

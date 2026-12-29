@@ -1,4 +1,4 @@
-import { DailyAttribution } from './DailyAttribution';
+import { DailyAttribution, PagedDailyAttribution } from './DailyAttribution';
 import { useViewportTiers } from '../../hooks/useViewportTiers';
 import type { TimedEntityDetail as EntityAccountDetail } from '../../api/subaccountsWeb';
 import { useState } from 'react';
@@ -359,12 +359,14 @@ export function SubaccountAttributionPanel({
   failedDetails = {},
   onEnsureEntityDetail,
   executionTargetBadge,
+  onDailyDenied,
 }: {
   entities: readonly EntityAccountView[];
   failedDetails?: Record<string, () => void>;
   detailsByEntity: Readonly<Record<string, EntityAccountDetail | undefined>>;
   onEnsureEntityDetail?: (entityId: string) => void;
   executionTargetBadge?: string;
+  onDailyDenied?: () => void;
 }) {
   const viewport = useViewportTiers();
   const firstEntityId = entities[0]?.account_id ?? '';
@@ -728,12 +730,19 @@ export function SubaccountAttributionPanel({
                 </div>
               ))}
           </div>
-          {primaryDetail && (
-            <DailyAttribution
-              detail={primaryDetail}
-              target={primaryProjected.target}
-            />
-          )}
+          {primaryDetail &&
+            (onDailyDenied && primaryDetail.daily_attribution_next_cursor ? (
+              <PagedDailyAttribution
+                detail={primaryDetail}
+                target={primaryProjected.target}
+                onDenied={onDailyDenied}
+              />
+            ) : (
+              <DailyAttribution
+                detail={primaryDetail}
+                target={primaryProjected.target}
+              />
+            ))}
           <TimelineChartAndTrace projected={primaryProjected} />
         </>
       )}
