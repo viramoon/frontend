@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { guestBoardEnabled } from '../../api/guest';
 import type {
   CatalogEntry,
   MarketResult,
@@ -21,7 +22,7 @@ import {
   useOperation,
 } from '../../components/OperationsStates';
 
-import { ProductionPanel } from './ProductionPanel';
+import { ProductionPanel, useProductionStatus } from './ProductionPanel';
 
 const marketResults: Record<MarketResult, string> = {
   verified: '已验证',
@@ -270,6 +271,78 @@ function TestEvidenceDetails({ evidence }: { evidence: TestEvidence }) {
         </dl>
       )}
     </>
+  );
+}
+
+function legacyMarket(connector: string) {
+  return connector === 'licensed_options' || connector === 'ibkr_paper';
+}
+
+function LegacyMarketCleanup({
+  integration,
+  adapter,
+  refresh,
+}: {
+  integration: ManagedIntegration;
+  adapter: WebIntegrationsAdapter;
+  refresh: () => Promise<unknown>;
+}) {
+  const { pending, error, run } = useOperation(refresh);
+  const { active, latest, connector, revision } = integration;
+  const credential = latest.credential ?? active?.credential;
+  if (!active && !credential) return null;
+  const title =
+    connector === 'licensed_options' ? '旧期权令牌' : '旧模拟行情抽样';
+  return (
+    <section className="operations-card" aria-label={title}>
+      <h2>{title}</h2>
+      <p className="operations-source">
+        仅清理旧集成，保留生产机凭据和交易设置。修订 {revision}
+      </p>
+      {active && (
+        <p>
+          活动版本 v{active.version} · {active.settings.symbol}
+        </p>
+      )}
+      {credential && (
+        <p>
+          凭据更新时间 <UtcTime value={credential.rotatedAt} />
+        </p>
+      )}
+      <div className="operations-actions">
+        {active && (
+          <button
+            type="button"
+            className="refresh"
+            disabled={pending}
+            onClick={() =>
+              void run(() => adapter.change(integration, { kind: 'disable' }))
+            }
+          >
+            停用旧集成
+          </button>
+        )}
+        {credential && (
+          <button
+            type="button"
+            className="refresh"
+            disabled={pending}
+            onClick={() =>
+              void run(() =>
+                adapter.change(integration, { kind: 'clearCredential' }),
+              )
+            }
+          >
+            撤销旧凭据
+          </button>
+        )}
+      </div>
+      {error && (
+        <p role="alert" className="operations-feedback">
+          {error}
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -565,48 +638,51 @@ function NewIntegration({
   );
   const entry =
     available.find((item) => item.connector === connector) ?? available[0];
-  if (!entry) return <p>暂无可配置的接口。</p>;
   return (
     <section className="operations-card" aria-labelledby="new-integration">
       <h2 id="new-integration">新建配置</h2>
-      <form
-        className="operations-actions"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const settings = settingsFor(
-            entry,
-            new FormData(event.currentTarget).get('settings'),
-          );
-          if (settings)
-            void run(
-              () => adapter.create(entry.connector, settings),
-              '已创建草稿。',
+      {entry ? (
+        <form
+          className="operations-actions"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const settings = settingsFor(
+              entry,
+              new FormData(event.currentTarget).get('settings'),
             );
-        }}
-      >
-        <label>
-          接口类型
-          <select
-            value={entry.connector}
-            onChange={(event) => setConnector(event.target.value)}
+            if (settings)
+              void run(
+                () => adapter.create(entry.connector, settings),
+                '已创建草稿。',
+              );
+          }}
+        >
+          <label>
+            接口类型
+            <select
+              value={entry.connector}
+              onChange={(event) => setConnector(event.target.value)}
+              disabled={pending}
+            >
+              {available.map((item) => (
+                <option key={item.connector} value={item.connector}>
+                  {item.title}
+                </option>
+              ))}
+            </select>
+          </label>
+          <SettingsPicker
+            key={entry.connector}
+            entry={entry}
             disabled={pending}
-          >
-            {available.map((item) => (
-              <option key={item.connector} value={item.connector}>
-                {item.title}
-              </option>
-            ))}
-          </select>
-        </label>
-        <SettingsPicker
-          key={entry.connector}
-          entry={entry}
-          disabled={pending}
-        />
-        <button type="submit" className="refresh" disabled={pending}>
-          创建草稿
-        </button>
-      </form>
+          />
+          <button type="submit" className="refresh" disabled={pending}>
+            创建草稿
+          </button>
+        </form>
+      ) : (
+        <p>暂无可配置的接口。</p>
+      )}
       {error && (
         <p role="alert" className="operations-feedback">
           {error}
@@ -622,11 +698,22 @@ export function WebIntegrations({
 }: {
   adapter: WebIntegrationsAdapter;
 }) {
+  const production = useProductionStatus(adapter);
   const list = useQuery({
     queryKey: ['u4', 'web', 'integrations'],
     queryFn: ({ signal }) => adapter.list(signal),
     staleTime: 0,
   });
+  // A pre-upgrade server can still advertise both entries. Only an explicitly
+  // unmanaged development instance can offer the old test workflow.
+  const unmanaged =
+    production.isSuccess &&
+    production.data.state === 'unmanaged' &&
+    !production.data.sameSiteManagement &&
+    !guestBoardEnabled();
+  const catalog = (list.data?.catalog ?? []).filter(
+    (entry) => unmanaged || !legacyMarket(entry.connector),
+  );
   return (
     <section className="operations-page" aria-labelledby="integrations-title">
       <div className="operations-header-row">
@@ -646,7 +733,7 @@ export function WebIntegrations({
         upstream={{
           stageLabel: '上游输入 / 来源',
           title: '外部数据源与生产机服务',
-          detail: 'IB Gateway · Theta Terminal · Drive',
+          detail: 'Databento · ThetaData · IBKR',
         }}
         focus={{
           stageLabel: '当前聚焦对象',
@@ -662,25 +749,23 @@ export function WebIntegrations({
           ],
         }}
       />
-      <ProductionPanel adapter={adapter} />
+      <ProductionPanel snapshot={production} />
       {list.isSuccess ? (
         <div className="operations-grid">
           <NewIntegration
-            catalog={list.data.catalog}
+            catalog={catalog}
             adapter={adapter}
             refresh={list.refetch}
           />
-          {list.data.items.map((item) => (
-            <ManagedCard
-              key={item.id}
-              integration={item}
-              entry={list.data.catalog.find(
-                (entry) => entry.connector === item.connector,
-              )}
-              adapter={adapter}
-              refresh={list.refetch}
-            />
-          ))}
+          {list.data.items.map((item) => {
+            const entry = catalog.find((e) => e.connector === item.connector);
+            const props = { integration: item, adapter, refresh: list.refetch };
+            if (!entry && legacyMarket(item.connector)) {
+              if (production.isPending) return null;
+              return <LegacyMarketCleanup key={item.id} {...props} />;
+            }
+            return <ManagedCard key={item.id} entry={entry} {...props} />;
+          })}
         </div>
       ) : (
         <OperationsReadState

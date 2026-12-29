@@ -42,6 +42,15 @@
 .production-services dd {
   margin: 0;
 }
+.production-sources div {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.75rem;
+}
+.production-sources dd {
+  font-weight: 600;
+  color: var(--ink);
+}
 .production-services dd[data-state='running'] {
   color: var(--verified-ink);
 }

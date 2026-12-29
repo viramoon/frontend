@@ -711,6 +711,126 @@ function productionPage(production: () => Response) {
   return result;
 }
 
+it('routes managed accounts to host checks and only allows cleanup of old market records', async () => {
+  const user = userEvent.setup();
+  const optionsId = '10000000-0000-4000-8000-000000000031';
+  const records: Integration[] = [
+    { ...draft, last_test_id: id, rollback_versions: [1] },
+    {
+      ...draft,
+      id: optionsId,
+      connector: 'licensed_options',
+      active: null,
+      latest: {
+        ...draft.latest,
+        settings: { symbol: 'SPX' },
+        credential: { version: 1, mask: '********', rotated_at: time },
+      },
+    },
+  ];
+  const writes: string[] = [];
+  const { unexpected } = mockWeb(
+    async (request, url) => {
+      if (url.pathname === base + '/catalog') {
+        // Mixed versions: the old server still advertises both legacy workflows.
+        return Response.json([
+          catalogEntry,
+          {
+            ...catalogEntry,
+            connector: 'licensed_options',
+            title: 'Licensed Options',
+            symbols: ['SPX'],
+            credential_fields: ['api_token'],
+          },
+          {
+            ...catalogEntry,
+            connector: 'smtp',
+            title: 'SMTP',
+            symbols: [],
+            profiles: ['primary'],
+          },
+        ]);
+      }
+      if (url.pathname === base && request.method === 'GET')
+        return Response.json(records);
+      expectMutation(request, 2);
+      if (url.pathname === base + '/' + id && request.method === 'PATCH') {
+        expect(await request.json()).toEqual({ action: 'disable' });
+        writes.push('disable');
+        records[0] = { ...draft, revision: 3, active: null };
+        return Response.json(records[0]);
+      }
+      if (
+        url.pathname === base + '/' + optionsId + '/credential' &&
+        request.method === 'DELETE'
+      ) {
+        expect(request.body).toBeNull();
+        writes.push('revoke');
+        records[1] = {
+          ...records[1]!,
+          revision: 3,
+          latest: { ...records[1]!.latest, credential: null },
+        };
+        return Response.json(records[1]);
+      }
+      throw new Error('unexpected legacy write or test read');
+    },
+    () => Response.json({ ...hostSnapshot, state: 'stale' }),
+  );
+  mount('/settings/integrations');
+  const host = within(await screen.findByRole('region', { name: '生产机' }));
+  expect(host.getByText('美股与 ETF').parentElement).toHaveTextContent(
+    'Databento',
+  );
+  expect(host.getByText('个股与指数期权').parentElement).toHaveTextContent(
+    'ThetaData',
+  );
+  expect(
+    host.getByText('指定期货、参考指数与市场宽度').parentElement,
+  ).toHaveTextContent('IBKR');
+  expect(host.getByText(/双通道与停单.*只读检查/)).toHaveTextContent(
+    '检查不会开启交易',
+  );
+  expect(host.getByRole('link', { name: '账户与策略绑定' })).toHaveAttribute(
+    'href',
+    '/portfolio?portfolio=subaccounts&tab=bind',
+  );
+  const picker = within(await screen.findByLabelText('接口类型'));
+  expect(
+    picker.getAllByRole('option').map((option) => option.textContent),
+  ).toEqual(['SMTP']);
+  expect(screen.queryByLabelText('替换凭据')).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole('button', {
+      name: /测试候选|启用候选|回滚配置|保存草稿/,
+    }),
+  ).not.toBeInTheDocument();
+  expect(writes).toEqual([]);
+  await user.click(screen.getByRole('button', { name: '停用旧集成' }));
+  await waitFor(() =>
+    expect(screen.queryByText('旧模拟行情抽样')).not.toBeInTheDocument(),
+  );
+  await user.click(screen.getByRole('button', { name: '撤销旧凭据' }));
+  await waitFor(() =>
+    expect(screen.queryByText('旧期权令牌')).not.toBeInTheDocument(),
+  );
+  expect(writes).toEqual(['disable', 'revoke']);
+  expect(unexpected).toEqual([]);
+});
+
+it('never offers an old connector when production status is unavailable', async () => {
+  const { unexpected } = productionPage(() =>
+    Response.json({}, { status: 503 }),
+  );
+  expect(await screen.findByText(/暂时无法读取生产机状态/)).toBeVisible();
+  expect(await screen.findByText('暂无可配置的接口。')).toBeVisible();
+  expect(screen.queryByLabelText('接口类型')).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole('button', { name: '创建草稿' }),
+  ).not.toBeInTheDocument();
+  expect(unexpected).toEqual([]);
+});
+
 it('reports independent acquisition, archive retries and disk usage, then marks stale observations on refresh', async () => {
   const user = userEvent.setup();
   let snapshot = hostSnapshot;
