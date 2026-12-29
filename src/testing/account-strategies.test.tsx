@@ -948,7 +948,61 @@ describe('exact strategy handoff', () => {
     expect(ledger.entity.sub_accounts[0].binding_revision).toBe(4);
   });
 
-  it.each(['revision', 'digest', 'positions', 'in-flight'] as const)(
+  it.each(['parent risk', 'child risk', 'in-flight', 'approval'] as const)(
+    'requires a new transfer choice after polling observes a change in %s, even if the old snapshot returns',
+    async (change) => {
+      const { begin, notify, ledger, complete, calls, reread, props, ui } =
+        handoff();
+      begin();
+      await waitFor(() => expect(notify).toHaveBeenCalledOnce());
+      reread(structuredClone(ledger));
+      fireEvent.click(screen.getByLabelText(/显式交接转移/));
+      expect(complete()).toBeEnabled();
+      const changed = structuredClone(ledger);
+      const entity = changed.entity;
+      switch (change) {
+        case 'parent risk':
+          entity.risk_profile!.max_order_notional = '100.00';
+          break;
+        case 'child risk':
+          entity.sub_accounts[0].risk_profile!.digest = 'c'.repeat(64);
+          break;
+        case 'in-flight':
+          changed.active_reservations =
+            syntheticSubaccountDetails['paper-core'].active_reservations;
+          break;
+        case 'approval':
+          break;
+      }
+      ui.rerender(
+        <StrategyHandoff
+          {...props}
+          catalog={change === 'approval' ? undefined : props.catalog}
+          entity={entity}
+          sub={entity.sub_accounts[0]}
+          detail={changed}
+        />,
+      );
+      expect(complete()).toBeDisabled();
+      reread(structuredClone(ledger));
+      expect(complete()).toBeDisabled();
+      expect(screen.getByLabelText(/显式交接转移/)).not.toBeChecked();
+      expect(calls).toHaveLength(1);
+      fireEvent.click(screen.getByLabelText(/保留原归属/));
+      expect(complete()).toBeEnabled();
+    },
+  );
+
+  it.each([
+    'revision',
+    'digest',
+    'positions',
+    'asset',
+    'currency',
+    'cost basis',
+    'legacy',
+    'in-flight',
+  ] as const)(
     'rejects changes in %s between review and complete',
     async (change) => {
       const { begin, notify, reread, ledger, child, complete, calls, fail } =
@@ -967,6 +1021,18 @@ describe('exact strategy handoff', () => {
           break;
         case 'positions':
           child.positions[0].quantity = '765.4321';
+          break;
+        case 'asset':
+          child.positions[0].asset = 'future';
+          break;
+        case 'currency':
+          child.positions[0].currency = 'EUR';
+          break;
+        case 'cost basis':
+          child.positions[0].cost_basis = '18000.01';
+          break;
+        case 'legacy':
+          child.legacy_positions = { 'ALPHA.XNYS': '1' };
           break;
         case 'in-flight':
           ledger.active_reservations =

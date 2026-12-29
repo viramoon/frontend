@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { StrategySwitchView } from '../../api/generated/types.gen';
 import {
   readSubaccountEntityDetail,
@@ -18,6 +18,7 @@ import type {
   DomainEntityDetail,
   DomainVirtualSubAccount,
 } from '../../domain/subaccountAttribution';
+import { assets } from './AccountUI';
 import { StrategyPicker } from './StrategyPicker';
 import {
   findChild,
@@ -27,6 +28,7 @@ import {
   sameTarget,
   switchBegun,
   switchComplete,
+  targetKey,
   type AccountControlProps,
 } from './accountControl';
 
@@ -53,9 +55,26 @@ export function StrategyHandoff(props: HandoffProps) {
 }
 
 function positions(sub: DomainVirtualSubAccount) {
-  return sub.positions
-    .map((holding) => [holding.symbol, holding.quantity] as const)
-    .sort(([a], [b]) => a.localeCompare(b));
+  // Recheck what will be handed over, independently of fluctuating marks.
+  return {
+    rows: sub.positions
+      .map(({ symbol, asset, currency, quantity, cost_basis }) => ({
+        symbol,
+        asset,
+        currency,
+        quantity,
+        cost_basis,
+      }))
+      .sort(
+        (a, b) =>
+          a.symbol.localeCompare(b.symbol) ||
+          a.asset.localeCompare(b.asset) ||
+          a.currency.localeCompare(b.currency),
+      ),
+    legacy: Object.entries(sub.legacy_positions).sort(([a], [b]) =>
+      a.localeCompare(b),
+    ),
+  };
 }
 
 function HandoffForm({
@@ -72,7 +91,7 @@ function HandoffForm({
   const staged = pendingStrategy(sub);
   const [candidate, select] = useState(staged ?? requested);
   const [review, setReview] = useState<{
-    identity: string;
+    identity: object;
     mode: HandoffMode;
   }>();
   const [pending, setPending] = useState<{
@@ -104,7 +123,16 @@ function HandoffForm({
       ? detail.active_reservations.filter((r) => r.sub_account_id === id).length
       : undefined;
   const holdings = current ? positions(current) : undefined;
-  const identity = JSON.stringify([staged, holdings]);
+  // A refreshed snapshot may return to the previous values after losing
+  // approval or observing a new reservation. Never revive the old radio choice.
+  const snapshot = JSON.stringify([
+    targetKey(entity, sub),
+    staged,
+    holdings,
+    inFlight,
+    !!verified,
+  ]);
+  const identity = useMemo(() => ({ snapshot }), [snapshot]);
   const mode = review?.identity === identity ? review.mode : undefined;
   const setMode = (value?: HandoffMode) =>
     setReview(value && { identity, mode: value });
@@ -132,6 +160,7 @@ function HandoffForm({
     const next = action === 'complete' ? pending?.choice : choice;
     const exact = action === 'abort' ? staged : next;
     if (!exact) return;
+    if (action !== 'begin') setMode(undefined);
     const label = {
       begin: '暂停旧绑定新单',
       complete: '完成策略交接',
@@ -290,11 +319,30 @@ function HandoffForm({
             <p>
               账本当前持仓 ·{' '}
               {holdings
-                ? holdings
-                    .map(([symbol, qty]) => symbol + ' ' + qty)
+                ? holdings.rows
+                    .map(
+                      (row) =>
+                        row.symbol +
+                        ' ' +
+                        (assets[row.asset] ?? row.asset) +
+                        ' ' +
+                        row.quantity +
+                        ' · 成本 ' +
+                        row.cost_basis +
+                        ' ' +
+                        row.currency,
+                    )
                     .join('、') || '无'
                 : '尚未核实'}
             </p>
+            {holdings && holdings.legacy.length > 0 && (
+              <p>
+                已隔离的旧仓 ·{' '}
+                {holdings.legacy
+                  .map(([symbol, qty]) => symbol + ' ' + qty)
+                  .join('、')}
+              </p>
+            )}
             <p>
               当日已用风控预算 · {pending.receipt.daily_orders_used} 笔 /{' '}
               {pending.receipt.daily_buy_notional_used} {entity.currency}
