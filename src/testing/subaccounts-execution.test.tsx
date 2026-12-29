@@ -1562,3 +1562,177 @@ describe('historical allocation evidence and account scope', () => {
     );
   });
 });
+
+describe('account strategy execution receipts', () => {
+  const path = '/api/v1/strategy-lab/account-strategies';
+  const receipt = {
+    channel: 'live',
+    account_id: 'live-main',
+    sub_account_id: 'live-quant-a',
+    strategy_id: 'momentum_orb',
+    strategy_version: '2',
+    strategy_digest: 'a'.repeat(64),
+    binding_revision: 1,
+    instrument: 'SYN.XNYS',
+    inputs: ['SYN.XNYS', 'ALT.XNAS'],
+    status: 'holding',
+    reason: null,
+    held: 7,
+    target: 20,
+    stop_price: '90.000000000000000001',
+    at_ns: '1764340201123456789',
+    signal_ns: '1764340200000000000',
+    last_order: {
+      side: 'buy',
+      status: 'partially_filled_cancelled',
+      requested: 20,
+      filled: 7,
+      at_ns: '1764340201000000000',
+    },
+  };
+
+  function workspace(response: () => Response) {
+    return mountRoute('/portfolio?portfolio=subaccounts&tab=bind', {
+      handler: (call) => {
+        if (call.pathname === '/api/v1/accounts/subaccounts') {
+          return Response.json(syntheticSubaccountOverview);
+        }
+        if (call.pathname === path) return response();
+        return Response.json({}, { status: 404 });
+      },
+    });
+  }
+
+  it('keeps the latest IOC allocation separate from the signal and hides the old snapshot after a failed refresh', async () => {
+    let failed = false;
+    const { calls } = workspace(() =>
+      failed
+        ? Response.json({}, { status: 503 })
+        : Response.json({
+            schema: 'account-strategies.v1',
+            strategies: [],
+            receipts: [
+              receipt,
+              {
+                ...receipt,
+                channel: 'paper',
+                account_id: 'paper-core',
+                sub_account_id: 'alpha-intraday',
+                binding_revision: 3,
+                held: 0,
+                stop_price: null,
+                status: 'cancelled',
+                last_order: {
+                  ...receipt.last_order,
+                  status: 'cancelled',
+                  filled: 0,
+                },
+              },
+            ],
+          }),
+    );
+    const panel = within(
+      await screen.findByRole(
+        'region',
+        { name: '账户策略回执' },
+        { timeout: 5000 },
+      ),
+    );
+    const live = within(
+      await panel.findByRole('row', { name: /Live · live-main/ }),
+    );
+    expect(live.getByText('持仓中')).toBeVisible();
+    expect(live.getByText('部分成交，余单已撤')).toBeVisible();
+    expect(live.getByText('买入 · 成交 7 / 20 股')).toBeVisible();
+    expect(live.getByText('止损 90.000000000000000001')).toBeVisible();
+    expect(live.getByText(/依赖 SYN.XNYS、ALT.XNAS/)).toBeVisible();
+    expect(live.getByText('回执时间异常或已过期')).toBeVisible();
+    const paper = within(
+      panel.getByRole('row', { name: /Paper · paper-core \/ alpha-intraday/ }),
+    );
+    expect(paper.getByText('买入 · 成交 0 / 20 股')).toBeVisible();
+    expect(paper.getAllByText('零成交，已撤单')).toHaveLength(2);
+    expect(paper.queryByText('部分成交，余单已撤')).toBeNull();
+    expect(calls.filter((c) => c.pathname === path)).toMatchObject([
+      { method: 'GET', search: '' },
+    ]);
+    failed = true;
+    fireEvent.click(panel.getByRole('button', { name: '刷新回执' }));
+    expect(await panel.findByText(/账户策略回执暂不可用/)).toBeVisible();
+    expect(panel.queryByText('部分成交，余单已撤')).toBeNull();
+  });
+
+  it('does not associate a receipt from a different channel, account, revision or strategy with an active binding', async () => {
+    workspace(() =>
+      Response.json({
+        schema: 'account-strategies.v1',
+        strategies: [],
+        receipts: [
+          { ...receipt, channel: 'paper' },
+          { ...receipt, account_id: 'another' },
+          { ...receipt, sub_account_id: 'other' },
+          { ...receipt, binding_revision: 2 },
+          { ...receipt, strategy_version: 'v2' },
+          { ...receipt, strategy_digest: 'b'.repeat(64) },
+          { ...receipt, strategy_id: 'another' },
+        ],
+      }),
+    );
+    const panel = within(
+      await screen.findByRole(
+        'region',
+        { name: '账户策略回执' },
+        { timeout: 5000 },
+      ),
+    );
+    expect(await panel.findAllByText('当前绑定暂无匹配回执')).toHaveLength(3);
+    expect(panel.queryByText('部分成交，余单已撤')).toBeNull();
+    expect(panel.queryByText(/ALT.XNAS/)).toBeNull();
+  });
+
+  it('fills the exact approved digest into a draft without making a write or reading the research library', async () => {
+    const { calls } = workspace(() =>
+      Response.json({
+        schema: 'account-strategies.v1',
+        receipts: [],
+        strategies: ['a', 'b'].map((key) => ({
+          title: '多输入测试',
+          kind: 'minute',
+          frequency: '1m',
+          holding_bars: null,
+          instrument: 'SYN.XNYS',
+          inputs: ['SYN.XNYS', 'ALT.XNAS'],
+          strategy_id: 'approved.minute',
+          strategy_version: '1.0.0',
+          strategy_digest: key.repeat(64),
+        })),
+      }),
+    );
+    const select = await screen.findByLabelText('从已登记策略选择');
+    const option = within(select).getByRole('option', {
+      name: /多输入测试.*ALT.XNAS.*bbbbbbbbbbbb/,
+    });
+    fireEvent.change(select, {
+      target: { value: option.getAttribute('value') },
+    });
+    expect(screen.getByLabelText('策略标识')).toHaveValue('approved.minute');
+    expect(screen.getByLabelText('策略版本')).toHaveValue('1.0.0');
+    expect(screen.getByLabelText('策略内容摘要')).toHaveValue('b'.repeat(64));
+    expect(calls.every((c) => c.method === 'GET')).toBe(true);
+    expect(calls.some((c) => c.pathname === '/api/v1/strategies')).toBe(false);
+  });
+
+  it('never reads private worker snapshots for guests or replay', async () => {
+    const { calls } = mountRoute('/portfolio?portfolio=subaccounts', {
+      subject: 'anonymous',
+    });
+    await screen.findByText('此页面需要 web 管理员会话。');
+    expect(calls.some((c) => c.pathname === path)).toBe(false);
+    cleanup();
+    const replay = mountRoute('/portfolio?portfolio=replay&view=subaccounts');
+    await screen.findByRole('region', {
+      name: 'Paper 与 Live 实体账户并排总览',
+    });
+    expect(replay.calls.some((c) => c.pathname === path)).toBe(false);
+  });
+});

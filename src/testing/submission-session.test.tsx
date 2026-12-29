@@ -32,6 +32,7 @@ let client: QueryClient;
 
 beforeAll(async () => {
   await import('../app/routes/BacktestRoute');
+  await import('../features/research/RunWorkbench');
 });
 afterEach(() => {
   cleanup();
