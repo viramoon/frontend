@@ -1,9 +1,14 @@
 import {
+  boundReference,
+  sameObjectRef,
+  type ObjectRefView,
+} from '../domain/research/lineage';
+import {
   labWindow,
   trialCoverage,
   validTrialPath,
 } from '../domain/research/labCurves';
-import { validRoundEvidence } from './labCurveEvidence';
+import { evidenceDigest, validRoundEvidence } from './labCurveEvidence';
 import { validModelEvidence } from '../domain/research/labDiagnostics';
 // The generated SDK owns transport. Narrow optional fields in recorded runs
 // only after checking the same metrics and configuration as an ordinary rerun.
@@ -21,7 +26,7 @@ import type {
 import { validateLabRun } from './strategyLabWeb';
 import { orderedCuts, type LabRun } from '../domain/research/strategyLab';
 
-export type Model = LabModel;
+export type Model = LabModel & { object_ref?: ObjectRefView };
 export type Exhibit = LabExhibit;
 export type Reference = LabStudyRef;
 type Recorded = LabRun &
@@ -33,7 +38,10 @@ type Recorded = LabRun &
   >;
 export type Trial = Omit<LabTrial, 'result'> & { result: Recorded };
 export type Round = Omit<LabRound, 'trials'> & { trials: Trial[] };
-export type Study = Omit<LabStudy, 'rounds'> & { rounds: Round[] };
+export type Study = Omit<LabStudy, 'rounds'> & {
+  rounds: Round[];
+  object_ref?: ObjectRefView;
+};
 export type Ledger = Omit<LabStudies, 'studies'> & { studies: Study[] };
 
 export class InvalidStudyLedger extends Error {}
@@ -76,6 +84,7 @@ function models(items: Model[], study = false) {
         orderedCuts([m.validation_loss, m.loss_limit]) === m.meets_threshold &&
         typeof m.architecture === 'string',
     );
+    boundReference(m, 'model_artifact', m.id, m.version, m.digest);
     check(validModelEvidence(m));
     if (m.effects !== undefined) {
       const effects = m.effects;
@@ -290,7 +299,10 @@ export function mergeStudies({ pages }: { pages: Ledger[] }): Ledger {
         continue;
       }
       check(
-        prior.title === s.title &&
+        (prior.object_ref
+          ? !!s.object_ref && sameObjectRef(prior.object_ref, s.object_ref)
+          : s.object_ref === undefined) &&
+          prior.title === s.title &&
           prior.question === s.question &&
           JSON.stringify(prior.documents) === JSON.stringify(s.documents),
       );
@@ -347,6 +359,16 @@ export async function readStudies(signal: AbortSignal, cursor: string | null) {
     new Set(ledger.studies.map((s) => s.id)).size === ledger.studies.length,
   );
   for (const s of ledger.studies) {
+    const header = boundReference(s, 'study_run', s.id, '1');
+    if (header) {
+      const { id, title, question, documents } = s;
+      check(
+        header.digest ===
+          'sha256:' +
+            (await evidenceDigest({ id, title, question, documents })),
+      );
+      combined.throwIfAborted();
+    }
     check(
       ref({ id: s.id, version: '1' }) &&
         typeof s.question === 'string' &&

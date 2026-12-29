@@ -1,3 +1,8 @@
+import {
+  matchesReference,
+  objectRefHref,
+  requestedObjectRef,
+} from '../../domain/research/lineage';
 import { useAdminSession } from '../../hooks/useAdminProduct';
 import { useViewportTiers } from '../../hooks/useViewportTiers';
 import {
@@ -550,7 +555,7 @@ function Workspace({
             draft: t.result.config,
             back,
           });
-          void navigate(labHref(labRef('strategy', s)));
+          void navigate(labHref(labRef('strategy', s), s.object_ref));
         }}
       />
     );
@@ -562,11 +567,20 @@ function Workspace({
   ];
   const nodes = new Map(list.map((node) => [node.ref, node]));
   const requested = params.getAll('object');
-  const selected = requested.length
-    ? requested.length === 1
-      ? nodes.get(requested[0])
-      : undefined
-    : (list.find((n) => n.kind === params.get('kind')) ?? list[0]);
+  const object = requestedObjectRef(params);
+  const selected =
+    object !== undefined
+      ? list.find(
+          (n) =>
+            (!requested.length ||
+              (requested.length === 1 && requested[0] === n.ref)) &&
+            matchesReference(object, n.item.object_ref),
+        )
+      : requested.length
+        ? requested.length === 1
+          ? nodes.get(requested[0])
+          : undefined
+        : (list.find((n) => n.kind === params.get('kind')) ?? list[0]);
   if (params.get('view') === 'execution') {
     return (
       <LabExecution
@@ -631,7 +645,7 @@ function Workspace({
               <Link
                 key={k}
                 aria-current={k === kind ? 'page' : undefined}
-                to={labHref(group[0].ref)}
+                to={labHref(group[0].ref, group[0].item.object_ref)}
                 onClick={() => setFilter('')}
               >
                 {kindLabel[k]} <small>{group.length}</small>
@@ -653,7 +667,7 @@ function Workspace({
             <Link
               key={n.ref}
               aria-current={n === selected ? 'page' : undefined}
-              to={labHref(n.ref)}
+              to={labHref(n.ref, n.item.object_ref)}
             >
               <strong>{n.item.title}</strong>
               <span>
@@ -667,7 +681,7 @@ function Workspace({
       </aside>
       {!selected ? (
         <p className="lab-panel" role="status">
-          {requested.length
+          {requested.length || object !== undefined
             ? '未找到链接中的精确版本，请从目录重新选择。'
             : '目录为空，请先在生产机配置研究资料。'}
         </p>
@@ -682,15 +696,36 @@ function Workspace({
               <div className="lab-cross-bridge" aria-label="跨模块深链跳转">
                 {selected.kind === 'factor' && (
                   <Link
-                    to={`/factors?ref_kind=factor_definition&ref_id=${encodeURIComponent(selected.item.id)}&ref_version=${encodeURIComponent(selected.item.version)}`}
+                    to={
+                      selected.item.object_ref
+                        ? objectRefHref(selected.item.object_ref, 'factors')
+                        : `/factors?ref_kind=factor_definition&ref_id=${encodeURIComponent(selected.item.id)}&ref_version=${encodeURIComponent(selected.item.version)}`
+                    }
                   >
                     在因子工作台核对 ↗
                   </Link>
                 )}
                 {selected.kind === 'strategy' && (
                   <>
-                    <Link to="/strategies">前往日线策略工作台 ↗</Link>
-                    <Link to="/backtests?view=strategy">
+                    <Link
+                      to={
+                        selected.item.object_ref
+                          ? objectRefHref(
+                              selected.item.object_ref,
+                              'strategies',
+                            )
+                          : '/strategies'
+                      }
+                    >
+                      前往日线策略工作台 ↗
+                    </Link>
+                    <Link
+                      to={
+                        selected.item.object_ref
+                          ? objectRefHref(selected.item.object_ref, 'backtests')
+                          : '/backtests?view=strategy'
+                      }
+                    >
                       前往配置回测工作台 ↗
                     </Link>
                   </>
@@ -716,7 +751,7 @@ function Workspace({
               {links.map(({ link, peer, outgoing }, i) => (
                 <Link
                   key={i}
-                  to={labHref(peer.ref)}
+                  to={labHref(peer.ref, peer.item.object_ref)}
                   onClick={() => setFilter('')}
                 >
                   <small>
@@ -755,7 +790,7 @@ function Workspace({
                 <>
                   <p className="lab-muted">
                     最近一次回测 ·{' '}
-                    <Link to={labHref(source.ref)}>
+                    <Link to={labHref(source.ref, source.item.object_ref)}>
                       {source.item.title} v{source.item.version}
                     </Link>{' '}
                     ·{' '}

@@ -9,7 +9,7 @@ import {
 } from '../domain/research/labCurves';
 import { sha256 } from './paperResearch';
 
-function evidenceDigest(value: unknown) {
+export function evidenceDigest(value: unknown) {
   return sha256(new TextEncoder().encode(canonicalJson(value) + '\n'));
 }
 

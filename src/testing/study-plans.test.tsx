@@ -1,3 +1,4 @@
+import { objectRefHref } from '../domain/research/lineage';
 import '@testing-library/jest-dom/vitest';
 import { createHash, webcrypto } from 'node:crypto';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -13,9 +14,10 @@ import {
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../app/routes/AppRoutes';
-import { utc, type StudySpec } from '../domain/research/studies';
+import { canonicalJson, utc, type StudySpec } from '../domain/research/studies';
 import {
   daily as spec,
+  freshV4Example,
   driveEntry,
   driveSpec,
   matrixEntry,
@@ -1274,4 +1276,96 @@ it('reads exact-decimal matrix history with string references and isolates unsup
   ]);
   doc.matrix_mode.verification_policy.abs_tol = '0.01';
   await expect(readIndex([entry()])).rejects.toThrow();
+});
+
+function pinnedPlan(request_id: string) {
+  const spec = { ...freshV4Example([], Date.UTC(2030, 0, 1)), request_id };
+  const canonical = canonicalJson(spec);
+  const digest = createHash('sha256').update(canonical).digest('hex');
+  return {
+    object_ref: {
+      kind: 'study_plan',
+      id: 'plans/' + spec.research_id + '/' + request_id,
+      version: String(spec.version),
+      digest: 'sha256:' + digest,
+    },
+    plan: {
+      research_id: spec.research_id,
+      version: spec.version,
+      digest,
+      canonical,
+      max_attempts: spec.budget.max_attempts,
+      rounds: Math.ceil(
+        spec.search_space.trials / spec.search_space.batch_size,
+      ),
+      schema_version: spec.schema,
+      task_type: spec.task_type,
+      request_id,
+    },
+    state: 'active',
+    revision: 0,
+    actions: [],
+    priority: spec.budget.priority,
+    attempt_limit: spec.budget.max_attempts,
+  };
+}
+
+it('chooses an embedded request-specific plan without modifying its signed canonical value', async () => {
+  const previous = pinnedPlan('first-request'),
+    target = pinnedPlan('second-request');
+  mount(
+    (req) =>
+      new URL(req.url).pathname === path
+        ? Response.json({ items: [previous, target] })
+        : denied(404),
+    true,
+    objectRefHref(target.object_ref),
+  );
+  fireEvent.click(await screen.findByText('版本证据与规范内容'));
+  expect(screen.getByText(target.plan.digest)).toBeVisible();
+  expect(screen.getByText(target.plan.canonical)).toBeVisible();
+  expect(screen.getByRole('link', { name: /固定此计划版本/ })).toHaveAttribute(
+    'href',
+    objectRefHref(target.object_ref),
+  );
+  expect(screen.queryByText(previous.plan.digest)).toBeNull();
+});
+
+it('rejects an embedded plan reference from another request even with a valid old canonical digest', async () => {
+  vi.stubGlobal('crypto', webcrypto);
+  const item = pinnedPlan('first-request');
+  item.object_ref.id = pinnedPlan('second-request').object_ref.id;
+  vi.stubGlobal('fetch', async () => Response.json({ items: [item] }));
+  await expect(studiesWeb.list(new AbortController().signal)).rejects.toThrow();
+});
+
+it('does not guess between request-specific versions on an ambiguous legacy link', async () => {
+  const items = ['first-request', 'second-request'].map((id) => {
+    const item = pinnedPlan(id);
+    return {
+      plan: item.plan,
+      actions: item.actions,
+      state: item.state,
+      priority: item.priority,
+      revision: item.revision,
+      attempt_limit: item.attempt_limit,
+    };
+  });
+  const first = items[0].plan;
+  mount(
+    (req) =>
+      new URL(req.url).pathname === path
+        ? Response.json({ items })
+        : denied(404),
+    true,
+    objectRefHref({
+      kind: 'study_plan',
+      id: first.research_id,
+      version: String(first.version),
+      digest: '',
+    }),
+  );
+  const list = await screen.findByRole('complementary', { name: '任务列表' });
+  expect(list.querySelector('[aria-current]')).toBeNull();
+  expect(screen.queryByRole('article', { name: '计划详情' })).toBeNull();
 });

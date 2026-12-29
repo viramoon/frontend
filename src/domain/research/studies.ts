@@ -420,6 +420,7 @@ export const v4LifecycleStages = {
 export type V4LifecycleStage = keyof typeof v4LifecycleStages;
 
 export type StudyRow = {
+  objectRef?: ObjectRefView;
   kind: 'history';
   lifecycleStage?: V4LifecycleStage;
   plan: StudyPlan;

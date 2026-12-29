@@ -525,6 +525,9 @@ export function Evidence({ row }: { row: StudyRow }) {
         <summary>版本证据与规范内容</summary>
         <p className="study-small">
           计划摘要 <code>{row.plan.digest}</code>
+          {row.objectRef && (
+            <Link to={objectRefHref(row.objectRef)}>固定此计划版本 ↗</Link>
+          )}
         </p>
         <Fields spec={spec} />
         <pre>{row.plan.canonical}</pre>

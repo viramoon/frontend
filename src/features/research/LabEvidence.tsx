@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom';
+import { objectRefHref } from '../../domain/research/lineage';
 import { StudyCurve } from './LabCurves';
 import type { CurveSelection } from '../../api/labCurveEvidence';
 import { LabDiagnostics } from './LabDiagnostics';
@@ -422,6 +424,11 @@ export function ModelSummary({
           </small>
           <details>
             <summary>查看模型输入与输出用途</summary>
+            {m.object_ref && (
+              <Link to={objectRefHref(m.object_ref)}>
+                按摘要核对模型血缘 ↗
+              </Link>
+            )}
             <p>
               训练与选模截至 {m.trained_through} ·{' '}
               {m.strategy_id === null

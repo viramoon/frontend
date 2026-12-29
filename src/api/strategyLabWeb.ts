@@ -1,3 +1,5 @@
+import { boundReference } from '../domain/research/lineage';
+import { evidenceDigest } from './labCurveEvidence';
 import { validEquityCurve } from '../domain/research/labCurves';
 import {
   adminMutationHeaders,
@@ -142,7 +144,47 @@ export async function readLab(signal: AbortSignal) {
     redirect: 'error',
     signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
   });
-  return catalog(response.data);
+  const result = catalog(response.data);
+  for (const item of result.factors) {
+    const ref = boundReference(
+      item,
+      'factor_definition',
+      item.id,
+      item.version,
+    );
+    if (!ref) continue;
+    const { id, version, title, summary, formula } = item;
+    ensure(
+      ref.digest ===
+        'sha256:' +
+          (await evidenceDigest({ id, version, title, summary, formula })),
+    );
+    signal.throwIfAborted();
+  }
+  for (const item of result.strategies) {
+    const ref = boundReference(
+      item,
+      'strategy_template',
+      item.id,
+      item.version,
+    );
+    if (!ref) continue;
+    const { id, version, title, summary, factor_ids, config } = item;
+    ensure(
+      ref.digest ===
+        'sha256:' +
+          (await evidenceDigest({
+            id,
+            version,
+            title,
+            summary,
+            factor_ids,
+            config,
+          })),
+    );
+    signal.throwIfAborted();
+  }
+  return result;
 }
 async function writeOptions(lifetime: AbortSignal) {
   const signal = AbortSignal.any([

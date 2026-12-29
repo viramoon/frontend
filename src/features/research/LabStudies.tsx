@@ -1,3 +1,8 @@
+import {
+  matchesReference,
+  requestedObjectRef,
+  setObjectRef,
+} from '../../domain/research/lineage';
 import { labWindow, type CurveTrial } from '../../domain/research/labCurves';
 import { useViewportTiers } from '../../hooks/useViewportTiers';
 import { useEffect, useRef, useState } from 'react';
@@ -52,6 +57,7 @@ const stamp = (s: string) => s.replace('T', ' ').replace(/Z$/, ' UTC');
 export function studiesHref(s?: Study, r?: Round, i?: number) {
   const params = new URLSearchParams({ library: 'lab', view: 'research' });
   if (s) params.set('study', s.id);
+  if (s?.object_ref) setObjectRef(params, s.object_ref);
   if (r) params.set('round', r.digest);
   if (i !== undefined) params.set('trial', String(i + 1));
   return '/strategies?' + params;
@@ -224,7 +230,7 @@ function TrialCompare({
                 <tr key={i}>
                   <th scope="row">
                     {found ? (
-                      <Link to={labHref(labRef('factor', f))}>
+                      <Link to={labHref(labRef('factor', f), found.object_ref)}>
                         {found.title} · v{found.version} ↗
                       </Link>
                     ) : (
@@ -372,7 +378,7 @@ function TrialView({
         <div className="lab-heading">
           <h3>{t.label}</h3>
           {strategy ? (
-            <Link to={labHref(strategyRef(t))}>
+            <Link to={labHref(strategyRef(t), strategy.object_ref)}>
               {strategy.title} · v{strategy.version} ↗
             </Link>
           ) : (
@@ -687,9 +693,17 @@ export function StudyReader({
 }) {
   const [p] = useSearchParams();
   const [filter, find] = useState('');
-  const s = p.has('study')
-    ? ledger.studies.find((s) => s.id === p.get('study'))
-    : ledger.studies[0];
+  const ref = requestedObjectRef(p);
+  const s =
+    ref !== undefined
+      ? ledger.studies.find(
+          (item) =>
+            (!p.has('study') || item.id === p.get('study')) &&
+            matchesReference(ref, item.object_ref),
+        )
+      : p.has('study')
+        ? ledger.studies.find((s) => s.id === p.get('study'))
+        : ledger.studies[0];
   const rounds = s?.rounds.slice().sort((a, b) => b.number - a.number) ?? [];
   const r = p.has('round')
     ? rounds.find((r) => r.digest === p.get('round'))
@@ -753,7 +767,7 @@ export function StudyReader({
       </aside>
       {!s || !valid || (!r && (p.has('round') || p.has('number'))) ? (
         <p role="status" className="lab-panel">
-          {p.has('study') || !valid
+          {p.has('study') || ref !== undefined || !valid
             ? page.hasNext
               ? '已加载的记录中没有这项研究，请继续加载更早的轮次。'
               : '链接指向的研究、轮次或试验无法核对，请从研究目录重选。'

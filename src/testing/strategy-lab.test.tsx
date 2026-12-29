@@ -1,4 +1,6 @@
 import '@testing-library/jest-dom/vitest';
+import { createHash, webcrypto } from 'node:crypto';
+import { canonicalJson } from '../domain/research/studies';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   cleanup,
@@ -1750,3 +1752,122 @@ it.each([401, 403])(
     expect(screen.queryByText('版本目录')).toBeNull();
   },
 );
+
+function embedded(kind: string, id: string, version: string, evidence: object) {
+  const digest =
+    'sha256:' +
+    createHash('sha256')
+      .update(canonicalJson(evidence) + '\n')
+      .digest('hex');
+  return { kind, id, version, digest };
+}
+
+it('uses embedded lab definitions without committing to readiness, ranking or the latest trial', async () => {
+  vi.stubGlobal('crypto', webcrypto);
+  const data = catalog();
+  const f = data.factors[0];
+  f.object_ref = embedded('factor_definition', f.id, f.version, { ...f });
+  const s = data.strategies[0];
+  const { id, version, title, summary, config, factor_ids } = s;
+  s.object_ref = embedded('strategy_template', id, version, {
+    id,
+    version,
+    title,
+    summary,
+    config,
+    factor_ids,
+  });
+  const { writes } = mount({
+    data,
+    path: labHref('factor:vol@2', f.object_ref),
+  });
+  expect(await screen.findByText('vol(20)')).toBeVisible();
+  const target = screen.getByRole('link', { name: /在因子工作台核对/ });
+  expect(target.getAttribute('href')).toContain(
+    encodeURIComponent(f.object_ref.digest),
+  );
+  const peer = within(
+    screen.getByRole('navigation', { name: '关联版本' }),
+  ).getByRole('link', { name: /波动突破/ });
+  expect(peer.getAttribute('href')).toContain(
+    encodeURIComponent(s.object_ref.digest),
+  );
+  fireEvent.click(peer);
+  expect(await screen.findByLabelText('入场阈值')).toBeVisible();
+  expect(writes).toEqual([]);
+});
+
+it('rejects an embedded lab definition with the right version and a different digest', async () => {
+  vi.stubGlobal('crypto', webcrypto);
+  const data = catalog();
+  const f = data.factors[0];
+  f.object_ref = embedded('factor_definition', f.id, f.version, { ...f });
+  mount({
+    data,
+    path: labHref('factor:vol@2', {
+      ...f.object_ref,
+      digest: 'sha256:' + '1'.repeat(64),
+    }),
+  });
+  expect(await screen.findByText(/未找到链接中的精确版本/)).toBeVisible();
+  expect(screen.queryByText('vol(20)')).toBeNull();
+});
+
+it('pins embedded study headers when following a historical round, preserving the separate round digest', async () => {
+  vi.stubGlobal('crypto', webcrypto);
+  const data = published();
+  const { id, title, question, documents } = data.studies[0];
+  const ref = embedded('study_run', id, '1', {
+    id,
+    title,
+    question,
+    documents,
+  });
+  Object.assign(data.studies[0], { object_ref: ref });
+  mount({
+    path: studyPath,
+    data: { ...catalog(), scope: studyScope },
+    studies: () => Response.json(data),
+  });
+  const previous = await screen.findByRole('link', { name: /回看第 1 轮/ });
+  const href = new URL(previous.getAttribute('href')!, location.origin);
+  expect(href.searchParams.get('ref_digest')).toBe(ref.digest);
+  expect(href.searchParams.get('round')).toBe(data.studies[0].rounds[0].digest);
+  fireEvent.click(previous);
+  expect(await screen.findByText('高成本不稳定')).toBeVisible();
+});
+
+it('rejects a missing embedded header on a later study page and keeps the verified earlier response', async () => {
+  vi.stubGlobal('crypto', webcrypto);
+  const { latest, prior } = splitHistory();
+  const { id, title, question, documents } = latest.studies[0];
+  Object.assign(latest.studies[0], {
+    object_ref: embedded('study_run', id, '1', {
+      id,
+      title,
+      question,
+      documents,
+    }),
+  });
+  mount({
+    path: studyPath,
+    data: { ...catalog(), scope: studyScope },
+    studies: (url) => Response.json(url.search ? prior : latest),
+  });
+  fireEvent.click(await screen.findByText('加载更早的研究轮次'));
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    '当前仅显示已核对的轮次',
+  );
+  expect(screen.queryByText(/回看第 1 轮/)).toBeNull();
+  expect(screen.getByRole('link', { name: /2. 第二轮对照/ })).toBeVisible();
+});
+
+it('never chooses a default catalog record for a duplicated embedded digest parameter', async () => {
+  mount({
+    path:
+      labHref('factor:vol@2') +
+      '&ref_kind=factor_definition&ref_id=vol&ref_version=2&ref_digest=x&ref_digest=y',
+  });
+  expect(await screen.findByText(/未找到链接中的精确版本/)).toBeVisible();
+  expect(screen.queryByText('vol(20)')).toBeNull();
+});

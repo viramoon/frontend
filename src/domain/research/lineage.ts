@@ -398,11 +398,25 @@ export type ResearchCapacityView = {
   }[];
 };
 
+export function validObjectId(id: string) {
+  const parts = id.split('/');
+  return (
+    id.length <= 255 &&
+    parts.length <= 8 &&
+    parts.every((part) => /^[a-z0-9][a-z0-9_.-]{0,63}$/.test(part))
+  );
+}
+
 // A published reference is immutable. In particular, an old URL without
 // a digest is not sufficient to request a correlation block.
-export function pinnedObject(ref: ObjectRefView) {
+export function pinnedObject(ref: unknown): ref is ObjectRefView {
   if (
     !ref ||
+    typeof ref !== 'object' ||
+    !('id' in ref) ||
+    !('kind' in ref) ||
+    !('version' in ref) ||
+    !('digest' in ref) ||
     typeof ref.id !== 'string' ||
     typeof ref.kind !== 'string' ||
     !Object.hasOwn(objectKindLabels, ref.kind) ||
@@ -410,13 +424,7 @@ export function pinnedObject(ref: ObjectRefView) {
     !/^sha256:[a-f0-9]{64}$/.test(ref.digest) ||
     typeof ref.version !== 'string' ||
     /latest/i.test(ref.version) ||
-    ref.id.length > 255
-  )
-    return false;
-  const parts = ref.id.split('/');
-  if (
-    parts.length > 8 ||
-    !parts.every((part) => /^[a-z0-9][a-z0-9_.-]{0,63}$/.test(part))
+    !validObjectId(ref.id)
   )
     return false;
   const version = ref.version;
@@ -437,6 +445,53 @@ export function sameObjectRef(a: ObjectRefView, b: ObjectRefView) {
     a.version === b.version &&
     a.digest === b.digest
   );
+}
+
+// An absent legacy reference is allowed. A present but inconsistent
+// reference must never silently fall back to an unpinned identity.
+export function boundReference(
+  record: object,
+  kind: string,
+  id: string,
+  version: string,
+  digest?: string,
+) {
+  if (!('object_ref' in record)) return undefined;
+  const ref = record.object_ref;
+  if (
+    !pinnedObject(ref) ||
+    ref.kind !== kind ||
+    ref.id !== id ||
+    ref.version !== version ||
+    (digest !== undefined && ref.digest !== lineageDigest(digest))
+  )
+    throw new Error('Invalid embedded object reference');
+  return ref;
+}
+
+export function matchesReference(
+  request: ObjectRefView | null,
+  source: ObjectRefView | undefined,
+) {
+  return (
+    !!request &&
+    !!source &&
+    pinnedObject(source) &&
+    sameObjectRef(
+      {
+        ...request,
+        digest: request.digest ? lineageDigest(request.digest) : source.digest,
+      },
+      source,
+    )
+  );
+}
+
+export function setObjectRef(params: URLSearchParams, ref: ObjectRefView) {
+  params.set('ref_kind', ref.kind);
+  params.set('ref_id', ref.id);
+  params.set('ref_version', ref.version);
+  if (ref.digest) params.set('ref_digest', ref.digest);
 }
 
 export function formatObjectRefShort(ref: ObjectRefView) {
@@ -492,10 +547,7 @@ export function objectRefHref(
   if (options?.replay) {
     params.set('research', 'replay');
   }
-  params.set('ref_kind', ref.kind);
-  params.set('ref_id', ref.id);
-  params.set('ref_version', ref.version);
-  if (ref.digest) params.set('ref_digest', ref.digest);
+  setObjectRef(params, ref);
   const basePath =
     target === 'library'
       ? '/research-library'

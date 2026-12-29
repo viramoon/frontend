@@ -1,3 +1,4 @@
+import { setObjectRef, type ObjectRefView } from './lineage';
 // Monetary inputs, ratios and model coefficients stay decimal strings throughout.
 export type LabConfig = {
   mode: 'linear' | 'sequential' | 'neural';
@@ -19,6 +20,7 @@ export type LabConfig = {
   cost_bps: string;
 };
 export type LabEntry = {
+  object_ref?: ObjectRefView;
   id: string;
   version: string;
   title: string;
@@ -88,8 +90,10 @@ export type LabKind = 'strategy' | 'document' | 'factor';
 export function labRef(kind: LabKind, item: Pick<LabEntry, 'id' | 'version'>) {
   return kind + ':' + item.id + '@' + item.version;
 }
-export function labHref(ref: string) {
-  return '/strategies?' + new URLSearchParams({ library: 'lab', object: ref });
+export function labHref(ref: string, object?: ObjectRefView) {
+  const params = new URLSearchParams({ library: 'lab', object: ref });
+  if (object) setObjectRef(params, object);
+  return '/strategies?' + params;
 }
 export function executionHref(ref?: string) {
   return (ref ? labHref(ref) : '/strategies?library=lab') + '&view=execution';

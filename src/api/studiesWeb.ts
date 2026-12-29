@@ -1,3 +1,4 @@
+import { boundReference, validObjectId } from '../domain/research/lineage';
 import { privateOptions } from './adminWeb';
 import { listStudies } from './generated/sdk.gen';
 import type {
@@ -596,6 +597,17 @@ async function entry(input: StudyEntry): Promise<StudyIndexEntry> {
   );
   const bytes = new TextEncoder().encode(raw.canonical);
   check(bytes.length <= matrixBytes && (await sha256(bytes)) === raw.digest);
+  const expected =
+    raw.request_id == null
+      ? raw.research_id
+      : 'plans/' + raw.research_id + '/' + raw.request_id;
+  const objectRef = boundReference(
+    input,
+    'study_plan',
+    validObjectId(expected) ? expected : 'drive/' + raw.digest,
+    String(raw.version),
+    raw.digest,
+  );
   const spec: AnyStudySpec | DriveSpec = JSON.parse(raw.canonical);
   if (spec?.schema === 'research.v4') {
     checkMatrixIdentity(input, spec);
@@ -623,6 +635,7 @@ async function entry(input: StudyEntry): Promise<StudyIndexEntry> {
     const rawStage = input.lifecycle_stage ?? raw.lifecycle_stage ?? undefined;
     return {
       kind: 'history',
+      objectRef,
       ...(rawStage && rawStage in v4LifecycleStages
         ? { lifecycleStage: rawStage as V4LifecycleStage }
         : {}),
@@ -639,11 +652,13 @@ async function entry(input: StudyEntry): Promise<StudyIndexEntry> {
   }
   check(bytes.length <= studyBytes);
   rejectMatrixFields(input);
-  if (spec?.schema === 'colab-task.v1') return driveTask(input, spec);
+  if (spec?.schema === 'colab-task.v1')
+    return { ...driveTask(input, spec), objectRef };
   const preview = historicalPlan(raw, spec);
   const audit = journal(input, spec.priority);
   return {
     kind: 'history',
+    objectRef,
     plan: preview,
     ...audit,
     progress: currentProgress(input, preview.spec, audit.state, preview.digest),
@@ -731,9 +746,15 @@ export const studiesWeb: StudyLibrary = {
         : 'history:' +
           data.items[i].plan.research_id +
           '@' +
-          data.items[i].plan.version,
+          data.items[i].plan.version +
+          '#' +
+          (data.items[i].plan.request_id ?? ''),
     );
-    check(new Set(keys).size === rows.length);
+    check(
+      new Set(keys).size === rows.length &&
+        new Set(data.items.map((item) => item.plan.digest)).size ===
+          rows.length,
+    );
     return rows;
   },
 };

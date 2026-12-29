@@ -1,3 +1,4 @@
+import type { ObjectRefView } from './lineage';
 // Display-only projection. Neither the manifest nor its payload reaches the browser.
 export type DriveSpec = {
   schema: 'colab-task.v1';
@@ -59,6 +60,7 @@ export const driveReasons = {
 };
 
 export type DriveTask = {
+  objectRef?: ObjectRefView;
   kind: 'drive';
   plan: { spec: DriveSpec; digest: string };
   priority: number;

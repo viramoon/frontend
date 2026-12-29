@@ -30,6 +30,7 @@ import { Evidence } from './StudyEvidence';
 import { driveLabel, DriveTaskDetails } from './DriveTaskDetails';
 import {
   matchesObjectDigest,
+  matchesReference,
   requestedObjectRef,
   type ObjectRefView,
 } from '../../domain/research/lineage';
@@ -408,17 +409,19 @@ function PrivateStudies({
   );
   const linkedPlan = !dismissed && urlRef !== undefined;
   const linked = directed || linkedPlan;
-  const urlMatchedItem =
+  const candidates =
     !directed && !selected && linkedPlan && urlRef?.kind === 'study_plan'
-      ? items.find(
-          ({ row }) =>
-            row.kind === 'history' &&
-            row.plan.spec.research_id === urlRef.id &&
-            String(row.plan.spec.version) ===
-              urlRef.version.replace(/^v/i, '') &&
-            matchesObjectDigest(urlRef.digest, row.plan.digest),
+      ? items.filter(({ row }) =>
+          row.objectRef
+            ? matchesReference(urlRef, row.objectRef)
+            : row.kind === 'history' &&
+              row.plan.spec.research_id === urlRef.id &&
+              String(row.plan.spec.version) ===
+                urlRef.version.replace(/^v/i, '') &&
+              matchesObjectDigest(urlRef.digest, row.plan.digest),
         )
-      : undefined;
+      : [];
+  const urlMatchedItem = candidates.length === 1 ? candidates[0] : undefined;
   const active = directed
     ? items.find(
         ({ row }) =>

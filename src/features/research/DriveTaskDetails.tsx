@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom';
+import { objectRefHref } from '../../domain/research/lineage';
 import { useViewportTiers } from '../../hooks/useViewportTiers';
 import {
   driveReasons,
@@ -161,6 +163,9 @@ export function DriveTaskDetails({ task }: { task: DriveTask }) {
         </p>
         <p>
           只读摘要 SHA-256 <code>{task.plan.digest}</code>
+          {task.objectRef && (
+            <Link to={objectRefHref(task.objectRef)}>固定此任务版本 ↗</Link>
+          )}
         </p>
       </details>
     </>

@@ -27,6 +27,10 @@ import {
 } from '../../domain/research/adapter';
 import {
   objectRefHref,
+  lineageDigest,
+  matchesReference,
+  pinnedObject,
+  type ObjectRefView,
   requestedObjectRef,
 } from '../../domain/research/lineage';
 import { useResearchLineage } from '../../hooks/useResearchLineage';
@@ -136,13 +140,35 @@ function FactorContext({ adapter }: { adapter: ResearchAdapter }) {
       : undefined;
   const linkState =
     link || (lost && !choice) ? { researchLink: state?.researchLink } : null;
-  const urlMatchedFactor =
+  const requestedEvaluation =
+    urlObjectRef?.kind === 'study_run'
+      ? { ...urlObjectRef, digest: lineageDigest(urlObjectRef.digest) }
+      : undefined;
+  const evaluation =
+    requestedEvaluation &&
+    pinnedObject(requestedEvaluation) &&
+    requestedEvaluation.id.includes('/')
+      ? requestedEvaluation
+      : undefined;
+  const definition =
     urlObjectRef &&
     (urlObjectRef.kind === 'factor_definition' ||
       urlObjectRef.kind === 'factor' ||
       urlObjectRef.kind === 'factor_panel')
       ? findFactorVersion(catalog.data ?? [], urlObjectRef, (item) => item)
       : undefined;
+  const urlMatchedFactor = evaluation
+    ? catalog.data?.find(
+        (item) =>
+          item.id === evaluation.id.slice(0, evaluation.id.lastIndexOf('/')) &&
+          item.version === evaluation.version,
+      )
+    : definition?.objectRef &&
+        urlObjectRef?.kind === 'factor_definition' &&
+        urlObjectRef.digest &&
+        !matchesReference(urlObjectRef, definition.objectRef)
+      ? undefined
+      : definition;
   const selected = link
     ? catalog.data?.find(
         (f) =>
@@ -278,19 +304,14 @@ function FactorContext({ adapter }: { adapter: ResearchAdapter }) {
             />
             <p className="research-entity-row">
               <ObjectRefCapsule
-                objectRef={{
-                  kind: 'factor_definition',
-                  id: selected.id,
-                  version: selected.version,
-                  digest:
-                    urlObjectRef &&
-                    (urlObjectRef.id === selected.id ||
-                      normalizeFactorId(urlObjectRef.id) ===
-                        normalizeFactorId(selected.id)) &&
-                    urlObjectRef.version === selected.version
-                      ? urlObjectRef.digest
-                      : '',
-                }}
+                objectRef={
+                  selected.objectRef ?? {
+                    kind: 'factor_definition',
+                    id: selected.id,
+                    version: selected.version,
+                    digest: '',
+                  }
+                }
                 label={factorKey(selected)}
                 replay={adapter.source === 'fixture'}
                 onInspectLineage={
@@ -311,6 +332,16 @@ function FactorContext({ adapter }: { adapter: ResearchAdapter }) {
                   <code>{selected.dataVersion}</code>
                 </dd>
               </div>
+              {selected.approvalHorizon !== undefined && (
+                <div>
+                  <dt>验收期限</dt>
+                  <dd>
+                    {selected.approvalHorizon === 'default'
+                      ? '1 个交易会话（旧版默认）'
+                      : selected.approvalHorizon + ' 个交易会话'}
+                  </dd>
+                </div>
+              )}
               <div>
                 <dt>点时可用规则</dt>
                 <dd>{selected.availability}</dd>
@@ -569,6 +600,7 @@ function FactorContext({ adapter }: { adapter: ResearchAdapter }) {
             key={`${selected.id}@${selected.version}`}
             adapter={adapter}
             factor={selected}
+            evaluation={!choice && !link ? evaluation : undefined}
             allFactors={catalog.data}
             onChooseFactor={setChoice}
           />
@@ -631,7 +663,9 @@ function Evaluation({
   factor,
   allFactors,
   onChooseFactor,
+  evaluation,
 }: {
+  evaluation?: ObjectRefView;
   adapter: ResearchAdapter;
   factor: Factor;
   allFactors: readonly Factor[];
@@ -649,16 +683,23 @@ function Evaluation({
       'research',
       adapter.source,
       'factor-report',
+      evaluation,
+      factor.objectRef?.digest,
       factor.id,
       factor.version,
       studyDataVersion,
     ],
-    queryFn: () =>
-      adapter.factorReport({
+    queryFn: async () => {
+      const answer = await adapter.factorReport({
         id: factor.id,
         version: factor.version,
         studyDataVersion,
-      }),
+        ...(evaluation ? { evaluation } : {}),
+      });
+      if (evaluation && !matchesReference(evaluation, answer?.objectRef))
+        throw new Error('Mismatched evaluation reference');
+      return answer;
+    },
   });
   const historyQuery = useQuery({
     enabled: compareOpen && Boolean(adapter.listFactorEvaluations),
@@ -743,7 +784,19 @@ function Evaluation({
                       {historyQuery.data.items.map((round) => (
                         <tr key={round.evaluationId}>
                           <th scope="row">
-                            <code>{round.evaluationId}</code>
+                            {round.report.objectRef ? (
+                              <Link
+                                to={objectRefHref(
+                                  round.report.objectRef,
+                                  'factors',
+                                  { replay: adapter.source === 'fixture' },
+                                )}
+                              >
+                                <code>{round.evaluationId}</code>
+                              </Link>
+                            ) : (
+                              <code>{round.evaluationId}</code>
+                            )}
                           </th>
                           <td>
                             <code>{round.dataVersion}</code>
@@ -815,6 +868,15 @@ function Evaluation({
       {!report.isError && report.data && (
         <>
           <div className="factor-report-meta">
+            {report.data.objectRef && (
+              <Link
+                to={objectRefHref(report.data.objectRef, 'factors', {
+                  replay: adapter.source === 'fixture',
+                })}
+              >
+                固定此评价版本 ↗
+              </Link>
+            )}
             <p className="job-note">
               成本 {report.data.costBps} bp · 覆盖率、收益和换手均以比率展示。
               {report.data.evaluationId

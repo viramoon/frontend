@@ -1,3 +1,4 @@
+import type { ObjectRefView } from './lineage';
 import type { CorrelationReader } from './correlations';
 import type { HistogramBin } from './readings';
 
@@ -174,6 +175,8 @@ export type FactorAccessView = {
 };
 
 export type Factor = Version & {
+  objectRef?: ObjectRefView;
+  approvalHorizon?: number | 'default';
   studyReports?: string[];
   title: string;
   definition: string;
@@ -278,6 +281,7 @@ export type FactorPeerView = {
 };
 
 export type FactorReport = {
+  objectRef?: ObjectRefView;
   evaluationId?: string;
   dataVersion?: string;
   peerFactors?: readonly FactorPeerView[];
@@ -445,7 +449,10 @@ export interface ResearchAdapter {
   listFactors(): Promise<Factor[]>;
   factorCorrelations?: CorrelationReader;
   factorReport(
-    selection: Version & { studyDataVersion?: string },
+    selection: Version & {
+      studyDataVersion?: string;
+      evaluation?: ObjectRefView;
+    },
   ): Promise<FactorReport | null>;
   listFactorEvaluations?(
     selection: Version & {
