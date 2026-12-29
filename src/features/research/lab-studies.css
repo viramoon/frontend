@@ -65,6 +65,10 @@
   background: var(--surface-recessed);
   border-radius: 0.38rem;
 }
+.ledger-review > .lab-diagnostics {
+  justify-self: stretch;
+  max-width: 100%;
+}
 .ledger-clear {
   color: var(--accent-soft);
 }

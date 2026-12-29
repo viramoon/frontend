@@ -4,6 +4,11 @@
   min-width: 0;
   gap: 1rem;
 }
+.research-stack > code,
+.study-buttons > a {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .study-factor {
   display: flex;
   flex-wrap: wrap;

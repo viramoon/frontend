@@ -917,6 +917,36 @@ test('keeps server filters keyboard accessible on a phone and 1500 private portf
   const { driveEntry, driveSpec } = await import(
     '../src/testing/studyFixture.ts'
   );
+  const task = driveEntry('PULLING_BOTH', 'none', '3/6/0');
+  Object.assign(task.progress, {
+    frequency: driveSpec.frequency,
+    start_date: driveSpec.start_date,
+    end_date: driveSpec.end_date,
+    instrument_count: driveSpec.symbol_count + driveSpec.option_count,
+    source_coverage: [
+      {
+        source: 'databento',
+        required: 2,
+        verified: 2,
+        state: 'ready',
+        code: 'verified',
+      },
+      {
+        source: 'thetadata',
+        required: 2,
+        verified: 1,
+        state: 'partial',
+        code: 'syncing',
+      },
+      {
+        source: 'drive_macro',
+        required: 1,
+        verified: 0,
+        state: 'blocked',
+        code: 'permission',
+      },
+    ],
+  });
   const cursor = 'b'.repeat(64);
   const rows = Array.from({ length: 17 }, (_, i) =>
     driveEntry('DISCOVERED', 'none', '0/0/0', {
@@ -969,7 +999,7 @@ test('keeps server filters keyboard accessible on a phone and 1500 private portf
         if (pathname === plans) {
           planQueries.push(Object.fromEntries(searchParams));
           if (!searchParams.size)
-            return route.fulfill({ json: { items: [driveEntry()] } });
+            return route.fulfill({ json: { items: [task] } });
           return route.fulfill({
             json: searchParams.has('after')
               ? { items: rows.slice(16) }
@@ -1018,6 +1048,17 @@ test('keeps server filters keyboard accessible on a phone and 1500 private portf
     await page.goto(origin + '/strategies?library=studies');
     const section = page.getByRole('region', { name: '只读研究任务' });
     await section.locator('.study-pipeline').waitFor();
+    const sources = section.getByRole('region', { name: '分源分区进度明细' });
+    await sources.getByText('等待归档或同步核验').waitFor();
+    await sources.press('ArrowRight');
+    await page.waitForFunction(() => {
+      const focused = globalThis.document.activeElement;
+      return (
+        focused?.getAttribute('aria-label') === '分源分区进度明细' &&
+        focused.scrollLeft > 0
+      );
+    });
+    await fit(page);
     const enter = async (name) =>
       section.getByRole('button', { name, exact: true }).press('Enter');
     await enter('筛选服务端列表');

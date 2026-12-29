@@ -12,7 +12,14 @@ export function LabDiagnostics({ model }: { model: ModelEvidence }) {
   } = model;
   if (!loss && !features && !bins) return null;
   return (
-    <section {...viewport} aria-label="模型训练与解释">
+    <section
+      {...viewport}
+      className="lab-diagnostics"
+      aria-label="模型训练与解释"
+      data-epoch-count={loss?.length}
+      data-feature-count={features?.length}
+      data-bin-count={bins?.length}
+    >
       {loss && <LossReadings points={loss} />}
       {features && (
         <ReadingTable

@@ -1454,6 +1454,9 @@ dd {
   min-width: 0;
 }
 .reading-table {
+  /* Keep long, unrounded readings inside their own scroll region even in nested grids. */
+  contain: inline-size;
+  width: 100%;
   min-width: 0;
   max-width: 100%;
   font-variant-numeric: tabular-nums;
