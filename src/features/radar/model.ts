@@ -1,5 +1,6 @@
 import {
   isOptionRoot,
+  morningSeries,
   validMarketRoot as validRoot,
 } from '../../domain/market/reference';
 import type {
@@ -149,7 +150,6 @@ function validDate(v: string) {
   return Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === v;
 }
 export const replaySession = '2026-11-19';
-const amRoots = ['SPX', 'NDX', 'RUT', 'VIX', 'VIXW'];
 const weekend = (day: string) =>
   [0, 6].includes(new Date(day + 'T00:00:00Z').getUTCDay());
 
@@ -164,7 +164,7 @@ function preceding(day: string) {
 }
 
 export function replayOiDates(q: InterestQuery) {
-  const last = amRoots.includes(q.root) ? preceding(q.expiry) : q.expiry;
+  const last = morningSeries(q.root) ? preceding(q.expiry) : q.expiry;
   const limit = last < replaySession ? last : replaySession;
   const current = q.session_date ?? (weekend(limit) ? preceding(limit) : limit);
   const prior = q.compare_date ?? preceding(current);
@@ -181,7 +181,7 @@ export function checkInterest(q: InterestQuery, replay = false) {
   )
     return '请填写有效的到期日和公布日。';
   if (day && day > expiry) return '公布日不能晚于到期日。';
-  if (day === expiry && amRoots.includes(root))
+  if (day === expiry && morningSeries(root))
     return '上午结算合约的最后交易日早于到期日。';
   if (replay) {
     const dates = replayOiDates(q);

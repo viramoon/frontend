@@ -1,3 +1,4 @@
+import { priceCoverage } from '../../../domain/market/amounts';
 import { useState } from 'react';
 import type { OptionSession } from '../../../api/generated/types.gen';
 import {
@@ -144,9 +145,18 @@ export function Overview({
           )}
         </small>
       </div>
+      <small className={s.unpriced_contracts ? 'hm-caution' : 'hm-muted'}>
+        {priceCoverage(
+          s.priced_contracts?.toString(),
+          s.unpriced_contracts?.toString(),
+          null,
+          'unknown_multiplier',
+        )}{' '}
+        · Greeks 估值不代表底层实时报价
+      </small>
       <div className="hm-stats">
         <div>
-          <small>估值参考价</small>
+          <small>Greeks 估值参考价</small>
           <strong>{full(s.spot)}</strong>
           <small>
             {s.valuation_ms != null
@@ -190,7 +200,7 @@ export function Overview({
           <div className="hm-detail">
             <b>计算与证据</b>
             <p>
-              OI 对应 {s.business_date} 清算，乘数 {s.multiplier ?? '未知'}
+              OI 对应 {s.business_date} 清算。乘数取每笔成交当时的合约规格
               。补录保留首次可用时间，不代表盘中已经知道。
             </p>
             <p>

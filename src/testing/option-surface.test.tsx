@@ -13,6 +13,8 @@ import {
 } from '../api/researchLineageWeb';
 import { LineageMetrics } from '../components/LineageMetrics';
 import { OptionSurface } from '../components/OptionSurface';
+import { SeriesSurface } from '../components/SeriesSurface';
+import { denseSeries } from './syntheticSeries';
 import { optionSurface } from '../domain/research/optionSurface';
 import type { LineageNeighborView } from '../domain/research/lineage';
 
@@ -204,26 +206,27 @@ it('exposes only approved development neighbor readings with exact scores, zero 
 });
 
 it('uses the generated option overlay for the requested minute and all published expiries irrespective of the chain page', async () => {
-  const { sessionDate, termStructure, smilePoints } = surface();
+  const response = denseSeries();
+  const sessionDate = response.session_date;
+  const termStructure = response.term_structure.map((p) => ({
+    expiry: p.expiry,
+    atmStrike: p.atm_strike,
+    atmIv: p.atm_iv,
+    contractId: p.contract_id,
+  }));
+  const smilePoints = response.smile_points.map((p) => ({
+    listingRoot: p.listing_root,
+    contractId: p.contract_id,
+    expiry: p.expiry,
+    strike: p.strike,
+    right: p.right,
+    iv: p.iv,
+  }));
   const query = {
     symbol: 'TEST',
     session_date: sessionDate,
     minute: 580,
     max_contracts: 1,
-  };
-  const response = {
-    symbol: query.symbol,
-    session_date: sessionDate,
-    bar_minute: query.minute,
-    term_structure: termStructure.map(({ expiry, atmStrike, atmIv }) => ({
-      expiry,
-      atm_strike: atmStrike,
-      atm_iv: atmIv,
-    })),
-    smile_points: smilePoints,
-    chain: [smilePoints[0]],
-    activity_summary: {},
-    skew_summary: {},
   };
   const urls: URL[] = [];
   vi.stubGlobal('fetch', async (request: Request) => {
@@ -237,6 +240,9 @@ it('uses the generated option overlay for the requested minute and all published
     session_date: sessionDate,
     minute: '580',
     max_contracts: '1',
+    listing_root: 'TEST',
+    underlying_id: 'TEST',
+    asset_class: 'equity',
   });
   expect(result.chain).toHaveLength(1);
   expect(result.activitySummary.callPremium).toBeNull();
@@ -244,6 +250,28 @@ it('uses the generated option overlay for the requested minute and all published
   expect(result.termStructure).toEqual(termStructure);
   expect(result.smilePoints).toHaveLength(8192);
   expect(result.smilePoints?.at(-1)).toEqual(smilePoints.at(-1));
+  expect(result.smile).toEqual(smilePoints);
+  expect(result.smilePoints).toBe(result.smile);
+  expect(result.terms).toHaveLength(128);
+  render(<SeriesSurface data={result} />);
+  expect(screen.getAllByRole('img')).toHaveLength(2);
+  expect(screen.getAllByRole('combobox')).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button', { name: '期限结构' }));
+  fireEvent.click(screen.getByRole('button', { name: '末页' }));
+  const last = termStructure[127];
+  expect(screen.getByText(last.contractId, { selector: 'td' })).toBeVisible();
+  expect(screen.getByText(last.atmIv, { selector: 'td' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '波动率微笑' }));
+  fireEvent.change(screen.getByLabelText('观察到期日'), {
+    target: { value: last.expiry },
+  });
+  const quotes = within(screen.getByRole('region', { name: '波动率微笑读数' }));
+  expect(quotes.getAllByRole('row')).toHaveLength(65);
+  expect(quotes.getByText('TEST:2026-05-09:100032:P')).toBeVisible();
+  expect(quotes.getByText(last.atmIv)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '全部观测' }));
+  expect(screen.getByLabelText('观察到期日')).toHaveValue(last.expiry);
+  expect(urls).toHaveLength(1);
   for (const change of [
     { minute: 581 },
     { symbol: 'OTHER' },

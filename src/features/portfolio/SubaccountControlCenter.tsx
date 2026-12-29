@@ -1,3 +1,4 @@
+import { SubaccountHoldings } from './HoldingUnits';
 import { useSubaccountDetails } from '../../hooks/useSubaccountDetails';
 import { SubaccountDetailErrors } from '../../components/SubaccountDetailErrors';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -443,6 +444,7 @@ function EntityCard({
         </table>
       </div>
 
+      <SubaccountHoldings accounts={entity.sub_accounts} />
       {detail && (
         <div className="ac-row ac-muted">
           <span>在途母单：{detail.open_orders.length} 笔</span>

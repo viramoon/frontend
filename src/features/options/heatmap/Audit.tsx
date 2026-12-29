@@ -163,12 +163,19 @@ export function Audit({
             <div>
               <small>权利金加权一致率</small>
               <strong className="hm-gold">
-                {ratio(all.agreedPremium, all.premium)}
+                {all.unpriced === '0'
+                  ? ratio(all.agreedPremium, all.premium)
+                  : '未知'}
               </strong>
               <small
                 title={full(all.agreedPremium) + ' / ' + full(all.premium)}
               >
-                {compact(all.agreedPremium)} / {compact(all.premium)} 美元
+                {all.unpriced === '0'
+                  ? compact(all.agreedPremium) +
+                    ' / ' +
+                    compact(all.premium) +
+                    ' 美元'
+                  : full(all.unpriced) + ' 笔未计价，金额加权不可用'}
               </small>
             </div>
           </div>
@@ -260,7 +267,9 @@ export function Audit({
                               full(c.agreed_premium) + ' / ' + full(c.premium)
                             }
                           >
-                            {ratio(c.weighted)}
+                            {c.unpriced
+                              ? '未计价 ' + full(c.unpriced) + ' 笔'
+                              : ratio(c.weighted)}
                           </td>
                           <td title={full(c.effective)}>
                             {compact(c.effective)}

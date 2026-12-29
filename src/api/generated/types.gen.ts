@@ -3393,9 +3393,12 @@ export type MinuteCoverage = {
 export type MinuteFlow = {
     buy?: string | null;
     dealer?: string | null;
+    known_premium?: string | null;
     premium?: string | null;
+    priced?: string | null;
     sell?: string | null;
     unknown: string;
+    unpriced?: string | null;
     volume: string;
 };
 
@@ -3494,8 +3497,10 @@ export type OptTime = string | null;
 export type OptU32 = number | null;
 
 export type OptionCell = {
+    amount_reason?: string | null;
     buy?: string | null;
     change?: string | null;
+    contract_id?: string | null;
     dealer?: string | null;
     eod_volume?: string | null;
     expiry: string;
@@ -3506,7 +3511,10 @@ export type OptionCell = {
     greek_ns?: string | null;
     greek_source?: string | null;
     iv?: string | null;
+    known_premium?: string | null;
     last_trade: string;
+    multiplier?: OptU32;
+    native_id?: string | null;
     oi?: string | null;
     oi_ns?: string | null;
     premium?: string | null;
@@ -3514,11 +3522,15 @@ export type OptionCell = {
     publication_ms?: OptU32;
     right: string;
     sell?: string | null;
+    spec_version?: string | null;
     spot?: string | null;
     spot_ms?: OptU32;
     strike: string;
     tape_volume?: string | null;
+    underlying_id?: string | null;
     unknown?: string | null;
+    unpriced?: string | null;
+    verified_last_trade?: string | null;
     volume?: string | null;
 };
 
@@ -3642,46 +3654,61 @@ export type OptionMinuteBar = {
 };
 
 export type OptionOverlayActivitySummary = {
-    call_premium: RadarDecimalText;
+    amount_reason?: string | null;
+    call_premium?: null | RadarDecimalText;
     call_volume: RadarDecimalText;
     excluded_future_oi: U64;
     excluded_future_quotes: U64;
+    known_premium?: null | RadarDecimalText;
     net_signed_volume: RadarDecimalText;
+    priced_contracts?: null | RadarDecimalText;
     put_call_oi_ratio?: null | RadarDecimalText;
     put_call_volume_ratio?: null | RadarDecimalText;
-    put_premium: RadarDecimalText;
+    put_premium?: null | RadarDecimalText;
     put_volume: RadarDecimalText;
     total_visible_oi: RadarDecimalText;
     total_volume: RadarDecimalText;
+    unpriced_contracts?: null | RadarDecimalText;
     visible_call_oi: RadarDecimalText;
     visible_contracts: U32;
     visible_put_oi: RadarDecimalText;
 };
 
 export type OptionOverlayContractRow = {
+    amount_reason?: string | null;
     ask?: null | RadarDecimalText;
     bid?: null | RadarDecimalText;
+    contract_id?: string | null;
     cumulative_volume: RadarDecimalText;
     expiry: string;
     gamma?: null | RadarDecimalText;
     iv?: null | RadarDecimalText;
+    known_premium?: null | RadarDecimalText;
     last_trade_price?: null | RadarDecimalText;
+    listing_root?: string | null;
     mid?: null | RadarDecimalText;
     oi_available_ts_ns?: number | null;
     quote_ts_ns?: number | null;
     right: string;
+    spec_version?: string | null;
     strike: RadarDecimalText;
     trade_count: U64;
+    unpriced_contracts?: null | RadarDecimalText;
     visible_oi?: null | RadarDecimalText;
 };
 
 export type OptionOverlayResponse = {
     activity_summary: OptionOverlayActivitySummary;
+    asset_class?: string | null;
     bar_close_ns: number;
     bar_minute: U32;
     bar_open_ns: number;
     chain: Array<OptionOverlayContractRow>;
+    listing_root?: string | null;
+    missing_reason?: string | null;
     options_access: ProductPolicy;
+    reference_available_ns?: number | null;
+    reference_source?: string | null;
     session_date: string;
     skew_summary: OptionOverlaySkewSummary;
     smile_points?: Array<OptionSmilePoint>;
@@ -3692,6 +3719,7 @@ export type OptionOverlayResponse = {
     term_structure?: Array<OptionTermPoint>;
     underlying_access: ProductPolicy;
     underlying_bar?: null | UnderlyingOverlayBar;
+    underlying_id?: string | null;
 };
 
 export type OptionOverlaySkewSummary = {
@@ -3703,19 +3731,25 @@ export type OptionOverlaySkewSummary = {
 };
 
 export type OptionPrint = {
+    amount_reason?: string | null;
     cluster?: string | null;
     condition: U32;
+    contract_id?: string | null;
     exchange: U32;
     expiry: string;
     inclusive?: null | QuoteMatch;
     live?: null | QuoteMatch;
     ms: U32;
+    multiplier?: OptU32;
+    native_id?: string | null;
     ordered?: null | QuoteMatch;
     quality: string;
     right: string;
     sequence: string;
+    spec_version?: string | null;
     strict?: null | QuoteMatch;
     strike: string;
+    underlying_id?: string | null;
     unusual: boolean;
 };
 
@@ -3761,6 +3795,7 @@ export type OptionSession = {
     multiplier?: OptU32;
     pending: boolean;
     positive_oi: U32;
+    priced_contracts?: number | null;
     prior_date: string;
     recovered: U64;
     rejected: U64;
@@ -3780,14 +3815,17 @@ export type OptionSession = {
      */
     stream_open?: boolean | null;
     trades: U64;
+    unpriced_contracts?: number | null;
     unstable: U64;
     unusual: U64;
     valuation_ms?: OptU32;
 };
 
 export type OptionSmilePoint = {
+    contract_id?: string | null;
     expiry: string;
     iv: RadarDecimalText;
+    listing_root?: string | null;
     right: string;
     strike: RadarDecimalText;
 };
@@ -3805,7 +3843,9 @@ export type OptionTaskCount = {
 export type OptionTermPoint = {
     atm_iv: RadarDecimalText;
     atm_strike: RadarDecimalText;
+    contract_id?: string | null;
     expiry: string;
+    listing_root?: string | null;
 };
 
 export type OriginalSourceReference = {
@@ -3824,7 +3864,7 @@ export type Page = {
 
 export type PairComparison = {
     agreed: U64;
-    agreed_premium: string;
+    agreed_premium?: string | null;
     agreement?: string | null;
     base: U64;
     conflicts: U64;
@@ -3834,12 +3874,13 @@ export type PairComparison = {
     max_weight?: string | null;
     other: U64;
     pair: string;
-    premium: string;
+    premium?: string | null;
     quote_rate?: string | null;
     quoted: U64;
     same_quote: U64;
     signed: U64;
     signed_rate?: string | null;
+    unpriced?: U64;
     weighted?: string | null;
 };
 
@@ -4495,19 +4536,22 @@ export type RadarReview = {
 
 export type RadarRow = {
     alert_count: U32;
+    amount_reason?: string | null;
     consecutive: U32;
     core: boolean;
     expiring: boolean;
     flow_at?: OptU32;
-    gross_premium: string;
+    gross_premium?: string;
     group: RadarGroup;
     history_stopped: boolean;
+    known_premium?: string | null;
     l1?: null | RadarL1;
     latest?: null | Factors;
     locked: boolean;
     move_3m_pct?: string | null;
     premarket?: null | DailyScreen;
     price?: string | null;
+    priced_contracts?: string;
     quote_ms?: OptU32;
     ready: boolean;
     scan_hits?: Array<RadarHit> | null;
@@ -4516,6 +4560,7 @@ export type RadarRow = {
     series: Array<RadarExpiry>;
     state: LineState;
     symbol: string;
+    unpriced_contracts?: string;
     watched: boolean;
     zero_volume: string;
 };
@@ -5361,9 +5406,15 @@ export type SubAccountHoldingView = {
     asset: string;
     cost_basis: MoneyText;
     currency: string;
+    mark_amount?: null | MoneyText;
     mark_price?: MaybeMoney;
     market_value?: MaybeMoney;
+    multiplier?: MaybeMoney;
     quantity: MoneyText;
+    /**
+     * Native whole-contract units or shares. No margin inference from entry cost.
+     */
+    quantity_unit?: string | null;
     symbol: string;
     unrealized_pnl?: MaybeMoney;
 };
@@ -9067,18 +9118,18 @@ export type MarketRadarOptionOverlayData = {
     body?: never;
     path?: never;
     query: {
+        /**
+         * The native listing root, retained for v1 clients.
+         */
         symbol: string;
         session_date: string;
-        /**
-         * Start minute of the underlying bar in ET (e.g. 570 for 09:30). Defaults to last closed minute.
-         */
         minute?: U32;
-        /**
-         * Optional explicit point-in-time cutoff in UTC nanoseconds within the requested bar window.
-         */
         bar_close_ns?: number;
         expiry?: string;
         max_contracts?: number;
+        listing_root?: string;
+        underlying_id?: string;
+        asset_class?: string;
     };
     url: '/api/v1/market/radar/option-overlay';
 };

@@ -1,3 +1,4 @@
+import { priceCoverage, amountReason } from '../../../domain/market/amounts';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { OptionPrint, QuoteMatch } from '../../../api/generated/types.gen';
@@ -5,7 +6,7 @@ import {
   methods,
   clock,
   full,
-  multiply,
+  tradePremium,
   stamp,
   type Method,
   type Selection,
@@ -62,6 +63,18 @@ function Compare({
       </div>
       <div className="hm-tick">
         <span>序号 {row.sequence}</span>
+        <span>{row.native_id ?? '旧版逐笔，合约规格未确认'}</span>
+        {row.spec_version && (
+          <span title={row.spec_version}>
+            规格 {row.spec_version.slice(0, 12)} · 乘数{' '}
+            {row.multiplier ?? '未知'}
+          </span>
+        )}
+        {!row.multiplier && (
+          <span className="hm-caution">
+            权利金未知 · {amountReason(row.amount_reason)}
+          </span>
+        )}
         <span>成交场所 {row.exchange}</span>
         <span>条件 {row.condition}</span>
         <strong>{why[row.quality]}</strong>
@@ -160,7 +173,6 @@ function Compare({
   );
 }
 type Props = {
-  multiplier?: number | null;
   selected: Selection;
   mode: Mode;
   interest: LinkToOi;
@@ -168,9 +180,18 @@ type Props = {
   summaryCount?: number;
 };
 const id = (r: OptionPrint) =>
-  [r.ms, r.expiry, r.strike, r.right, r.exchange, r.sequence, r.condition].join(
-    '|',
-  );
+  [
+    r.native_id,
+    r.contract_id,
+    r.spec_version,
+    r.ms,
+    r.expiry,
+    r.strike,
+    r.right,
+    r.exchange,
+    r.sequence,
+    r.condition,
+  ].join('|');
 // Selection lives at the book level. Repositioning the strike window
 // temporarily unmounts this table while the new page is being fetched.
 export function useTapeSelection(blocks = false) {
@@ -205,9 +226,14 @@ export function Blocks(props: Props) {
             {dayReport.unusual} 笔触发 · {dayReport.trades} 笔可用成交
           </b>
           <small>
-            汇总于 {stamp(dayReport.generated_ns)} ET · 合约乘数{' '}
-            {dayReport.multiplier ?? '未知'} · 盘口缺失或无效{' '}
-            {dayReport.missing} · 方向不稳 {dayReport.unstable}
+            汇总于 {stamp(dayReport.generated_ns)} ET ·{' '}
+            {priceCoverage(
+              dayReport.priced_contracts?.toString(),
+              dayReport.unpriced_contracts?.toString(),
+              null,
+              'unknown_multiplier',
+            )}{' '}
+            · 盘口缺失或无效 {dayReport.missing} · 方向不稳 {dayReport.unstable}
           </small>
         </div>
       )}
@@ -217,12 +243,7 @@ export function Blocks(props: Props) {
         </p>
       )}
       {data(summary) && (
-        <Tape
-          {...props}
-          tape={tape}
-          multiplier={dayReport?.multiplier}
-          summaryCount={dayReport?.unusual}
-        />
+        <Tape {...props} tape={tape} summaryCount={dayReport?.unusual} />
       )}
     </>
   );
@@ -232,7 +253,6 @@ export function Tape({
   mode,
   contract,
   interest,
-  multiplier,
   summaryCount,
   tape,
 }: Props & { tape: TapeSelection }) {
@@ -358,6 +378,7 @@ export function Tape({
                   {page.rows.map((r) => {
                     const name = preferable(r),
                       q = r[name]!;
+                    const premium = tradePremium(selected.root, r, q);
                     const signed = ['ordered', 'consistent'].includes(
                       r.quality,
                     );
@@ -390,10 +411,14 @@ export function Tape({
                           {full(q.price)}
                         </td>
                         <td>{full(q.size)}</td>
-                        <td>
-                          {full(
-                            multiply(q.price, q.size, multiplier?.toString()),
-                          )}
+                        <td
+                          title={
+                            premium === null
+                              ? amountReason(r.amount_reason)
+                              : '合约乘数 ' + r.multiplier
+                          }
+                        >
+                          {premium === null ? '未知' : full(premium)}
                         </td>
                         <td>{full(q.bid)}</td>
                         <td>{full(q.ask)}</td>

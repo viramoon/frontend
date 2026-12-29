@@ -236,7 +236,9 @@ function Matrix({
                         {page.cells.some(
                           (c) =>
                             c.expiry === col.expiry &&
-                            c.last_trade === page.session_date,
+                            (c.native_id
+                              ? c.verified_last_trade
+                              : c.last_trade) === page.session_date,
                         )
                           ? ' · 0DTE'
                           : ''}

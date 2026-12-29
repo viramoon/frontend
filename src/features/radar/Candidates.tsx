@@ -1,3 +1,4 @@
+import { priceCoverage } from '../../domain/market/amounts';
 import { Fragment, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type {
@@ -228,8 +229,25 @@ function Detail({
             />
             <RowDetail
               label="全部期限估算权利金"
-              value={observed ? '$' + exact(r.gross_premium) : '—'}
+              value={
+                observed
+                  ? r.gross_premium == null
+                    ? '未知'
+                    : '$' + exact(r.gross_premium)
+                  : '—'
+              }
             />
+            {observed && r.priced_contracts != null && (
+              <RowDetail
+                label="权利金计价覆盖"
+                value={priceCoverage(
+                  r.priced_contracts,
+                  r.unpriced_contracts,
+                  r.known_premium,
+                  r.amount_reason,
+                )}
+              />
+            )}
           </dl>
           {r.expiring && <Series row={r} link={link} />}
           <div className="rd-symbol-row">

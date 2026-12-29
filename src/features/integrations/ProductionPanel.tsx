@@ -418,10 +418,28 @@ export function ProductionPanel({
               <dd>ThetaData</dd>
             </div>
             <div>
-              <dt>指定期货、参考指数与市场宽度</dt>
-              <dd>IBKR</dd>
+              {data.sameSiteManagement ? (
+                <>
+                  <dt>定月期货与现金指数</dt>
+                  <dd>IBKR</dd>
+                </>
+              ) : (
+                <>
+                  <dt>指定期货、参考指数与市场宽度</dt>
+                  <dd>IBKR · 旧版分类</dd>
+                </>
+              )}
             </div>
           </dl>
+          <p className="operations-source">
+            市场宽度按当时的股票成分计算。旧宽度记录可查，不新增 IBKR 宽度订阅。
+          </p>
+          {data.sameSiteManagement && (
+            <p>
+              在「采集与存储 → Drive 品种清单」预览根代码变化。
+              应用后分别核对许可、实时回执和历史缺口。行情自动换月不会移动持仓。
+            </p>
+          )}
           <p>
             在「双通道与停单」选择 IBKR Paper 或 Live
             账户，点击「只读检查」。检查不会开启交易。

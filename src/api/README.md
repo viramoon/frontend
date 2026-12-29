@@ -145,6 +145,12 @@ F16 每 15 秒发送保活。观察连接的空闲上限与 W16 网关一致，�
 
 收到 `reset_required` 后，适配器关闭流并撤下旧列表，用同一合约调用 `GET /api/v1/options/flow/snapshot`。恢复查询使用从 `1970-01-01T00:00:00Z` 到 `9999-12-31T23:59:59Z` 的 UTC 半开窗口，读取 finance 有限保留缓冲区里的该合约观察。快照与快照游标成对应用，下一条 SSE 从该位置继续。快照失败时重试快照。订阅、游标和观察只在当前视图内存中保存。W9 的历史时间窗独立设置。[离线验证](../../RUNBOOK.md#验证实时观察与续传)
 
+### 时间、身份与许可
+
+[研究叠加读取](researchLineageWeb.ts)调用 `/api/v1/market/radar/option-overlay`，只向同源 Web 提交 `symbol`、实际 `listing_root`、`underlying_id`、`asset_class`、交易日、最多 25 份合约和可选的分钟、到期日。缓存键含全部身份和时间条件。[校验](seriesOverlay.ts)将响应绑定到查询，核对底层与期权的授权、交易时钟、期权合约标识、计价张数和期限点。拒权、时间不一致和混入其他交易根均停止展示。完整的旧版归档可独立阅读，不能提升为新版估价凭据。
+
+股票和 ETF 取 Databento EQUS.MINI，现金指数取 IBKR，期权取 ThetaData。无法确认调整系列底层时不剥离尾数。只展示可用时间不晚于截止的参考。定点价格、行权价、金额和乘数按契约核对，图形才做像素舍入。详见[期权读数](../features/options/README.md#核对挂牌系列和计价)。
+
 ## 研究工作台适配层
 
 [W2b 适配层](researchWeb.ts) 使用生成 SDK 映射策略计划、因子、作业与报告。W2b 的 `BundleSubmission.source` 支持 `inline` 和 `registered`。前端发送 `strategy: "StrategyBundle"`、`source: { kind: "registered", id, version }`、`start` 与 `end`，并通过 `Idempotency-Key` 请求头传递作业键。版本内容与回放输入由 finance 固定。[历史工作台](../features/backtest/Backtests.tsx)读取列表和详情时，受管站点使用同源会话，非受管开发环境省略凭据。列表续页使用服务提供的 int64 游标。由于 JavaScript `number` 无法精确承载全部 int64，读取作业相关 JSON 时保留游标和作业 ID 的数字原文，并按十进制文本构造同源请求。浏览器需要支持 JSON 解析器的原始数字文本才能读取超出安全整数范围的 ID。[研究工作台接口](../features/research/README.md)
@@ -155,7 +161,7 @@ F16 每 15 秒发送保活。观察连接的空闲上限与 W16 网关一致，�
 
 ## U4 适配层
 
-受管生产机从「接口设置 → 管理生产机 → 连接与凭据」管理三源。Databento 负责美股与 ETF，ThetaData 负责个股和指数期权，IBKR 负责指定期货与参考指数。「双通道与停单」按 Paper 或 Live 账户执行只读检查。「账户与策略绑定」进入账户工作台，绑定版本、允许交易、实盘本机许可和风控独立核验。
+受管生产机从「接口设置 → 管理生产机 → 连接与凭据」管理三源。Databento 负责美股与 ETF，ThetaData 负责个股和指数期权，IBKR 负责定月期货与现金指数。受管入口的「采集与存储」可预览并管理 Drive 品种清单，换月仅影响收数。旧版分类中的宽度保留作历史说明，受管服务不新增宽度订阅。「双通道与停单」按 Paper 或 Live 账户执行只读检查。「账户与策略绑定」进入账户工作台，绑定版本、允许交易、实盘本机许可和风控独立核验。
 
 [接口设置](../features/integrations/WebIntegrations.tsx)对旧服务返回的 `licensed_options` 和 `ibkr_paper` 也应用受管规则。状态加载中、过期或读取失败均不恢复配置入口。仅在服务明确为未受管、无同站管理或游客看板标记、且目录仍提供该项时保留开发演练。已有活动版本或凭据提供停用和撤销操作，清理完成后自动隐藏。只读检查和历史清理均不改变账户交易权限。
 
@@ -221,6 +227,6 @@ W3 的收件地址和全局邮件静默时段由 web 配置。[合成实现](ope
 
 [研究计划](studiesWeb.ts) 的实际观测次数必须与验收序号对应且不得超过预算。旧版缺省时沿用全预算核验。阶段时间按已给出的 UTC 整秒验序。产出审核要求已完成、有效的研究记录，且逐项精确匹配发布对象。[算力读取](researchLineageWeb.ts) 只接受近五分钟有效快照下的调度会话及经硬件核验的运行节点。档位、分片计数或租约异常时隐藏相应绑定。
 
-[血缘与波动率](researchLineageWeb.ts) 仅保留展示许可、分区、质量、时效与身份均合格的邻居指标。主指标、验证值和多重检验调整值须与元数据一致，缺口数量按源项精确求和。期权期限结构与微笑使用同一份 `marketRadarOptionOverlay`，按请求的标的、日期、分钟及可选到期日核对，独立于合约链的分页。
+[血缘与波动率](researchLineageWeb.ts) 仅保留展示许可、分区、质量、时效与身份均合格的邻居指标。主指标、验证值和多重检验调整值须与元数据一致，缺口数量按源项精确求和。期权期限结构与微笑使用同一份 `marketRadarOptionOverlay`，按请求的标的、日期、分钟及可选到期日核对，独立于合约链的分页。[挂牌校验](seriesOverlay.ts)核对授权、底层来源、期权实际合约和计价覆盖，[曲面校验](../domain/research/optionSurface.ts)核对最多 128 个到期日和每期最多 64 个实测报价，拒绝过期、重复或错序的报价。旧归档保留原有状态，不推断新合约、底层参考价或权利金。
 
 [逐日归因](subaccountsWeb.ts) 使用 `subaccountEntityDetail`，按需传 `daily_limit=1500`、`daily_sub_account_id` 和 `daily_after`。日期和子账户联合升序，续页必须严格早于已读边界，满页时返回的游标须对应页首记录。仅归因行参与跨页合并。

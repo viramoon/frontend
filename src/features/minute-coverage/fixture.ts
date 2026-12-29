@@ -4,7 +4,11 @@ import type {
   CoverageDay,
   MinuteCoverage,
 } from '../../api/generated/types.gen';
-import { futureExpiry, marketStatistic } from '../../domain/market/reference';
+import {
+  futureExpiry,
+  historicalIndex,
+  morningSeries,
+} from '../../domain/market/reference';
 import { type Query, replayDay, shift } from './model';
 
 function syntheticBar(
@@ -44,13 +48,12 @@ export function sample(q: Query): MinuteCoverage {
     ? 'option'
     : expiry
       ? 'future'
-      : marketStatistic(q.symbol) ||
-          ['SPX', 'VIX', 'NDX', 'RUT', 'XSP', 'VVIX', 'INDU'].includes(q.symbol)
+      : historicalIndex(q.symbol)
         ? 'index'
         : 'equity';
   const days: CoverageDay[] = [];
   const bars: CoverageBar[] = [];
-  const morning = ['VIX', 'VIXW', 'SPX', 'NDX', 'RUT'].includes(q.symbol);
+  const morning = morningSeries(q.symbol);
   for (let d = q.start; d <= q.end; d = shift(d, 1)) {
     const day: CoverageDay = {
       session_date: d,
