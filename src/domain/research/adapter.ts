@@ -1,3 +1,5 @@
+import type { HistogramBin } from './readings';
+
 // View models shared by the web adapter and the synthetic research screens.
 export type Version = { id: string; version: string };
 // Published ObjectRefs use slash paths while some factor catalogs use dots.
@@ -210,6 +212,7 @@ export type FactorUniverseRanks = {
   label: string;
   tradedValueCurrency: string | null;
   rows: readonly FactorRankRow[];
+  histogramBins?: readonly HistogramBin[];
 };
 
 export type FactorLeaderboardItem = {
@@ -280,6 +283,17 @@ export type FactorReport = {
   costBps: DecimalText;
   windows: (DateWindow & {
     phase: 'train' | 'validation' | 'out_of_sample';
+    rollingIcSeries?: readonly {
+      date: string;
+      horizon: number;
+      ic: DecimalText;
+    }[];
+    quantileEquitySeries?: readonly {
+      date: string;
+      quantile: number;
+      equity: DecimalText;
+    }[];
+    seriesTruncated?: boolean;
     coverage: DecimalText | null;
     factorCoverage?: DecimalText | null;
     scored?: number;

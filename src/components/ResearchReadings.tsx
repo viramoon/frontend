@@ -12,12 +12,14 @@ import { ReadingTable } from './ReadingTable';
 export function HistogramReadings({
   label,
   bins,
+  source = 'factor',
 }: {
   label: string;
+  source?: 'factor' | 'trial';
   bins: readonly HistogramBin[];
 }) {
   const viewport = useViewportTiers();
-  const total = histogramCount(bins);
+  const total = histogramCount(bins, source);
   return (
     <section
       {...viewport}
@@ -131,8 +133,15 @@ export function SeriesReadings<T>({
   );
 }
 
-export function LossReadings({ points }: { points: readonly EpochLoss[] }) {
-  if (!validLossCurve(points)) return <p role="alert">无法核验损失序列。</p>;
+export function LossReadings({
+  points,
+  source = 'model',
+}: {
+  points: readonly EpochLoss[];
+  source?: 'model' | 'trial';
+}) {
+  if (!validLossCurve(points, source))
+    return <p role="alert">无法核验损失序列。</p>;
   return (
     <SeriesReadings
       title="逐轮损失"

@@ -169,3 +169,32 @@ describe('因子筛选与排行', () => {
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 });
+
+it('retains the full published histogram through local filters and clears it on a universe change', async () => {
+  const user = userEvent.setup();
+  const [first, second] = closeReturnScreener.universes;
+  const histogramBins = Array.from({ length: 32 }, (_, i) => ({
+    lower: i === 0 ? '-0.01' : '0.' + String(i - 1).padStart(2, '0'),
+    upper: '0.' + String(i).padStart(2, '0'),
+    count: i === 13 ? 2 : [0, 1, 3].includes(i) ? 1 : 0,
+  }));
+  mount({
+    ...fixtureResearch,
+    async factorScreener() {
+      return {
+        ...closeReturnScreener,
+        universes: [{ ...first, histogramBins }, second],
+      };
+    },
+  });
+  await user.click(await screen.findByText('全截面分布（筛选前）'));
+  const distribution = screen.getByRole('region', {
+    name: first.label + '全截面分布',
+  });
+  expect(distribution).toHaveAttribute('data-sample-count', '5');
+  await user.click(screen.getByRole('checkbox', { name: '仅看正向信号' }));
+  expect(distribution).toBeVisible();
+  expect(distribution).toHaveAttribute('data-sample-count', '5');
+  await user.selectOptions(screen.getByLabelText('标的池'), second.id);
+  expect(screen.queryByText('全截面分布（筛选前）')).toBeNull();
+});

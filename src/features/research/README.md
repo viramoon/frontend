@@ -90,6 +90,8 @@
 
 因子图提供跨阶段（训练期 / 验证期 / 样本外期）Rank IC 衰减叠加图与各阶段带零轴参考线的独立衰减图，并辅以分位组合顶底费后价差与费蚀分布条。缺失 Rank IC 形成断点，缺少整个报告时保留报告空态。表格仍精确展示 Rank IC、ICIR、观测期数、分位组合和等权基准。图形坐标由 Apache ECharts 渲染，提示和表格保留十进制读数。行情 K 线沿用 TradingView Lightweight Charts 及其署名。许可文件与构建一起分发。[图表分工与发行文件](../../../docs/build.md#将-dist-交给-web)
 
+评价窗口有已发布序列时，[滚动 IC 与分组净值](FactorSeries.tsx) 分期限和分组展示观测数、图形和逐日原值。每条线独立保留最多 1500 点，表格取各线日期的并集。上游明确标注截断时提示边界。旧报告缺省时不拼接序列，样本外窗口不展示这些明细。筛选页的「全截面分布（筛选前）」展示当前标的池的原始分箱，与本地过滤后的排行条数分开。
+
 ## 合成来源与校验
 
 - [entry-exit.yaml](fixtures/entry-exit.yaml)、[target-weights.yaml](fixtures/target-weights.yaml) 和 [future-data.yaml](fixtures/future-data.yaml) 取自 finance `b21f241` 的 `strategies/fixtures/strategy-bundle/v1/`，用本仓库 Prettier 格式化并附合成来源标记。这些配置只引用示例目录。使用本地 F2 编译器运行 `finance-strategy compile <文件>` 可核对内容哈希和晚到日线诊断。

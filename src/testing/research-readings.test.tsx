@@ -15,6 +15,9 @@ import {
 import { PortfolioEquity } from '../features/portfolio/PortfolioEquity';
 import {
   elapsedSeconds,
+  factorDecimal,
+  researchDecimal,
+  trialDecimal,
   histogramCount,
   meterPercent,
   readingDecimal,
@@ -235,3 +238,84 @@ it('keeps all four horizons and five separate 1500-observation groups at both en
     view.unmount();
   }
 });
+
+it('respects distinct factor, screener and trial decimal grammars', () => {
+  const whole = '9'.repeat(48);
+  const score = '0.09403575672401354599094938705282178';
+  expect(factorDecimal(score)).toBe(true);
+  expect(researchDecimal(score)).toBe(false);
+  expect(trialDecimal(score)).toBe(true);
+  for (const [decimal, places] of [
+    [researchDecimal, 32],
+    [trialDecimal, 80],
+  ] as const) {
+    const limit = '-' + whole + '.' + '9'.repeat(places);
+    expect(decimal(limit)).toBe(true);
+    for (const invalid of [
+      limit + '0',
+      whole + '0',
+      '1e-10',
+      '00.3',
+      '.1',
+      '+0',
+      ' 0',
+      0,
+    ])
+      expect(decimal(invalid)).toBe(false);
+  }
+  expect(researchDecimal('-0.000')).toBe(true);
+  expect(trialDecimal('-0.000')).toBe(false);
+  expect(trialDecimal('-0')).toBe(false);
+  expect(trialDecimal('-0.0001')).toBe(true);
+  expect(validLossCurve([{ epoch: 256, train_loss: score }], 'trial')).toBe(
+    true,
+  );
+  expect(validLossCurve([{ epoch: 257, train_loss: '0' }], 'trial')).toBe(
+    false,
+  );
+  expect(validLossCurve([{ epoch: 1, train_loss: '-0' }], 'trial')).toBe(false);
+  render(
+    <LossReadings source="trial" points={[{ epoch: 8, train_loss: score }]} />,
+  );
+  expect(screen.getByRole('table')).toHaveTextContent(score);
+});
+
+it.each(['factor', 'trial'] as const)(
+  'keeps all 32 padded %s bins for a constant and a one-tick interval',
+  (source) => {
+    const places = source === 'trial' ? 80 : 32;
+    const edge = (i: number) => '0.' + i.toString().padStart(places, '0');
+    const bins = Array.from({ length: 32 }, (_, i) => ({
+      lower: edge(i),
+      upper: edge(i + 1),
+      count: i === 16 ? 4 : 0,
+    }));
+    expect(histogramCount(bins, source)).toBe(4n);
+    const view = render(
+      <HistogramReadings source={source} bins={bins} label="分布" />,
+    );
+    const region = screen.getByRole('region', { name: '分布' });
+    expect(region).toHaveAttribute('data-bin-count', '32');
+    expect(region).toHaveAttribute('data-sample-count', '4');
+    expect(within(region).getByRole('table')).toHaveTextContent(
+      '[' + edge(16) + ', ' + edge(17) + ')',
+    );
+    const adjacent = bins.map((bin, i) =>
+      i === 17 ? { ...bin, count: 1 } : bin,
+    );
+    view.rerender(
+      <HistogramReadings source={source} bins={adjacent} label="分布" />,
+    );
+    expect(region).toHaveAttribute('data-sample-count', '5');
+    expect(histogramCount(bins.slice(0, 20), 'trial')).toBeNull();
+    if (source === 'trial') {
+      expect(histogramCount(bins, 'factor')).toBeNull();
+      expect(
+        histogramCount([{ lower: edge(0), upper: edge(0), count: 1 }], 'trial'),
+      ).toBe(1n);
+      expect(
+        histogramCount([{ lower: edge(0), upper: edge(1), count: 1 }], 'trial'),
+      ).toBeNull();
+    }
+  },
+);

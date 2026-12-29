@@ -26,4 +26,4 @@
 
 [ReadingTable](ReadingTable.tsx) 直接用列定义读取原始行，每页最多挂载 64 行。首页、前后页和末页使用原生按钮，键盘可聚焦表格横向滚动。组合净权益明细使用此组件，翻页只更新内存中的当前页，不裁剪图表数据。
 
-[SeriesReadings、LossReadings 与 HistogramReadings](ResearchReadings.tsx) 接受已经过校验的序列、损失和分箱。分界由调用方传入与横轴同精度的 `validationStart`。各线以原始标签对齐，缺失用断点和「不可用」表达。末箱含上界，单值保留一个等界箱。原值、数量和截断提示与图形坐标分开，便于检查全部记录。见[合成长序列检查](../testing/research-readings.test.tsx)。
+[SeriesReadings、LossReadings 与 HistogramReadings](ResearchReadings.tsx) 接受已经过校验的序列、损失和分箱。分界由调用方传入与横轴同精度的 `validationStart`。各线以原始标签对齐，缺失用断点和「不可用」表达。末箱含上界。新发布的常量与极窄取值范围也保留 32 箱，首尾可以为空。兼容旧版等界单箱。试验分箱与损失以 `source="trial"` 选择试验精度。原值、数量和截断提示与图形坐标分开，便于检查全部记录。见[合成长序列检查](../testing/research-readings.test.tsx)。

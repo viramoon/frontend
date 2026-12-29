@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { requestStatus } from '../../api/adminWeb';
+import { HistogramReadings } from '../../components/ResearchReadings';
 import { SymbolBadge } from '../../components/SymbolBadge';
 import { useSymbolActions } from '../../components/symbolActions';
 import {
@@ -623,6 +624,15 @@ function ScreenerResults({
           )}
           {feedback && (
             <p role={feedback.failure ? 'alert' : 'status'}>{feedback.text}</p>
+          )}
+          {universe.histogramBins && (
+            <details key={universe.id}>
+              <summary>全截面分布（筛选前）</summary>
+              <HistogramReadings
+                label={universe.label + '全截面分布'}
+                bins={universe.histogramBins}
+              />
+            </details>
           )}
           {rows.length > 0 ? (
             <RankTable

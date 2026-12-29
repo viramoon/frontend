@@ -7,11 +7,32 @@ export type EpochLoss = {
   validation_loss?: string | null;
 };
 
+// FactorDecimal is shared with the original evaluation snapshots. Its
+// series routinely have more places than the screener's ResearchDecimalText.
+export function factorDecimal(value: unknown): value is string {
+  return (
+    typeof value === 'string' && /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value)
+  );
+}
+
 export function readingDecimal(value: unknown): value is string {
   return (
+    typeof value === 'string' && value.length <= 320 && factorDecimal(value)
+  );
+}
+
+export function researchDecimal(value: unknown): value is string {
+  return (
     typeof value === 'string' &&
-    value.length <= 320 &&
-    /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value)
+    /^-?(?:0|[1-9]\d{0,47})(?:\.\d{1,32})?$/.test(value)
+  );
+}
+
+export function trialDecimal(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    /^-?(?:0|[1-9]\d{0,47})(?:\.\d{1,80})?$/.test(value) &&
+    !/^-0(?:\.0+)?$/.test(value)
   );
 }
 
@@ -33,15 +54,20 @@ export function elapsedSeconds(start?: number, end?: number) {
 
 // Legacy snapshots can contain fewer than 24 bins. Equal edges represent
 // a constant distribution only when there is a single bin.
-export function histogramCount(bins: readonly HistogramBin[]) {
+export function histogramCount(
+  bins: readonly HistogramBin[],
+  source: 'factor' | 'trial' = 'factor',
+) {
   if (!Array.isArray(bins) || !bins.length || bins.length > 64) return null;
+  if (source === 'trial' && bins.length !== 1 && bins.length < 24) return null;
+  const decimal = source === 'trial' ? trialDecimal : researchDecimal;
   let observations = 0n;
   let previous: string | undefined;
   for (const bin of bins) {
     if (
       !bin ||
-      !readingDecimal(bin.lower) ||
-      !readingDecimal(bin.upper) ||
+      !decimal(bin.lower) ||
+      !decimal(bin.upper) ||
       !count(bin.count) ||
       bin.count > 0xffffffff
     )
@@ -49,6 +75,7 @@ export function histogramCount(bins: readonly HistogramBin[]) {
     const order = compareDecimals(bin.lower, bin.upper);
     if (
       order === 1 ||
+      (source === 'trial' && bins.length === 1 && order !== 0) ||
       (order === 0 && bins.length !== 1) ||
       (previous !== undefined && compareDecimals(previous, bin.lower) !== 0)
     )
@@ -59,14 +86,22 @@ export function histogramCount(bins: readonly HistogramBin[]) {
   return observations || null;
 }
 
-export function validLossCurve(points: readonly EpochLoss[]) {
-  if (!Array.isArray(points) || points.length > 1500) return false;
-  const loss = (v: unknown) =>
-    readingDecimal(v) && compareDecimals(v, '0') !== -1;
+export function validLossCurve(
+  points: readonly EpochLoss[],
+  source: 'model' | 'trial' = 'model',
+) {
+  if (
+    !Array.isArray(points) ||
+    points.length > (source === 'trial' ? 256 : 1500)
+  )
+    return false;
+  const decimal = source === 'trial' ? trialDecimal : readingDecimal;
+  const loss = (v: unknown) => decimal(v) && compareDecimals(v, '0') !== -1;
   return points.every(
     (point, index) =>
       point &&
       count(point.epoch) &&
+      (source !== 'trial' || point.epoch <= 256) &&
       point.epoch > (points[index - 1]?.epoch ?? 0) &&
       loss(point.train_loss) &&
       (point.validation_loss == null || loss(point.validation_loss)),

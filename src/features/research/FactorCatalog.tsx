@@ -31,6 +31,7 @@ import {
 } from '../../domain/research/lineage';
 import { useResearchLineage } from '../../hooks/useResearchLineage';
 import { FixtureNotice, LoadFailure } from './ResearchStates';
+import { FactorSeries } from './FactorSeries';
 import { FactorScreener, FactorVersion, factorKey } from './FactorScreener';
 import { useStudyLink } from '../../hooks/useStudyLink';
 import { decimalDifference } from './reviewMath';
@@ -962,6 +963,7 @@ function EvaluationWindow({
             value: rankIc,
           }))}
       />
+      <FactorSeries window={window} label={phaseLabel[window.phase]} />
       <QuantileSpreadVisual window={window} />
       <div className="research-source-grid">
         <div
