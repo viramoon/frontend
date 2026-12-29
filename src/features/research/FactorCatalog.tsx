@@ -31,6 +31,7 @@ import {
 } from '../../domain/research/lineage';
 import { useResearchLineage } from '../../hooks/useResearchLineage';
 import { FixtureNotice, LoadFailure } from './ResearchStates';
+import { FactorCorrelations } from './FactorCorrelations';
 import { FactorSeries } from './FactorSeries';
 import { FactorScreener, FactorVersion, factorKey } from './FactorScreener';
 import { useStudyLink } from '../../hooks/useStudyLink';
@@ -96,12 +97,39 @@ function FactorContext({ adapter }: { adapter: ResearchAdapter }) {
   evaluationSearch.delete('view');
   const screeningSearch = new URLSearchParams(search);
   screeningSearch.set('view', 'screener');
+  const matrix =
+    urlObjectRef?.kind === 'factor_corr_matrix' && adapter.factorCorrelations;
   const catalog = useQuery({
+    enabled: !matrix,
     networkMode: researchNetworkMode(adapter.source),
     gcTime: adapter.source === 'web' ? 0 : undefined,
     queryKey: ['research', adapter.source, 'factors'],
     queryFn: () => adapter.listFactors(),
   });
+  if (matrix && urlObjectRef) {
+    return (
+      <section {...viewport} className="research-page" aria-label="因子工作台">
+        <header className="research-heading">
+          <h1>因子</h1>
+          <Link
+            to={
+              adapter.source === 'fixture'
+                ? '/factors?research=replay'
+                : '/factors'
+            }
+          >
+            返回因子目录
+          </Link>
+        </header>
+        <FactorCorrelations
+          reference={urlObjectRef}
+          read={matrix}
+          source={adapter.source}
+        />
+        {adapter.source === 'web' && <ResearchLineageView {...lineage} />}
+      </section>
+    );
+  }
   const link =
     target?.page === 'factor' && adapter.source === 'web' && !choice
       ? target

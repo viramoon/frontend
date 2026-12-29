@@ -14,3 +14,5 @@
 | `data-dpr-tier` | 小于 1 为 `reduced`，1 为 `standard`，大于 1 且小于 2 为 `scaled`，2 至不足 3 为 `high`，3 及以上为 `ultra`。 |
 
 [独立测试](../testing/viewport-tiers.test.tsx) 模拟纯分辨率变化与宿主解绑。[浏览器检查](../../scripts/visual-studies.test.mjs) 变更同一窗口的视口和设备比例，验证 3840 像素桌面、2440 和 3560 像素工作区、组合图表、窄屏与单次读取。
+
+[useFactorCorrelations](useFactorCorrelations.ts) 以会话、固定矩阵引用及行列偏移区分已请求的分块。只在用户明确选择读取后调用研究适配器。切换分块时取消旧请求，离开后不保留缓存。拒绝访问时撤下读数。

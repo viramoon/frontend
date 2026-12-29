@@ -398,6 +398,47 @@ export type ResearchCapacityView = {
   }[];
 };
 
+// A published reference is immutable. In particular, an old URL without
+// a digest is not sufficient to request a correlation block.
+export function pinnedObject(ref: ObjectRefView) {
+  if (
+    !ref ||
+    typeof ref.id !== 'string' ||
+    typeof ref.kind !== 'string' ||
+    !Object.hasOwn(objectKindLabels, ref.kind) ||
+    typeof ref.digest !== 'string' ||
+    !/^sha256:[a-f0-9]{64}$/.test(ref.digest) ||
+    typeof ref.version !== 'string' ||
+    /latest/i.test(ref.version) ||
+    ref.id.length > 255
+  )
+    return false;
+  const parts = ref.id.split('/');
+  if (
+    parts.length > 8 ||
+    !parts.every((part) => /^[a-z0-9][a-z0-9_.-]{0,63}$/.test(part))
+  )
+    return false;
+  const version = ref.version;
+  if (/^[1-9]\d{0,9}$/.test(version)) return BigInt(version) <= 2147483647n;
+  if (/^(?:rev-|r|v)[1-9]\d{0,17}(?:\.\d+){0,2}$/.test(version)) return true;
+  return (
+    version !== '0.0.0' &&
+    /^(?:0|[1-9]\d{0,8})(?:\.(?:0|[1-9]\d{0,8})){2}(?:-[a-z0-9][a-z0-9.-]{0,31})?$/.test(
+      version,
+    )
+  );
+}
+
+export function sameObjectRef(a: ObjectRefView, b: ObjectRefView) {
+  return (
+    a.kind === b.kind &&
+    a.id === b.id &&
+    a.version === b.version &&
+    a.digest === b.digest
+  );
+}
+
 export function formatObjectRefShort(ref: ObjectRefView) {
   const shortDigest = ref.digest.startsWith('sha256:')
     ? ref.digest.slice(7, 19)

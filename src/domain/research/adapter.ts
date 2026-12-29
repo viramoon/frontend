@@ -1,3 +1,4 @@
+import type { CorrelationReader } from './correlations';
 import type { HistogramBin } from './readings';
 
 // View models shared by the web adapter and the synthetic research screens.
@@ -442,6 +443,7 @@ export interface ResearchAdapter {
     input: Pick<CompiledPlan, 'bars' | 'universe'>,
   ): Promise<Dataset[]>;
   listFactors(): Promise<Factor[]>;
+  factorCorrelations?: CorrelationReader;
   factorReport(
     selection: Version & { studyDataVersion?: string },
   ): Promise<FactorReport | null>;
