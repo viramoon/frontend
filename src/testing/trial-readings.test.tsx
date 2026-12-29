@@ -2,7 +2,7 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
 import { TrialReadings } from '../features/research/TrialReadings';
-import { validTrialEvidence } from '../domain/research/trials';
+import { selectedScore, validTrialEvidence } from '../domain/research/trials';
 import { freshV4Example } from './studyFixture';
 
 afterEach(cleanup);
@@ -155,4 +155,37 @@ it('declines out-of-domain rank IC and negative loss distributions, keeping the 
   render(<TrialReadings spec={spec} progress={progress} finding={invalid} />);
   expect(screen.getByRole('alert')).toHaveTextContent('无法核验试验分布');
   expect(screen.queryByRole('table')).toBeNull();
+});
+
+it.each([
+  ['0.2345678901225', '0.234567890122', true],
+  ['0.2345678901235', '0.234567890124', true],
+  ['-0.2345678901235', '-0.234567890124', true],
+  ['0.2345678901225000000000000000000000000001', '0.234567890123', true],
+  ['0.2345678901225000000000000000000000000001', '0.234567890122', false],
+  ['0.2345678901225', '0.2345678901221', false],
+  ['-0.0000000000004', '0', true],
+  ['1.25', '1.25000000000000', true],
+  ['-0', '0', false],
+] as const)(
+  'checks the selected metric from %s against %s, matching %s',
+  (score, main, valid) => {
+    expect(selectedScore(score, main)).toBe(valid);
+  },
+);
+
+it('checks the chosen primary metric against the actual leading score', () => {
+  const { spec, progress, finding } = observations();
+  expect(
+    validTrialEvidence(spec, progress, {
+      ...finding,
+      primary_metric_value: '0.094035756724',
+    }),
+  ).toBe(true);
+  expect(
+    validTrialEvidence(spec, progress, {
+      ...finding,
+      primary_metric_value: '0.094035756725',
+    }),
+  ).toBe(false);
 });

@@ -1,3 +1,4 @@
+import type { PlanBinding } from './studyRuntime';
 import type { GapSpan } from '../gapSpans';
 // Pure domain models and exact-version ObjectRef routing helpers for cross-page research lineage.
 
@@ -374,6 +375,7 @@ export type ResearchCapacityView = {
   state: string;
   observedAt: string | null;
   dispatcher: {
+    activePlans?: readonly PlanBinding[];
     status: string;
     activeColabSessions: number;
     maxColabSessions: number;
@@ -385,6 +387,7 @@ export type ResearchCapacityView = {
     onlineResearchNodes: number;
   };
   nodes: readonly {
+    activePlans?: readonly PlanBinding[];
     nodeId: string;
     state: string;
     gpuTier: string;

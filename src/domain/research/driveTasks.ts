@@ -1,3 +1,4 @@
+import type { StudyRuntime } from './studyRuntime';
 import type { StudyContext } from './studies';
 import type { SourceReading } from './sourceCoverage';
 import type { ObjectRefView } from './lineage';
@@ -62,6 +63,7 @@ export const driveReasons = {
 };
 
 export type DriveTask = {
+  runtime?: StudyRuntime;
   context?: StudyContext;
   objectRef?: ObjectRefView;
   kind: 'drive';

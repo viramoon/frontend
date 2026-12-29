@@ -34,6 +34,34 @@ function allowedParameter(spec: MatrixStudy, key: string, value: unknown) {
   );
 }
 
+// Finance stores the selected scalar rounded to twelve decimal places,
+// half to even. Only compare scaled coefficients. Preserve the original text.
+function metricTicks(value: string) {
+  const [whole, fraction = ''] = value.replace(/^-/, '').split('.');
+  if (whole.length > 18) return null;
+  const digits = fraction.padEnd(12, '0');
+  let ticks = BigInt(whole + digits.slice(0, 12));
+  const rest = digits.slice(12);
+  if (
+    rest[0] > '5' ||
+    (rest[0] === '5' && (ticks % 2n !== 0n || /[1-9]/.test(rest.slice(1))))
+  )
+    ticks++;
+  return value.startsWith('-') ? -ticks : ticks;
+}
+
+export function selectedScore(value: string, main: string) {
+  if (!trialDecimal(value) || !trialDecimal(main)) return false;
+  if (compareDecimals(value, main) === 0) return true;
+  const fraction = main.split('.')[1] ?? '';
+  const ticks = metricTicks(main);
+  return (
+    fraction.replace(/0+$/, '').length <= 12 &&
+    ticks !== null &&
+    ticks === metricTicks(value)
+  );
+}
+
 // A search budget can exceed the number of observed trials. The best score
 // is an actual observation, even when the histogram extends past its bin.
 export function validTrialEvidence(
@@ -69,6 +97,15 @@ export function validTrialEvidence(
     (curve.length && spec.task_type !== 'deep_learning_factor')
   )
     return false;
+  const main = finding.primary_metric_value;
+  if (main !== undefined) {
+    const losses = curve.flatMap((point) =>
+      point.validation_loss == null ? [] : [point.validation_loss],
+    );
+    if (losses.length && !losses.some((loss) => selectedScore(loss, main)))
+      return false;
+    if (top.length && !selectedScore(top[0]?.score, main)) return false;
+  }
   if (!bins.length) return !top.length && curve.length > 0;
   const samples = histogramCount(bins, 'trial');
   if (

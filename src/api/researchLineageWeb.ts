@@ -1,3 +1,4 @@
+import { planBindings } from '../domain/research/studyRuntime';
 import {
   marketRadarOptionOverlay,
   researchCapacity,
@@ -154,10 +155,23 @@ export async function readResearchCapacity(
     ...privateOptions,
     signal: readSignal(signal),
   });
+  const now = Date.now();
+  const seconds = Math.floor(now / 1000);
+  const recent = (stamp: string | null | undefined) => {
+    const time = Date.parse(stamp ?? '');
+    return time > now - 300000 && time <= now + 5000;
+  };
+  const current = data.state === 'current' && recent(data.observed_at);
   return {
     state: data.state,
     observedAt: data.observed_at ?? null,
     dispatcher: {
+      activePlans:
+        current && ['running', 'attention'].includes(data.dispatcher.status)
+          ? planBindings(data.dispatcher, seconds, {
+              slots: data.dispatcher.active_colab_sessions,
+            })
+          : undefined,
       status: data.dispatcher.status,
       activeColabSessions: data.dispatcher.active_colab_sessions,
       maxColabSessions: data.dispatcher.max_colab_sessions,
@@ -169,6 +183,14 @@ export async function readResearchCapacity(
       onlineResearchNodes: data.dispatcher.online_research_nodes,
     },
     nodes: data.nodes.map((node) => ({
+      activePlans:
+        current &&
+        node.state === 'running' &&
+        node.verification_mode === 'hardware_verified' &&
+        recent(node.verified_at) &&
+        Date.parse(node.expires_at ?? '') > now
+          ? planBindings(node, seconds, { tier: node.gpu_tier })
+          : undefined,
       nodeId: node.node_id,
       state: node.state,
       gpuTier: node.gpu_tier,

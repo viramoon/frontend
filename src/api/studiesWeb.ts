@@ -1,3 +1,5 @@
+import { runtimeEvidence, validShards } from '../domain/research/studyRuntime';
+import { validTrialEvidence } from '../domain/research/trials';
 import { boundReference, validObjectId } from '../domain/research/lineage';
 import { privateOptions } from './adminWeb';
 import { listStudies } from './generated/sdk.gen';
@@ -60,6 +62,7 @@ import {
   type AnyStudySpec,
   type StudyIndexEntry,
   type StudyContext,
+  type TrialEvidence,
   type StudySpec,
   type StudyPlan,
   type StudyLibrary,
@@ -372,6 +375,12 @@ function checkV4Progress(
       view.event_gaps == null,
   );
   const trials = spec.search_space.trials;
+  const observed = 'observed_trials' in view ? view.observed_trials : undefined;
+  check(
+    observed === undefined ||
+      (view.status === 'complete' && count(observed, trials, 1)),
+  );
+  check(validShards(view, spec));
   const all = [...view.accepted, ...view.pending];
   check(
     view.accepted.length <= trials &&
@@ -396,8 +405,8 @@ function checkV4Progress(
         digest(view.report) &&
         view.reason === 'none' &&
         !view.pending.length &&
-        view.accepted.length === trials &&
-        view.attempts >= trials &&
+        view.accepted.length === (observed ?? trials) &&
+        view.attempts >= (observed ?? trials) &&
         view.conflicts === 0 &&
         view.permission !== 'unknown' &&
         mf.schema === 'research-v4-result.v1' &&
@@ -417,6 +426,25 @@ function checkV4Progress(
               view.verdict,
             )),
     );
+    const evidence: TrialEvidence = mf;
+    if (observed === undefined)
+      check(
+        !evidence.trial_score_histogram?.length &&
+          !evidence.top_trials?.length &&
+          !evidence.loss_curve?.length,
+      );
+    else
+      check(
+        validTrialEvidence(
+          spec,
+          {
+            accepted: view.accepted,
+            attempts: view.attempts,
+            observed_trials: observed,
+          },
+          evidence,
+        ),
+      );
     exact(mf.primary_metric_value);
     exact(mf.max_abs_error);
     exact(mf.max_rel_error);
@@ -659,6 +687,15 @@ async function entry(input: StudyEntry): Promise<StudyIndexEntry> {
   const bytes = new TextEncoder().encode(raw.canonical);
   check(bytes.length <= matrixBytes && (await sha256(bytes)) === raw.digest);
   const context = studyContext(input);
+  const runtimeFor = (progress: StudyProgress | null) => {
+    const runtime = runtimeEvidence(
+      input,
+      progress,
+      Math.floor(Date.now() / 1000),
+    );
+    check(runtime);
+    return runtime;
+  };
   const expected =
     raw.request_id == null
       ? raw.research_id
@@ -671,6 +708,30 @@ async function entry(input: StudyEntry): Promise<StudyIndexEntry> {
     raw.digest,
   );
   const spec: AnyStudySpec | DriveSpec = JSON.parse(raw.canonical);
+  if (input.progress) {
+    const p = input.progress;
+    if (spec.schema !== 'colab-task.v1')
+      check(
+        [
+          'frequency',
+          'start_date',
+          'end_date',
+          'instrument_count',
+          'source_coverage',
+        ].every((field) => !Object.hasOwn(p, field)),
+      );
+    if (spec.schema !== 'research.v4')
+      check(
+        [
+          'completed_shards',
+          'total_shards',
+          'failed_shards',
+          'lease_expires_at',
+          'active_venue_tier',
+          'observed_trials',
+        ].every((field) => !Object.hasOwn(p, field)),
+      );
+  }
   if (spec?.schema === 'research.v4') {
     checkMatrixIdentity(input, spec);
     const audit = journal(input, spec.budget.priority);
@@ -694,6 +755,12 @@ async function entry(input: StudyEntry): Promise<StudyIndexEntry> {
       return { kind: 'matrix' };
     const { canonical, max_attempts, rounds, digest: expectedDigest } = raw;
     const verified = decodeV4(spec, canonical);
+    const progress = currentProgress(
+      input,
+      verified,
+      audit.state,
+      expectedDigest,
+    );
     const rawStage = input.lifecycle_stage ?? raw.lifecycle_stage ?? undefined;
     return {
       kind: 'history',
@@ -710,22 +777,35 @@ async function entry(input: StudyEntry): Promise<StudyIndexEntry> {
         spec: verified,
       },
       ...audit,
-      progress: currentProgress(input, verified, audit.state, expectedDigest),
+      progress,
+      runtime: runtimeFor(progress),
     };
   }
   check(bytes.length <= studyBytes);
   rejectMatrixFields(input);
   if (spec?.schema === 'colab-task.v1')
-    return { ...driveTask(input, spec), objectRef, context };
+    return {
+      ...driveTask(input, spec),
+      objectRef,
+      context,
+      runtime: runtimeFor(null),
+    };
   const preview = historicalPlan(raw, spec);
   const audit = journal(input, spec.priority);
+  const progress = currentProgress(
+    input,
+    preview.spec,
+    audit.state,
+    preview.digest,
+  );
   return {
     kind: 'history',
     objectRef,
     context,
     plan: preview,
     ...audit,
-    progress: currentProgress(input, preview.spec, audit.state, preview.digest),
+    progress,
+    runtime: runtimeFor(progress),
   };
 }
 
@@ -769,6 +849,17 @@ function journal(input: StudyEntry, initialPriority: number) {
         break;
     }
     actions.push({ action, value, created, revision });
+  }
+  if (
+    !actions.length &&
+    input.revision === 0 &&
+    (input.state === 'cancelled' || input.state === 'paused') &&
+    'stage_timestamps' in input &&
+    Array.isArray(input.stage_timestamps) &&
+    input.stage_timestamps.length &&
+    input.progress?.status === input.state
+  ) {
+    state = input.state;
   }
   check(
     input.state === state &&

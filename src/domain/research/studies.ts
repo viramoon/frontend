@@ -1,3 +1,4 @@
+import type { StudyRuntime } from './studyRuntime';
 import type { EpochLoss, HistogramBin } from './readings';
 import type { DriveTask } from './driveTasks';
 import type { ObjectRefView } from './lineage';
@@ -219,6 +220,7 @@ export type MatrixStudy = {
 };
 
 export type TrialEvidence = {
+  primary_metric_value?: string;
   trial_score_histogram?: readonly HistogramBin[];
   top_trials?: readonly {
     trial_index: number;
@@ -392,6 +394,11 @@ export type StudyProgress = {
   event_gaps?: EventGaps | null;
   matrix_finding?: MatrixFindingView | null;
   observed_trials?: number;
+  completed_shards?: number;
+  total_shards?: number;
+  failed_shards?: number;
+  active_venue_tier?: string;
+  lease_expires_at?: number;
   finding?: {
     chosen_lag: number;
     at_boundary: boolean;
@@ -434,6 +441,7 @@ export function planHref(digest: string) {
 }
 
 export type StudyRow = {
+  runtime?: StudyRuntime;
   context?: StudyContext;
   objectRef?: ObjectRefView;
   kind: 'history';

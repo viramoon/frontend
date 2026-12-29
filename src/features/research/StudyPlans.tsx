@@ -1,3 +1,4 @@
+import { StudyRuntimeReadings } from './StudyRuntimeReadings';
 import { useViewportTiers } from '../../hooks/useViewportTiers';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useLayoutEffect, useState } from 'react';
@@ -151,13 +152,17 @@ function describe(row: StudyItem, now: number) {
   };
 }
 
-function useStudyClock(rows: StudyItem[]) {
-  const [now, setNow] = useState(Date.now);
+function useStudyClock(rows: StudyItem[], updated: number) {
+  const [tick, setNow] = useState(Date.now);
+  const now = Math.max(tick, updated);
   // A deadline can pass between foreground polls or while a read is pending.
   const next = Math.min(
     ...rows
       .flatMap((row) => [
         expiresAt(row) * 1000,
+        row.kind === 'history' && row.progress?.lease_expires_at
+          ? row.progress.lease_expires_at * 1000
+          : 0,
         row.progress ? row.progress.synced_at * 1000 + staleAfter : 0,
       ])
       .filter((t) => t > now),
@@ -170,9 +175,11 @@ function useStudyClock(rows: StudyItem[]) {
       Math.min(next - Date.now(), 2147483647),
     );
     window.addEventListener('focus', update);
+    document.addEventListener('visibilitychange', update);
     return () => {
       window.clearTimeout(timer);
       window.removeEventListener('focus', update);
+      document.removeEventListener('visibilitychange', update);
     };
   }, [next, now]);
   return now;
@@ -400,7 +407,7 @@ function PrivateStudies({
   const entries = loaded ? index.data : [];
   const rows = entries.filter((row) => row.kind !== 'matrix');
   const matrixCount = entries.length - rows.length;
-  const now = useStudyClock(rows);
+  const now = useStudyClock(rows, index.dataUpdatedAt);
   const items = rows.map((row) => describe(row, now));
   const matching = items.filter(({ title }) =>
     title.toLowerCase().includes(filter.trim().toLowerCase()),
@@ -614,6 +621,7 @@ function PrivateStudies({
                       '进度超过 5 分钟未更新，无法确认任务是否仍在运行。'}
                   </p>
                 )}
+                <StudyRuntimeReadings row={row} now={now} />
                 {row.kind === 'drive' ? (
                   <DriveTaskDetails task={row} />
                 ) : (

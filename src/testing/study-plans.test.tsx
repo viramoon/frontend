@@ -1521,3 +1521,184 @@ it.each([
   vi.stubGlobal('fetch', async () => Response.json({ items: [item] }));
   await expect(studiesWeb.list(new AbortController().signal)).rejects.toThrow();
 });
+
+function measuredPlan() {
+  const plan = pinnedPlan('measured');
+  const now = Math.floor(Date.now() / 1000);
+  const object_ref = {
+    kind: 'factor_panel',
+    id: 'synthetic/output',
+    version: '1.0.0',
+    digest: 'sha256:' + 'a'.repeat(64),
+  };
+  const score = '0.09403575672401354599094938705282117';
+  return {
+    ...plan,
+    stage_timestamps: [
+      { stage: 'registered', at: now - 60 },
+      { stage: 'claimed', at: now - 33 },
+      { stage: 'verified_complete', at: now - 33 },
+    ],
+    dispositions: [
+      { object_ref, status: 'rejected_counterexample', reviewed_at: now },
+    ],
+    progress: {
+      synced_at: now,
+      revision: 0,
+      status: 'complete',
+      reason: 'none',
+      observed_trials: 2,
+      accepted: [1, 4],
+      pending: [],
+      attempts: 2,
+      failures: 0,
+      duplicates: 0,
+      conflicts: 0,
+      permission: 'generated',
+      coverage: 'ready',
+      paper: 'matched',
+      resource_trend: 'stable',
+      verdict: 'simulation',
+      report: '3'.repeat(64),
+      sessions: [],
+      completed_shards: 4,
+      total_shards: 4,
+      failed_shards: 0,
+      matrix_finding: {
+        schema: 'research-v4-result.v1',
+        task_type: plan.plan.task_type,
+        request_digest: plan.plan.digest,
+        total_shards: 4,
+        completed_shards: 4,
+        verification_mode: 'seeded_cpu_spotcheck',
+        verification_passed: true,
+        max_abs_error: '0.00001',
+        max_rel_error: '0.00025',
+        allocated_tier: 'L4',
+        estimated_vram_mb: 1024,
+        peak_vram_mb: 512,
+        compute_units_charged: '0.300',
+        wall_seconds: 27,
+        degradation_reason: 'none',
+        execution_verification: 'hardware_verified',
+        primary_metric_name: 'rank_ic',
+        primary_metric_value: '0.094035756724',
+        emitted_refs: [object_ref],
+        trial_score_histogram: [{ lower: score, upper: score, count: 2 }],
+        top_trials: [1, 4].map((trial_index) => ({
+          trial_index,
+          score,
+          parameters: { lookback: '20' },
+        })),
+      },
+    },
+  };
+}
+
+it('links reported stage times, observed trials and exact reviewed outputs without inferring acceptance', async () => {
+  const item = measuredPlan();
+  mount((req) =>
+    new URL(req.url).pathname === path
+      ? Response.json({ items: [item] })
+      : denied(404),
+  );
+  const stages = within(
+    await screen.findByRole('region', { name: '实测阶段时间' }),
+  );
+  expect(stages.getByText('27')).toBeVisible();
+  expect(stages.getByText('0')).toBeVisible();
+  expect(stages.queryByText('发布')).toBeNull();
+  const reviews = within(screen.getByRole('region', { name: '产出审核回执' }));
+  expect(reviews.getByText('反例证伪')).toBeVisible();
+  expect(reviews.queryByText('已采信进入验证')).toBeNull();
+  expect(reviews.getByRole('link')).toHaveAttribute(
+    'href',
+    objectRefHref(item.dispositions[0].object_ref),
+  );
+  expect(screen.getByText(/实际观测 2 次，搜索预算 4 次/)).toBeVisible();
+  expect(screen.getByRole('region', { name: '领先试验' })).toHaveTextContent(
+    item.progress.matrix_finding.top_trials[0].score,
+  );
+  expectReadOnly();
+});
+
+it.each([
+  'stages',
+  'reason',
+  'count',
+  'identity',
+  'metric',
+  'shards',
+  'legacy',
+  'lease',
+])(
+  'rejects invalid stage times, trial statistics, shard or review evidence (%s)',
+  async (mode) => {
+    const item = measuredPlan();
+    const p = item.progress;
+    if (mode === 'stages') item.stage_timestamps.reverse();
+    if (mode === 'reason')
+      Object.assign(item, { held_reasons: ['unpublished_code'] });
+    if (mode === 'count') p.observed_trials = 3;
+    if (mode === 'identity')
+      item.dispositions[0].object_ref = {
+        ...item.dispositions[0].object_ref,
+        digest: 'sha256:' + 'b'.repeat(64),
+      };
+    if (mode === 'metric') p.matrix_finding.primary_metric_value = '0.095';
+    if (mode === 'shards') p.failed_shards = 1;
+    if (mode === 'legacy') Reflect.deleteProperty(p, 'observed_trials');
+    if (mode === 'lease')
+      Object.assign(p, {
+        active_venue_tier: 'L4',
+        lease_expires_at: p.synced_at + 120,
+      });
+    vi.stubGlobal('crypto', webcrypto);
+    vi.stubGlobal('fetch', async () => Response.json({ items: [item] }));
+    await expect(
+      studiesWeb.list(new AbortController().signal),
+    ).rejects.toThrow();
+  },
+);
+
+it('shows only stated held reasons and expires running leases without waiting for a refresh', async () => {
+  const item = measuredPlan();
+  item.dispositions = [];
+  item.stage_timestamps.pop();
+  Object.assign(item, {
+    held_reasons: ['resources', 'monitoring_24h_node_leases'],
+  });
+  const p = item.progress;
+  Object.assign(p, {
+    completed_shards: 1,
+    failed_shards: 1,
+    active_venue_tier: 'T4',
+    lease_expires_at: p.synced_at + 60,
+    status: 'running',
+    verdict: 'unknown',
+    report: '',
+    matrix_finding: undefined,
+    observed_trials: undefined,
+  });
+  const { calls } = mount((req) =>
+    new URL(req.url).pathname === path
+      ? Response.json({ items: [item] })
+      : denied(404),
+  );
+  expect(await screen.findByText(/当前运行档位 T4/)).toBeVisible();
+  expect(screen.getByText('等待资源')).toBeVisible();
+  expect(screen.getByText('等待常驻节点租约')).toBeVisible();
+  expect(screen.queryByRole('region', { name: '产出审核回执' })).toBeNull();
+  const clock = vi
+    .spyOn(Date, 'now')
+    .mockReturnValue((p.synced_at + 61) * 1000);
+  try {
+    fireEvent.focus(window);
+    expect(screen.queryByText(/当前运行档位 T4/)).toBeNull();
+    expect(
+      calls.filter((call) => call.url.includes('/api/v1/research/plans')),
+    ).toHaveLength(1);
+  } finally {
+    clock.mockRestore();
+  }
+});

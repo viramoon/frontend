@@ -1,3 +1,4 @@
+import { ActivePlanBindings } from './ActivePlanBindings';
 import { meterPercent } from '../../domain/research/readings';
 import { useViewportTiers } from '../../hooks/useViewportTiers';
 import { useQuery } from '@tanstack/react-query';
@@ -188,6 +189,14 @@ export function ResearchCapacityPanel() {
                   <dd>{data.dispatcher.onlineResearchNodes} 台</dd>
                 </div>
               </dl>
+              {!historical && !!data.dispatcher.activePlans?.length && (
+                <ActivePlanBindings
+                  key={query.dataUpdatedAt}
+                  rows={data.dispatcher.activePlans}
+                  label="Colab 活跃计划"
+                  validUntil={observed + 300000}
+                />
+              )}
               <h4>24h 研究节点明细（{data.nodes.length} 台）</h4>
               {data.nodes.length === 0 ? (
                 <p className="study-small">快照未附节点明细。</p>
@@ -240,6 +249,20 @@ export function ResearchCapacityPanel() {
                             </>
                           )}
                         </div>
+                        {!historical &&
+                          !!node.activePlans?.length &&
+                          node.expiresAt && (
+                            <ActivePlanBindings
+                              key={query.dataUpdatedAt}
+                              rows={node.activePlans}
+                              label={node.nodeId + ' 活跃计划'}
+                              validUntil={Math.min(
+                                observed + 300000,
+                                Date.parse(node.verifiedAt) + 300000,
+                                Date.parse(node.expiresAt),
+                              )}
+                            />
+                          )}
                       </li>
                     );
                   })}
