@@ -1,3 +1,4 @@
+import { GapSpans } from './GapSpans';
 import { useViewportTiers } from '../hooks/useViewportTiers';
 import {
   cashUnderlyingSymbol,
@@ -314,12 +315,13 @@ function MetadataCards({ item }: { item: CatalogItemView }) {
                 </li>
               ))}
             </ul>
-          ) : (
+          ) : !meta.gapSpans?.length ? (
             <p className="job-note">样本期内无记录缺口。</p>
-          )}
+          ) : null}
         </article>
       )}
 
+      <GapSpans spans={meta.gapSpans} />
       {meta.validationAndHoldout && (
         <article className="lineage-card">
           <h4>验证与留出结论</h4>

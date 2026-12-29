@@ -1,3 +1,4 @@
+import { DailyAttribution } from './DailyAttribution';
 import { useViewportTiers } from '../../hooks/useViewportTiers';
 import type { TimedEntityDetail as EntityAccountDetail } from '../../api/subaccountsWeb';
 import { useState } from 'react';
@@ -727,6 +728,12 @@ export function SubaccountAttributionPanel({
                 </div>
               ))}
           </div>
+          {primaryDetail && (
+            <DailyAttribution
+              detail={primaryDetail}
+              target={primaryProjected.target}
+            />
+          )}
           <TimelineChartAndTrace projected={primaryProjected} />
         </>
       )}

@@ -1,3 +1,5 @@
+import { GapSpans } from '../../components/GapSpans';
+import type { GapSpan } from '../../domain/gapSpans';
 import { useViewportTiers } from '../../hooks/useViewportTiers';
 import { useLayoutEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -283,7 +285,7 @@ function Dashboard({
   onInspectReceipt,
   receiptPending,
 }: {
-  data: MinuteCoverage;
+  data: MinuteCoverage & { gap_spans?: readonly GapSpan[] };
   q: Query;
   change: Change;
   loading: boolean;
@@ -313,6 +315,11 @@ function Dashboard({
   return (
     <>
       <Summary data={data} />
+      <GapSpans
+        spans={data.gap_spans}
+        limit={data.days.length * 1440}
+        asOf={data.as_of}
+      />
       <div className="mc-layout">
         <Grid
           future={data.asset === 'future'}

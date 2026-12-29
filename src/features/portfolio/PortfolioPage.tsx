@@ -408,7 +408,11 @@ export function PortfolioPage({
           </dl>
         </section>
       </div>
-      <PortfolioEquity history={equity_history} currency={currency} />
+      <PortfolioEquity
+        key={snapshot.account_id}
+        history={equity_history}
+        currency={currency}
+      />
       <Positions
         positions={positions}
         currency={currency}

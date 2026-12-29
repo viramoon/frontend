@@ -28,3 +28,5 @@
 [路由](../../app/routes/CoverageRoute.tsx) · [覆盖测试](../../testing/minute-coverage.test.tsx) · [功能索引](../README.md)
 
 稀疏日中已复核无成交的 n 分钟单列，既不计入缺口也不构造零量价格柱。期货阻塞原因 outside_lifecycle 表示请求日期超出合约有效期。
+
+若分钟记录附带[缺口区间](../../components/GapSpans.tsx)，页面保留 UTC 原始时点和半开区间，区分休市、已结算稀疏、待补采和未订阅。缺口不触发切换数据源、补采或订阅变化。研究元数据也沿用同一读数表。

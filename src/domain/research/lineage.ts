@@ -1,3 +1,4 @@
+import type { GapSpan } from '../gapSpans';
 // Pure domain models and exact-version ObjectRef routing helpers for cross-page research lineage.
 
 export type ObjectRefView = {
@@ -167,6 +168,7 @@ export type ArtifactMetadataView = {
     barCount: number | null;
     calendar: string | null;
   } | null;
+  gapSpans?: readonly GapSpan[];
   dataGaps: readonly {
     gapClass: string;
     count: number;
