@@ -142,7 +142,7 @@ describe('exact BigInt subaccount domain math, non-double-counting & 5-bucket is
     const live = syntheticSubaccountOverview.entities[1];
 
     const tree = summarizeEntityCapitalTree(paper);
-    // 45000 + 30000 = 75000 allocated; 20000 unallocated; 1500 + 3500 = 5000 external_unassigned -> 100000 verified_capital
+    // 45000 + 30000 = 75000 allocated + 25000 unallocated = 100000; external_unassigned is separate
     expect(tree.canonicalVerifiedCapital).toBe('100000.00');
     expect(tree.childrenAllocatedSum).toBe('75000');
     expect(tree.externalUnassignedTotal).toBe('5000');
@@ -1048,4 +1048,214 @@ it('retains separate unresolved stops across targets and scopes', async () => {
   );
   expect(screen.getByText(/停单 · paper-core · 待核实/)).toBeVisible();
   expect(screen.getByText(/停单 · live-main · 待核实/)).toBeVisible();
+});
+
+it('quantizes each ratio before adding retained allocations and replacing the same alias', async () => {
+  const rows = [{ subAccountId: 'alpha', value: '0.12345678' }];
+  expect(
+    previewAllocationDraft('100000', 'ratios', rows, '75000', '10'),
+  ).toMatchObject({ totalRequested: '87340', remainingUnallocated: '12660' });
+  expect(previewAllocationDraft('100000', 'ratios', rows)).toMatchObject({
+    totalRequested: '12345.67',
+  });
+  expect(previewAllocationDraft('100000', 'ratios', rows, '0', '0').valid).toBe(
+    false,
+  );
+  mountRoute('/portfolio?portfolio=subaccounts');
+  fireEvent.change(
+    await screen.findByLabelText('分配方式', {}, { timeout: 5000 }),
+    { target: { value: 'ratios' } },
+  );
+  fireEvent.change(screen.getByLabelText('分配数值'), {
+    target: { value: '0.30' },
+  });
+  expect(screen.getByText(/超额分配 5000/)).toBeVisible();
+  fireEvent.change(screen.getByLabelText('分配数值'), {
+    target: { value: '0.12345678' },
+  });
+  fireEvent.change(screen.getByLabelText('最小舍入步进'), {
+    target: { value: '10' },
+  });
+  expect(screen.getByText(/精确分配预检通过/)).toHaveTextContent('87340 USD');
+  fireEvent.change(
+    within(screen.getByLabelText('虚拟子账户资金分配表单')).getByLabelText(
+      '虚拟子账户别名',
+    ),
+    {
+      target: { value: 'beta-swing' },
+    },
+  );
+  expect(screen.getByText(/精确分配预检通过/)).toHaveTextContent('57340 USD');
+  fireEvent.click(screen.getByLabelText(/合并保留其余子账户既有分配/));
+  expect(screen.getByText(/精确分配预检通过/)).toHaveTextContent('12340 USD');
+});
+
+it('balances the principal pool independently of the external cash and cost ledger', () => {
+  const paper = structuredClone(syntheticSubaccountOverview.entities[0]);
+  expect(summarizeEntityCapitalTree(paper)).toMatchObject({
+    capitalPartitionBalanced: true,
+    bookBalancesMatch: true,
+  });
+  paper.unallocated_cash = '20000';
+  expect(summarizeEntityCapitalTree(paper).capitalPartitionBalanced).toBe(
+    false,
+  );
+  paper.unallocated_cash = '25000';
+  paper.reconciliation.external_unassigned_cash = '-1500';
+  expect(summarizeEntityCapitalTree(paper)).toMatchObject({
+    capitalPartitionBalanced: true,
+    bookBalancesMatch: false,
+  });
+});
+
+it('checks parent weights, effective symbol limits, each allocation ceiling and emergency stop independently', () => {
+  const paper = syntheticSubaccountOverview.entities[0];
+  const p = { ...paper.risk_profile!, max_symbol_weight: '0.05' };
+  const c = {
+    ...paper.sub_accounts[0].risk_profile!,
+    max_symbol_weight: null,
+    max_order_notional: '5000',
+    max_gross_exposure: '20000',
+    max_symbol_notional: '5000',
+    max_daily_buy_notional: '20000',
+  };
+  const check = (fields: Partial<typeof p>, parent = p) =>
+    evaluateParentChildDominance(
+      parent,
+      { ...c, ...fields },
+      '20000',
+      '100000',
+    );
+  expect(check({})).toEqual([]);
+  expect(check({ max_symbol_notional: '5000.01' }).join()).toContain(
+    '有效单标的上限',
+  );
+  expect(check({ max_symbol_weight: '0.06' }).join()).toContain('单标的权重');
+  expect(check({ max_daily_buy_notional: '20001' }).join()).toContain(
+    '日内买入额度超出',
+  );
+  expect(check({ max_symbol_notional: '25000' }).join()).toContain(
+    '单标的限额超出',
+  );
+  expect(check({}, { ...p, emergency_disabled: true }).join()).toContain(
+    '紧急停用',
+  );
+  expect(evaluateParentChildDominance(p, c, '20000').join()).toContain(
+    '无法完成核验',
+  );
+});
+
+it.each(['', 'alpha-intraday'])(
+  'preserves unknown equity and drawdown without replacing genuine zero for %s',
+  (subAccountId) => {
+    const detail = structuredClone(syntheticSubaccountDetails['paper-core']);
+    const entity = detail.entity;
+    const current = subAccountId ? entity.sub_accounts[0] : entity;
+    current.equity = null;
+    current.unrealized_pnl = null;
+    current.risk_utilization.current_drawdown_bps = null;
+    const target = {
+      entityId: 'paper-core',
+      subAccountId,
+      strategyVersion: '',
+      symbol: '',
+      fromDate: '',
+      toDate: '',
+    };
+    const meter = () =>
+      computeRiskMeters(
+        current.risk_profile,
+        current.risk_utilization,
+        'USD',
+      ).find((m) => m.key === 'drawdown_bps');
+    const projected = projectDetailForViewingTarget(detail, target);
+    expect(projected.navText).toContain('未知');
+    expect(projected.drawdownBpsText).toBe('未知');
+    expect(meter()).toMatchObject({
+      usedText: '未知',
+      remainingText: '未知',
+      utilizationPct: null,
+    });
+    current.equity = '0';
+    current.risk_utilization.current_drawdown_bps = '0';
+    expect(projectDetailForViewingTarget(detail, target)).toMatchObject({
+      navText: '0 USD',
+      drawdownBpsText: '0 bps',
+    });
+    expect(meter()?.usedText).toBe('0 bps');
+  },
+);
+
+it('submits zero daily orders and subsecond ages exactly, never reviving superseded checks', async () => {
+  const posted: CapturedCall[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  mountRoute('/portfolio?portfolio=subaccounts', {
+    products: ['portfolio'],
+    async handler(call) {
+      if (call.pathname === '/api/v1/accounts/subaccounts')
+        return Response.json(syntheticSubaccountOverview);
+      if (
+        call.pathname.startsWith('/api/v1/accounts/subaccounts/') &&
+        call.method === 'GET'
+      )
+        return Response.json(
+          syntheticSubaccountDetails[call.pathname.split('/')[5]],
+        );
+      if (call.method === 'POST') {
+        posted.push(call);
+        if (posted.length === 1) await gate;
+        return Response.json({
+          applied: false,
+          valid: true,
+          dominance_violations: [],
+          state_breaches: [],
+        });
+      }
+      return Response.json({}, { status: 404 });
+    },
+  });
+  fireEvent.click(
+    await screen.findByRole('button', { name: '2. 策略与父子风控绑定' }),
+  );
+  const change = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  const preview = screen.getByText('预检校验（dry_run）');
+  const save = screen.getByText('确认保存绑定');
+  for (const invalid of ['', 'abc', '-1', '1.1']) {
+    change('日内最大委托笔数', invalid);
+    expect(preview).toBeDisabled();
+    expect(save).toBeDisabled();
+  }
+  change('日内最大委托笔数', '0');
+  change('行情最大时效', '0.0000000001');
+  expect(preview).toBeDisabled();
+  change('行情最大时效', '0.5');
+  change('信号最大时效', '0.5');
+  fireEvent.click(preview);
+  await waitFor(() => expect(posted).toHaveLength(1));
+  change('单笔上限', '30000');
+  release();
+  await waitFor(() => expect(preview).toBeEnabled());
+  expect(screen.queryByText(/支配校验通过/)).toBeNull();
+  change('单笔上限', '12000.00');
+  expect(screen.queryByText(/支配校验通过/)).toBeNull();
+  fireEvent.click(preview);
+  await screen.findByText(/支配校验通过/);
+  await waitFor(() => expect(preview).toBeEnabled());
+  change('单笔上限', '10000');
+  expect(screen.queryByText(/支配校验通过/)).toBeNull();
+  fireEvent.click(save);
+  await waitFor(() => expect(posted).toHaveLength(3));
+  for (const [i, call] of posted.entries())
+    expect(call.body).toMatchObject({
+      dry_run: i < 2,
+      risk_profile: {
+        max_daily_orders: 0,
+        max_quote_age_ns: 500000000,
+        max_signal_age_ns: 500000000,
+      },
+    });
 });

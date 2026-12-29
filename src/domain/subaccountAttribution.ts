@@ -353,6 +353,7 @@ export type EntityCapitalTreeSummary = {
   childrenFeesPaidSum: string;
   childAllocationMatchesEntity: boolean;
   capitalPartitionBalanced: boolean;
+  bookBalancesMatch: boolean;
   overAllocatedAmount: string | null;
 };
 
@@ -389,17 +390,24 @@ export function summarizeEntityCapitalTree(
     childrenAllocatedSum,
     entity.unallocated_cash,
   ]);
-  const partitionWithExternal = sumExactDecimals([
-    childrenAllocatedSum,
-    entity.unallocated_cash,
-    externalUnassignedTotal,
-  ]);
   const capitalPartitionBalanced =
     childAllocationMatchesEntity &&
-    ((partitionDirect !== null &&
-      compareDecimals(partitionDirect, entity.verified_capital) === 0) ||
-      (partitionWithExternal !== null &&
-        compareDecimals(partitionWithExternal, entity.verified_capital) === 0));
+    partitionDirect !== null &&
+    compareDecimals(partitionDirect, entity.verified_capital) === 0;
+  // Finance includes external balances in the cash/cost ledger only.
+  const ledgerCash = sumExactDecimals([
+    childrenAvailableCashSum,
+    childrenReservedCashSum,
+    entity.unallocated_cash,
+    externalCash,
+  ]);
+  const ledgerBasis = sumExactDecimals([childrenCostBasisSum, externalBasis]);
+  const bookBalancesMatch =
+    ledgerCash !== null &&
+    ledgerBasis !== null &&
+    compareDecimals(ledgerCash, entity.entity_cash) === 0 &&
+    compareDecimals(ledgerBasis, entity.cost_basis) === 0 &&
+    compareDecimals(childrenReservedCashSum, entity.reserved_cash) === 0;
 
   const diff = subtractExactDecimals(
     childrenAllocatedSum,
@@ -423,6 +431,7 @@ export function summarizeEntityCapitalTree(
     childrenFeesPaidSum,
     childAllocationMatchesEntity,
     capitalPartitionBalanced,
+    bookBalancesMatch,
     overAllocatedAmount,
   };
 }
@@ -492,6 +501,20 @@ export function aggregateEntityCohorts(
   });
 }
 
+// The account API accepts 48 integral and 32 fractional digits.
+function allocationDecimal(text: string) {
+  return /^(0|[1-9]\d{0,47})(?:\.\d{1,32})?$/.test(text)
+    ? fixedDecimal(text)
+    : null;
+}
+
+function floorToStep(value: FixedDecimal, step: FixedDecimal): FixedDecimal {
+  const count =
+    (value.units * 10n ** BigInt(step.places)) /
+    (step.units * 10n ** BigInt(value.places));
+  return { units: count * step.units, places: step.places };
+}
+
 /**
  * Previews fixed or ratio allocations using exact BigInt fixed-point math
  * without converting any balance or ratio to JS Number floats.
@@ -501,6 +524,7 @@ export function previewAllocationDraft(
   mode: 'fixed' | 'ratios',
   rows: ReadonlyArray<{ subAccountId: string; value: string }>,
   existingAllocatedOther = '0',
+  quantum = '0.01',
 ): {
   valid: boolean;
   totalRequested: string | null;
@@ -513,15 +537,28 @@ export function previewAllocationDraft(
   errorReason: string | null;
 } {
   const cap = fixedDecimal(verifiedCapital);
-  const other = fixedDecimal(existingAllocatedOther) ?? zeroDecimal;
-  if (!cap || cap.units < 0n) {
+  const other = fixedDecimal(existingAllocatedOther);
+  const step = allocationDecimal(
+    mode === 'ratios' ? quantum.trim() || '0.01' : '0.01',
+  );
+  if (
+    !cap ||
+    cap.units < 0n ||
+    !other ||
+    other.units < 0n ||
+    !step ||
+    step.units <= 0n
+  ) {
     return {
       valid: false,
       totalRequested: null,
       remainingUnallocated: null,
       overAllocatedBy: null,
       perSubAccount: [],
-      errorReason: '实体账户核验本金无效',
+      errorReason:
+        !step || step.units <= 0n
+          ? '最小舍入步进必须为精确正十进制数'
+          : '实体账户核验本金或保留分配无效',
     };
   }
   const cleanRows = rows.filter((r) => r.subAccountId.trim().length > 0);
@@ -544,7 +581,7 @@ export function previewAllocationDraft(
 
   if (mode === 'fixed') {
     for (const row of cleanRows) {
-      const amt = fixedDecimal(row.value.trim());
+      const amt = allocationDecimal(row.value.trim());
       if (!amt || amt.units < 0n) {
         return {
           valid: false,
@@ -564,19 +601,19 @@ export function previewAllocationDraft(
   } else {
     let ratioSum = zeroDecimal;
     for (const row of cleanRows) {
-      const ratio = fixedDecimal(row.value.trim());
-      if (!ratio || ratio.units <= 0n) {
+      const ratio = allocationDecimal(row.value.trim());
+      if (!ratio || ratio.units < 0n) {
         return {
           valid: false,
           totalRequested: null,
           remainingUnallocated: null,
           overAllocatedBy: null,
           perSubAccount,
-          errorReason: `子账户 ${row.subAccountId} 的比例必须是精确正十进制数（0 < r ≤ 1）`,
+          errorReason: `子账户 ${row.subAccountId} 的比例必须是精确非负十进制数（0 ≤ r ≤ 1）`,
         };
       }
       ratioSum = decimalAdd(ratioSum, ratio);
-      const est = decimalMultiply(cap, ratio);
+      const est = floorToStep(decimalMultiply(cap, ratio), step);
       sum = decimalAdd(sum, est);
       perSubAccount.push({
         subAccountId: row.subAccountId.trim(),
@@ -637,7 +674,7 @@ export function formatNsDuration(ns: number): string {
   if (big % 1_000_000_000n === 0n) {
     return `${(big / 1_000_000_000n).toString()} 秒`;
   }
-  return `${(big / 1_000_000n).toString()} 毫秒`;
+  return fixedText({ units: big, places: 6 }, true) + ' 毫秒';
 }
 
 /**
@@ -712,14 +749,14 @@ export function computeRiskMeters(
 
   const ddLimit =
     profile?.max_drawdown_bps ?? utilization.max_drawdown_bps ?? null;
-  const ddUsed = utilization.current_drawdown_bps ?? '0';
+  const ddUsed = utilization.current_drawdown_bps;
   const ddRem = subtractExactDecimals(ddLimit, ddUsed);
   rows.push({
     key: 'drawdown_bps',
     label: '回撤熔断阈值',
     limitText: ddLimit ? `${ddLimit} bps` : '未配置',
-    usedText: `${ddUsed} bps`,
-    remainingText: ddRem !== null ? `${ddRem} bps` : '—',
+    usedText: ddUsed == null ? '未知' : `${ddUsed} bps`,
+    remainingText: ddRem !== null ? `${ddRem} bps` : '未知',
     utilizationPct: ratioPercentExact(ddUsed, ddLimit),
     breached: ddRem !== null && compareDecimals(ddRem, '0') === -1,
   });
@@ -778,77 +815,144 @@ export function computeRiskMeters(
   return rows;
 }
 
-/**
- * Checks whether a child virtual sub-account risk profile strictly respects
- * parent entity risk profile dominance and child allocated capital.
- */
+type RiskLimits = Omit<DomainRiskProfile, 'digest'>;
+
+export function parseRiskInteger(value: string, min: number) {
+  const text = value.trim();
+  if (!/^\d{1,7}$/.test(text)) return null;
+  const n = Number(text);
+  return n >= min && n <= 1_000_000 ? n : null;
+}
+
+export function parseAgeNs(value: string, maxSeconds: number) {
+  const text = value.trim();
+  if (!/^\d{1,6}(?:\.\d{1,9})?$/.test(text)) return null;
+  const [whole, fraction = ''] = text.split('.');
+  const ns = BigInt(whole + fraction.padEnd(9, '0'));
+  return ns > 0n && ns <= BigInt(maxSeconds) * 1_000_000_000n
+    ? Number(ns)
+    : null;
+}
+
+export function validRiskAmounts(
+  profile: Pick<
+    RiskLimits,
+    | 'max_order_notional'
+    | 'max_symbol_notional'
+    | 'max_symbol_weight'
+    | 'max_gross_exposure'
+    | 'max_daily_buy_notional'
+    | 'max_daily_loss'
+    | 'max_drawdown_bps'
+  >,
+) {
+  const positive = (text: string) =>
+    (allocationDecimal(text)?.units ?? 0n) > 0n;
+  return (
+    positive(profile.max_order_notional) &&
+    positive(profile.max_gross_exposure) &&
+    positive(profile.max_drawdown_bps) &&
+    compareDecimals(profile.max_drawdown_bps, '10000') !== 1 &&
+    !!allocationDecimal(profile.max_daily_buy_notional) &&
+    !!allocationDecimal(profile.max_daily_loss) &&
+    (profile.max_symbol_notional != null ||
+      profile.max_symbol_weight != null) &&
+    (profile.max_symbol_notional == null ||
+      positive(profile.max_symbol_notional)) &&
+    (profile.max_symbol_weight == null ||
+      (positive(profile.max_symbol_weight) &&
+        compareDecimals(profile.max_symbol_weight, '1') !== 1))
+  );
+}
+
+function effectiveSymbolCap(profile: RiskLimits, capital: FixedDecimal) {
+  const limits = [profile.max_gross_exposure];
+  if (profile.max_symbol_notional != null)
+    limits.push(profile.max_symbol_notional);
+  if (profile.max_symbol_weight != null) {
+    const weighted = decimalMultiply(
+      capital,
+      fixedDecimal(profile.max_symbol_weight)!,
+    );
+    limits.push(
+      fixedText(floorToStep(weighted, { units: 1n, places: 32 }), true),
+    );
+  }
+  return limits.reduce((a, b) => (compareDecimals(a, b) === 1 ? b : a));
+}
+
 export function evaluateParentChildDominance(
-  parent: DomainRiskProfile | null | undefined,
-  child: Omit<DomainRiskProfile, 'digest'> & { digest?: string | null },
+  parent: RiskLimits | null | undefined,
+  child: RiskLimits,
   childAllocatedCapital?: string | null,
+  verifiedCapital?: string | null,
 ): string[] {
   const violations: string[] = [];
-  if (childAllocatedCapital) {
+  const allocated = allocationDecimal(childAllocatedCapital ?? '');
+  const verified = allocationDecimal(verifiedCapital ?? '');
+  if (!allocated || !verified || !parent)
+    violations.push('缺少两级本金或父级风控，无法完成核验');
+  if (!validRiskAmounts(child) || (parent && !validRiskAmounts(parent))) {
+    violations.push('风控金额或权重无效，无法完成核验');
+    return violations;
+  }
+  const rules = [
+    ['单笔委托上限', 'max_order_notional'],
+    ['总敞口上限', 'max_gross_exposure'],
+    ['单标的限额', 'max_symbol_notional'],
+    ['日内买入额度', 'max_daily_buy_notional'],
+    ['日亏损熔断线', 'max_daily_loss'],
+    ['回撤熔断阈值(bps)', 'max_drawdown_bps'],
+    ['单标的权重', 'max_symbol_weight'],
+  ] as const;
+  for (const [label, field] of rules) {
+    const limit = child[field];
+    const parentLimit = parent?.[field];
+    if (limit == null) continue;
     if (
-      compareDecimals(child.max_gross_exposure, childAllocatedCapital) === 1
-    ) {
+      field !== 'max_drawdown_bps' &&
+      field !== 'max_symbol_weight' &&
+      allocated &&
+      compareDecimals(limit, childAllocatedCapital!) === 1
+    )
       violations.push(
-        `子账户总敞口上限（${child.max_gross_exposure}）超出子账户已分配本金（${childAllocatedCapital}）`,
+        '子账户' +
+          label +
+          '超出子账户已分配本金（' +
+          childAllocatedCapital +
+          '）',
       );
-    }
-    if (
-      compareDecimals(child.max_order_notional, childAllocatedCapital) === 1
-    ) {
+    if (parentLimit != null && compareDecimals(limit, parentLimit) === 1)
       violations.push(
-        `子账户单笔上限（${child.max_order_notional}）超出子账户已分配本金（${childAllocatedCapital}）`,
+        '子级' + label + '不得放宽父级实体限额（' + parentLimit + '）',
       );
-    }
   }
   if (!parent) return violations;
-
-  const decimalChecks: Array<[string, string, string]> = [
-    ['单笔委托上限', child.max_order_notional, parent.max_order_notional],
-    ['总敞口上限', child.max_gross_exposure, parent.max_gross_exposure],
-    [
-      '日内买入额度',
-      child.max_daily_buy_notional,
-      parent.max_daily_buy_notional,
-    ],
-    ['日亏损熔断线', child.max_daily_loss, parent.max_daily_loss],
-    ['回撤熔断阈值(bps)', child.max_drawdown_bps, parent.max_drawdown_bps],
-  ];
-  for (const [label, childVal, parentVal] of decimalChecks) {
-    if (compareDecimals(childVal, parentVal) === 1) {
+  if (verified && allocated) {
+    const childCap = effectiveSymbolCap(child, allocated);
+    const parentCap = effectiveSymbolCap(parent, verified);
+    if (compareDecimals(childCap, parentCap) === 1)
       violations.push(
-        `子级${label}（${childVal}）不得放宽父级实体限额（${parentVal}）`,
+        '子级有效单标的上限（' + childCap + '）超过父级（' + parentCap + '）',
       );
-    }
+    if (compareDecimals(childCap, childAllocatedCapital!) === 1)
+      violations.push('子级有效单标的上限超出分配本金');
   }
-  if (
-    parent.max_symbol_notional &&
-    (!child.max_symbol_notional ||
-      compareDecimals(child.max_symbol_notional, parent.max_symbol_notional) ===
-        1)
-  ) {
-    violations.push(
-      `子级单标的限额（${child.max_symbol_notional ?? '未设'}）不得放宽父级单标的限额（${parent.max_symbol_notional}）`,
-    );
+  for (const [label, field] of [
+    ['日内委托笔数', 'max_daily_orders'],
+    ['行情时效上限', 'max_quote_age_ns'],
+    ['信号时效上限', 'max_signal_age_ns'],
+  ] as const) {
+    if (
+      !Number.isSafeInteger(child[field]) ||
+      !Number.isSafeInteger(parent[field])
+    )
+      violations.push(label + '缺失，无法核验');
+    else if (child[field] > parent[field])
+      violations.push('子级' + label + '不得超过父级限额');
   }
-  if (BigInt(child.max_daily_orders) > BigInt(parent.max_daily_orders)) {
-    violations.push(
-      `子级日内委托笔数（${child.max_daily_orders}）不得超过父级限额（${parent.max_daily_orders}）`,
-    );
-  }
-  if (BigInt(child.max_quote_age_ns) > BigInt(parent.max_quote_age_ns)) {
-    violations.push(
-      `子级行情时效上限（${formatNsDuration(child.max_quote_age_ns)}）不得放宽父级时效（${formatNsDuration(parent.max_quote_age_ns)}）`,
-    );
-  }
-  if (BigInt(child.max_signal_age_ns) > BigInt(parent.max_signal_age_ns)) {
-    violations.push(
-      `子级信号时效上限（${formatNsDuration(child.max_signal_age_ns)}）不得放宽父级时效（${formatNsDuration(parent.max_signal_age_ns)}）`,
-    );
-  }
+  if (parent.emergency_disabled && !child.emergency_disabled)
+    violations.push('子级不得放宽父级紧急停用约束');
   return violations;
 }
 
@@ -1371,7 +1475,10 @@ export function projectDetailForViewingTarget(
 
   const tree = summarizeEntityCapitalTree(entity);
   let scopeLabel = `实体账户 ${entity.account_id}（全部归属 + 外部隔离）`;
-  let navText = `${entity.equity ?? entity.verified_capital} ${currency}`;
+  let navText =
+    entity.equity == null
+      ? '未知（缺估值行情）'
+      : `${entity.equity} ${currency}`;
   let allocatedOrVerifiedText = `已核验本金 ${entity.verified_capital} ${currency}（已分配 ${entity.allocated_capital} / 未分配 ${entity.unallocated_cash}）`;
   let availableCashText = `${entity.entity_cash} ${currency}`;
   let reservedCashText = `${entity.reserved_cash} ${currency}`;
@@ -1383,7 +1490,10 @@ export function projectDetailForViewingTarget(
       ? `${entity.unrealized_pnl} ${currency}`
       : '未知（缺估值行情）';
   let feesPaidText = `${entity.fees_paid} ${currency}`;
-  let drawdownBpsText = `${entity.risk_utilization.current_drawdown_bps ?? '0'} bps`;
+  let drawdownBpsText =
+    entity.risk_utilization.current_drawdown_bps == null
+      ? '未知'
+      : `${entity.risk_utilization.current_drawdown_bps} bps`;
   let capitalTransferNote = `未分配留存 ${entity.unallocated_cash} ${currency} · 外部手工及未归属 ${tree.externalUnassignedTotal} ${currency}（资金划转不计入投资收益）`;
 
   if (isExternal) {
@@ -1401,7 +1511,10 @@ export function projectDetailForViewingTarget(
       : '当前无隔离冲突标的';
   } else if (chosenSub) {
     scopeLabel = `${entity.account_id} / 虚拟子账户 ${chosenSub.sub_account_id}`;
-    navText = `${chosenSub.equity ?? chosenSub.allocated_capital} ${currency}`;
+    navText =
+      chosenSub.equity == null
+        ? '未知（缺估值行情）'
+        : `${chosenSub.equity} ${currency}`;
     allocatedOrVerifiedText = `分配本金 ${chosenSub.allocated_capital} ${currency}`;
     availableCashText = `${chosenSub.available_cash} ${currency}`;
     reservedCashText = `${chosenSub.reserved_cash} ${currency}`;
@@ -1411,7 +1524,10 @@ export function projectDetailForViewingTarget(
         ? `${chosenSub.unrealized_pnl} ${currency}`
         : '未知（缺估值行情）';
     feesPaidText = `${chosenSub.fees_paid} ${currency}`;
-    drawdownBpsText = `${chosenSub.risk_utilization.current_drawdown_bps ?? '0'} bps`;
+    drawdownBpsText =
+      chosenSub.risk_utilization.current_drawdown_bps == null
+        ? '未知'
+        : `${chosenSub.risk_utilization.current_drawdown_bps} bps`;
     capitalTransferNote = `分配本金调整计为资金划转，不计入策略已实现收益（持仓成本 ${chosenSub.cost_basis} ${currency}）`;
   }
 

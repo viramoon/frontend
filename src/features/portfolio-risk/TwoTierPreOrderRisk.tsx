@@ -477,8 +477,9 @@ export function TwoTierPreOrderRisk({
                         riskEntity.risk_profile,
                         sub.risk_profile,
                         sub.allocated_capital,
+                        riskEntity.verified_capital,
                       )
-                    : [];
+                    : ['缺少子级风控，无法完成核验'];
                   return (
                     <div
                       key={sub.sub_account_id}
@@ -521,7 +522,7 @@ export function TwoTierPreOrderRisk({
                         · 父子支配核验：
                         {dominance.length === 0
                           ? '符合父级支配约束'
-                          : `违规（${dominance.join('；')}）`}
+                          : `未通过（${dominance.join('；')}）`}
                         {sub.block_reasons.length > 0 &&
                           ` · 阻断原因：${sub.block_reasons.join('、')}`}
                       </p>
