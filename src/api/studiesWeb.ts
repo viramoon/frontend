@@ -33,6 +33,11 @@ import {
   validScope,
 } from '../domain/research/studyEvents';
 import {
+  planStates,
+  studySchemas,
+  validStudyId,
+  type StudyFilters,
+  type StudyPage,
   studyFields,
   allFields,
   methods,
@@ -364,8 +369,21 @@ function checkEvent(view: RawProgress, spec: StudySpec) {
           : 'inconclusive'),
   );
 }
+function normalizedProgress(raw: RawProgress) {
+  return {
+    ...raw,
+    completed_shards: raw.completed_shards ?? undefined,
+    total_shards: raw.total_shards ?? undefined,
+    failed_shards: raw.failed_shards ?? undefined,
+    active_venue_tier: raw.active_venue_tier ?? undefined,
+    lease_expires_at: raw.lease_expires_at ?? undefined,
+    observed_trials: raw.observed_trials ?? undefined,
+  };
+}
+type Progress = ReturnType<typeof normalizedProgress>;
+
 function checkV4Progress(
-  view: RawProgress,
+  view: Progress,
   spec: MatrixStudy,
   expectedDigest: string,
 ) {
@@ -375,7 +393,7 @@ function checkV4Progress(
       view.event_gaps == null,
   );
   const trials = spec.search_space.trials;
-  const observed = 'observed_trials' in view ? view.observed_trials : undefined;
+  const observed = view.observed_trials ?? undefined;
   check(
     observed === undefined ||
       (view.status === 'complete' && count(observed, trials, 1)),
@@ -462,11 +480,11 @@ function checkV4Progress(
 }
 
 function checkProgress(
-  view: RawProgress,
+  view: Progress,
   spec: AnyStudySpec,
   revision: number,
   expectedDigest: string,
-): asserts view is RawProgress & StudyProgress {
+): asserts view is Progress & StudyProgress {
   check(
     view.revision === revision &&
       timestamp(view.synced_at) &&
@@ -571,8 +589,9 @@ function currentProgress(
   state: StudyRow['state'],
   expectedDigest: string,
 ): StudyProgress | null {
-  const p = input.progress;
-  if (p == null) return null;
+  const raw = input.progress;
+  if (raw == null) return null;
+  const p = normalizedProgress(raw);
   if (state === 'cancelled') {
     try {
       checkProgress(p, spec, input.revision, expectedDigest);
@@ -660,7 +679,7 @@ function studyContext(input: {
   check(
     id === undefined
       ? round == null
-      : /^[a-z0-9][a-z0-9_-]{0,63}$/.test(id) && count(round, 999999, 1),
+      : validStudyId(id) && count(round, 999999, 1),
   );
   return {
     title,
@@ -712,24 +731,20 @@ async function entry(input: StudyEntry): Promise<StudyIndexEntry> {
     const p = input.progress;
     if (spec.schema !== 'colab-task.v1')
       check(
-        [
-          'frequency',
-          'start_date',
-          'end_date',
-          'instrument_count',
-          'source_coverage',
-        ].every((field) => !Object.hasOwn(p, field)),
+        p.frequency == null &&
+          p.start_date == null &&
+          p.end_date == null &&
+          p.instrument_count == null &&
+          p.source_coverage === undefined,
       );
     if (spec.schema !== 'research.v4')
       check(
-        [
-          'completed_shards',
-          'total_shards',
-          'failed_shards',
-          'lease_expires_at',
-          'active_venue_tier',
-          'observed_trials',
-        ].every((field) => !Object.hasOwn(p, field)),
+        p.completed_shards == null &&
+          p.total_shards == null &&
+          p.failed_shards == null &&
+          p.active_venue_tier == null &&
+          p.lease_expires_at == null &&
+          p.observed_trials == null,
       );
   }
   if (spec?.schema === 'research.v4') {
@@ -854,7 +869,6 @@ function journal(input: StudyEntry, initialPriority: number) {
     !actions.length &&
     input.revision === 0 &&
     (input.state === 'cancelled' || input.state === 'paused') &&
-    'stage_timestamps' in input &&
     Array.isArray(input.stage_timestamps) &&
     input.stage_timestamps.length &&
     input.progress?.status === input.state
@@ -876,40 +890,76 @@ function journal(input: StudyEntry, initialPriority: number) {
   };
 }
 
-export const studiesWeb: StudyLibrary = {
-  async list(signal) {
-    const lifetime = AbortSignal.any([signal, AbortSignal.timeout(15000)]);
-    const { data } = await listStudies({
-      ...privateOptions,
-      signal: lifetime,
-      fetch: async (request, init) => {
-        const response = await privateOptions.fetch(request, init);
-        if (response.ok) return response;
-        // Never await a delayed denial body or cache private diagnostics.
-        void response.body?.cancel().catch(() => {});
-        return new Response(null, { status: response.status });
-      },
-    });
-    lifetime.throwIfAborted();
-    check(data && Array.isArray(data.items) && data.items.length <= 64);
-    const rows = await Promise.all(data.items.map(entry));
-    lifetime.throwIfAborted();
-    // A name collision is a reportable Drive conflict, not a duplicate plan.
-    const keys = rows.map((row, i) =>
+type PageRequest = StudyFilters & { after?: string };
+async function list(signal: AbortSignal): Promise<StudyIndexEntry[]>;
+async function list(
+  signal: AbortSignal,
+  query: PageRequest,
+): Promise<StudyPage>;
+async function list(
+  signal: AbortSignal,
+  query?: PageRequest,
+): Promise<StudyIndexEntry[] | StudyPage> {
+  const { schema, state, studyId, limit, after } = query ?? {};
+  check(
+    (schema === undefined || choice(studySchemas, schema)) &&
+      (state === undefined ||
+        (choice(planStates, state) && String(state) !== 'UNKNOWN')) &&
+      (studyId === undefined || validStudyId(studyId)) &&
+      (limit === undefined || count(limit, 64, 1)) &&
+      (after === undefined || digest(after)),
+  );
+  const lifetime = AbortSignal.any([signal, AbortSignal.timeout(15000)]);
+  const { data } = await listStudies({
+    ...privateOptions,
+    signal: lifetime,
+    query: { schema, state, study_id: studyId, limit, after },
+    fetch: async (request, init) => {
+      const response = await privateOptions.fetch(request, init);
+      if (response.ok) return response;
+      // Never await a delayed denial body or cache private diagnostics.
+      void response.body?.cancel().catch(() => {});
+      return new Response(null, { status: response.status });
+    },
+  });
+  lifetime.throwIfAborted();
+
+  const nextCursor = data?.next_cursor ?? undefined;
+  check(
+    data &&
+      Array.isArray(data.items) &&
+      data.items.length <= (limit ?? 64) &&
+      (nextCursor === undefined ||
+        (digest(nextCursor) && after !== nextCursor && data.items.length > 0)),
+  );
+  const entries = await Promise.all(data.items.map(entry));
+  const keys: string[] = [];
+  for (const [i, row] of entries.entries()) {
+    const item = data.items[i];
+    const plan = item.plan;
+    check(
+      (schema === undefined ||
+        (row.kind === 'matrix' ? 'research.v4' : row.plan.spec.schema) ===
+          schema) &&
+        (state === undefined || item.state === state) &&
+        (studyId === undefined || item.study_id === studyId),
+    );
+    // Only the identity is needed to detect replays between pages. Never
+    // retain the private request id on an unsupported matrix notice.
+    const identity =
       row.kind === 'drive'
         ? 'drive:' + row.plan.spec.manifest_sha256
-        : 'history:' +
-          data.items[i].plan.research_id +
-          '@' +
-          data.items[i].plan.version +
-          '#' +
-          (data.items[i].plan.request_id ?? ''),
+        : row.kind === 'matrix' || !plan.request_id
+          ? 'history:' + plan.research_id + '@' + plan.version
+          : 'request:' + plan.research_id + '#' + plan.request_id;
+    keys.push(
+      'key:' + (await sha256(new TextEncoder().encode(identity))),
+      'digest:' + plan.digest,
     );
-    check(
-      new Set(keys).size === rows.length &&
-        new Set(data.items.map((item) => item.plan.digest)).size ===
-          rows.length,
-    );
-    return rows;
-  },
-};
+  }
+  lifetime.throwIfAborted();
+  check(new Set(keys).size === keys.length);
+  return query ? { entries, keys, nextCursor } : entries;
+}
+
+export const studiesWeb = { list } satisfies StudyLibrary;

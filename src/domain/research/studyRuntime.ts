@@ -55,9 +55,13 @@ export type StudyRuntime = {
 export function runtimeEvidence(
   row: {
     state: string;
-    stage_timestamps?: readonly Stage[];
+    stage_timestamps?: readonly { stage: string; at: number }[];
     held_reasons?: readonly string[];
-    dispositions?: readonly Review[];
+    dispositions?: readonly {
+      object_ref: ObjectRefView;
+      status: string;
+      reviewed_at: number;
+    }[];
   },
   progress: StudyProgress | null,
   now: number,
@@ -72,7 +76,7 @@ export function runtimeEvidence(
     !Array.isArray(stages) ||
     stages.length > order.length ||
     !stages.every(
-      (item, i) =>
+      (item, i): item is Stage =>
         item &&
         order.includes(item.stage) &&
         Number.isSafeInteger(item.at) &&
@@ -96,7 +100,16 @@ export function runtimeEvidence(
       return null;
     held.push(reason as keyof typeof heldLabels);
   }
-  if (!Array.isArray(reviews)) return null;
+  if (
+    !Array.isArray(reviews) ||
+    !reviews.every(
+      (r): r is Review =>
+        r &&
+        typeof r.status === 'string' &&
+        Object.hasOwn(reviewLabels, r.status),
+    )
+  )
+    return null;
   if (reviews.length) {
     const refs = progress?.matrix_finding?.emitted_refs;
     if (
@@ -109,9 +122,6 @@ export function runtimeEvidence(
     const seen = new Set<string>();
     for (const review of reviews) {
       if (
-        !review ||
-        typeof review.status !== 'string' ||
-        !Object.hasOwn(reviewLabels, review.status) ||
         !Number.isSafeInteger(review.reviewed_at) ||
         review.reviewed_at < 1 ||
         review.reviewed_at > now + 5 ||

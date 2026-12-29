@@ -1702,3 +1702,172 @@ it('shows only stated held reasons and expires running leases without waiting fo
     clock.mockRestore();
   }
 });
+
+function publishedPlan(id: string) {
+  return {
+    ...pinnedPlan(id),
+    title: '已核对方案 ' + id,
+    study_id: 'study-demo',
+    round_number: 2,
+  };
+}
+
+it('filters by outer state, schema and study, retaining the selected request when the two-page list refreshes', async () => {
+  const first = publishedPlan('first');
+  const second = publishedPlan('second');
+  const cursor = 'd'.repeat(64);
+  const replacement = 'c'.repeat(64);
+  const searches: URLSearchParams[] = [];
+  let failed = false;
+  let refreshed = false;
+  mount((req) => {
+    const url = new URL(req.url);
+    if (url.pathname !== path) return denied(404);
+    const q = url.searchParams;
+    searches.push(q);
+    if (!q.size) return Response.json({ items: [driveEntry()] });
+    if (q.has('after')) {
+      if (!failed) {
+        failed = true;
+        return denied(503);
+      }
+      return Response.json({ items: [second] });
+    }
+    return Response.json({
+      items: [first],
+      next_cursor: refreshed ? replacement : cursor,
+    });
+  });
+  await screen.findByRole('article', { name: '任务详情' });
+  await click('筛选服务端列表');
+  expectReadOnly();
+  const id = screen.getByLabelText('课题编号');
+  fireEvent.change(id, { target: { value: '../invalid' } });
+  expect(screen.getByText('应用筛选')).toBeDisabled();
+  fireEvent.change(id, { target: { value: 'study-demo' } });
+  fireEvent.click(screen.getByRole('button', { name: '矩阵研究' }));
+  fireEvent.click(screen.getByRole('button', { name: /已登记 · active/ }));
+  fireEvent.click(screen.getByRole('button', { name: '16' }));
+  expect(searches).toHaveLength(1);
+  await click('应用筛选');
+  const detail = within(
+    await screen.findByRole('article', { name: '计划详情' }),
+  );
+  expect(detail.getByRole('heading', { name: /方案 first/ })).toBeVisible();
+  await click('加载更多任务');
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    '已保留核对过的记录',
+  );
+  expect(detail.getByRole('heading', { name: /方案 first/ })).toBeVisible();
+  await click('重试加载更多任务');
+  fireEvent.click(await screen.findByRole('button', { name: /方案 second/ }));
+  const current = within(screen.getByRole('article', { name: '计划详情' }));
+  expect(current.getByRole('heading', { name: /方案 second/ })).toBeVisible();
+  refreshed = true;
+  await click('刷新列表');
+  await waitFor(() => expect(searches).toHaveLength(6));
+  const params = {
+    schema: 'research.v4',
+    state: 'active',
+    study_id: 'study-demo',
+    limit: '16',
+  };
+  expect(searches.map((q) => Object.fromEntries(q))).toEqual([
+    {},
+    params,
+    { ...params, after: cursor },
+    { ...params, after: cursor },
+    params,
+    { ...params, after: replacement },
+  ]);
+  expect(current.getByRole('heading', { name: /方案 second/ })).toBeVisible();
+  await click('清除服务端筛选');
+  expect(
+    await screen.findByRole('article', { name: '任务详情' }),
+  ).toBeVisible();
+  expect(searches.at(-1)?.size).toBe(0);
+  expectReadOnly();
+  expect(sessionStorage.length + localStorage.length).toBe(0);
+});
+
+it('follows an exact plan on a later short page without guessing a different sibling', async () => {
+  const first = publishedPlan('first');
+  const second = publishedPlan('second');
+  const cursor = 'd'.repeat(64);
+  const { calls } = mount(
+    (req) => {
+      const url = new URL(req.url);
+      if (url.pathname !== path) return denied(404);
+      return url.searchParams.get('after') === cursor
+        ? Response.json({ items: [second] })
+        : Response.json({ items: [first], next_cursor: cursor });
+    },
+    true,
+    route + '&plan_digest=' + second.plan.digest,
+  );
+  expect(await screen.findByText(/请继续加载更多任务/)).toBeVisible();
+  expect(screen.queryByRole('article')).toBeNull();
+  await click('加载更多任务');
+  expect(
+    await screen.findByRole('heading', { name: /方案 second/ }),
+  ).toBeVisible();
+  expect(calls.map((c) => c.url)).toEqual([path, path]);
+  expectReadOnly();
+});
+
+it.each([401, 403, 409, 'duplicate', 'repeated'] as const)(
+  'protects loaded study pages from a %s continuation',
+  async (mode) => {
+    const first = publishedPlan('first');
+    const second = publishedPlan('second');
+    const cursor = 'd'.repeat(64);
+    const { client } = mount((req) => {
+      const url = new URL(req.url);
+      if (url.pathname !== path) return denied(404);
+      if (!url.searchParams.has('after'))
+        return Response.json({ items: [first], next_cursor: cursor });
+      if (typeof mode === 'number') return denied(mode);
+      return mode === 'duplicate'
+        ? Response.json({ items: [first] })
+        : Response.json({ items: [second], next_cursor: cursor });
+    });
+    await click('加载更多任务');
+    const alert = await screen.findByRole('alert');
+    expect(screen.queryByText('sensitive-detail')).toBeNull();
+    if (mode === 401 || mode === 403) {
+      expect(alert).toHaveTextContent('已清除私有内容');
+      expect(screen.queryByText(/方案 first/)).toBeNull();
+      expect(
+        client.getQueriesData({ queryKey: ['research', 'web', 'studies'] }),
+      ).toEqual([]);
+    } else {
+      expect(alert).toHaveTextContent('游标已过期或记录冲突');
+      expect(screen.getByRole('heading', { name: /方案 first/ })).toBeVisible();
+      expect(screen.queryByText(/方案 second/)).toBeNull();
+      expect(screen.queryByText('加载更多任务')).toBeNull();
+      await click('刷新列表');
+      expect(await screen.findByText('加载更多任务')).toBeVisible();
+    }
+  },
+);
+it('accepts an independently verified Drive envelope with a fixed reference and retains the immutable projection', async () => {
+  const task = driveEntry('DISCOVERED', 'none', '0/0/0', {
+    ...driveSpec,
+    task_id: 'Case_Sensitive',
+  });
+  const item = {
+    ...task,
+    object_ref: {
+      kind: 'study_plan',
+      id: 'drive/' + task.plan.digest,
+      version: '1',
+      digest: 'sha256:' + task.plan.digest,
+    },
+    title: '合成补数任务',
+  };
+  mount(() => Response.json({ items: [item] }));
+  expect(
+    await screen.findByRole('heading', { name: /合成补数任务/ }),
+  ).toBeVisible();
+  expectReadOnly();
+});

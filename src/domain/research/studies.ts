@@ -1,6 +1,6 @@
 import type { StudyRuntime } from './studyRuntime';
 import type { EpochLoss, HistogramBin } from './readings';
-import type { DriveTask } from './driveTasks';
+import { driveStages, type DriveTask } from './driveTasks';
 import type { ObjectRefView } from './lineage';
 import {
   eventFields,
@@ -460,8 +460,34 @@ export type StudyItem = StudyRow | DriveTask;
 // Unsupported historical matrix envelopes are counted without caching their payload.
 export type StudyIndexEntry = StudyItem | { kind: 'matrix'; progress?: never };
 
+export const studySchemas = {
+  'colab-task.v1': 'Drive 补数',
+  'research.v2': '历史日线',
+  'research.v3': '事件研究',
+  'research.v4': '矩阵研究',
+};
+export const planStates = { ...studyStates, ...driveStages };
+export type StudyFilters = {
+  schema?: keyof typeof studySchemas;
+  state?: Exclude<keyof typeof planStates, 'UNKNOWN'>;
+  studyId?: string;
+  limit?: number;
+};
+export function validStudyId(id: string) {
+  return (
+    /^[a-z0-9][a-z0-9_-]{0,63}$/.test(id) && !/(?:^|[^a-z])d?u[0-9]+/i.test(id)
+  );
+}
+export type StudyPage = {
+  entries: StudyIndexEntry[];
+  keys: string[];
+  nextCursor?: string;
+};
 export interface StudyLibrary {
-  list(signal: AbortSignal): Promise<StudyIndexEntry[]>;
+  list(
+    signal: AbortSignal,
+    query: StudyFilters & { after?: string },
+  ): Promise<StudyPage>;
 }
 
 export function specExpiresAt(spec: AnyStudySpec): number {

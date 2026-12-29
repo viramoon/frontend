@@ -54,7 +54,26 @@ export function driveTask(input: StudyEntry, spec: DriveSpec): DriveTask {
       plan.version === 1 &&
       plan.rounds === 1 &&
       plan.max_attempts === 1 &&
-      Object.keys(input).length === 7 &&
+      Object.keys(input).every((key) =>
+        [
+          'plan',
+          'state',
+          'revision',
+          'actions',
+          'progress',
+          'priority',
+          'attempt_limit',
+          'title',
+          'study_id',
+          'round_number',
+          'parent_plan_digest',
+          'hypothesis_summary',
+          'object_ref',
+          'held_reasons',
+          'stage_timestamps',
+          'dispositions',
+        ].includes(key),
+      ) &&
       input.revision === 0 &&
       empty(input.actions) &&
       input.attempt_limit === 1 &&
@@ -91,10 +110,13 @@ export function driveTask(input: StudyEntry, spec: DriveSpec): DriveTask {
     end_date: spec.end_date,
     instrument_count: spec.symbol_count + spec.option_count,
   };
-  for (const [name, expected] of Object.entries(scope)) {
-    const value: unknown = Reflect.get(p, name);
-    check(value === undefined || value === expected);
-  }
+  check(
+    (p.frequency == null || p.frequency === scope.frequency) &&
+      (p.start_date == null || p.start_date === scope.start_date) &&
+      (p.end_date == null || p.end_date === scope.end_date) &&
+      (p.instrument_count == null ||
+        p.instrument_count === scope.instrument_count),
+  );
   const { finding, event_finding, event_gaps, ...requiredFields } = p;
   check(
     finding == null &&
@@ -114,11 +136,7 @@ export function driveTask(input: StudyEntry, spec: DriveSpec): DriveTask {
         (required > 0 && verified === required)) &&
       excluded <= spec.symbol_count + spec.option_count,
   );
-  const sources = driveSources(
-    'source_coverage' in p ? p.source_coverage : undefined,
-    verified,
-    required,
-  );
+  const sources = driveSources(p.source_coverage, verified, required);
   check(sources !== null);
   return {
     kind: 'drive',
@@ -129,8 +147,7 @@ export function driveTask(input: StudyEntry, spec: DriveSpec): DriveTask {
       reason: p.reason,
       synced_at: p.synced_at,
       sources,
-      instrumentCount:
-        'instrument_count' in p ? scope.instrument_count : undefined,
+      instrumentCount: p.instrument_count ?? undefined,
       verified,
       required,
       excluded,
