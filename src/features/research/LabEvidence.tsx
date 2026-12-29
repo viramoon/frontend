@@ -1,3 +1,4 @@
+import { useViewportTiers } from '../../hooks/useViewportTiers';
 import { useState } from 'react';
 import type { Exhibit, Model, Trial } from '../../api/labStudiesWeb';
 import {
@@ -48,6 +49,7 @@ function Trace({
   name: string;
   unit: Unit;
 }) {
+  const viewport = useViewportTiers();
   const [cursor, move] = useState<number>();
   const i = Math.min(cursor ?? values.length - 1, values.length - 1);
   if (!values.some(Boolean))
@@ -59,7 +61,11 @@ function Trace({
     )
     .join(' ');
   return (
-    <figure className="ledger-trace">
+    <figure
+      {...viewport}
+      className="ledger-trace"
+      data-point-count={values.length}
+    >
       <figcaption className="lab-heading">
         <strong>{name}</strong>
         <span>
@@ -441,6 +447,7 @@ const colors = [
   '#c4cb85',
 ];
 function Series({ block: e }: { block: Exhibit }) {
+  const viewport = useViewportTiers();
   const [hidden, toggle] = useState<number[]>([]);
   const [cursor, move] = useState<number>();
   const n = e.rows.length,
@@ -460,7 +467,11 @@ function Series({ block: e }: { block: Exhibit }) {
   const width = Math.min(26, 410 / n / shown.length);
   const x = (j: number) => (bars ? ((j + 0.5) * 600) / n : points[j].x);
   return (
-    <figure className="ledger-trace ledger-multi">
+    <figure
+      {...viewport}
+      className="ledger-trace ledger-multi"
+      data-point-count={n}
+    >
       <figcaption>
         <small>
           {e.columns[0].name} {e.rows[i][0] || '—'} · 选择图例可隐藏或恢复序列

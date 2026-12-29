@@ -1,3 +1,4 @@
+import { useViewportTiers } from '../../hooks/useViewportTiers';
 import { useLayoutEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -346,6 +347,7 @@ export function Coverage({
   underlying,
 }: Props) {
   const [auto, setAuto] = useState(true);
+  const viewport = useViewportTiers();
   const [watermarksRequested, setWatermarksRequested] = useState(false);
   const until = lastSession(limits, q.symbol);
   const realtime = q.end === until && !replay;
@@ -460,7 +462,7 @@ export function Coverage({
       )
     : q.symbol;
   return (
-    <section className="mc" aria-labelledby="mc-title">
+    <section {...viewport} className="mc" aria-labelledby="mc-title">
       <header className="mc-header">
         <div>
           <div className="mc-subhead">

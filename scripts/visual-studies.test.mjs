@@ -762,3 +762,153 @@ test(
     }
   },
 );
+
+test('research containers follow the available 4K canvas and same-session DPR changes without refetching', async () => {
+  const { driveEntry } = await import('../src/testing/studyFixture.ts');
+  const browser = await chromium.launch({
+    ...(process.env.CHROME_BIN
+      ? { executablePath: process.env.CHROME_BIN }
+      : { channel: 'chrome' }),
+    args: ['--host-resolver-rules=MAP * ~NOTFOUND', '--no-proxy-server'],
+  });
+  try {
+    const context = await browser.newContext({
+      viewport: { width: 3840, height: 2160 },
+      serviceWorkers: 'block',
+      acceptDownloads: false,
+    });
+    const reads = [];
+    const problems = [];
+    await context.routeWebSocket('**/*', async (socket) => {
+      problems.push('socket');
+      await socket.close();
+    });
+    await context.route('**/*', async (route) => {
+      const request = route.request();
+      const { origin: host, pathname } = new URL(request.url());
+      if (host === origin && request.method() === 'GET') {
+        if (pathname === '/portfolio')
+          return route.fulfill(assets.get('/strategies'));
+        if (assets.has(pathname)) return route.fulfill(assets.get(pathname));
+        if (pathname === '/api/v1/me/capabilities')
+          return route.fulfill({
+            json: {
+              subject: 'admin',
+              products: ['strategy_research'],
+              csrf_token: 'synthetic',
+            },
+          });
+        if (pathname === plans) {
+          reads.push('plans');
+          return route.fulfill({ json: { items: [driveEntry()] } });
+        }
+        if (pathname === '/api/v1/research/capacity') {
+          reads.push('capacity');
+          return route.fulfill({
+            json: {
+              state: 'current',
+              observed_at: new Date().toISOString(),
+              dispatcher: {
+                status: 'running',
+                active_colab_sessions: 1,
+                max_colab_sessions: 3,
+                available_tiers: ['L4'],
+                low_cu_alert: false,
+                reaped_orphans: 0,
+                online_research_nodes: 0,
+              },
+              nodes: [],
+            },
+          });
+        }
+        if (
+          [
+            '/favicon.ico',
+            '/api/v1/system/status',
+            '/api/v1/backtests/sample',
+          ].includes(pathname)
+        )
+          return route.fulfill({ status: 404 });
+      }
+      problems.push(request.method() + ' ' + pathname);
+      return route.abort();
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(8000);
+    page.on('pageerror', (e) => problems.push(e.message));
+    await page.goto(origin + '/strategies?library=studies&capacity=1');
+    const session = await context.newCDPSession(page);
+    const workspace = page.locator('main#workspace');
+    const capacity = page.getByRole('region', { name: 'Colab 与研究节点算力' });
+    await capacity.getByText('策略允许申请的 GPU 档位').waitFor();
+    await page.locator('.study-pipeline').waitFor();
+    const check = async (width, ratio, tier, dpr) => {
+      await session.send('Emulation.setDeviceMetricsOverride', {
+        width,
+        // Chromium headless only emits a native resolution change when
+        // the emulated display geometry changes along with the scale.
+        height: width === 3840 ? 2160 : Math.round(1080 / ratio),
+        deviceScaleFactor: ratio,
+        mobile: false,
+      });
+      const attr = `[data-viewport-tier="${tier}"][data-dpr-tier="${dpr}"]`;
+      await page.locator('main#workspace' + attr).waitFor();
+      await page.locator('.studies' + attr).waitFor();
+      await page
+        .locator('.study-pipeline[data-dpr-tier="' + dpr + '"]')
+        .waitFor();
+      assert.equal(await capacity.getAttribute('data-dpr-tier'), dpr);
+      assert.equal(
+        await page.evaluate(() => globalThis.devicePixelRatio),
+        ratio,
+      );
+      await fit(page);
+      return workspace.evaluate((node) => node.clientWidth);
+    };
+    assert.equal(await check(3840, 1, '4k', 'standard'), 3560);
+    assert.equal(await check(2528, 1, 'ultrawide', 'standard'), 2440);
+    await check(2528, 1.25, 'ultrawide', 'scaled');
+    await check(2528, 1.5, 'ultrawide', 'scaled');
+    await check(2528, 2, 'ultrawide', 'high');
+    await check(375, 3, 'compact', 'ultra');
+    await check(3840, 1, '4k', 'standard');
+    assert.deepEqual(reads.sort(), ['capacity', 'plans']);
+    assert.equal(
+      await page.evaluate(() => sessionStorage.length + localStorage.length),
+      0,
+    );
+    await page.goto(origin + '/portfolio?portfolio=replay');
+    const chart = page.locator(
+      '.portfolio-panel[data-viewport-tier="4k"] .portfolio-chart',
+    );
+    await chart.locator('canvas').first().waitFor();
+    const chartWidth = await chart.evaluate((node) => node.clientWidth);
+    assert.ok(chartWidth >= 2440 && chartWidth <= 3560, String(chartWidth));
+    await page.getByText('净权益历史明细').click();
+    await page
+      .getByRole('region', { name: '净权益历史表' })
+      .getByText('200000.000000000000000001')
+      .waitFor();
+    await session.send('Emulation.setDeviceMetricsOverride', {
+      width: 375,
+      height: 760,
+      deviceScaleFactor: 2,
+      mobile: false,
+    });
+    await page
+      .locator(
+        '.portfolio-panel[data-viewport-tier="compact"][data-dpr-tier="high"] .portfolio-chart',
+      )
+      .waitFor();
+    assert.ok(
+      await page.evaluate(
+        () =>
+          globalThis.document.documentElement.scrollWidth <=
+          globalThis.innerWidth + 1,
+      ),
+    );
+    assert.deepEqual(problems, []);
+  } finally {
+    await browser.close();
+  }
+});

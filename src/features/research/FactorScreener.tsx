@@ -1,3 +1,4 @@
+import { useViewportTiers } from '../../hooks/useViewportTiers';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -374,6 +375,7 @@ export function FactorScreener({
   selected,
   choose,
 }: VersionSelection & { adapter: ResearchAdapter }) {
+  const viewport = useViewportTiers();
   const canQuery = Boolean(selected && adapter.factorScreener);
   const snapshot = useQuery({
     networkMode: researchNetworkMode(adapter.source),
@@ -400,6 +402,7 @@ export function FactorScreener({
 
   return (
     <section
+      {...viewport}
       className="backtest-panel research-stack factor-screener"
       aria-labelledby="factor-screener-title"
     >

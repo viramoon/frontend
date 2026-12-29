@@ -1,3 +1,4 @@
+import { useViewportTiers } from '../../hooks/useViewportTiers';
 import type { TimedEntityDetail as EntityAccountDetail } from '../../api/subaccountsWeb';
 import { useState } from 'react';
 import type { EntityAccountView } from '../../api/generated/types.gen';
@@ -151,6 +152,7 @@ function TimelineChartAndTrace({
   projected: ProjectedViewingSummary;
 }) {
   const [selectedId, setSelectedId] = useState<string>('');
+  const viewport = useViewportTiers();
   const annotations = projected.annotations;
   const active: TimelineAnnotation | undefined =
     annotations.find((a) => a.id === selectedId) ?? annotations[0];
@@ -161,7 +163,11 @@ function TimelineChartAndTrace({
     .join(' ');
 
   return (
-    <div className="ac-panel" aria-label="开平仓信号与风控拦截追溯图表">
+    <div
+      {...viewport}
+      className="ac-panel"
+      aria-label="开平仓信号与风控拦截追溯图表"
+    >
       <div className="ac-row">
         <h4>开平仓信号、事前风控拦截与成交追溯图表</h4>
         <span className="ac-muted">
@@ -359,6 +365,7 @@ export function SubaccountAttributionPanel({
   onEnsureEntityDetail?: (entityId: string) => void;
   executionTargetBadge?: string;
 }) {
+  const viewport = useViewportTiers();
   const firstEntityId = entities[0]?.account_id ?? '';
   const [primaryTarget, setPrimaryTarget] = useState<ViewingTargetSpec>({
     entityId: firstEntityId,
@@ -472,7 +479,11 @@ export function SubaccountAttributionPanel({
   }
 
   return (
-    <section className="ac-panel" aria-label="独立查看对象收益归因与追溯">
+    <section
+      {...viewport}
+      className="ac-panel"
+      aria-label="独立查看对象收益归因与追溯"
+    >
       <div className="ac-row">
         <div>
           <h3>独立查看对象选择器、五桶收益归因与开平仓追溯</h3>

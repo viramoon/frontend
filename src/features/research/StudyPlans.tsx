@@ -1,3 +1,4 @@
+import { useViewportTiers } from '../../hooks/useViewportTiers';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -363,6 +364,7 @@ function PrivateStudies({
   revoke: () => void;
 }) {
   const [searchParams] = useSearchParams();
+  const viewport = useViewportTiers();
   const [capacityOpen, setCapacityOpen] = useState(
     () => searchParams.get('capacity') === '1',
   );
@@ -449,7 +451,7 @@ function PrivateStudies({
     void index.refetch();
   };
   return (
-    <section className="studies" aria-label="只读研究任务">
+    <section {...viewport} className="studies" aria-label="只读研究任务">
       <div className="study-toolbar">
         <div>
           <h2>补数与 Colab 进度</h2>

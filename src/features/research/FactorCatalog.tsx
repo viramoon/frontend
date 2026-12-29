@@ -1,3 +1,4 @@
+import { useViewportTiers } from '../../hooks/useViewportTiers';
 import {
   findFactorVersion,
   normalizeFactorId,
@@ -78,6 +79,7 @@ export function FactorCatalog({ adapter }: { adapter: ResearchAdapter }) {
 }
 
 function FactorContext({ adapter }: { adapter: ResearchAdapter }) {
+  const viewport = useViewportTiers();
   const { target, follow, lost } = useStudyLink();
   const { state } = useLocation();
   const [choice, setChoice] = useState('');
@@ -137,7 +139,7 @@ function FactorContext({ adapter }: { adapter: ResearchAdapter }) {
       : '0';
 
   return (
-    <section className="research-page">
+    <section {...viewport} className="research-page" aria-label="因子工作台">
       <header className="research-heading">
         <div>
           <h1>因子</h1>

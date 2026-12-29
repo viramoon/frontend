@@ -1,3 +1,4 @@
+import { useViewportTiers } from '../../hooks/useViewportTiers';
 import { lazy, Suspense, useState } from 'react';
 import type { PortfolioEquityPoint } from '../../api/generated/types.gen';
 import { LightweightChartsAttribution } from '../../components/LightweightChartsAttribution';
@@ -12,11 +13,14 @@ export function PortfolioEquity({
   history: PortfolioEquityPoint[];
   currency: string;
 }) {
+  const viewport = useViewportTiers();
   const [hover, setHover] = useState<string>();
   const selected =
     history.find((point) => point.at === hover) ?? history.at(-1);
   return (
     <section
+      {...viewport}
+      data-point-count={history.length}
       className="portfolio-panel"
       aria-labelledby="portfolio-equity-curve"
     >

@@ -1,3 +1,4 @@
+import { useViewportTiers } from '../../hooks/useViewportTiers';
 import { useState, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
@@ -302,6 +303,7 @@ function Results({ data, observed }: { data: Feedback; observed: number }) {
 }
 
 export function LabFeedback({ revoke }: { revoke: () => void }) {
+  const viewport = useViewportTiers();
   const query = useQuery({
     queryKey: ['research', 'web', 'strategy-lab', 'feedback'],
     queryFn: ({ signal }) => readFeedback(signal),
@@ -322,7 +324,11 @@ export function LabFeedback({ revoke }: { revoke: () => void }) {
   }, [denied, revoke]);
   if (denied) return <p role="alert">当前会话没有研究权限。</p>;
   return (
-    <section className="lab-feedback-center">
+    <section
+      {...viewport}
+      className="lab-feedback-center"
+      aria-label="研究反馈"
+    >
       <div className="lab-heading">
         <h2>研究反馈</h2>
         <button

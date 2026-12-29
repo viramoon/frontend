@@ -1,3 +1,4 @@
+import { useViewportTiers } from '../hooks/useViewportTiers';
 import {
   cashUnderlyingSymbol,
   extractTickerRoot,
@@ -423,6 +424,7 @@ function OptionOverlayPanel({
   defaultSymbol: string;
   defaultDate: string;
 }) {
+  const viewport = useViewportTiers();
   const [symbol, setSymbol] = useState(overlayRequest?.symbol ?? defaultSymbol);
   const [sessionDate, setSessionDate] = useState(
     overlayRequest?.sessionDate ?? defaultDate,
@@ -452,7 +454,11 @@ function OptionOverlayPanel({
   }
 
   return (
-    <section className="lineage-card" aria-label="点时 K 线与期权叠加">
+    <section
+      {...viewport}
+      className="lineage-card"
+      aria-label="点时 K 线与期权叠加"
+    >
       <h4>点时 K 线与期权叠加（严格防未来函数 PIT 截止）</h4>
       <div className="lineage-overlay-controls">
         <label>
@@ -802,6 +808,7 @@ function DirectedTopologyGraph({
   snapshot: LineageSnapshotView;
   onSelectRef: (ref: ObjectRefView) => void;
 }) {
+  const viewport = useViewportTiers();
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
   const rootKey = refKey(snapshot.root.objectRef);
 
@@ -839,6 +846,7 @@ function DirectedTopologyGraph({
 
   return (
     <section
+      {...viewport}
       className="lineage-card lineage-topology"
       aria-label="有向证据流拓扑图"
     >

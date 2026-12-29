@@ -1,3 +1,4 @@
+import { useViewportTiers } from '../../hooks/useViewportTiers';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import type {
@@ -568,6 +569,7 @@ function RoundProgressionTrack({
   rounds: readonly Round[];
   activeRound?: Round;
 }) {
+  const viewport = useViewportTiers();
   if (rounds.length < 2) return null;
   const chronological = [...rounds].sort((a, b) => a.number - b.number);
   const byDigest = new Map(chronological.map((item) => [item.digest, item]));
@@ -576,6 +578,7 @@ function RoundProgressionTrack({
 
   return (
     <section
+      {...viewport}
       className="lab-panel ledger-progression"
       aria-label="多轮假设演进轨迹"
     >

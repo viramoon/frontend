@@ -1,3 +1,4 @@
+import { useViewportTiers } from '../hooks/useViewportTiers';
 import { useEffect, useRef, useState } from 'react';
 import './analysis-chart.css';
 
@@ -49,6 +50,7 @@ export function AnalysisChart({
   chartType?: 'line' | 'bar';
   zeroLine?: boolean;
 }) {
+  const viewport = useViewportTiers();
   const host = useRef<HTMLDivElement>(null);
   const [failedPoints, setFailedPoints] = useState<readonly AnalysisPoint[]>();
   const failed = failedPoints === points;
@@ -102,7 +104,12 @@ export function AnalysisChart({
   ]);
 
   return (
-    <figure className="analysis-chart">
+    <figure
+      {...viewport}
+      className="analysis-chart"
+      data-point-count={points.length}
+      data-series-count={1 + (overlays?.length ?? 0)}
+    >
       <figcaption>
         {title}
         {unit && <span>{unit}</span>}

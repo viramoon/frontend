@@ -1,3 +1,4 @@
+import { useViewportTiers } from '../../hooks/useViewportTiers';
 import { Link } from 'react-router-dom';
 import {
   barWidths,
@@ -187,12 +188,13 @@ export function FactorTable({
   entry: { title: string; ref: string; gateOnly: boolean } | undefined;
   gateOnly?: boolean;
 }) {
+  const viewport = useViewportTiers();
   const cuts = f.cutpoints;
   const total = f.quintiles.reduce((sum, q) => sum + q.count, 0);
   const sparse = f.quintiles.filter((q) => q.count <= 1);
   const widths = barWidths(f.quintiles.map((q) => q.mean_return));
   return (
-    <figure className="lab-distribution" key={f.id}>
+    <figure {...viewport} className="lab-distribution" key={f.id}>
       <figcaption className="lab-heading">
         {entry ? (
           <Link to={labHref(entry.ref)}>{entry.title} ↗</Link>

@@ -1,3 +1,4 @@
+import { useViewportTiers } from '../../hooks/useViewportTiers';
 import {
   useInfiniteQuery,
   useQuery,
@@ -815,6 +816,7 @@ function Workspace({
 export default function StrategyLab() {
   const client = useQueryClient();
   const [params] = useSearchParams();
+  const viewport = useViewportTiers();
   const [locked, lock] = useState(false);
   const [editing, saveEdit] = useState<Edit>();
   const [generation, reset] = useState(0);
@@ -884,7 +886,7 @@ export default function StrategyLab() {
   }
   const c = query.data;
   return (
-    <section className="strategy-lab">
+    <section {...viewport} className="strategy-lab" aria-label="策略实验室">
       <header className="lab-top">
         <h1>策略实验室</h1>
         {!locked &&

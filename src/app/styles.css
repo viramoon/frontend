@@ -877,6 +877,14 @@ a.context-item[aria-current='page'] code {
   padding-block: clamp(6px, 0.9vw, 12px) 64px;
   scroll-margin-top: 56px;
 }
+@media (width >= 2440px) {
+  .workspace[data-wide-layout] {
+    width: min(3560px, calc(100% - 88px));
+  }
+  .workspace[data-wide-layout] :where(p) {
+    max-inline-size: 82ch;
+  }
+}
 .workspace:focus {
   outline: none;
 }

@@ -1,3 +1,4 @@
+import { useViewportTiers } from '../../hooks/useViewportTiers';
 import { Link } from 'react-router-dom';
 import {
   decimalBarPercent,
@@ -79,6 +80,7 @@ function MatrixResult({
   progress: StudyProgress;
   finding: MatrixFindingView;
 }) {
+  const viewport = useViewportTiers();
   const shardPct =
     mf.total_shards > 0
       ? Math.min(100, Math.round((mf.completed_shards / mf.total_shards) * 100))
@@ -92,7 +94,11 @@ function MatrixResult({
     mf.estimated_vram_mb > 0 && mf.peak_vram_mb > mf.estimated_vram_mb;
 
   return (
-    <section className="study-block" aria-label="矩阵与 GPU 验收报告">
+    <section
+      {...viewport}
+      className="study-block"
+      aria-label="矩阵与 GPU 验收报告"
+    >
       <div className="study-heading">
         <h4>
           矩阵与 GPU 验收回执 ·{' '}

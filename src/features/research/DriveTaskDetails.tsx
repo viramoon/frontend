@@ -1,3 +1,4 @@
+import { useViewportTiers } from '../../hooks/useViewportTiers';
 import {
   driveReasons,
   driveStages,
@@ -45,6 +46,7 @@ const drivePipelineSteps: readonly {
 ];
 
 export function DriveTaskDetails({ task }: { task: DriveTask }) {
+  const viewport = useViewportTiers();
   const spec = task.plan.spec;
   const p = task.progress;
   const blocked = ['BLOCKED', 'FAILED', 'CONFLICT'].includes(p.status);
@@ -58,7 +60,11 @@ export function DriveTaskDetails({ task }: { task: DriveTask }) {
         {spec.start_date} 至 {spec.end_date} ·{' '}
         {spec.frequency === '1m' ? '1 分钟' : '日线'} · 优先级 {task.priority}
       </p>
-      <ol className="study-pipeline" aria-label="Drive 补数与 Colab 流水线">
+      <ol
+        {...viewport}
+        className="study-pipeline"
+        aria-label="Drive 补数与 Colab 流水线"
+      >
         {drivePipelineSteps.map((step, idx) => {
           const state =
             p.status === 'COMPLETED'

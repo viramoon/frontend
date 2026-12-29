@@ -33,9 +33,17 @@
   background: var(--paper);
 }
 
+.portfolio-panel > details {
+  min-width: 0;
+}
+
 .portfolio-panel details > summary {
   padding-block: 0.6rem;
   cursor: pointer;
+}
+
+.portfolio-note {
+  overflow-wrap: anywhere;
 }
 
 .portfolio-note,

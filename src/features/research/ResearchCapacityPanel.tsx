@@ -1,3 +1,4 @@
+import { useViewportTiers } from '../../hooks/useViewportTiers';
 import { useQuery } from '@tanstack/react-query';
 import { useSnapshotExpired } from '../../hooks/useSnapshotExpired';
 import { requestStatus } from '../../api/adminWeb';
@@ -11,6 +12,7 @@ import {
 } from '../../domain/research/lineage';
 
 export function ResearchCapacityPanel() {
+  const viewport = useViewportTiers();
   const query = useQuery({
     queryKey: ['research', 'web', 'capacity'],
     queryFn: ({ signal }) => readResearchCapacity(signal),
@@ -36,6 +38,7 @@ export function ResearchCapacityPanel() {
 
   return (
     <section
+      {...viewport}
       className="study-block backtest-panel"
       aria-label="Colab 与研究节点算力"
     >
