@@ -1971,3 +1971,144 @@ it.each([true, false])(
     expect(writes).toHaveLength(0);
   },
 );
+
+function projectedHistory() {
+  const ledger = published();
+  const study = ledger.studies[0];
+  const base = study.rounds[0].trials[0];
+  const sha = (value: unknown) =>
+    createHash('sha256')
+      .update(canonicalJson(value) + '\n')
+      .digest('hex');
+  const dates = Array.from({ length: 1488 }, (_, i) =>
+    new Date(Date.UTC(2018, 0, i + 1)).toISOString().slice(0, 10),
+  );
+  const training = 1000,
+    validation = 487;
+  const validation_start = dates[training + 1];
+  const end = dates[dates.length - 1];
+  const data = {
+    ...study.rounds[0].data,
+    start: dates[0],
+    end,
+    validation_start,
+    first_signal: dates[training],
+    first_settlement: validation_start,
+  };
+  const groups = (count: number) =>
+    base.horizon_groups.map((q, i) => ({
+      ...q,
+      count: Math.floor(count / 5) + (i < count % 5 ? 1 : 0),
+      mean_return: q.mean_return ?? '0.001',
+    }));
+  const { id, title, question, documents } = study;
+  Object.assign(study, {
+    object_ref: embedded('study_run', id, '1', {
+      id,
+      title,
+      question,
+      documents,
+    }),
+  });
+  let parent: string | null = null;
+  for (const r of study.rounds) {
+    const trials = Array.from({ length: 11 }, (_, i) => {
+      const strategy_id = 'synth-' + r.number + '-' + (i + 1);
+      const total_return = '0.' + r.number + (i + 1);
+      const points = dates.map((date, j) => ({
+        date,
+        total_return: j ? total_return : '0',
+        drawdown: '0',
+        benchmark_return: j ? '0.000003' : '0',
+      }));
+      // Preserve both endpoints, the last training settlement and the first
+      // validation settlement, including in the shorter preview.
+      const curve = points.filter(
+        (_, j) =>
+          j % 2 === 0 ||
+          j < 66 + 2 * (i % 2) ||
+          j === training + 1 ||
+          j === points.length - 1,
+      );
+      return {
+        ...base,
+        replayable: false,
+        label: '合成方案 ' + r.number + '-' + (i + 1),
+        result: {
+          ...base.result,
+          strategy_id,
+          run_id: sha(strategy_id),
+          training_periods: training,
+          validation_periods: validation,
+          validation_start,
+          metrics: {
+            ...base.result.metrics,
+            total_return,
+            annual_return: '0.' + '7'.repeat(318),
+          },
+          factors: [
+            { ...base.result.factors[0], quintiles: groups(validation) },
+          ],
+        },
+        horizon_groups: groups(validation - base.horizon_days + 1),
+        segments: [{ ...base.segments[0], start: validation_start, end }],
+        funnel: { ...base.funnel, periods: validation },
+        curve,
+        curve_digest: sha(points),
+      };
+    });
+    const original = { ...r, parent, data, trials };
+    const { digest: previous, ...record } = original;
+    const digest = sha(record);
+    expect(digest).not.toBe(previous);
+    Object.assign(r, {
+      ...record,
+      digest,
+      trials: trials.map((t) => ({
+        ...t,
+        curve: t.curve.map(({ date, total_return, drawdown }) => ({
+          date,
+          total_return,
+          drawdown,
+        })),
+      })),
+    });
+    Object.assign(r, { projection_digest: sha(r) });
+    parent = digest;
+  }
+  return ledger;
+}
+
+it('selects the highest round number on one ascending projected page and follows independent archived trials', async () => {
+  vi.stubGlobal('crypto', webcrypto);
+  const ledger = projectedHistory();
+  const studies = vi.fn(() => Response.json(ledger));
+  const { writes } = mount({
+    path: studyPath,
+    data: { ...catalog(), scope: studyScope },
+    studies,
+  });
+  expect(await screen.findByText('synth-2-1 · v3')).toBeVisible();
+  expect(screen.getByText(/原始 1488 点，当前展示 779 点/)).toBeVisible();
+  expect(screen.getByText(/当前许可仅允许显示策略路径/)).toBeVisible();
+  expect(screen.queryByText('买入持有基准')).toBeNull();
+  expect(screen.queryByText('加载更早的研究轮次')).toBeNull();
+  expect(screen.queryByText('载入参数并调试')).toBeNull();
+
+  fireEvent.click(screen.getByRole('link', { name: /回看第 1 轮/ }));
+  const chosen = await screen.findByRole('link', {
+    name: /10\. 合成方案 1-10/,
+  });
+  const href = new URL(chosen.getAttribute('href')!, location.origin);
+  expect(href.searchParams.get('round')).toBe(
+    ledger.studies[0].rounds[0].digest,
+  );
+  expect(href.searchParams.get('trial')).toBe('10');
+  fireEvent.click(chosen);
+  expect(await screen.findByText('synth-1-10 · v3')).toBeVisible();
+  expect(screen.getByText(/原始 1488 点，当前展示 780 点/)).toBeVisible();
+  expect(screen.queryByText('synth-2-1 · v3')).toBeNull();
+  expect(screen.queryByText('买入持有基准')).toBeNull();
+  expect(studies).toHaveBeenCalledTimes(1);
+  expect(writes).toEqual([]);
+});

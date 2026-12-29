@@ -385,12 +385,13 @@ export async function readStudies(signal: AbortSignal, cursor: string | null) {
       check(
         count(r.number) &&
           r.number > 0 &&
+          r.number <= 999999 &&
           sha(r.digest) &&
           sha(r.scope) &&
           utc(r.registered_at) &&
           (r.number === 1
             ? r.parent === null
-            : r.parent !== null && sha(r.parent)),
+            : r.parent !== null && r.parent !== r.digest && sha(r.parent)),
       );
       check(
         [

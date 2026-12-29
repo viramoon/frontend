@@ -1,5 +1,6 @@
 import { boundReference } from '../domain/research/lineage';
 import { evidenceDigest } from './labCurveEvidence';
+import { readingDecimal } from '../domain/research/readings';
 import { validEquityCurve } from '../domain/research/labCurves';
 import {
   adminMutationHeaders,
@@ -40,9 +41,7 @@ const id = (v: unknown) =>
 const version = (v: unknown) =>
   typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/.test(v);
 const hash = (v: unknown) => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v);
-const metric = (v: unknown) =>
-  v === null ||
-  (typeof v === 'string' && v.length <= 256 && /^-?\d+(?:\.\d+)?$/.test(v));
+const metric = (v: unknown) => v === null || readingDecimal(v);
 const integer = (n: number) => Number.isSafeInteger(n) && n >= 0;
 function ensure(ok: unknown): asserts ok {
   if (!ok) throw new Error('Invalid strategy lab response');

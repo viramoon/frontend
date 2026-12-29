@@ -436,3 +436,30 @@ it('keeps signed feature effects, per-output calibration and optional validation
     ),
   ).toBeVisible();
 });
+
+it('rejects projections whose displayed evidence already matches the original archive', async () => {
+  const { selection, round, trial, detail } = fixture(true);
+  const { projection_digest, digest: archive, ...unchanged } = round;
+  const displayed = { ...unchanged, digest: digest(unchanged) };
+  expect(displayed.digest).not.toBe(archive);
+  expect(projection_digest).toBeDefined();
+  expect(
+    await validRoundEvidence({
+      ...displayed,
+      projection_digest: digest(displayed),
+    }),
+  ).toBe(false);
+
+  const curve_digest = digest(detail.curve);
+  const evidence = { ...detail, curve_digest };
+  delete evidence.projection_digest;
+  await expect(
+    checkedCurve(
+      {
+        ...selection,
+        round: { ...round, trials: [{ ...trial, curve_digest }] },
+      },
+      { ...evidence, projection_digest: digest(evidence) },
+    ),
+  ).rejects.toThrow('Invalid curve projection');
+});

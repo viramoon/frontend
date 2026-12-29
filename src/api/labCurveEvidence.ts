@@ -46,7 +46,10 @@ export async function validRoundEvidence(round: CurveRound) {
       )
     )
       return false;
-    return (await evidenceDigest(displayed)) === projection;
+    return (
+      (await evidenceDigest(displayed)) === projection &&
+      (await evidenceDigest(original)) !== digest
+    );
   }
   if (
     round.plan_digests === undefined &&
@@ -141,15 +144,17 @@ export async function checkedCurve(
     (round.projection_digest !== undefined && hasBenchmark)
   )
     throw new CurvePermissionChanged();
+  const curveDigest = await evidenceDigest(curve);
   if (projection !== undefined) {
     if (
       !labDigest(projection) ||
+      curveDigest === evidence.curve_digest ||
       projection === evidence.digest ||
       projection === evidence.curve_digest ||
       (await evidenceDigest(displayed)) !== projection
     )
       throw new Error('Invalid curve projection');
-  } else if ((await evidenceDigest(curve)) !== evidence.curve_digest)
+  } else if (curveDigest !== evidence.curve_digest)
     throw new Error('Invalid curve digest');
   const points = new Map(curve.map((point) => [point.at ?? point.date, point]));
   if (
