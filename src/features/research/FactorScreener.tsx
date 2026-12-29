@@ -4,6 +4,12 @@ import { Link } from 'react-router-dom';
 import { requestStatus } from '../../api/adminWeb';
 import { SymbolBadge } from '../../components/SymbolBadge';
 import { useSymbolActions } from '../../components/symbolActions';
+import {
+  decimalBarPercent,
+  decimalSign,
+  maxDecimalMagnitude,
+  signedDecimalDelta,
+} from '../../domain/decimal';
 import { watchlistLimit } from '../../domain/market/watchlist';
 import {
   researchNetworkMode,
@@ -33,6 +39,34 @@ const columns = [
 ] as const;
 type SortKey = (typeof columns)[number]['key'];
 type Sort = { key: SortKey; direction: 'ascending' | 'descending' };
+
+type LeaderboardSortKey =
+  | 'rank'
+  | 'rankIc'
+  | 'icir'
+  | 'netReturn'
+  | 'turnover'
+  | 'maxPairwiseCorr';
+
+type LeaderboardSort = {
+  key: LeaderboardSortKey;
+  direction: 'ascending' | 'descending';
+};
+
+function compareLeaderboardItems(
+  left: FactorLeaderboardItem,
+  right: FactorLeaderboardItem,
+  sort: LeaderboardSort,
+) {
+  const order = sort.direction === 'ascending' ? 1 : -1;
+  if (sort.key === 'rank') return order * (left.rank - right.rank);
+  const a = left[sort.key];
+  const b = right[sort.key];
+  if (a === null) return b === null ? left.rank - right.rank : 1;
+  if (b === null) return -1;
+  const cmp = compareDecimals(a, b);
+  return cmp ? order * cmp : left.rank - right.rank;
+}
 
 function compareRows(left: FactorRankRow, right: FactorRankRow, sort: Sort) {
   const { key, direction } = sort;
@@ -80,11 +114,113 @@ export function FactorVersion({ factors, selected, choose }: VersionSelection) {
   );
 }
 
+const leaderboardColumns: readonly {
+  key: LeaderboardSortKey;
+  label: string;
+}[] = [
+  { key: 'rank', label: '排名' },
+  { key: 'rankIc', label: 'Rank IC' },
+  { key: 'icir', label: 'ICIR' },
+  { key: 'netReturn', label: '费后净收益' },
+  { key: 'turnover', label: '换手率' },
+  { key: 'maxPairwiseCorr', label: '最大相关性' },
+];
+
+function MetricBarCell({
+  value,
+  maxMag,
+  signed = true,
+}: {
+  value: string | null;
+  maxMag: string;
+  signed?: boolean;
+}) {
+  if (value === null) return <code>未提供</code>;
+  const sign = decimalSign(value);
+  return (
+    <div className="factor-lb-metric">
+      <code
+        data-return={
+          signed
+            ? sign === 1
+              ? 'up'
+              : sign === -1
+                ? 'down'
+                : undefined
+            : undefined
+        }
+      >
+        {value}
+      </code>
+      <span className="factor-micro-bar" aria-hidden="true">
+        <span
+          data-sign={
+            signed
+              ? sign === 1
+                ? 'up'
+                : sign === -1
+                  ? 'down'
+                  : 'flat'
+              : 'neutral'
+          }
+          style={{ width: `${decimalBarPercent(value, maxMag)}%` }}
+        />
+      </span>
+    </div>
+  );
+}
+
 function FactorLeaderboard({
   items,
 }: {
   items: readonly FactorLeaderboardItem[];
 }) {
+  const [sort, setSort] = useState<LeaderboardSort>({
+    key: 'rank',
+    direction: 'ascending',
+  });
+
+  function toggleSort(key: LeaderboardSortKey) {
+    const defaultDirection =
+      key === 'rank' || key === 'turnover' || key === 'maxPairwiseCorr'
+        ? 'ascending'
+        : 'descending';
+    if (sort.key !== key) {
+      setSort({ key, direction: defaultDirection });
+      return;
+    }
+    setSort({
+      key,
+      direction: sort.direction === 'ascending' ? 'descending' : 'ascending',
+    });
+  }
+
+  const sortedItems = [...items].sort((a, b) =>
+    compareLeaderboardItems(a, b, sort),
+  );
+  const maxIc = maxDecimalMagnitude(items.map((i) => i.rankIc));
+  const maxIcir = maxDecimalMagnitude(items.map((i) => i.icir));
+  const maxNet = maxDecimalMagnitude(items.map((i) => i.netReturn));
+  const maxTurn = maxDecimalMagnitude(items.map((i) => i.turnover));
+  const maxCorr = maxDecimalMagnitude(items.map((i) => i.maxPairwiseCorr));
+
+  const renderSortHeader = (key: LeaderboardSortKey, label: string) => (
+    <th
+      key={key}
+      scope="col"
+      aria-sort={sort.key === key ? sort.direction : undefined}
+    >
+      <button type="button" onClick={() => toggleSort(key)}>
+        {label}
+        {sort.key === key && (
+          <span aria-hidden="true">
+            {sort.direction === 'ascending' ? ' ↑' : ' ↓'}
+          </span>
+        )}
+      </button>
+    </th>
+  );
+
   return (
     <div
       className="result-table-wrap"
@@ -99,68 +235,133 @@ function FactorLeaderboard({
         <caption>已发布因子横截面综合排行（保留十进制精确值）</caption>
         <thead>
           <tr>
-            <th scope="col">排名</th>
+            {renderSortHeader('rank', leaderboardColumns[0].label)}
             <th scope="col">因子与 ObjectRef 版本摘要</th>
             <th scope="col">审核状态</th>
-            <th scope="col">Rank IC</th>
-            <th scope="col">ICIR</th>
-            <th scope="col">费后净收益</th>
-            <th scope="col">换手率</th>
-            <th scope="col">最大相关性</th>
-            <th scope="col">样本窗与适用池</th>
+            {leaderboardColumns
+              .slice(1)
+              .map((col) => renderSortHeader(col.key, col.label))}
+            <th scope="col">样本窗与适用边界</th>
             <th scope="col">血缘</th>
           </tr>
         </thead>
         <tbody>
-          {items.map((item) => (
-            <tr
-              key={`${item.objectRef.kind}:${item.objectRef.id}@${item.objectRef.version}#${item.objectRef.digest}`}
-            >
-              <td>{item.rank}</td>
-              <th scope="row">
-                <div>
-                  <strong>{item.title}</strong>
-                </div>
-                <div>
-                  <code>
-                    {item.objectRef.kind}:{item.objectRef.id}@
-                    {item.objectRef.version}
-                  </code>
-                </div>
-                <div>
-                  <small>
-                    <code>{item.objectRef.digest}</code>
-                  </small>
-                </div>
-              </th>
-              <td>{reviewStateLabels[item.reviewState] ?? item.reviewState}</td>
-              <td>
-                <code>{item.rankIc}</code>
-              </td>
-              <td>
-                <code>{item.icir}</code>
-              </td>
-              <td>
-                <code>{item.netReturn}</code>
-              </td>
-              <td>
-                <code>{item.turnover}</code>
-              </td>
-              <td>
-                <code>{item.maxPairwiseCorr ?? '未提供'}</code>
-              </td>
-              <td>
-                {item.datasetWindow.start} 至 {item.datasetWindow.end} ·{' '}
-                {item.applicabilityBounds.universeId}（
-                {item.applicabilityBounds.horizonBars} 柱）
-              </td>
-              <td>
-                <Link to={objectRefHref(item.objectRef, 'factors')}>
-                  查看全血缘
-                </Link>
-              </td>
-            </tr>
-          ))}
+          {sortedItems.map((item) => {
+            const feeDrag = signedDecimalDelta(
+              item.netReturn,
+              item.grossReturn,
+            );
+            const hasExtraBounds =
+              item.coverageRatio !== null ||
+              item.grossReturn !== null ||
+              item.applicabilityBounds.minLiquidityNotional !== null ||
+              item.applicabilityBounds.maxCapacityNotional !== null ||
+              item.applicabilityBounds.regimeNotes.length > 0;
+            return (
+              <tr
+                key={`${item.objectRef.kind}:${item.objectRef.id}@${item.objectRef.version}#${item.objectRef.digest}`}
+              >
+                <td>{item.rank}</td>
+                <th scope="row">
+                  <div>
+                    <strong>{item.title}</strong>
+                  </div>
+                  <div>
+                    <code>
+                      {item.objectRef.kind}:{item.objectRef.id}@
+                      {item.objectRef.version}
+                    </code>
+                  </div>
+                  <div>
+                    <small>
+                      <code
+                        className="factor-digest-code"
+                        title={item.objectRef.digest}
+                      >
+                        {item.objectRef.digest}
+                      </code>
+                    </small>
+                  </div>
+                </th>
+                <td>
+                  {reviewStateLabels[item.reviewState] ?? item.reviewState}
+                </td>
+                <td>
+                  <MetricBarCell value={item.rankIc} maxMag={maxIc} />
+                </td>
+                <td>
+                  <MetricBarCell value={item.icir} maxMag={maxIcir} />
+                </td>
+                <td>
+                  <MetricBarCell value={item.netReturn} maxMag={maxNet} />
+                </td>
+                <td>
+                  <MetricBarCell
+                    value={item.turnover}
+                    maxMag={maxTurn}
+                    signed={false}
+                  />
+                </td>
+                <td>
+                  <MetricBarCell
+                    value={item.maxPairwiseCorr}
+                    maxMag={maxCorr}
+                    signed={false}
+                  />
+                </td>
+                <td className="factor-lb-bounds-cell">
+                  <div>
+                    {item.datasetWindow.start} 至 {item.datasetWindow.end} ·{' '}
+                    {item.applicabilityBounds.universeId}（
+                    {item.applicabilityBounds.horizonBars} 柱）
+                  </div>
+                  {hasExtraBounds && (
+                    <div className="factor-lb-bounds-sub">
+                      {item.coverageRatio !== null && (
+                        <span>
+                          覆盖率 <code>{item.coverageRatio}</code>
+                        </span>
+                      )}
+                      {item.grossReturn !== null && (
+                        <span>
+                          费前 <code>{item.grossReturn}</code>
+                          {feeDrag ? `（费蚀 ${feeDrag.text}）` : ''}
+                        </span>
+                      )}
+                      {item.applicabilityBounds.minLiquidityNotional !==
+                        null && (
+                        <span>
+                          流动性 ≥{' '}
+                          <code>
+                            {item.applicabilityBounds.minLiquidityNotional}
+                          </code>
+                        </span>
+                      )}
+                      {item.applicabilityBounds.maxCapacityNotional !==
+                        null && (
+                        <span>
+                          容量 ≤{' '}
+                          <code>
+                            {item.applicabilityBounds.maxCapacityNotional}
+                          </code>
+                        </span>
+                      )}
+                      {item.applicabilityBounds.regimeNotes.length > 0 && (
+                        <span className="factor-lb-regime">
+                          {item.applicabilityBounds.regimeNotes.join(' · ')}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </td>
+                <td>
+                  <Link to={objectRefHref(item.objectRef, 'factors')}>
+                    查看全血缘
+                  </Link>
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>

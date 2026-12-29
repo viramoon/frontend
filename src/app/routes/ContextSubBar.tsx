@@ -167,7 +167,10 @@ function riskItems(search: URLSearchParams): Item[] {
 export function ContextSubBar({ researchReplay }: { researchReplay: boolean }) {
   const { pathname, search: query } = useLocation();
   const search = new URLSearchParams(query);
-  const path = pathname.replace(/\/$/, '').toLowerCase();
+  const rawPath = pathname.replace(/\/$/, '').toLowerCase();
+  const path = rawPath.startsWith(routeRegistry.strategies.path + '/')
+    ? routeRegistry.strategies.path
+    : rawPath;
   const session = useAdminSession();
   const items =
     path === routeRegistry.strategies.path

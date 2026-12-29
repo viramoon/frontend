@@ -21,17 +21,62 @@ export function driveLabel({ status, reason }: DriveTask['progress']) {
   return driveStages[status];
 }
 
+const drivePipelineSteps: readonly {
+  id: string;
+  label: string;
+  matches: readonly DriveTask['progress']['status'][];
+}[] = [
+  { id: 'discover', label: '1. 清单收件', matches: ['DISCOVERED'] },
+  { id: 'check', label: '2. 缺口核查', matches: ['CHECKING_DATA'] },
+  {
+    id: 'pull',
+    label: '3. 行情补齐',
+    matches: [
+      'PULLING_DATABENTO',
+      'PULLING_IBKR',
+      'PULLING_THETADATA',
+      'PULLING_BOTH',
+    ],
+  },
+  { id: 'sync', label: '4. 云端同步', matches: ['SYNCING_CLOUD'] },
+  { id: 'ready', label: '5. 实例就绪', matches: ['READY_FOR_COLAB'] },
+  { id: 'run', label: '6. 算力执行', matches: ['RUNNING_COLAB'] },
+  { id: 'done', label: '7. 回执落盘', matches: ['COMPLETED'] },
+];
+
 export function DriveTaskDetails({ task }: { task: DriveTask }) {
   const spec = task.plan.spec;
   const p = task.progress;
   const blocked = ['BLOCKED', 'FAILED', 'CONFLICT'].includes(p.status);
   const reason = driveReasons[p.reason];
+  const currentStepIdx = drivePipelineSteps.findIndex((s) =>
+    s.matches.includes(p.status),
+  );
   return (
     <>
       <p className="study-small">
         {spec.start_date} 至 {spec.end_date} ·{' '}
         {spec.frequency === '1m' ? '1 分钟' : '日线'} · 优先级 {task.priority}
       </p>
+      <ol className="study-pipeline" aria-label="Drive 补数与 Colab 流水线">
+        {drivePipelineSteps.map((step, idx) => {
+          const state =
+            p.status === 'COMPLETED'
+              ? 'done'
+              : currentStepIdx >= 0
+                ? idx < currentStepIdx
+                  ? 'done'
+                  : idx === currentStepIdx
+                    ? 'active'
+                    : 'pending'
+                : 'pending';
+          return (
+            <li key={step.id} data-step-state={state}>
+              <span>{step.label}</span>
+            </li>
+          );
+        })}
+      </ol>
       {(reason || blocked) && (
         <p className="study-callout" data-warn={blocked || undefined}>
           {reason || '上游未提供具体原因，请核对任务回执。'}

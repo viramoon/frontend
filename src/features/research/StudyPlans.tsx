@@ -500,21 +500,32 @@ function PrivateStudies({
             ))}
           </dl>
           <div className="study-layout">
-            <aside className="study-list backtest-panel" aria-label="任务列表">
-              <label>
-                查找任务
-                <input
-                  type="search"
-                  value={filter}
-                  autoComplete="off"
-                  placeholder="任务标识或研究代号"
-                  onChange={(e) => {
-                    dismiss(true);
-                    setSelected(undefined);
-                    setFilter(e.target.value);
-                  }}
-                />
-              </label>
+            <aside
+              id="study-task-list"
+              className="study-list backtest-panel"
+              aria-label="任务列表"
+            >
+              <div className="study-list-head">
+                <label>
+                  查找任务
+                  <input
+                    type="search"
+                    value={filter}
+                    autoComplete="off"
+                    placeholder="任务标识或研究代号"
+                    onChange={(e) => {
+                      dismiss(true);
+                      setSelected(undefined);
+                      setFilter(e.target.value);
+                    }}
+                  />
+                </label>
+                {active && (
+                  <a href="#study-detail-panel" className="study-mobile-jump">
+                    跳至详情 ↓
+                  </a>
+                )}
+              </div>
               <ul>
                 {matching.map((item) => (
                   <li key={item.id}>
@@ -536,15 +547,21 @@ function PrivateStudies({
             </aside>
             {active && row ? (
               <article
+                id="study-detail-panel"
                 key={active.id}
                 className="study-content backtest-panel"
                 aria-label={row.kind === 'drive' ? '任务详情' : '计划详情'}
               >
                 <div className="study-heading">
                   <h3>{active.title}</h3>
-                  <span className="study-pill" data-group={active.group}>
-                    {active.label}
-                  </span>
+                  <div className="study-heading-badges">
+                    <span className="study-pill" data-group={active.group}>
+                      {active.label}
+                    </span>
+                    <a href="#study-task-list" className="study-mobile-jump">
+                      返回列表 ↑
+                    </a>
+                  </div>
                 </div>
                 {(active.expired || active.stale) && (
                   <p className="study-callout" data-warn>

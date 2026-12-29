@@ -44,6 +44,7 @@ function tone(value: string | null) {
   return amount === 0n ? 'flat' : amount > 0n ? 'gain' : 'loss';
 }
 function Returns({ points, title }: { points: Point[]; title: string }) {
+  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const values = points.map((p) =>
     p.percent === null ? null : fixed(p.percent),
   );
@@ -57,46 +58,98 @@ function Returns({ points, title }: { points: Point[]; title: string }) {
       ? null
       : [((i + 0.5) * 480) / values.length, 55 - Number((v * 46n) / scale)],
   );
+  const activePoint =
+    selectedIndex !== null && points[selectedIndex]
+      ? points[selectedIndex]
+      : null;
   return (
-    <svg
-      className="guest-curve"
-      role="img"
-      aria-label={title}
-      viewBox="0 0 480 110"
-    >
-      <path d="M0 55H480" stroke="var(--line)" />
-      {coords.map((point, i) => {
-        if (!point) return null;
-        const previous = coords[i - 1];
-        return (
-          <g key={i}>
-            {previous && (
-              <line
-                x1={previous[0]}
-                y1={previous[1]}
-                x2={point[0]}
-                y2={point[1]}
-                stroke="var(--accent)"
-                strokeWidth="1.5"
+    <div className="guest-curve-wrap">
+      <svg
+        className="guest-curve"
+        role="img"
+        aria-label={title}
+        viewBox="0 0 480 110"
+      >
+        <path d="M0 55H480" stroke="var(--line)" strokeDasharray="4 4" />
+        {coords.map((point, i) => {
+          if (!point) return null;
+          const previous = coords[i - 1];
+          const selected = selectedIndex === i;
+          const pointTone = tone(points[i].percent);
+          const dotColor =
+            pointTone === 'gain'
+              ? 'var(--color-up)'
+              : pointTone === 'loss'
+                ? 'var(--color-down)'
+                : 'var(--accent)';
+          return (
+            <g key={i}>
+              {previous && (
+                <line
+                  x1={previous[0]}
+                  y1={previous[1]}
+                  x2={point[0]}
+                  y2={point[1]}
+                  stroke="var(--accent)"
+                  strokeWidth="1.75"
+                />
+              )}
+              {selected && (
+                <circle
+                  cx={point[0]}
+                  cy={point[1]}
+                  r="6.5"
+                  fill="none"
+                  stroke="var(--gold-bright)"
+                  strokeWidth="1.4"
+                />
+              )}
+              <circle
+                cx={point[0]}
+                cy={point[1]}
+                r={selected ? '3.8' : '2.8'}
+                fill={dotColor}
+              >
+                <title>
+                  {points[i].label} · {points[i].percent}%
+                </title>
+              </circle>
+              <circle
+                className="guest-curve-hit"
+                cx={point[0]}
+                cy={point[1]}
+                r="11"
+                fill="transparent"
+                onClick={() =>
+                  setSelectedIndex((prev) => (prev === i ? null : i))
+                }
               />
-            )}
-            <circle cx={point[0]} cy={point[1]} r="2.5" fill="var(--accent)">
-              <title>
-                {points[i].label} · {points[i].percent}%
-              </title>
-            </circle>
-          </g>
-        );
-      })}
-    </svg>
+            </g>
+          );
+        })}
+      </svg>
+      {activePoint && (
+        <p className="guest-point-readout" role="status">
+          {`检视节点：${activePoint.label}（收益率 ${activePoint.percent === null ? '缺失' : activePoint.percent + '%'}）`}
+        </p>
+      )}
+    </div>
   );
 }
 function Account({ card, index }: { card: GuestCard; index: number }) {
+  const [compactHeat, setCompactHeat] = useState(false);
+  const [selectedDay, setSelectedDay] = useState<string | null>(null);
+  const inspected = selectedDay
+    ? card.days.find((d) => d.day === selectedDay)
+    : undefined;
   return (
-    <article>
-      <h2>
-        账户 {index + 1} · {card.currency}
-      </h2>
+    <article className="guest-card">
+      <div className="guest-card-head">
+        <h2>
+          账户 {index + 1} · {card.currency}
+        </h2>
+        <span className="guest-currency-pill">{card.currency}</span>
+      </div>
       <strong className="guest-amount">{card.equity}</strong>
       <p>
         含持仓市值 · 估值于 {new Date(card.valued_at).toLocaleString('zh-CN')}
@@ -105,12 +158,35 @@ function Account({ card, index }: { card: GuestCard; index: number }) {
         title="每日收益率"
         points={card.days.map((d) => ({ label: d.day, percent: d.percent }))}
       />
-      <h3>近 90 天 · 日收益率</h3>
-      <div className="guest-heat">
+      <div className="guest-section-head">
+        <h3>近 90 天 · 日收益率</h3>
+        {card.days.length > 14 && (
+          <button
+            type="button"
+            className="guest-view-toggle"
+            aria-pressed={compactHeat}
+            onClick={() => setCompactHeat((prev) => !prev)}
+          >
+            {compactHeat ? '展开日期数值' : '紧凑热力视图'}
+          </button>
+        )}
+      </div>
+      <div className={compactHeat ? 'guest-heat compact' : 'guest-heat'}>
         {card.days.map((day) => (
           <span
             key={day.day}
             data-tone={tone(day.percent)}
+            data-selected={selectedDay === day.day ? 'true' : undefined}
+            tabIndex={0}
+            onClick={() =>
+              setSelectedDay((prev) => (prev === day.day ? null : day.day))
+            }
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                setSelectedDay((prev) => (prev === day.day ? null : day.day));
+              }
+            }}
             title={
               day.day +
               ' · ' +
@@ -122,6 +198,11 @@ function Account({ card, index }: { card: GuestCard; index: number }) {
           </span>
         ))}
       </div>
+      {inspected && (
+        <p className="guest-point-readout" role="status">
+          {`检视日期：${inspected.day}（日收益 ${inspected.percent === null ? '缺失' : inspected.percent + '%'}）`}
+        </p>
+      )}
       <h3>近七日盈亏 · {card.currency}</h3>
       <dl>
         {card.days
@@ -139,8 +220,11 @@ function Account({ card, index }: { card: GuestCard; index: number }) {
 }
 function Strategy({ trades, index }: { trades: Exit[]; index: number }) {
   return (
-    <article>
-      <h2>匿名策略 {index + 1} · 已平仓收益率</h2>
+    <article className="guest-card">
+      <div className="guest-card-head">
+        <h2>匿名策略 {index + 1} · 已平仓收益率</h2>
+        <span className="guest-currency-pill">{trades.length} 笔已平仓</span>
+      </div>
       <Returns
         title="按平仓日排列的逐笔收益率"
         points={trades.map((t) => ({

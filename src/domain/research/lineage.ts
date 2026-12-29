@@ -135,8 +135,10 @@ export type LicenseSummaryView = {
 export type CatalogFilterParams = {
   kind?: string;
   instrument?: string;
+  topic?: string;
   qualityStatus?: string;
   reviewState?: string;
+  visibilityPartition?: string;
 };
 
 export type ArtifactMetadataView = {

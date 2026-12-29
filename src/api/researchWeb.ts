@@ -141,6 +141,8 @@ function compilePlan({ strategy, plan }: StrategyBundlePreview): CompiledPlan {
   const execution = object(spec.execution);
   const cash = object(object(spec.portfolio).initial_cash);
   const cr = plan.conflict_rules;
+  const inputBars = plan.inputs?.bars;
+  const inputUniverse = plan.inputs?.universe;
   return {
     revision: revision(strategy),
     title: strategy.id,
@@ -165,6 +167,48 @@ function compilePlan({ strategy, plan }: StrategyBundlePreview): CompiledPlan {
           wholeLotRemainderOrder: cr.whole_lot_remainder_order ?? [],
         }
       : undefined,
+    inputSpec:
+      inputBars && inputUniverse
+        ? {
+            bars: {
+              id: inputBars.id,
+              asset: inputBars.asset ?? '未提供',
+              timeframe: inputBars.timeframe ?? '未提供',
+              priceBasis: inputBars.price_basis ?? '未提供',
+              availableAt: inputBars.available_at ?? '未提供',
+            },
+            universe: {
+              id: inputUniverse.id,
+              asset: inputUniverse.asset ?? '未提供',
+              pointInTime: Boolean(inputUniverse.point_in_time),
+              availableAt: inputUniverse.available_at ?? '未提供',
+            },
+          }
+        : undefined,
+    pipelineNodes: [
+      ...(plan.factors ?? []).map((item) => ({
+        stage: 'factor' as const,
+        localId: item.local_id,
+        component: item.component,
+        kind: item.kind ?? 'factor',
+        dependsOn: item.depends_on ?? [],
+        warmupSessions:
+          typeof item.warmup_sessions === 'number' ? item.warmup_sessions : 0,
+        availableAt: item.available_at ?? '未提供',
+        output: item.output ?? null,
+      })),
+      ...(plan.modules ?? []).map((item) => ({
+        stage: 'module' as const,
+        localId: item.local_id,
+        component: item.component,
+        kind: item.kind ?? 'module',
+        dependsOn: item.depends_on ?? [],
+        warmupSessions:
+          typeof item.warmup_sessions === 'number' ? item.warmup_sessions : 0,
+        availableAt: item.available_at ?? '未提供',
+        output: item.output ?? null,
+      })),
+    ],
     bars: plan.inputs.bars.id,
     universe: plan.inputs.universe.id,
     calendar: plan.inputs.bars.calendar,
@@ -278,9 +322,33 @@ function reviewedReports(item: FactorReadItem) {
 }
 
 function factorView(item: FactorReadItem): Factor {
-  const { factor_id, version, state, details } = item;
-  const base = { id: factor_id, version, title: factor_id, state };
+  const { factor_id, version, state, details, access } = item;
+  const accessView = access?.license
+    ? {
+        license: access.license,
+        recordLocal: Boolean(access.record_local),
+        deriveNonDisplay: Boolean(access.derive_non_display),
+        redistribute: Boolean(access.redistribute),
+      }
+    : undefined;
+  const base = {
+    id: factor_id,
+    version,
+    title: factor_id,
+    state,
+    selectableForBacktest: item.selectable_for_backtest,
+    tradable: item.tradable,
+    access: accessView,
+  };
   if (details.kind === 'factor') {
+    const parameters = details.parameters
+      ? Object.fromEntries(
+          Object.entries(details.parameters).map(([name, param]) => [
+            name,
+            { kind: param.kind, value: param.value },
+          ]),
+        )
+      : undefined;
     return {
       ...base,
       studyReports: reviewedReports(item),
@@ -288,6 +356,21 @@ function factorView(item: FactorReadItem): Factor {
       dataVersion: details.data_version,
       availability: details.availability_rule,
       warmupSessions: details.warmup_sessions,
+      assetScope: details.asset_scope,
+      unit: details.unit,
+      missingPolicy: details.missing_policy,
+      parameters:
+        parameters && Object.keys(parameters).length > 0
+          ? parameters
+          : undefined,
+      governanceHistory: Array.isArray(details.history)
+        ? details.history.map((change) => ({
+            previous: change.previous,
+            current: change.current,
+            reason: change.reason,
+            evidenceRef: change.evidence_ref ?? null,
+          }))
+        : undefined,
     };
   }
   const comparisons: Record<string, SharpeComparisonView> = {};
@@ -308,6 +391,7 @@ function factorView(item: FactorReadItem): Factor {
     dataVersion: details.source_commit,
     availability: details.decision.rule,
     warmupSessions: null,
+    summaryRef: details.summary_ref,
     historicalCostBps: details.decision.cost_bps,
     historicalPassed: details.decision.passed,
     historicalComparisons:
@@ -317,6 +401,15 @@ function factorView(item: FactorReadItem): Factor {
 
 function evaluationView(report: FactorEvaluationItem): FactorReport {
   return {
+    evaluationId: report.evaluation_id,
+    dataVersion: report.data_version,
+    peerFactors: Array.isArray(report.peer_factors)
+      ? report.peer_factors.map((peer) => ({
+          id: peer.factor_id,
+          version: peer.version,
+          dataVersion: peer.data_version,
+        }))
+      : undefined,
     costBps: report.cost_bps,
     windows: report.windows.map(
       ({
@@ -340,6 +433,7 @@ function evaluationView(report: FactorEvaluationItem): FactorReport {
               count: gross_information.count,
               mean: gross_information.mean ?? null,
               ratio: gross_information.ratio ?? null,
+              sampleStd: gross_information.sample_std ?? null,
             }
           : undefined,
         netInformation: net_information
@@ -347,6 +441,7 @@ function evaluationView(report: FactorEvaluationItem): FactorReport {
               count: net_information.count,
               mean: net_information.mean ?? null,
               ratio: net_information.ratio ?? null,
+              sampleStd: net_information.sample_std ?? null,
             }
           : undefined,
         redundancy:
@@ -358,6 +453,7 @@ function evaluationView(report: FactorEvaluationItem): FactorReport {
                     count: dist.count,
                     mean: dist.mean ?? null,
                     ratio: dist.ratio ?? null,
+                    sampleStd: dist.sample_std ?? null,
                   },
                 ]),
               )
@@ -372,7 +468,9 @@ function evaluationView(report: FactorEvaluationItem): FactorReport {
           name: `Q${index + 1}`,
           grossReturn: bucket.cumulative_gross_return ?? null,
           netReturn: bucket.cumulative_net_return ?? null,
+          feeFraction: bucket.total_fee_fraction ?? null,
           turnover: bucket.total_turnover ?? null,
+          periods: bucket.periods,
         })),
         benchmarkNetReturn: benchmark.cumulative_net_return ?? null,
       }),

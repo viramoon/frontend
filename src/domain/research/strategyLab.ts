@@ -197,6 +197,70 @@ export function barWidths(values: Metric[]) {
 export function positiveScore(value: Metric) {
   return !!value && !value.startsWith('-') && /[1-9]/.test(value);
 }
+
+export function labMetricDelta(
+  prior: Metric | number | undefined,
+  current: Metric | number | undefined,
+  kind: 'percent' | 'ratio' | 'int',
+  lowerIsBetter = false,
+): { text: string; tone: 'good' | 'down' | 'flat' } | null {
+  if (prior == null || current == null) return null;
+  if (kind === 'int') {
+    const a = BigInt(prior);
+    const b = BigInt(current);
+    const diff = b - a;
+    if (diff === 0n) return { text: '0 笔', tone: 'flat' };
+    const sign = diff > 0n ? 1 : -1;
+    const good = lowerIsBetter ? sign < 0 : sign > 0;
+    return {
+      text: `${diff > 0n ? '+' : '−'}${diff < 0n ? String(-diff) : String(diff)} 笔`,
+      tone: good ? 'good' : 'down',
+    };
+  }
+  const priorStr = String(prior).trim();
+  const currStr = String(current).trim();
+  if (
+    !/^-?\d+(?:\.\d+)?$/.test(priorStr) ||
+    !/^-?\d+(?:\.\d+)?$/.test(currStr)
+  ) {
+    return null;
+  }
+  const [aSigned] = [priorStr, currStr];
+  const scaled = magnitudes([priorStr, currStr]);
+  const aVal = aSigned.startsWith('-') ? -scaled[0] : scaled[0];
+  const bVal = currStr.startsWith('-') ? -scaled[1] : scaled[1];
+  const rawDiff = bVal - aVal;
+  if (rawDiff === 0n) {
+    return {
+      text: kind === 'percent' ? '0.00 pp' : '0.00',
+      tone: 'flat',
+    };
+  }
+  const places = Math.max(
+    priorStr.replace(/^-/, '').split('.')[1]?.length ?? 0,
+    currStr.replace(/^-/, '').split('.')[1]?.length ?? 0,
+  );
+  const absDiff = rawDiff < 0n ? -rawDiff : rawDiff;
+  const digits = absDiff.toString().padStart(places + 1, '0');
+  const absDecimal =
+    places === 0
+      ? digits
+      : `${digits.slice(0, -places)}.${digits.slice(-places)}`;
+  const formattedAbs = displayUnits(
+    absDecimal,
+    kind === 'percent' ? 10000n : 100n,
+    kind === 'percent' ? ' pp' : '',
+  );
+  const prefix = rawDiff > 0n ? '+' : '−';
+  const good = lowerIsBetter ? rawDiff < 0n : rawDiff > 0n;
+  return {
+    text: formattedAbs.startsWith('<')
+      ? `${prefix}${formattedAbs}`
+      : `${prefix}${formattedAbs}`,
+    tone: good ? 'good' : 'down',
+  };
+}
+
 export function sameValue(a: string | undefined, b: string | undefined) {
   if (a === b) return true;
   if (!decimalInput(a) || !decimalInput(b)) return false;

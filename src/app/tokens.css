@@ -91,7 +91,9 @@
     'Cinzel', 'Cormorant Garamond', 'Noto Serif SC', 'Songti SC', Georgia, serif;
   --ease-lunar: cubic-bezier(0.16, 1, 0.3, 1);
   --progressive-transition: 180ms var(--ease-lunar);
+  --bar-grow-transition: 320ms var(--ease-lunar);
   --lunar-breath: 2.8s ease-in-out infinite;
+  --surface-elevate-shadow: 0 0.65rem 1.65rem rgb(2 5 12 / 42%);
 }
 
 /* Keep scrims available where the backdrop does not inherit from the dialog. */

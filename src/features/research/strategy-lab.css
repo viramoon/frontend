@@ -608,3 +608,49 @@
 .lab-changes > label {
   margin: 0.5rem 0;
 }
+
+.lab-cross-bridge {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.lab-cross-bridge a {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.24rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-recessed);
+  color: var(--accent-soft);
+  text-decoration: none;
+  font-size: 0.78rem;
+}
+
+.lab-table-scroll {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.strategy-lab td[data-delta-tone='good'] {
+  color: var(--color-up, #5fd4b3);
+  font-weight: 600;
+}
+
+.strategy-lab td[data-delta-tone='down'] {
+  color: var(--color-down, #e87d88);
+  font-weight: 600;
+}
+
+.strategy-lab td[data-delta-tone='flat'] {
+  color: var(--chart-muted-ink);
+}
+
+@media (width < 560px) {
+  .lab-changes table,
+  .lab-periods {
+    table-layout: auto;
+    min-width: 22rem;
+  }
+}

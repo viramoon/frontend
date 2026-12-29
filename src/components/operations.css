@@ -277,3 +277,68 @@
   border-top: 1px solid var(--line);
   font-size: 0.83rem;
 }
+.operations-meter-grid {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+.operations-meter-card {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.72rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 0.42rem;
+  background: var(--surface-record);
+}
+.operations-meter-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem 0.75rem;
+  font-size: 0.84rem;
+}
+.operations-meter-head span {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.operations-meter-track {
+  height: 0.48rem;
+  border-radius: 999px;
+  background: var(--surface-recessed);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.operations-meter-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width var(--bar-grow-transition);
+}
+.operations-meter-fill[data-tone='warn'] {
+  background: var(--warning);
+}
+.operations-meter-fill[data-tone='calm'] {
+  background: var(--color-up);
+}
+@media (max-width: 560px) {
+  .operations-actions > label {
+    flex: 1 1 100%;
+  }
+  .operations-actions input[type='number'],
+  .operations-actions input[type='password'] {
+    width: 100%;
+  }
+}
+@media (max-width: 420px) {
+  .operations-fields {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.2rem;
+  }
+  .operations-fields dt {
+    margin-top: 0.35rem;
+    font-size: 0.78rem;
+  }
+}

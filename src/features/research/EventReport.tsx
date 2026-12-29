@@ -1,3 +1,4 @@
+import { signedDecimalDelta } from '../../domain/decimal';
 import {
   exclusions,
   templates,
@@ -10,26 +11,42 @@ import {
 } from '../../domain/research/studies';
 
 function Counts({ counts }: { counts: EventCounts }) {
+  const total = counts.evaluated + counts.excluded;
+  const evalPct =
+    total > 0 ? Math.min(100, Math.round((counts.evaluated / total) * 100)) : 0;
   return (
-    <dl className="study-values study-metrics">
-      <div>
-        <dt>有效观察</dt>
-        <dd>{counts.evaluated}</dd>
-      </div>
-      <div>
-        <dt>排除数量</dt>
-        <dd>{counts.excluded}</dd>
-      </div>
-      {Object.entries(exclusions).map(([key, label]) => {
-        const value = Reflect.get(counts.exclusions, key);
-        return value ? (
-          <div key={key}>
-            <dt>{label}</dt>
-            <dd>{value}</dd>
+    <>
+      {total > 0 && (
+        <div className="study-visual-meter" aria-hidden="true">
+          <div className="study-visual-meter-label">
+            <span>有效样本留存占比</span>
+            <span>{evalPct}%</span>
           </div>
-        ) : null;
-      })}
-    </dl>
+          <div className="study-meter-track">
+            <span data-tone="good" style={{ width: `${evalPct}%` }} />
+          </div>
+        </div>
+      )}
+      <dl className="study-values study-metrics">
+        <div>
+          <dt>有效观察</dt>
+          <dd>{counts.evaluated}</dd>
+        </div>
+        <div>
+          <dt>排除数量</dt>
+          <dd>{counts.excluded}</dd>
+        </div>
+        {Object.entries(exclusions).map(([key, label]) => {
+          const value = Reflect.get(counts.exclusions, key);
+          return value ? (
+            <div key={key}>
+              <dt>{label}</dt>
+              <dd>{value}</dd>
+            </div>
+          ) : null;
+        })}
+      </dl>
+    </>
   );
 }
 export function EventReport({
@@ -56,6 +73,10 @@ export function EventReport({
     );
   if (!f) return null;
   const probability = f.brier != null;
+  const hitLift = signedDecimalDelta(f.hit_rate, f.baseline_rate);
+  const brierDelta = probability
+    ? signedDecimalDelta(f.brier, f.baseline_brier)
+    : null;
   return (
     <section className="study-block" aria-label="事件验收报告">
       <div className="study-heading">
@@ -71,6 +92,42 @@ export function EventReport({
       <p>
         {spec.instrument} · {spec.baseline} · 成本 {spec.cost_bps} 基点
       </p>
+      {(hitLift || brierDelta) && (
+        <div className="study-excess-strip">
+          {hitLift && (
+            <span>
+              命中率相对基线差值：
+              <strong
+                data-tone={
+                  hitLift.sign > 0
+                    ? 'good'
+                    : hitLift.sign < 0
+                      ? 'down'
+                      : undefined
+                }
+              >
+                <code>{hitLift.text}</code>
+              </strong>
+            </span>
+          )}
+          {brierDelta && (
+            <span>
+              Brier 误差变化（越低越优）：
+              <strong
+                data-tone={
+                  brierDelta.sign < 0
+                    ? 'good'
+                    : brierDelta.sign > 0
+                      ? 'down'
+                      : undefined
+                }
+              >
+                <code>{brierDelta.text}</code>
+              </strong>
+            </span>
+          )}
+        </div>
+      )}
       <dl className="study-values study-metrics">
         {[
           ['选中滚动窗口（有效配对数）', f.chosen_lag],

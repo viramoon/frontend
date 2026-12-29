@@ -8,7 +8,14 @@ import type {
   Reference,
 } from '../../api/labStudiesWeb';
 import {
+  compareDecimals,
+  decimalBarPercent,
+  decimalSign,
+  maxDecimalMagnitude,
+} from '../../domain/decimal';
+import {
   labHref,
+  labMetricDelta,
   labRef,
   labModes,
   labSizes,
@@ -250,39 +257,53 @@ function TrialCompare({
               )}
             </select>
           </label>
-          <table className="lab-periods">
-            <thead>
-              <tr>
-                <th>验证期</th>
-                <th>对照</th>
-                <th>当前</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(
-                [
-                  ['累计收益', 'total_return'],
-                  ['夏普', 'sharpe'],
-                  ['最大回撤', 'max_drawdown'],
-                  ['成交笔数', 'trades'],
-                ] as const
-              ).map(([title, key]) => (
-                <tr key={key}>
-                  <th scope="row">{title}</th>
-                  {[b.result, a].map((v, i) => (
-                    <td key={i}>
-                      {key === 'trades'
-                        ? v.validation_metrics.trades
-                        : metricText(
-                            v.validation_metrics[key],
-                            key !== 'sharpe',
-                          )}
-                    </td>
-                  ))}
+          <div className="lab-table-scroll">
+            <table className="lab-periods">
+              <thead>
+                <tr>
+                  <th>验证期</th>
+                  <th>对照</th>
+                  <th>当前</th>
+                  <th>变化 (Δ)</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {(
+                  [
+                    ['累计收益', 'total_return', 'percent', false],
+                    ['夏普', 'sharpe', 'ratio', false],
+                    ['最大回撤', 'max_drawdown', 'percent', true],
+                    ['成交笔数', 'trades', 'int', false],
+                  ] as const
+                ).map(([title, key, kind, lowerIsBetter]) => {
+                  const delta = labMetricDelta(
+                    b.result.validation_metrics[key],
+                    a.validation_metrics[key],
+                    kind,
+                    lowerIsBetter,
+                  );
+                  return (
+                    <tr key={key}>
+                      <th scope="row">{title}</th>
+                      {[b.result, a].map((v, i) => (
+                        <td key={i}>
+                          {key === 'trades'
+                            ? v.validation_metrics.trades
+                            : metricText(
+                                v.validation_metrics[key],
+                                key !== 'sharpe',
+                              )}
+                        </td>
+                      ))}
+                      <td data-delta-tone={delta?.tone}>
+                        {delta ? delta.text : '—'}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
           {aligned ? (
             changes.length ? (
               <details open={changes.length <= 5}>
@@ -526,6 +547,92 @@ function Review({ round: r }: { round: Round }) {
   );
 }
 
+function bestRoundSharpe(round: Round): string | null {
+  let best: string | null = null;
+  for (const trial of round.trials) {
+    const sharpe = trial.result.validation_metrics.sharpe;
+    if (sharpe === null) continue;
+    if (best === null || (compareDecimals(sharpe, best) ?? 0) > 0) {
+      best = sharpe;
+    }
+  }
+  return best;
+}
+
+function RoundProgressionTrack({
+  study,
+  rounds,
+  activeRound,
+}: {
+  study: Study;
+  rounds: readonly Round[];
+  activeRound?: Round;
+}) {
+  if (rounds.length < 2) return null;
+  const chronological = [...rounds].sort((a, b) => a.number - b.number);
+  const byDigest = new Map(chronological.map((item) => [item.digest, item]));
+  const sharpes = chronological.map(bestRoundSharpe);
+  const maxSharpe = maxDecimalMagnitude(sharpes);
+
+  return (
+    <section
+      className="lab-panel ledger-progression"
+      aria-label="多轮假设演进轨迹"
+    >
+      <div className="lab-heading">
+        <h3>多轮假设演进与验证夏普轨迹</h3>
+        <small>按轮次时序核对假设继承关系与样本外最佳夏普变化</small>
+      </div>
+      <div className="ledger-progression-grid">
+        {chronological.map((item, idx) => {
+          const parentRound = item.parent ? byDigest.get(item.parent) : null;
+          const sharpe = sharpes[idx];
+          const sign = decimalSign(sharpe);
+          const selected = activeRound?.digest === item.digest;
+          return (
+            <Link
+              key={item.digest}
+              to={studiesHref(study, item)}
+              className="ledger-progression-card"
+              data-selected={selected ? 'true' : undefined}
+              data-verdict={item.verdict}
+            >
+              <div className="ledger-progression-head">
+                <strong>R{item.number}</strong>
+                {parentRound && <small>承接 R{parentRound.number}</small>}
+              </div>
+              <span className="ledger-progression-status">
+                {verdict[item.verdict]}
+              </span>
+              {sharpe !== null ? (
+                <div className="ledger-progression-metric">
+                  <small>
+                    最佳验证夏普 <code>{metricText(sharpe, false)}</code>
+                  </small>
+                  {maxSharpe !== '0' && (
+                    <div className="ledger-progression-bar" aria-hidden="true">
+                      <span
+                        data-sign={
+                          sign === 1 ? 'up' : sign === -1 ? 'down' : 'flat'
+                        }
+                        style={{
+                          width: `${decimalBarPercent(sharpe, maxSharpe)}%`,
+                        }}
+                      />
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <small className="lab-muted">无策略夏普读数</small>
+              )}
+            </Link>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 function studySummary(study: Study) {
   const trials = study.rounds.reduce((n, r) => n + r.trials.length, 0);
   const parts = [study.rounds.length + ' 轮'];
@@ -643,6 +750,7 @@ export function StudyReader({
               </Link>
             ))}
           </nav>
+          <RoundProgressionTrack study={s} rounds={rounds} activeRound={r} />
           {!r ? (
             <p>本问题已登记，等待研究轮次。</p>
           ) : (

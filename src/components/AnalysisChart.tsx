@@ -35,6 +35,8 @@ export function AnalysisChart({
   overlays,
   linkGroup,
   area = false,
+  chartType = 'line',
+  zeroLine = false,
 }: {
   title: string;
   points: readonly AnalysisPoint[];
@@ -44,6 +46,8 @@ export function AnalysisChart({
   overlays?: readonly AnalysisSeries[];
   linkGroup?: string;
   area?: boolean;
+  chartType?: 'line' | 'bar';
+  zeroLine?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const [failedPoints, setFailedPoints] = useState<readonly AnalysisPoint[]>();
@@ -73,6 +77,8 @@ export function AnalysisChart({
             overlays,
             linkGroup,
             area,
+            chartType,
+            zeroLine,
           });
       })
       .catch(() => {
@@ -82,7 +88,18 @@ export function AnalysisChart({
       disposed = true;
       destroy();
     };
-  }, [points, unit, tone, seriesName, overlays, linkGroup, area, hasValues]);
+  }, [
+    points,
+    unit,
+    tone,
+    seriesName,
+    overlays,
+    linkGroup,
+    area,
+    chartType,
+    zeroLine,
+    hasValues,
+  ]);
 
   return (
     <figure className="analysis-chart">

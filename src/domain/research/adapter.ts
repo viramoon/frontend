@@ -53,6 +53,33 @@ export type ConflictRulesView = {
   wholeLotRemainderOrder: readonly string[];
 };
 
+export type CompiledPipelineNodeView = {
+  stage: 'factor' | 'module';
+  localId: string;
+  component: string;
+  kind: string;
+  dependsOn: readonly string[];
+  warmupSessions: number;
+  availableAt: string;
+  output: string | null;
+};
+
+export type CompiledInputSpecView = {
+  bars: {
+    id: string;
+    asset: string;
+    timeframe: string;
+    priceBasis: string;
+    availableAt: string;
+  };
+  universe: {
+    id: string;
+    asset: string;
+    pointInTime: boolean;
+    availableAt: string;
+  };
+};
+
 export type CompiledPlan = {
   revision: Revision;
   title: string;
@@ -61,6 +88,8 @@ export type CompiledPlan = {
   executionModel?: string;
   sourceSha256?: string;
   conflictRules?: ConflictRulesView;
+  inputSpec?: CompiledInputSpecView;
+  pipelineNodes?: readonly CompiledPipelineNodeView[];
   bars: string;
   universe: string;
   calendar: string;
@@ -95,6 +124,32 @@ export type SharpeComparisonView = {
   flip: boolean | null;
 };
 
+export type FactorStateKind =
+  | 'research_only'
+  | 'research'
+  | 'out_of_sample_validation'
+  | 'observe_only'
+  | 'backtest_selectable';
+
+export type FactorGovernanceStepView = {
+  previous: FactorStateKind;
+  current: FactorStateKind;
+  reason: string;
+  evidenceRef: string | null;
+};
+
+export type FactorParameterView = {
+  kind: string;
+  value: string | boolean;
+};
+
+export type FactorAccessView = {
+  license: string;
+  recordLocal: boolean;
+  deriveNonDisplay: boolean;
+  redistribute: boolean;
+};
+
 export type Factor = Version & {
   studyReports?: string[];
   title: string;
@@ -102,15 +157,19 @@ export type Factor = Version & {
   dataVersion: string;
   availability: string;
   warmupSessions: number | string | null;
+  assetScope?: readonly string[];
+  unit?: string;
+  missingPolicy?: string;
+  parameters?: Readonly<Record<string, FactorParameterView>>;
+  governanceHistory?: readonly FactorGovernanceStepView[];
+  selectableForBacktest?: boolean;
+  tradable?: boolean;
+  access?: FactorAccessView;
+  summaryRef?: string;
   historicalCostBps?: DecimalText;
   historicalPassed?: boolean;
   historicalComparisons?: Readonly<Record<string, SharpeComparisonView>>;
-  state:
-    | 'research_only'
-    | 'research'
-    | 'out_of_sample_validation'
-    | 'observe_only'
-    | 'backtest_selectable';
+  state: FactorStateKind;
 };
 
 type FactorFreshness = 'fresh' | 'stale' | 'unknown';
@@ -185,9 +244,19 @@ export type FactorDistributionView = {
   count: number;
   mean: DecimalText | null;
   ratio: DecimalText | null;
+  sampleStd?: DecimalText | null;
+};
+
+export type FactorPeerView = {
+  id: string;
+  version: string;
+  dataVersion: string;
 };
 
 export type FactorReport = {
+  evaluationId?: string;
+  dataVersion?: string;
+  peerFactors?: readonly FactorPeerView[];
   costBps: DecimalText;
   windows: (DateWindow & {
     phase: 'train' | 'validation' | 'out_of_sample';
@@ -208,7 +277,9 @@ export type FactorReport = {
       name: string;
       grossReturn: DecimalText | null;
       netReturn: DecimalText | null;
+      feeFraction?: DecimalText | null;
       turnover: DecimalText | null;
+      periods?: number;
     }[];
     benchmarkNetReturn: DecimalText | null;
   })[];

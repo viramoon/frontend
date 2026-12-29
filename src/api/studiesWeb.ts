@@ -50,9 +50,11 @@ import {
   v4MatrixLayouts,
   v4ComputeDtypes,
   v4VerificationModes,
+  v4LifecycleStages,
   canonicalJson,
   isV4Synthetic,
   type MatrixStudy,
+  type V4LifecycleStage,
   type AnyStudySpec,
   type StudyIndexEntry,
   type StudySpec,
@@ -617,8 +619,12 @@ async function entry(input: StudyEntry): Promise<StudyIndexEntry> {
       return { kind: 'matrix' };
     const { canonical, max_attempts, rounds, digest: expectedDigest } = raw;
     const verified = decodeV4(spec, canonical);
+    const rawStage = input.lifecycle_stage ?? raw.lifecycle_stage ?? undefined;
     return {
       kind: 'history',
+      ...(rawStage && rawStage in v4LifecycleStages
+        ? { lifecycleStage: rawStage as V4LifecycleStage }
+        : {}),
       plan: {
         canonical,
         max_attempts,
