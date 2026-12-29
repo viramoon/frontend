@@ -796,8 +796,9 @@ export function computeRiskMeters(
       key: 'daily_loss',
       label: '日亏损熔断线',
       limitText: `${profile.max_daily_loss} ${currency}`,
-      usedText: '实时净值监控',
-      remainingText: `${profile.max_daily_loss} ${currency}`,
+      // Risk utilization reports drawdown, but no daily loss reading.
+      usedText: '未知',
+      remainingText: '未知',
       utilizationPct: null,
       breached: false,
     });

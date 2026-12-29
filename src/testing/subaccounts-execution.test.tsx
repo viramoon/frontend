@@ -1187,6 +1187,35 @@ it.each(['', 'alpha-intraday'])(
   },
 );
 
+it('keeps configured daily loss limits separate from unknown usage and remaining funds', async () => {
+  const overview = structuredClone(syntheticSubaccountOverview);
+  const paper = overview.entities[0];
+  paper.equity = null;
+  paper.unrealized_pnl = null;
+  paper.risk_utilization.current_drawdown_bps = null;
+  mountRoute('/portfolio/risk?view=preorder', {
+    handler: ({ pathname }) =>
+      pathname === '/api/v1/accounts/subaccounts'
+        ? Response.json(overview)
+        : Response.json({}, { status: 404 }),
+  });
+  const cards = await screen.findAllByText(
+    '日亏损熔断线',
+    {},
+    { timeout: 5000 },
+  );
+  const accounts = [paper, ...paper.sub_accounts];
+  expect(cards).toHaveLength(accounts.length);
+  accounts.forEach((account, i) => {
+    const card = cards[i].closest('.risk-meter-card');
+    expect(card).toHaveTextContent(
+      `已用 未知 / 限额 ${account.risk_profile!.max_daily_loss} USD`,
+    );
+    expect(card).toHaveTextContent('剩余额度：未知');
+    expect(card).not.toHaveTextContent('占用');
+  });
+});
+
 it('submits zero daily orders and subsecond ages exactly, never reviving superseded checks', async () => {
   const posted: CapturedCall[] = [];
   let release!: () => void;
