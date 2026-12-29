@@ -1,3 +1,6 @@
+import { EquityCurveReadings } from './LabCurves';
+import { originalPoints } from '../../domain/research/labCurves';
+import { useViewportTiers } from '../../hooks/useViewportTiers';
 import { Link } from 'react-router-dom';
 import {
   barWidths,
@@ -24,10 +27,12 @@ export function LabResults({
   run,
   names,
   prior,
+  showCurve = true,
 }: {
   run: LabRun;
   names: FactorNames;
   prior?: LabRun;
+  showCurve?: boolean;
 }) {
   const m = run.metrics;
   const v = run.validation_metrics;
@@ -45,6 +50,13 @@ export function LabResults({
             : '开发样本'}
         </span>
       </div>
+      {showCurve && run.equity_curve && run.validation_start && (
+        <EquityCurveReadings
+          points={run.equity_curve}
+          original={originalPoints(run)}
+          validationStart={run.validation_start}
+        />
+      )}
       {v ? (
         <table className="lab-periods">
           <thead>
@@ -187,12 +199,13 @@ export function FactorTable({
   entry: { title: string; ref: string; gateOnly: boolean } | undefined;
   gateOnly?: boolean;
 }) {
+  const viewport = useViewportTiers();
   const cuts = f.cutpoints;
   const total = f.quintiles.reduce((sum, q) => sum + q.count, 0);
   const sparse = f.quintiles.filter((q) => q.count <= 1);
   const widths = barWidths(f.quintiles.map((q) => q.mean_return));
   return (
-    <figure className="lab-distribution" key={f.id}>
+    <figure {...viewport} className="lab-distribution" key={f.id}>
       <figcaption className="lab-heading">
         {entry ? (
           <Link to={labHref(entry.ref)}>{entry.title} ↗</Link>

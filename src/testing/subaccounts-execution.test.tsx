@@ -316,20 +316,48 @@ describe('multi-account & virtual subaccount workspace, risk, 3-tier stop & attr
   });
 
   it('executes allocation, dominance-checked binding, Paper & Live precheck execution arming, and safe strategy switch with CSRF & Idempotency-Key', async () => {
+    const draft = {
+      strategy_id: 'breakout_v3',
+      strategy_version: 'v3',
+      strategy_digest: 'b'.repeat(64),
+    };
+    let paused = false;
+    function reconcile(
+      entity: (typeof syntheticSubaccountOverview.entities)[number],
+    ) {
+      if (!paused || entity.account_id !== 'paper-core') return entity;
+      return {
+        ...entity,
+        sub_accounts: entity.sub_accounts.map((item) =>
+          item.sub_account_id === 'alpha-intraday'
+            ? {
+                ...item,
+                switch_state: 'pausing_old_binding',
+                pending_strategy_ref: 'breakout_v3@vv3',
+                pending_strategy_digest: draft.strategy_digest,
+              }
+            : item,
+        ),
+      };
+    }
     const { calls } = mountRoute('/portfolio?portfolio=subaccounts', {
       handler: (call) => {
         if (
           call.pathname === '/api/v1/accounts/subaccounts' &&
           call.method === 'GET'
         ) {
-          return Response.json(syntheticSubaccountOverview);
+          return Response.json({
+            ...syntheticSubaccountOverview,
+            entities: syntheticSubaccountOverview.entities.map(reconcile),
+          });
         }
         if (
           call.pathname.startsWith('/api/v1/accounts/subaccounts/') &&
           call.method === 'GET'
         ) {
           const id = call.pathname.split('/')[5];
-          return Response.json(syntheticSubaccountDetails[id]);
+          const detail = syntheticSubaccountDetails[id];
+          return Response.json({ ...detail, entity: reconcile(detail.entity) });
         }
         if (
           call.pathname ===
@@ -383,6 +411,12 @@ describe('multi-account & virtual subaccount workspace, risk, 3-tier stop & attr
           expect(body.mode).toBe('execution_enabled');
           expect(body.confirmation.environment).toBe('live');
           expect(body.confirmation.live_grant_ref).toBe('grant-local-2026-01');
+          expect(body.confirmation).toMatchObject({
+            sub_account_id: 'live-quant-a',
+            strategy_version_ref: 'momentum_orb@v2',
+            strategy_digest: 'a'.repeat(64),
+            binding_revision: 1,
+          });
           return Response.json({
             ...syntheticSubaccountOverview.entities[1],
             execution_mode: 'execution_enabled',
@@ -399,11 +433,18 @@ describe('multi-account & virtual subaccount workspace, risk, 3-tier stop & attr
             action: string;
             handoff_mode?: string | null;
           };
+          expect(body).toMatchObject({
+            binding_revision: 3,
+            new_strategy: draft,
+          });
+          paused = body.action === 'begin';
           return Response.json({
             account_id: 'paper-core',
+            pending_strategy_ref: paused ? 'breakout_v3@vv3' : null,
+            pending_strategy_digest: paused ? draft.strategy_digest : null,
             sub_account_id: 'alpha-intraday',
             switch_state:
-              body.action === 'begin' ? 'pausing_old_orders' : 'steady',
+              body.action === 'begin' ? 'pausing_old_binding' : 'steady',
             execution_mode: 'signal_only',
             execution_enabled: false,
             binding_revision: body.action === 'begin' ? 3 : 4,
@@ -479,14 +520,35 @@ describe('multi-account & virtual subaccount workspace, risk, 3-tier stop & attr
     fireEvent.click(
       screen.getByRole('button', { name: '4. 安全策略切换向导' }),
     );
+    expect(screen.getByRole('button', { name: /（begin）/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /（complete）/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /（abort）/ })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('新策略标识'), {
+      target: { value: draft.strategy_id },
+    });
+    fireEvent.change(screen.getByLabelText('新策略版本'), {
+      target: { value: draft.strategy_version },
+    });
+    expect(screen.getByRole('button', { name: /（begin）/ })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('新策略摘要'), {
+      target: { value: draft.strategy_digest },
+    });
     fireEvent.click(
       screen.getByRole('button', {
         name: '1. 暂停旧绑定新单并检查仓位（begin）',
       }),
     );
     expect(
-      await screen.findByText(/切换状态：pausing_old_orders/),
+      await screen.findByText(/切换状态：pausing_old_binding/),
     ).toBeVisible();
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: /（complete）/ }),
+      ).toBeEnabled(),
+    );
+    fireEvent.change(screen.getByLabelText('新策略版本'), {
+      target: { value: 'changed' },
+    });
     fireEvent.click(
       screen.getByLabelText(/显式交接转移（transfer_to_new_binding/),
     );
@@ -523,6 +585,68 @@ describe('multi-account & virtual subaccount workspace, risk, 3-tier stop & attr
     ).toBeVisible();
     expect(calls.length).toBeGreaterThan(4);
   });
+
+  it.each([
+    { revision: 0, digest: 'e'.repeat(64), allowed: false },
+    { revision: 7, digest: null, allowed: false },
+    { revision: 7, digest: 'e'.repeat(64), allowed: true },
+  ])(
+    'requires the exact pending binding for an abort ($revision, permission $allowed)',
+    async ({ revision, digest, allowed }) => {
+      const overview = structuredClone(syntheticSubaccountOverview);
+      Object.assign(overview.entities[0].sub_accounts[0], {
+        switch_state: 'pausing_old_binding',
+        binding_revision: revision,
+        pending_strategy_ref: 'replacement@vv2',
+        pending_strategy_digest: digest,
+      });
+      const { calls } = mountRoute('/portfolio?portfolio=subaccounts', {
+        handler(call) {
+          if (call.pathname === '/api/v1/accounts/subaccounts')
+            return Response.json(overview);
+          if (call.pathname === '/api/v1/accounts/subaccounts/paper-core') {
+            return Response.json({
+              ...syntheticSubaccountDetails['paper-core'],
+              entity: overview.entities[0],
+            });
+          }
+          return Response.json({}, { status: 409 });
+        },
+      });
+      fireEvent.click(
+        await screen.findByRole('button', { name: '4. 安全策略切换向导' }),
+      );
+      expect(screen.getByRole('button', { name: /（begin）/ })).toBeDisabled();
+      const abort = screen.getByRole('button', { name: /（abort）/ });
+      const write = () => calls.filter((c) => c.method === 'POST');
+      if (!allowed) {
+        expect(
+          screen.getByRole('button', { name: /（complete）/ }),
+        ).toBeDisabled();
+        expect(abort).toBeDisabled();
+        fireEvent.click(abort);
+        expect(write()).toHaveLength(0);
+        return;
+      }
+      fireEvent.change(screen.getByLabelText('新策略版本'), {
+        target: { value: 'unrelated' },
+      });
+      fireEvent.click(abort);
+      await waitFor(() => expect(write()).toHaveLength(1));
+      expect(write()[0].body).toEqual({
+        action: 'abort',
+        operator: 'web_admin',
+        sub_account_id: 'alpha-intraday',
+        handoff_mode: null,
+        binding_revision: 7,
+        new_strategy: {
+          strategy_id: 'replacement',
+          strategy_version: 'v2',
+          strategy_digest: digest,
+        },
+      });
+    },
+  );
 
   it('enforces 504 read-before-retry recovery and reuses the exact original Idempotency-Key', async () => {
     const seenKeys: string[] = [];

@@ -31,6 +31,12 @@ import type {
 } from './generated/types.gen';
 import { WebRequestError } from './index';
 import { OperationError } from '../domain/operations';
+import {
+  accountAlias,
+  dailyCursor,
+  dailyLimit,
+  validDailyPage,
+} from '../domain/dailyAttribution';
 
 export class SubaccountControlError extends Error {
   readonly status: number | undefined;
@@ -206,11 +212,34 @@ export type TimedEntityDetail = ExactTimes<EntityAccountDetail>;
 export function readSubaccountEntityDetail(
   accountId: string,
   signal?: AbortSignal,
+  daily?: { after?: string; child?: string },
 ): Promise<TimedEntityDetail> {
   return privateRequest(async () => {
+    if (
+      daily &&
+      (!accountAlias(accountId) ||
+        (daily.child !== undefined && !accountAlias(daily.child)) ||
+        (daily.after !== undefined && !dailyCursor(daily.after, daily.child)))
+    )
+      throw new OperationError('invalid');
     const { data } = await subaccountEntityDetail({
+      query: daily
+        ? {
+            daily_sub_account_id: daily.child,
+            daily_after: daily.after,
+            daily_limit: dailyLimit,
+          }
+        : undefined,
       parseAs: 'text',
       ...privateOptions,
+      redirect: 'error',
+      fetch: async (input, init) => {
+        const response = await privateOptions.fetch(input, init);
+        if (response.status !== 401 && response.status !== 403) return response;
+        // Do not leave older private rows on screen while a denial body stalls.
+        void response.body?.cancel().catch(() => {});
+        return new Response(null, { status: response.status });
+      },
       signal: signal ? marketReadSignal(signal) : AbortSignal.timeout(15_000),
       path: { account_id: accountId },
     });
@@ -235,8 +264,21 @@ export function readSubaccountEntityDetail(
         return exact === '0' ? 0 : exact;
       },
     );
+    signal?.throwIfAborted();
     if (detail.entity.account_id !== accountId)
       throw new Error('Unexpected account detail');
+    const days = detail.daily_attribution_series;
+    if (
+      (days !== undefined || detail.daily_attribution_next_cursor != null) &&
+      (!days ||
+        !validDailyPage(
+          days,
+          detail.daily_attribution_next_cursor,
+          daily?.after,
+          daily?.child,
+        ))
+    )
+      throw new OperationError('invalid');
     return detail;
   });
 }

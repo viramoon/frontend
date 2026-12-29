@@ -288,6 +288,8 @@ export const BUCKET_LABELS: Record<AttributionBucketKey, string> = {
 export const UNKNOWN_REASON_LABELS: Record<string, string> = {
   fee_missing: '缺手续费回报',
   missing_fee: '缺手续费回报',
+  missing_realized_pnl: '缺已实现损益',
+  unreconciled_state: '状态未对账',
   quote_missing: '缺估值行情',
   missing_quote: '缺估值行情',
   mark_missing: '缺估值行情',

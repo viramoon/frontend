@@ -1,3 +1,15 @@
+import {
+  boundReference,
+  sameObjectRef,
+  type ObjectRefView,
+} from '../domain/research/lineage';
+import {
+  labWindow,
+  trialCoverage,
+  validTrialPath,
+} from '../domain/research/labCurves';
+import { evidenceDigest, validRoundEvidence } from './labCurveEvidence';
+import { validModelEvidence } from '../domain/research/labDiagnostics';
 // The generated SDK owns transport. Narrow optional fields in recorded runs
 // only after checking the same metrics and configuration as an ordinary rerun.
 import { privateOptions } from './adminWeb';
@@ -14,7 +26,7 @@ import type {
 import { validateLabRun } from './strategyLabWeb';
 import { orderedCuts, type LabRun } from '../domain/research/strategyLab';
 
-export type Model = LabModel;
+export type Model = LabModel & { object_ref?: ObjectRefView };
 export type Exhibit = LabExhibit;
 export type Reference = LabStudyRef;
 type Recorded = LabRun &
@@ -26,11 +38,16 @@ type Recorded = LabRun &
   >;
 export type Trial = Omit<LabTrial, 'result'> & { result: Recorded };
 export type Round = Omit<LabRound, 'trials'> & { trials: Trial[] };
-export type Study = Omit<LabStudy, 'rounds'> & { rounds: Round[] };
+export type Study = Omit<LabStudy, 'rounds'> & {
+  rounds: Round[];
+  object_ref?: ObjectRefView;
+};
 export type Ledger = Omit<LabStudies, 'studies'> & { studies: Study[] };
 
+export class InvalidStudyLedger extends Error {}
+
 function check(v: unknown): asserts v {
-  if (!v) throw new Error('Invalid study ledger');
+  if (!v) throw new InvalidStudyLedger('Invalid study ledger');
 }
 const sha = (s: string) => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s);
 const exact = (s: string) =>
@@ -67,6 +84,8 @@ function models(items: Model[], study = false) {
         orderedCuts([m.validation_loss, m.loss_limit]) === m.meets_threshold &&
         typeof m.architecture === 'string',
     );
+    boundReference(m, 'model_artifact', m.id, m.version, m.digest);
+    check(validModelEvidence(m));
     if (m.effects !== undefined) {
       const effects = m.effects;
       check(
@@ -194,13 +213,18 @@ function trial(t: Trial, r: Round) {
       t.factors.every(ref) &&
       ref({ id: m.strategy_id, version: m.version }),
   );
+  const coverage = trialCoverage(t, r.data);
+  check(coverage);
   validateLabRun(
     m,
     { id: m.strategy_id, version: m.version, factor_ids: ids },
     m.config,
+    undefined,
+    coverage.missing,
   );
   check(
     m.factors.every((v, i) => v.id === ids[i]) &&
+      m.training_periods <= 500000 &&
       m.validation_periods === f.periods &&
       f.funded === m.validation_metrics.trades,
   );
@@ -209,9 +233,9 @@ function trial(t: Trial, r: Round) {
   check(
     count(t.horizon_days) &&
       t.horizon_days >= 1 &&
-      t.horizon_days <= 365 &&
+      t.horizon_days <= 100000 &&
       t.horizon_groups.length === 5 &&
-      t.horizon_groups.reduce((n, q) => n + q.count, 0) ===
+      t.horizon_groups.reduce((n, q) => n + q.count, 0) + coverage.labels ===
         Math.max(f.periods - t.horizon_days + 1, 0) &&
       t.horizon_groups.every(
         (q, i) =>
@@ -223,31 +247,7 @@ function trial(t: Trial, r: Round) {
               exact(q.mean_return))),
       ),
   );
-  const inside = (d: string) =>
-    date(d) && r.data.validation_start <= d && d <= r.data.end;
-  check(
-    t.curve.length <= 120 &&
-      t.curve.every(
-        (p, i) =>
-          inside(p.date) &&
-          (!i || t.curve[i - 1].date < p.date) &&
-          exact(p.total_return) &&
-          exact(p.drawdown),
-      ),
-  );
-  check(
-    t.segments.length <= 3 &&
-      t.segments.every(
-        (s, i) =>
-          inside(s.start) &&
-          inside(s.end) &&
-          s.start <= s.end &&
-          (!i || t.segments[i - 1].end < s.start) &&
-          count(s.trades) &&
-          exact(s.total_return),
-      ) &&
-      t.segments.reduce((n, s) => n + s.trades, 0) === f.funded,
-  );
+  check(validTrialPath(t, r.data));
 }
 function feedback(r: Round) {
   check(count(r.failure_count));
@@ -299,7 +299,10 @@ export function mergeStudies({ pages }: { pages: Ledger[] }): Ledger {
         continue;
       }
       check(
-        prior.title === s.title &&
+        (prior.object_ref
+          ? !!s.object_ref && sameObjectRef(prior.object_ref, s.object_ref)
+          : s.object_ref === undefined) &&
+          prior.title === s.title &&
           prior.question === s.question &&
           JSON.stringify(prior.documents) === JSON.stringify(s.documents),
       );
@@ -311,8 +314,17 @@ export function mergeStudies({ pages }: { pages: Ledger[] }): Ledger {
       prior.rounds.push(...s.rounds);
     }
   }
-  for (const s of studies.values())
+  for (const s of studies.values()) {
     s.rounds.sort((a, b) => a.number - b.number);
+    // A page can start in the middle of the history. Verify each parent
+    // when the preceding round becomes available, including across pages.
+    for (let i = 1; i < s.rounds.length; i++) {
+      const previous = s.rounds[i - 1];
+      const current = s.rounds[i];
+      if (current.number === previous.number + 1)
+        check(current.parent === previous.digest);
+    }
+  }
   return {
     ...first,
     studies: Array.from(studies.values()),
@@ -347,6 +359,16 @@ export async function readStudies(signal: AbortSignal, cursor: string | null) {
     new Set(ledger.studies.map((s) => s.id)).size === ledger.studies.length,
   );
   for (const s of ledger.studies) {
+    const header = boundReference(s, 'study_run', s.id, '1');
+    if (header) {
+      const { id, title, question, documents } = s;
+      check(
+        header.digest ===
+          'sha256:' +
+            (await evidenceDigest({ id, title, question, documents })),
+      );
+      combined.throwIfAborted();
+    }
     check(
       ref({ id: s.id, version: '1' }) &&
         typeof s.question === 'string' &&
@@ -363,10 +385,13 @@ export async function readStudies(signal: AbortSignal, cursor: string | null) {
       check(
         count(r.number) &&
           r.number > 0 &&
+          r.number <= 999999 &&
           sha(r.digest) &&
           sha(r.scope) &&
           utc(r.registered_at) &&
-          (r.parent === null || sha(r.parent)),
+          (r.number === 1
+            ? r.parent === null
+            : r.parent !== null && r.parent !== r.digest && sha(r.parent)),
       );
       check(
         [
@@ -380,6 +405,7 @@ export async function readStudies(signal: AbortSignal, cursor: string | null) {
           ['local_worker', 'hosted_colab', 'simulated_colab'].includes(r.venue),
       );
       const d = r.data;
+      const window = labWindow(d, r.verdict === 'aborted');
       check(
         [
           r.hypothesis,
@@ -402,6 +428,9 @@ export async function readStudies(signal: AbortSignal, cursor: string | null) {
           utc(d.as_of) &&
           count(d.annual_periods) &&
           d.annual_periods > 0 &&
+          d.annual_periods <= (d.frequency === '1m' ? 1000000 : 366) &&
+          !/(^|[/_.-])holdout($|[/_.-])/i.test(d.domain) &&
+          window &&
           [d.start, d.end, d.validation_start].every(date) &&
           d.start <= d.validation_start &&
           d.validation_start <= d.end,
@@ -426,7 +455,14 @@ export async function readStudies(signal: AbortSignal, cursor: string | null) {
       models(r.models, true);
       exhibits(r.exhibits === undefined ? [] : r.exhibits);
       check(Array.isArray(r.trials) && r.trials.length <= 32);
+      const { observationsOnly } = window;
+      check(
+        observationsOnly === undefined ||
+          (observationsOnly === true && !r.trials.length && !r.models.length),
+      );
       for (const t of r.trials) trial(t, r);
+      check(await validRoundEvidence(r));
+      combined.throwIfAborted();
     }
   }
   return ledger;

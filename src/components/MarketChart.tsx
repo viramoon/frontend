@@ -1,3 +1,4 @@
+import { useViewportTiers } from '../hooks/useViewportTiers';
 import type {
   ChartBar,
   ChartComparison,
@@ -182,6 +183,7 @@ export function MarketChart({
   priceLevels,
   focusTime,
 }: MarketChartProps) {
+  const viewport = useViewportTiers();
   const host = useRef<HTMLDivElement>(null);
   const active = useRef<{
     identity: string;
@@ -312,7 +314,11 @@ export function MarketChart({
   if (!bar) return <DataState kind="empty" title="暂无 K 线" />;
 
   return (
-    <figure className="market-chart" aria-label={`${instrument} K 线和成交量`}>
+    <figure
+      {...viewport}
+      className="market-chart"
+      aria-label={`${instrument} K 线和成交量`}
+    >
       <ExactValueTooltip
         id={tooltipId}
         bar={bar}

@@ -1,7 +1,10 @@
-import { useQuery } from '@tanstack/react-query';
+import { useViewportTiers } from '../../hooks/useViewportTiers';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { requestStatus } from '../../api/adminWeb';
+import { useAdminSession } from '../../hooks/useAdminProduct';
+import { requestStatus, recheckAdminSession } from '../../api/adminWeb';
+import { HistogramReadings } from '../../components/ResearchReadings';
 import { SymbolBadge } from '../../components/SymbolBadge';
 import { useSymbolActions } from '../../components/symbolActions';
 import {
@@ -21,6 +24,8 @@ import {
 } from '../../domain/research/adapter';
 import {
   objectRefHref,
+  sameObjectRef,
+  type ObjectRefView,
   reviewStateLabels,
 } from '../../domain/research/lineage';
 import { compareDecimals } from './reviewMath';
@@ -372,9 +377,26 @@ export function FactorScreener({
   adapter,
   factors,
   selected,
+  publication,
   choose,
-}: VersionSelection & { adapter: ResearchAdapter }) {
-  const canQuery = Boolean(selected && adapter.factorScreener);
+}: VersionSelection & {
+  adapter: ResearchAdapter;
+  publication?: ObjectRefView | null;
+}) {
+  const viewport = useViewportTiers();
+  const session = useAdminSession();
+  const client = useQueryClient();
+  const [revoked, revoke] = useState(false);
+  const [published, choosePublished] = useState<ObjectRefView>();
+  const standalone = publication !== undefined && adapter.source === 'web';
+  const selection = standalone
+    ? (published ?? publication)
+    : selected
+      ? { id: selected.id, version: selected.version }
+      : undefined;
+  const canQuery = Boolean(
+    !revoked && selection !== undefined && adapter.factorScreener,
+  );
   const snapshot = useQuery({
     networkMode: researchNetworkMode(adapter.source),
     gcTime: adapter.source === 'web' ? 0 : undefined,
@@ -382,36 +404,79 @@ export function FactorScreener({
       'research',
       adapter.source,
       'factor-screener',
-      selected?.id,
-      selected?.version,
+      session?.generation,
+      selection,
     ],
     queryFn: ({ signal }) =>
-      selected && adapter.factorScreener
-        ? adapter.factorScreener(
-            { id: selected.id, version: selected.version },
-            signal,
-          )
+      selection !== undefined && adapter.factorScreener
+        ? adapter.factorScreener(selection, signal)
         : Promise.resolve(null),
     enabled: canQuery,
+    retry: false,
   });
 
+  const deniedAccess = () => {
+    revoke(true);
+    client.removeQueries({
+      queryKey: [
+        'research',
+        adapter.source,
+        'factor-screener',
+        session?.generation,
+      ],
+    });
+    recheckAdminSession();
+  };
+  const ranking = snapshot.data?.leaderboard;
+  const current = snapshot.data?.publication?.objectRef;
   const status = requestStatus(snapshot.error);
   const denied = status === 401 || status === 403;
 
   return (
     <section
+      {...viewport}
       className="backtest-panel research-stack factor-screener"
       aria-labelledby="factor-screener-title"
     >
       <h2 id="factor-screener-title">因子筛选与排行</h2>
-      <FactorVersion factors={factors} selected={selected} choose={choose} />
+      {!standalone ? (
+        <FactorVersion factors={factors} selected={selected} choose={choose} />
+      ) : (
+        <p>可按完整版本和摘要单独查看已发布的排行与标的明细。</p>
+      )}
       {!adapter.factorScreener && (
         <p className="job-note" role="status">
           排行不可用。当前只发布了因子目录和评价，尚未提供可读取的最新横截面排名。
         </p>
       )}
+      {revoked && (
+        <p role="alert">当前许可无法读取排行和截面，已撤下先前内容。</p>
+      )}
       {canQuery && (
         <>
+          {standalone && !snapshot.isError && current && ranking && (
+            <label>
+              已发布排行版本
+              <select
+                aria-label="已发布排行版本"
+                value={ranking.findIndex((item) =>
+                  sameObjectRef(item.objectRef, current),
+                )}
+                onChange={(event) =>
+                  choosePublished(
+                    ranking[event.currentTarget.selectedIndex]?.objectRef,
+                  )
+                }
+              >
+                {ranking.map((item, i) => (
+                  <option key={i} value={i}>
+                    {item.title} · {item.objectRef.kind} · {item.objectRef.id}@
+                    {item.objectRef.version}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {snapshot.isPending && <p role="status">正在读取因子截面…</p>}
           {snapshot.isError && (
             <div className="job-message" role="alert">
@@ -437,7 +502,14 @@ export function FactorScreener({
                   <FactorLeaderboard items={snapshot.data.leaderboard} />
                 )}
               <ScreenerResults
-                key={`${selected ? factorKey(selected) : 'all'}/${snapshot.data.asOf}`}
+                key={JSON.stringify([
+                  session?.generation,
+                  selected && factorKey(selected),
+                  snapshot.data.asOf,
+                  snapshot.data.publication,
+                ])}
+                read={adapter.factorUniverse}
+                onDenied={deniedAccess}
                 snapshot={snapshot.data}
                 replay={adapter.source === 'fixture'}
               />
@@ -452,10 +524,16 @@ export function FactorScreener({
 function ScreenerResults({
   snapshot,
   replay,
+  read,
+  onDenied,
 }: {
   snapshot: FactorScreenerSnapshot;
   replay: boolean;
+  read: ResearchAdapter['factorUniverse'];
+  onDenied: () => void;
 }) {
+  const session = useAdminSession();
+  const [requested, request] = useState(false);
   const [universeId, setUniverseId] = useState('');
   const [minimum, setMinimum] = useState('');
   const [excludeStale, setExcludeStale] = useState(false);
@@ -471,9 +549,41 @@ function ScreenerResults({
   }>();
   const { addToWatchlist } = useSymbolActions();
 
-  const { universes } = snapshot;
-  const universe =
-    universes.find(({ id }) => id === universeId) ?? universes[0];
+  const { universes, publication } = snapshot;
+  const header = universes.find(({ id }) => id === universeId) ?? universes[0];
+  const separate = !!(publication && read && header && !header.rows.length);
+  const detail = useQuery({
+    queryKey: [
+      'research',
+      'web',
+      'factor-screener',
+      session?.generation,
+      'universe',
+      publication,
+      header?.id,
+    ],
+    enabled: separate && requested,
+    queryFn: async ({ signal }) => {
+      if (!publication || !read || !header) throw new Error('缺少截面依据。');
+      try {
+        const result = await read(publication, header, signal);
+        signal.throwIfAborted();
+        return result;
+      } catch (error) {
+        const status = requestStatus(error);
+        if (!signal.aborted && (status === 401 || status === 403)) onDenied();
+        throw error;
+      }
+    },
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+  const loaded =
+    separate && requested && detail.isSuccess && detail.isFetchedAfterMount;
+  const universe = loaded && detail.data ? detail.data : header;
+  const pending = separate && (!loaded || detail.data === null);
   const threshold = minimum.trim();
   const validMinimum =
     threshold === '' || /^[0-9]+(?:\.[0-9]+)?$/.test(threshold);
@@ -545,6 +655,8 @@ function ScreenerResults({
               <select
                 value={universe.id}
                 onChange={(event) => {
+                  request(false);
+                  setFeedback(undefined);
                   setUniverseId(event.target.value);
                   setMinimum('');
                 }}
@@ -597,10 +709,35 @@ function ScreenerResults({
               请输入大于或等于零的十进制金额。
             </p>
           )}
+          {pending && (
+            <div className="factor-rank-toolbar" data-universe={header.id}>
+              {detail.isError && (
+                <p role="alert">无法核对该标的池的排行明细，保留已读排行。</p>
+              )}
+              {loaded && (
+                <p role="status">当前快照未提供此标的池的独立明细。</p>
+              )}
+              <button
+                type="button"
+                disabled={detail.isFetching}
+                onClick={() =>
+                  requested ? void detail.refetch() : request(true)
+                }
+              >
+                {detail.isFetching
+                  ? '正在读取标的明细…'
+                  : requested
+                    ? '重试读取标的明细'
+                    : '读取标的明细'}
+              </button>
+            </div>
+          )}
           <div className="factor-rank-toolbar">
-            <span>
-              {rows.length} / {universe.rows.length} 个标的
-            </span>
+            {!pending && (
+              <span>
+                {rows.length} / {universe.rows.length} 个标的
+              </span>
+            )}
             <button
               type="button"
               disabled={
@@ -621,6 +758,15 @@ function ScreenerResults({
           {feedback && (
             <p role={feedback.failure ? 'alert' : 'status'}>{feedback.text}</p>
           )}
+          {universe.histogramBins && (
+            <details key={universe.id}>
+              <summary>全截面分布（筛选前）</summary>
+              <HistogramReadings
+                label={universe.label + '全截面分布'}
+                bins={universe.histogramBins}
+              />
+            </details>
+          )}
           {rows.length > 0 ? (
             <RankTable
               rows={rows}
@@ -630,7 +776,8 @@ function ScreenerResults({
               replay={replay}
             />
           ) : (
-            validMinimum && (
+            validMinimum &&
+            !pending && (
               <p className="job-note" role="status">
                 {universe.rows.length
                   ? '没有标的符合所选条件。'

@@ -85,6 +85,7 @@ export function renderAnalysisChart(
     area,
     chartType = 'line',
     zeroLine = false,
+    validationStart,
   }: {
     points: readonly AnalysisPoint[];
     unit?: string;
@@ -95,6 +96,7 @@ export function renderAnalysisChart(
     area: boolean;
     chartType?: 'line' | 'bar';
     zeroLine?: boolean;
+    validationStart?: string;
   },
 ) {
   const numericHorizon =
@@ -116,13 +118,19 @@ export function renderAnalysisChart(
   }
   const tickLabel = { color: muted, fontFamily: mono, hideOverlap: true };
   const axisLine = { lineStyle: { color: line } };
-  const zeroMarkLine = zeroLine
+  const marks = [
+    ...(zeroLine ? [{ yAxis: 0 }] : []),
+    ...(!numericHorizon && validationStart && labels.includes(validationStart)
+      ? [{ xAxis: validationStart }]
+      : []),
+  ];
+  const referenceLines = marks.length
     ? {
         silent: true,
         symbol: 'none',
         label: { show: false },
         lineStyle: { color: '#4c6185', type: 'dashed' as const, width: 1 },
-        data: [{ yAxis: 0 }],
+        data: marks,
       }
     : undefined;
   const options: AnalysisOption = {
@@ -198,7 +206,7 @@ export function renderAnalysisChart(
           type: 'bar',
           barMaxWidth: 28,
           data: coordinates,
-          markLine: index === 0 ? zeroMarkLine : undefined,
+          markLine: index === 0 ? referenceLines : undefined,
         };
       }
       return {
@@ -215,7 +223,7 @@ export function renderAnalysisChart(
           type: index > overlayColors.length ? 'dashed' : 'solid',
         },
         areaStyle: area ? { opacity: 0.18 } : undefined,
-        markLine: index === 0 ? zeroMarkLine : undefined,
+        markLine: index === 0 ? referenceLines : undefined,
       };
     }),
   };

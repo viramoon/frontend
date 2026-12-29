@@ -1,3 +1,4 @@
+import { useViewportTiers } from '../../hooks/useViewportTiers';
 import { useState } from 'react';
 import type {
   LibraryColumn,
@@ -9,6 +10,7 @@ import { choiceLabels } from './tableValues';
 
 type Point = { day: string; value: string; percent: number };
 function Plot({ points, name }: { points: Point[]; name: string }) {
+  const viewport = useViewportTiers();
   const [selected, pick] = useState<number>();
   const active =
     selected === undefined
@@ -18,7 +20,7 @@ function Plot({ points, name }: { points: Point[]; name: string }) {
   const y = (p: Point) => 120 - 1.2 * p.percent;
   const focus = points[active];
   return (
-    <div className="lib-history">
+    <div {...viewport} className="lib-history">
       <div className="lib-focus">
         <span>{focus.day}</span>
         <strong>{focus.value}</strong>

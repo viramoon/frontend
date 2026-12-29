@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { readChannelPermit } from '../../api/channelPermit';
-import { privateOptions } from '../../api/adminWeb';
+import { privateOptions, recheckAdminSession } from '../../api/adminWeb';
 import { strategyVersions } from '../../api/generated/sdk.gen';
 import type {
   EntityAccountView,
@@ -57,6 +57,34 @@ import {
 
 const DEFAULT_STRATEGY_DIGEST =
   'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc';
+
+function strategyIdentity(
+  ref: string | null | undefined,
+  digest: string | null | undefined,
+  revision: number | undefined,
+) {
+  const parts = ref?.match(
+    /^([a-z][a-z0-9_.-]{0,78})@v([A-Za-z0-9][A-Za-z0-9_.-]{0,31})$/,
+  );
+  if (
+    !parts ||
+    !digest ||
+    !/^[0-9a-f]{64}$/.test(digest) ||
+    !revision ||
+    !Number.isInteger(revision) ||
+    revision < 1 ||
+    revision > 4294967295
+  )
+    return null;
+  return {
+    binding_revision: revision,
+    new_strategy: {
+      strategy_id: parts[1],
+      strategy_version: parts[2],
+      strategy_digest: digest,
+    },
+  };
+}
 
 type BindableStrategyOption = {
   key: string;
@@ -612,17 +640,22 @@ export function SubaccountControlCenter({
   const urlBindVersion = searchParams.get('bind_version')?.trim() || '';
   const urlBindDigest = searchParams.get('bind_digest')?.trim() || '';
 
+  const [dailyDenied, denyDaily] = useState(false);
   const overviewQuery = useQuery({
     queryKey: ['portfolio', 'web', 'subaccounts-overview'],
     queryFn: ({ signal }) => readSubaccountOverview(signal),
-    enabled: !replay,
+    enabled: !replay && !dailyDenied,
     staleTime: 0,
     gcTime: 0,
     retry: false,
-    refetchInterval: replay ? false : 30_000,
+    refetchInterval: replay || dailyDenied ? false : 30_000,
   });
 
-  const overview = replay ? syntheticSubaccountOverview : overviewQuery.data;
+  const overview = replay
+    ? syntheticSubaccountOverview
+    : dailyDenied
+      ? undefined
+      : overviewQuery.data;
   const entities = overview?.entities ?? [];
 
   const canReadReceipts =
@@ -671,6 +704,7 @@ export function SubaccountControlCenter({
   });
 
   const canQueryStrategyCatalogs =
+    !dailyDenied &&
     !replay &&
     hasStrategyResearch &&
     (adminTab === 'bind' || adminTab === 'switch');
@@ -835,11 +869,37 @@ export function SubaccountControlCenter({
       : permitQuery.data;
 
   // Form 4: Safe Strategy Switch FSM
-  const [switchNewStrategyId, setSwitchNewStrategyId] = useState('breakout_v3');
-  const [switchNewVersion, setSwitchNewVersion] = useState('v3');
-  const [switchNewDigest, setSwitchNewDigest] = useState(
-    DEFAULT_STRATEGY_DIGEST,
-  );
+  const [switchNewStrategyId, setSwitchNewStrategyId] = useState('');
+  const [switchNewVersion, setSwitchNewVersion] = useState('');
+  const [switchNewDigest, setSwitchNewDigest] = useState('');
+  const revision = adminSub?.binding_revision;
+  const active =
+    adminSub?.switch_state === 'steady'
+      ? strategyIdentity(
+          adminSub.strategy_version_ref,
+          adminSub.strategy_digest,
+          revision,
+        )
+      : null;
+  const begin =
+    active &&
+    !adminSub?.pending_strategy_ref &&
+    !adminSub?.pending_strategy_digest
+      ? strategyIdentity(
+          switchNewStrategyId + '@v' + switchNewVersion,
+          switchNewDigest,
+          revision,
+        )
+      : null;
+  const pending =
+    adminSub &&
+    ['pausing_old_binding', 'awaiting_handoff'].includes(adminSub.switch_state)
+      ? strategyIdentity(
+          adminSub.pending_strategy_ref,
+          adminSub.pending_strategy_digest,
+          revision,
+        )
+      : null;
   const [handoffMode, setHandoffMode] = useState<
     'retain_legacy' | 'transfer_to_new_binding'
   >('retain_legacy');
@@ -866,6 +926,9 @@ export function SubaccountControlCenter({
     setActionError(null);
     setBindingReceipt(null);
     setSwitchSnapshot(null);
+    setSwitchNewStrategyId('');
+    setSwitchNewVersion('');
+    setSwitchNewDigest('');
   }
 
   async function refreshAll() {
@@ -1051,10 +1114,11 @@ export function SubaccountControlCenter({
         : 1;
 
   const denied =
-    overviewQuery.error instanceof OperationError &&
-    overviewQuery.error.code === 'forbidden';
+    dailyDenied ||
+    (overviewQuery.error instanceof OperationError &&
+      overviewQuery.error.code === 'forbidden');
 
-  if (!replay && overviewQuery.isError) {
+  if (!replay && (dailyDenied || overviewQuery.isError)) {
     return (
       <div className="ac-alert" role="alert">
         <DataState
@@ -2125,6 +2189,7 @@ export function SubaccountControlCenter({
                             className="ac-primary"
                             disabled={
                               busyAction !== null ||
+                              Boolean(adminSub && !active) ||
                               (managed
                                 ? !permit ||
                                   Boolean(pending504) ||
@@ -2139,6 +2204,8 @@ export function SubaccountControlCenter({
                                 adminEntity.account_id,
                                 'arm',
                                 async (key) => {
+                                  if (adminSub && !active)
+                                    throw new OperationError('invalid');
                                   if (
                                     managed &&
                                     (!permit ||
@@ -2186,9 +2253,17 @@ export function SubaccountControlCenter({
                                           masked_account_id:
                                             adminEntity.account_id,
                                           sub_account_id: adminSubId || null,
-                                          strategy_version_ref:
-                                            adminSub?.strategy_version_ref ??
-                                            null,
+                                          ...(adminSub && active
+                                            ? {
+                                                strategy_version_ref:
+                                                  adminSub.strategy_version_ref,
+                                                strategy_digest:
+                                                  active.new_strategy
+                                                    .strategy_digest,
+                                                binding_revision:
+                                                  active.binding_revision,
+                                              }
+                                            : {}),
                                           capital: precheckCapital,
                                           risk_limits_digest:
                                             precheckRiskProfile.digest,
@@ -2410,24 +2485,21 @@ export function SubaccountControlCenter({
                 <div className="ac-row">
                   <button
                     type="button"
-                    disabled={busyAction !== null || !adminSubId}
+                    disabled={busyAction !== null || !begin}
                     onClick={() =>
                       void runGuardedWrite(
                         '暂停旧绑定新单',
                         adminEntity.account_id,
                         'sw-begin',
                         async (key) => {
+                          if (!begin) throw new OperationError('invalid');
                           const snap = await submitSubaccountStrategySwitch(
                             adminEntity.account_id,
                             {
                               sub_account_id: adminSubId,
                               action: 'begin',
                               operator: 'web_admin',
-                              new_strategy: {
-                                strategy_id: switchNewStrategyId.trim(),
-                                strategy_version: switchNewVersion.trim(),
-                                strategy_digest: switchNewDigest.trim(),
-                              },
+                              ...begin,
                               handoff_mode: null,
                             },
                             key,
@@ -2445,13 +2517,14 @@ export function SubaccountControlCenter({
                   <button
                     type="button"
                     className="ac-primary"
-                    disabled={busyAction !== null || !adminSubId}
+                    disabled={busyAction !== null || !pending}
                     onClick={() =>
                       void runGuardedWrite(
                         '完成策略交接',
                         adminEntity.account_id,
                         'sw-complete',
                         async (key) => {
+                          if (!pending) throw new OperationError('invalid');
                           const snap = await submitSubaccountStrategySwitch(
                             adminEntity.account_id,
                             {
@@ -2459,11 +2532,7 @@ export function SubaccountControlCenter({
                               action: 'complete',
                               operator: 'web_admin',
                               handoff_mode: handoffMode,
-                              new_strategy: {
-                                strategy_id: switchNewStrategyId.trim(),
-                                strategy_version: switchNewVersion.trim(),
-                                strategy_digest: switchNewDigest.trim(),
-                              },
+                              ...pending,
                             },
                             key,
                           );
@@ -2479,13 +2548,14 @@ export function SubaccountControlCenter({
                   </button>
                   <button
                     type="button"
-                    disabled={busyAction !== null || !adminSubId}
+                    disabled={busyAction !== null || !pending}
                     onClick={() =>
                       void runGuardedWrite(
                         '中止策略切换',
                         adminEntity.account_id,
                         'sw-abort',
                         async (key) => {
+                          if (!pending) throw new OperationError('invalid');
                           const snap = await submitSubaccountStrategySwitch(
                             adminEntity.account_id,
                             {
@@ -2493,7 +2563,7 @@ export function SubaccountControlCenter({
                               action: 'abort',
                               operator: 'web_admin',
                               handoff_mode: null,
-                              new_strategy: null,
+                              ...pending,
                             },
                             key,
                           );
@@ -2511,6 +2581,17 @@ export function SubaccountControlCenter({
           </section>
 
           <SubaccountAttributionPanel
+            onDailyDenied={
+              replay
+                ? undefined
+                : () => {
+                    denyDaily(true);
+                    queryClient.removeQueries({
+                      queryKey: ['portfolio', 'web'],
+                    });
+                    recheckAdminSession();
+                  }
+            }
             entities={entities}
             detailsByEntity={detailsByEntity}
             failedDetails={failures}

@@ -1,4 +1,11 @@
 import {
+  matchesReference,
+  objectRefHref,
+  requestedObjectRef,
+} from '../../domain/research/lineage';
+import { useAdminSession } from '../../hooks/useAdminProduct';
+import { useViewportTiers } from '../../hooks/useViewportTiers';
+import {
   useInfiniteQuery,
   useQuery,
   useQueryClient,
@@ -41,6 +48,7 @@ import { LabExecution } from './LabExecution';
 import { LabTuning } from './LabTuning';
 import './strategy-lab.css';
 import {
+  InvalidStudyLedger,
   mergeStudies,
   readStudies,
   type Ledger,
@@ -532,11 +540,12 @@ function Workspace({
     compare?: LabRun;
   }>();
   if (params.get('view') === 'research') {
-    if (studyError) return <p role="alert">{studyError}</p>;
+    if (studyError && !ledger) return <p role="alert">{studyError}</p>;
     if (!ledger) return <p role="status">正在核对研究记录与版本…</p>;
     return (
       <StudyReader
         page={page}
+        pageError={studyError}
         ledger={ledger}
         catalog={c}
         load={(s, t, names, back) => {
@@ -546,7 +555,7 @@ function Workspace({
             draft: t.result.config,
             back,
           });
-          void navigate(labHref(labRef('strategy', s)));
+          void navigate(labHref(labRef('strategy', s), s.object_ref));
         }}
       />
     );
@@ -558,11 +567,20 @@ function Workspace({
   ];
   const nodes = new Map(list.map((node) => [node.ref, node]));
   const requested = params.getAll('object');
-  const selected = requested.length
-    ? requested.length === 1
-      ? nodes.get(requested[0])
-      : undefined
-    : (list.find((n) => n.kind === params.get('kind')) ?? list[0]);
+  const object = requestedObjectRef(params);
+  const selected =
+    object !== undefined
+      ? list.find(
+          (n) =>
+            (!requested.length ||
+              (requested.length === 1 && requested[0] === n.ref)) &&
+            matchesReference(object, n.item.object_ref),
+        )
+      : requested.length
+        ? requested.length === 1
+          ? nodes.get(requested[0])
+          : undefined
+        : (list.find((n) => n.kind === params.get('kind')) ?? list[0]);
   if (params.get('view') === 'execution') {
     return (
       <LabExecution
@@ -627,7 +645,7 @@ function Workspace({
               <Link
                 key={k}
                 aria-current={k === kind ? 'page' : undefined}
-                to={labHref(group[0].ref)}
+                to={labHref(group[0].ref, group[0].item.object_ref)}
                 onClick={() => setFilter('')}
               >
                 {kindLabel[k]} <small>{group.length}</small>
@@ -649,7 +667,7 @@ function Workspace({
             <Link
               key={n.ref}
               aria-current={n === selected ? 'page' : undefined}
-              to={labHref(n.ref)}
+              to={labHref(n.ref, n.item.object_ref)}
             >
               <strong>{n.item.title}</strong>
               <span>
@@ -663,7 +681,7 @@ function Workspace({
       </aside>
       {!selected ? (
         <p className="lab-panel" role="status">
-          {requested.length
+          {requested.length || object !== undefined
             ? '未找到链接中的精确版本，请从目录重新选择。'
             : '目录为空，请先在生产机配置研究资料。'}
         </p>
@@ -678,15 +696,36 @@ function Workspace({
               <div className="lab-cross-bridge" aria-label="跨模块深链跳转">
                 {selected.kind === 'factor' && (
                   <Link
-                    to={`/factors?ref_kind=factor_definition&ref_id=${encodeURIComponent(selected.item.id)}&ref_version=${encodeURIComponent(selected.item.version)}`}
+                    to={
+                      selected.item.object_ref
+                        ? objectRefHref(selected.item.object_ref, 'factors')
+                        : `/factors?ref_kind=factor_definition&ref_id=${encodeURIComponent(selected.item.id)}&ref_version=${encodeURIComponent(selected.item.version)}`
+                    }
                   >
                     在因子工作台核对 ↗
                   </Link>
                 )}
                 {selected.kind === 'strategy' && (
                   <>
-                    <Link to="/strategies">前往日线策略工作台 ↗</Link>
-                    <Link to="/backtests?view=strategy">
+                    <Link
+                      to={
+                        selected.item.object_ref
+                          ? objectRefHref(
+                              selected.item.object_ref,
+                              'strategies',
+                            )
+                          : '/strategies'
+                      }
+                    >
+                      前往日线策略工作台 ↗
+                    </Link>
+                    <Link
+                      to={
+                        selected.item.object_ref
+                          ? objectRefHref(selected.item.object_ref, 'backtests')
+                          : '/backtests?view=strategy'
+                      }
+                    >
                       前往配置回测工作台 ↗
                     </Link>
                   </>
@@ -712,7 +751,7 @@ function Workspace({
               {links.map(({ link, peer, outgoing }, i) => (
                 <Link
                   key={i}
-                  to={labHref(peer.ref)}
+                  to={labHref(peer.ref, peer.item.object_ref)}
                   onClick={() => setFilter('')}
                 >
                   <small>
@@ -751,7 +790,7 @@ function Workspace({
                 <>
                   <p className="lab-muted">
                     最近一次回测 ·{' '}
-                    <Link to={labHref(source.ref)}>
+                    <Link to={labHref(source.ref, source.item.object_ref)}>
                       {source.item.title} v{source.item.version}
                     </Link>{' '}
                     ·{' '}
@@ -814,7 +853,9 @@ function Workspace({
 }
 export default function StrategyLab() {
   const client = useQueryClient();
+  const session = useAdminSession();
   const [params] = useSearchParams();
+  const viewport = useViewportTiers();
   const [locked, lock] = useState(false);
   const [editing, saveEdit] = useState<Edit>();
   const [generation, reset] = useState(0);
@@ -823,7 +864,7 @@ export default function StrategyLab() {
   const [cleared, showCleared] = useState(false);
   const feedback = params.get('view') === 'feedback';
   const query = useQuery({
-    queryKey,
+    queryKey: [...queryKey, session?.generation],
     queryFn: ({ signal }) => readLab(signal),
     enabled: !locked && !feedback,
     retry: false,
@@ -838,8 +879,14 @@ export default function StrategyLab() {
     !locked &&
     params.get('view') !== 'execution' &&
     (query.data.scope !== undefined || research);
+  const studyKey = [
+    ...queryKey,
+    'studies',
+    session?.generation,
+    query.data?.scope,
+  ];
   const studies = useInfiniteQuery({
-    queryKey: [...queryKey, 'studies', query.data?.scope],
+    queryKey: studyKey,
     initialPageParam: null as string | null,
     queryFn: ({ signal, pageParam }) => readStudies(signal, pageParam),
     getNextPageParam: (page) => page.next_cursor,
@@ -850,6 +897,9 @@ export default function StrategyLab() {
     refetchOnWindowFocus: false,
   });
   const deniedStudies = denied(studies.error);
+  const staleCursor = requestStatus(studies.error) === 409;
+  const restartStudies =
+    staleCursor || studies.error instanceof InvalidStudyLedger;
   useEffect(() => {
     if (!deniedStudies) return;
     client.removeQueries({ queryKey });
@@ -874,8 +924,11 @@ export default function StrategyLab() {
         shouldRead &&
         result.isSuccess &&
         result.data.scope === query.data?.scope
-      )
-        await studies.refetch();
+      ) {
+        if (restartStudies)
+          await client.resetQueries({ queryKey: studyKey, exact: true });
+        else await studies.refetch();
+      }
       reset((n) => n + 1);
       showCleared(result.isSuccess);
     } finally {
@@ -884,7 +937,7 @@ export default function StrategyLab() {
   }
   const c = query.data;
   return (
-    <section className="strategy-lab">
+    <section {...viewport} className="strategy-lab" aria-label="策略实验室">
       <header className="lab-top">
         <h1>策略实验室</h1>
         {!locked &&
@@ -1000,9 +1053,18 @@ export default function StrategyLab() {
             c.factors.map((f) => [f.id, f.version, f.gate_only]),
           ])}
           catalog={c}
-          ledger={studies.isError ? undefined : studies.data}
+          ledger={
+            studies.isError && !studies.isFetchNextPageError
+              ? undefined
+              : studies.data
+          }
           page={{
-            hasNext: studies.hasNextPage,
+            onAccessChange: (expired) => {
+              if (expired) return revoke();
+              client.removeQueries({ queryKey: [...queryKey, 'study-curve'] });
+              void client.resetQueries({ queryKey: studyKey, exact: true });
+            },
+            hasNext: studies.hasNextPage && !restartStudies,
             busy: studies.isFetching || refreshing,
             more: () => {
               if (!studies.isFetching && !refreshing)
@@ -1011,7 +1073,7 @@ export default function StrategyLab() {
           }}
           studyError={
             studies.isError
-              ? requestStatus(studies.error) === 409
+              ? staleCursor
                 ? '研究记录已更新，请刷新目录后重新核对。'
                 : explain(studies.error)
               : undefined

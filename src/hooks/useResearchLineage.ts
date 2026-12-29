@@ -48,7 +48,14 @@ export function useResearchLineage({
       : Boolean(checkMarket.data);
 
   const catalogQuery = useInfiniteQuery({
-    queryKey: ['research', 'web', 'object-catalog', category, catalogFilters],
+    queryKey: [
+      'research',
+      'web',
+      'object-catalog',
+      session?.generation,
+      category,
+      catalogFilters,
+    ],
     initialPageParam: undefined as
       | {
           cursor: string;
@@ -109,6 +116,7 @@ export function useResearchLineage({
       'research',
       'web',
       'object-lineage',
+      session?.generation,
       activeRef?.kind,
       activeRef?.id,
       activeRef?.version,
@@ -128,6 +136,8 @@ export function useResearchLineage({
     queryKey: [
       'options-web',
       'pit-overlay',
+      session?.generation,
+      open && marketEntitled,
       series?.listing_root,
       series?.underlying_id,
       series?.asset_class,

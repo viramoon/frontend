@@ -1,3 +1,4 @@
+import { objectRefHref } from '../domain/research/lineage';
 import '@testing-library/jest-dom/vitest';
 import { createHash, webcrypto } from 'node:crypto';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -13,9 +14,10 @@ import {
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../app/routes/AppRoutes';
-import { utc, type StudySpec } from '../domain/research/studies';
+import { canonicalJson, utc, type StudySpec } from '../domain/research/studies';
 import {
   daily as spec,
+  freshV4Example,
   driveEntry,
   driveSpec,
   matrixEntry,
@@ -1274,4 +1276,681 @@ it('reads exact-decimal matrix history with string references and isolates unsup
   ]);
   doc.matrix_mode.verification_policy.abs_tol = '0.01';
   await expect(readIndex([entry()])).rejects.toThrow();
+});
+
+function pinnedPlan(request_id: string) {
+  const spec = { ...freshV4Example([], Date.UTC(2030, 0, 1)), request_id };
+  const canonical = canonicalJson(spec);
+  const digest = createHash('sha256').update(canonical).digest('hex');
+  return {
+    object_ref: {
+      kind: 'study_plan',
+      id: 'plans/' + spec.research_id + '/' + request_id,
+      version: String(spec.version),
+      digest: 'sha256:' + digest,
+    },
+    plan: {
+      research_id: spec.research_id,
+      version: spec.version,
+      digest,
+      canonical,
+      max_attempts: spec.budget.max_attempts,
+      rounds: Math.ceil(
+        spec.search_space.trials / spec.search_space.batch_size,
+      ),
+      schema_version: spec.schema,
+      task_type: spec.task_type,
+      request_id,
+    },
+    state: 'active',
+    revision: 0,
+    actions: [],
+    priority: spec.budget.priority,
+    attempt_limit: spec.budget.max_attempts,
+  };
+}
+
+it('chooses an embedded request-specific plan without modifying its signed canonical value', async () => {
+  const previous = pinnedPlan('first-request'),
+    target = pinnedPlan('second-request');
+  mount(
+    (req) =>
+      new URL(req.url).pathname === path
+        ? Response.json({ items: [previous, target] })
+        : denied(404),
+    true,
+    objectRefHref(target.object_ref),
+  );
+  fireEvent.click(await screen.findByText('版本证据与规范内容'));
+  expect(screen.getByText(target.plan.digest)).toBeVisible();
+  expect(screen.getByText(target.plan.canonical)).toBeVisible();
+  expect(screen.getByRole('link', { name: /固定此计划版本/ })).toHaveAttribute(
+    'href',
+    objectRefHref(target.object_ref),
+  );
+  expect(screen.queryByText(previous.plan.digest)).toBeNull();
+});
+
+it('rejects an embedded plan reference from another request even with a valid old canonical digest', async () => {
+  vi.stubGlobal('crypto', webcrypto);
+  const item = pinnedPlan('first-request');
+  item.object_ref.id = pinnedPlan('second-request').object_ref.id;
+  vi.stubGlobal('fetch', async () => Response.json({ items: [item] }));
+  await expect(studiesWeb.list(new AbortController().signal)).rejects.toThrow();
+});
+
+it('does not guess between request-specific versions on an ambiguous legacy link', async () => {
+  const items = ['first-request', 'second-request'].map((id) => {
+    const item = pinnedPlan(id);
+    return {
+      plan: item.plan,
+      actions: item.actions,
+      state: item.state,
+      priority: item.priority,
+      revision: item.revision,
+      attempt_limit: item.attempt_limit,
+    };
+  });
+  const first = items[0].plan;
+  mount(
+    (req) =>
+      new URL(req.url).pathname === path
+        ? Response.json({ items })
+        : denied(404),
+    true,
+    objectRefHref({
+      kind: 'study_plan',
+      id: first.research_id,
+      version: String(first.version),
+      digest: '',
+    }),
+  );
+  const list = await screen.findByRole('complementary', { name: '任务列表' });
+  expect(list.querySelector('[aria-current]')).toBeNull();
+  expect(screen.queryByRole('article', { name: '计划详情' })).toBeNull();
+});
+
+it('shows only explicit Drive source coverage when some legacy partitions have no supplied route', async () => {
+  const item = driveEntry('PULLING_BOTH', 'none', '3/6/0');
+  const count = driveSpec.symbol_count + driveSpec.option_count;
+  Object.assign(item.progress, {
+    frequency: driveSpec.frequency,
+    start_date: driveSpec.start_date,
+    end_date: driveSpec.end_date,
+    instrument_count: count,
+    source_coverage: [
+      {
+        source: 'databento',
+        required: 2,
+        verified: 2,
+        state: 'ready',
+        code: 'verified',
+      },
+      {
+        source: 'thetadata',
+        required: 2,
+        verified: 1,
+        state: 'partial',
+        code: 'syncing',
+      },
+      {
+        source: 'drive_macro',
+        required: 1,
+        verified: 0,
+        state: 'blocked',
+        code: 'permission',
+      },
+    ],
+  });
+  mount(() => Response.json({ items: [item] }));
+  const table = within(
+    await screen.findByRole('region', { name: '分源分区进度明细' }),
+  );
+  expect(table.getByText('Databento')).toBeVisible();
+  expect(table.getByText('部分核验')).toBeVisible();
+  expect(table.getByText('受阻')).toBeVisible();
+  expect(table.queryByText('IBKR 参考数据')).toBeNull();
+  expect(
+    screen.getByText('标的和期权根合计').nextElementSibling,
+  ).toHaveTextContent(String(count));
+  expectReadOnly();
+});
+
+it.each([
+  { instrument_count: 987654321 },
+  { start_date: '2008-12-02' },
+  {
+    source_coverage: [
+      { source: 'unlisted_feed', state: 'ready', required: 1, verified: 1 },
+    ],
+  },
+  {
+    source_coverage: [
+      { source: 'thetadata', state: 'ready', required: 3, verified: 3 },
+    ],
+  },
+  {
+    source_coverage: [
+      { source: 'thetadata', state: 'pending', required: 1, verified: 0 },
+      { source: 'thetadata', state: 'pending', required: 1, verified: 0 },
+    ],
+  },
+  {
+    source_coverage: [
+      { source: 'databento', state: 'pending', required: 5, verified: 0 },
+    ],
+  },
+  {
+    source_coverage: [
+      {
+        source: 'drive_macro',
+        state: 'blocked',
+        required: 1,
+        verified: 0,
+        code: 'undisclosed',
+      },
+    ],
+  },
+])('rejects invalid source coverage or scope %o', async (fields) => {
+  const item = driveEntry('PULLING_BOTH', 'none', '2/5/0');
+  Object.assign(item.progress, fields);
+  vi.stubGlobal('crypto', webcrypto);
+  vi.stubGlobal('fetch', async () => Response.json({ items: [item] }));
+  await expect(studiesWeb.list(new AbortController().signal)).rejects.toThrow();
+});
+
+it('opens only the linked plan digest and preserves the Chinese envelope, parent and reciprocal study link', async () => {
+  const parent = pinnedPlan('previous');
+  const current = {
+    ...pinnedPlan('current'),
+    title: '市场切换期的稳健性',
+    hypothesis_summary: '调整后能否保持原有排序？',
+    study_id: 'trend-study',
+    round_number: 3,
+    parent_plan_digest: parent.plan.digest,
+  };
+  mount(
+    (req) =>
+      new URL(req.url).pathname === path
+        ? Response.json({ items: [parent, current] })
+        : denied(404),
+    true,
+    route + '&plan_digest=' + current.plan.digest,
+  );
+  const detail = within(
+    await screen.findByRole('article', { name: '计划详情' }),
+  );
+  expect(
+    detail.getByRole('heading', { name: /市场切换期的稳健性/ }),
+  ).toBeVisible();
+  expect(detail.getByText(current.hypothesis_summary)).toBeVisible();
+  expect(
+    detail.getByRole('link', { name: /核对课题 trend-study 第 3 轮/ }),
+  ).toHaveAttribute(
+    'href',
+    '/strategies?library=lab&view=research&study=trend-study&number=3&plan_digest=' +
+      current.plan.digest,
+  );
+  fireEvent.click(detail.getByText('版本证据与规范内容'));
+  expect(detail.getByText(current.plan.canonical)).toBeVisible();
+  fireEvent.click(detail.getByRole('link', { name: /回看上一份计划/ }));
+  await waitFor(() =>
+    expect(screen.queryByText(current.hypothesis_summary)).toBeNull(),
+  );
+  fireEvent.click(await screen.findByText('版本证据与规范内容'));
+  expect(screen.getByText(parent.plan.digest)).toBeVisible();
+});
+
+it.each([
+  { title: ' 过长空白' },
+  { title: '界'.repeat(161) },
+  { title: '个人路径 /private/data' },
+  { title: '自定义 DU1234567' },
+  { hypothesis_summary: '指标\n不应换行' },
+  { hypothesis_summary: '甲'.repeat(513) },
+  { hypothesis_summary: 'token=redacted' },
+  { study_id: 'trend-study' },
+  { round_number: 2 },
+  { study_id: 'trend-study', round_number: 0 },
+  { study_id: 'trend-study', round_number: 1000000 },
+  { study_id: 'ambiguous.id', round_number: 2 },
+  { parent_plan_digest: 'a'.repeat(63) },
+])('rejects a malformed linked plan envelope %o', async (fields) => {
+  vi.stubGlobal('crypto', webcrypto);
+  const item = { ...row(), ...fields };
+  vi.stubGlobal('fetch', async () => Response.json({ items: [item] }));
+  await expect(studiesWeb.list(new AbortController().signal)).rejects.toThrow();
+});
+
+function measuredPlan() {
+  const plan = pinnedPlan('measured');
+  const now = Math.floor(Date.now() / 1000);
+  const object_ref = {
+    kind: 'factor_panel',
+    id: 'synthetic/output',
+    version: '1.0.0',
+    digest: 'sha256:' + 'a'.repeat(64),
+  };
+  const score = '0.09403575672401354599094938705282117';
+  return {
+    ...plan,
+    stage_timestamps: [
+      { stage: 'registered', at: now - 60 },
+      { stage: 'claimed', at: now - 33 },
+      { stage: 'verified_complete', at: now - 33 },
+    ],
+    dispositions: [
+      { object_ref, status: 'rejected_counterexample', reviewed_at: now },
+    ],
+    progress: {
+      synced_at: now,
+      revision: 0,
+      status: 'complete',
+      reason: 'none',
+      observed_trials: 2,
+      accepted: [1, 4],
+      pending: [],
+      attempts: 2,
+      failures: 0,
+      duplicates: 0,
+      conflicts: 0,
+      permission: 'generated',
+      coverage: 'ready',
+      paper: 'matched',
+      resource_trend: 'stable',
+      verdict: 'simulation',
+      report: '3'.repeat(64),
+      sessions: [],
+      completed_shards: 4,
+      total_shards: 4,
+      failed_shards: 0,
+      matrix_finding: {
+        schema: 'research-v4-result.v1',
+        task_type: plan.plan.task_type,
+        request_digest: plan.plan.digest,
+        total_shards: 4,
+        completed_shards: 4,
+        verification_mode: 'seeded_cpu_spotcheck',
+        verification_passed: true,
+        max_abs_error: '0.00001',
+        max_rel_error: '0.00025',
+        allocated_tier: 'L4',
+        estimated_vram_mb: 1024,
+        peak_vram_mb: 512,
+        compute_units_charged: '0.300',
+        wall_seconds: 27,
+        degradation_reason: 'none',
+        execution_verification: 'hardware_verified',
+        primary_metric_name: 'rank_ic',
+        primary_metric_value: '0.094035756724',
+        emitted_refs: [object_ref],
+        trial_score_histogram: [{ lower: score, upper: score, count: 2 }],
+        top_trials: [1, 4].map((trial_index) => ({
+          trial_index,
+          score,
+          parameters: { lookback: '20' },
+        })),
+      },
+    },
+  };
+}
+
+function integerOutput() {
+  const item = measuredPlan();
+  const ref = item.dispositions[0].object_ref;
+  ref.version = '1';
+  const spec = JSON.parse(item.plan.canonical);
+  spec.universe_ref.version = 1;
+  const canonical = canonicalJson(spec);
+  const digest = createHash('sha256').update(canonical).digest('hex');
+  return {
+    ...item,
+    object_ref: { ...item.object_ref, digest: 'sha256:' + digest },
+    plan: { ...item.plan, canonical, digest },
+    progress: {
+      ...item.progress,
+      matrix_finding: {
+        ...item.progress.matrix_finding,
+        request_digest: digest,
+        emitted_refs: [{ ...ref, version: 1 }],
+      },
+    },
+  };
+}
+
+it('preserves integer plan references and verifies the separately published review', async () => {
+  const item = integerOutput();
+  const { client } = mount((req) =>
+    new URL(req.url).pathname === path
+      ? Response.json({ items: [item] })
+      : denied(404),
+  );
+  const reviews = within(
+    await screen.findByRole('region', { name: '产出审核回执' }),
+  );
+  expect(reviews.getByText('反例证伪')).toBeVisible();
+  expect(reviews.getByRole('link')).toHaveAttribute(
+    'href',
+    objectRefHref(item.dispositions[0].object_ref),
+  );
+  expect(screen.getAllByText(/（整数版本）/)).toHaveLength(2);
+  for (const code of screen.getAllByText(/（整数版本）/)) {
+    expect(code).toHaveTextContent('sha256:');
+    expect(code.closest('a')).toBeNull();
+  }
+  const cache = client.getQueryData(['research', 'web', 'studies']);
+  expect(cache).toMatchObject([
+    {
+      kind: 'history',
+      plan: {
+        canonical: item.plan.canonical,
+        spec: { universe_ref: { version: 1 } },
+      },
+      progress: { matrix_finding: { emitted_refs: [{ version: 1 }] } },
+    },
+  ]);
+  expect(screen.getByRole('region', { name: '领先试验' })).toHaveTextContent(
+    item.progress.matrix_finding.top_trials[0].score,
+  );
+  expectReadOnly();
+});
+
+it('rejects ambiguous review mappings, incorrect digests and out-of-range integer references', async () => {
+  const item = integerOutput();
+  const output = item.progress.matrix_finding.emitted_refs[0];
+  const replaceOutputs = (emitted_refs: unknown[]) => ({
+    ...item,
+    progress: {
+      ...item.progress,
+      matrix_finding: { ...item.progress.matrix_finding, emitted_refs },
+    },
+  });
+  for (const refs of [
+    [output, item.dispositions[0].object_ref],
+    [{ ...output, digest: 'sha256:' + 'b'.repeat(64) }],
+    [output, { ...output, version: 0 }],
+    [output, { ...output, version: 2147483648 }],
+    [output, { ...output, version: 1.1 }],
+  ])
+    await expect(readIndex([replaceOutputs(refs)])).rejects.toThrow();
+  const { object_ref, ...legacy } = item;
+  expect(object_ref.kind).toBe('study_plan');
+  expect(await readIndex([legacy])).toEqual([{ kind: 'matrix' }]);
+});
+
+it('links reported stage times, observed trials and exact reviewed outputs without inferring acceptance', async () => {
+  const item = measuredPlan();
+  mount((req) =>
+    new URL(req.url).pathname === path
+      ? Response.json({ items: [item] })
+      : denied(404),
+  );
+  const stages = within(
+    await screen.findByRole('region', { name: '实测阶段时间' }),
+  );
+  expect(stages.getByText('27')).toBeVisible();
+  expect(stages.getByText('0')).toBeVisible();
+  expect(stages.queryByText('发布')).toBeNull();
+  const reviews = within(screen.getByRole('region', { name: '产出审核回执' }));
+  expect(reviews.getByText('反例证伪')).toBeVisible();
+  expect(reviews.queryByText('已采信进入验证')).toBeNull();
+  expect(reviews.getByRole('link')).toHaveAttribute(
+    'href',
+    objectRefHref(item.dispositions[0].object_ref),
+  );
+  expect(screen.getByText(/实际观测 2 次，搜索预算 4 次/)).toBeVisible();
+  expect(screen.getByRole('region', { name: '领先试验' })).toHaveTextContent(
+    item.progress.matrix_finding.top_trials[0].score,
+  );
+  expectReadOnly();
+});
+
+it.each([
+  'stages',
+  'reason',
+  'count',
+  'identity',
+  'metric',
+  'shards',
+  'legacy',
+  'lease',
+])(
+  'rejects invalid stage times, trial statistics, shard or review evidence (%s)',
+  async (mode) => {
+    const item = measuredPlan();
+    const p = item.progress;
+    if (mode === 'stages') item.stage_timestamps.reverse();
+    if (mode === 'reason')
+      Object.assign(item, { held_reasons: ['unpublished_code'] });
+    if (mode === 'count') p.observed_trials = 3;
+    if (mode === 'identity')
+      item.dispositions[0].object_ref = {
+        ...item.dispositions[0].object_ref,
+        digest: 'sha256:' + 'b'.repeat(64),
+      };
+    if (mode === 'metric') p.matrix_finding.primary_metric_value = '0.095';
+    if (mode === 'shards') p.failed_shards = 1;
+    if (mode === 'legacy') Reflect.deleteProperty(p, 'observed_trials');
+    if (mode === 'lease')
+      Object.assign(p, {
+        active_venue_tier: 'L4',
+        lease_expires_at: p.synced_at + 120,
+      });
+    vi.stubGlobal('crypto', webcrypto);
+    vi.stubGlobal('fetch', async () => Response.json({ items: [item] }));
+    await expect(
+      studiesWeb.list(new AbortController().signal),
+    ).rejects.toThrow();
+  },
+);
+
+it('shows only stated held reasons and expires running leases without waiting for a refresh', async () => {
+  const item = measuredPlan();
+  item.dispositions = [];
+  item.stage_timestamps.pop();
+  Object.assign(item, {
+    held_reasons: ['resources', 'monitoring_24h_node_leases'],
+  });
+  const p = item.progress;
+  Object.assign(p, {
+    completed_shards: 1,
+    failed_shards: 1,
+    active_venue_tier: 'T4',
+    lease_expires_at: p.synced_at + 60,
+    status: 'running',
+    verdict: 'unknown',
+    report: '',
+    matrix_finding: undefined,
+    observed_trials: undefined,
+  });
+  const { calls } = mount((req) =>
+    new URL(req.url).pathname === path
+      ? Response.json({ items: [item] })
+      : denied(404),
+  );
+  expect(await screen.findByText(/当前运行档位 T4/)).toBeVisible();
+  expect(screen.getByText('等待资源')).toBeVisible();
+  expect(screen.getByText('等待常驻节点租约')).toBeVisible();
+  expect(screen.queryByRole('region', { name: '产出审核回执' })).toBeNull();
+  const clock = vi
+    .spyOn(Date, 'now')
+    .mockReturnValue((p.synced_at + 61) * 1000);
+  try {
+    fireEvent.focus(window);
+    expect(screen.queryByText(/当前运行档位 T4/)).toBeNull();
+    expect(
+      calls.filter((call) => call.url.includes('/api/v1/research/plans')),
+    ).toHaveLength(1);
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+function publishedPlan(id: string) {
+  return {
+    ...pinnedPlan(id),
+    title: '已核对方案 ' + id,
+    study_id: 'study-demo',
+    round_number: 2,
+  };
+}
+
+it('filters by outer state, schema and study, retaining the selected request when the two-page list refreshes', async () => {
+  const first = publishedPlan('first');
+  const second = publishedPlan('second');
+  const cursor = 'd'.repeat(64);
+  const replacement = 'c'.repeat(64);
+  const searches: URLSearchParams[] = [];
+  let failed = false;
+  let refreshed = false;
+  mount((req) => {
+    const url = new URL(req.url);
+    if (url.pathname !== path) return denied(404);
+    const q = url.searchParams;
+    searches.push(q);
+    if (!q.size) return Response.json({ items: [driveEntry()] });
+    if (q.has('after')) {
+      if (!failed) {
+        failed = true;
+        return denied(503);
+      }
+      return Response.json({ items: [second] });
+    }
+    return Response.json({
+      items: [first],
+      next_cursor: refreshed ? replacement : cursor,
+    });
+  });
+  await screen.findByRole('article', { name: '任务详情' });
+  await click('筛选服务端列表');
+  expectReadOnly();
+  const id = screen.getByLabelText('课题编号');
+  fireEvent.change(id, { target: { value: '../invalid' } });
+  expect(screen.getByText('应用筛选')).toBeDisabled();
+  fireEvent.change(id, { target: { value: 'study-demo' } });
+  fireEvent.click(screen.getByRole('button', { name: '矩阵研究' }));
+  fireEvent.click(screen.getByRole('button', { name: /已登记 · active/ }));
+  fireEvent.click(screen.getByRole('button', { name: '16' }));
+  expect(searches).toHaveLength(1);
+  await click('应用筛选');
+  const detail = within(
+    await screen.findByRole('article', { name: '计划详情' }),
+  );
+  expect(detail.getByRole('heading', { name: /方案 first/ })).toBeVisible();
+  await click('加载更多任务');
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    '已保留核对过的记录',
+  );
+  expect(detail.getByRole('heading', { name: /方案 first/ })).toBeVisible();
+  await click('重试加载更多任务');
+  fireEvent.click(await screen.findByRole('button', { name: /方案 second/ }));
+  const current = within(screen.getByRole('article', { name: '计划详情' }));
+  expect(current.getByRole('heading', { name: /方案 second/ })).toBeVisible();
+  refreshed = true;
+  await click('刷新列表');
+  await waitFor(() => expect(searches).toHaveLength(6));
+  const params = {
+    schema: 'research.v4',
+    state: 'active',
+    study_id: 'study-demo',
+    limit: '16',
+  };
+  expect(searches.map((q) => Object.fromEntries(q))).toEqual([
+    {},
+    params,
+    { ...params, after: cursor },
+    { ...params, after: cursor },
+    params,
+    { ...params, after: replacement },
+  ]);
+  expect(current.getByRole('heading', { name: /方案 second/ })).toBeVisible();
+  await click('清除服务端筛选');
+  expect(
+    await screen.findByRole('article', { name: '任务详情' }),
+  ).toBeVisible();
+  expect(searches.at(-1)?.size).toBe(0);
+  expectReadOnly();
+  expect(sessionStorage.length + localStorage.length).toBe(0);
+});
+
+it('follows an exact plan on a later short page without guessing a different sibling', async () => {
+  const first = publishedPlan('first');
+  const second = publishedPlan('second');
+  const cursor = 'd'.repeat(64);
+  const { calls } = mount(
+    (req) => {
+      const url = new URL(req.url);
+      if (url.pathname !== path) return denied(404);
+      return url.searchParams.get('after') === cursor
+        ? Response.json({ items: [second] })
+        : Response.json({ items: [first], next_cursor: cursor });
+    },
+    true,
+    route + '&plan_digest=' + second.plan.digest,
+  );
+  expect(await screen.findByText(/请继续加载更多任务/)).toBeVisible();
+  expect(screen.queryByRole('article')).toBeNull();
+  await click('加载更多任务');
+  expect(
+    await screen.findByRole('heading', { name: /方案 second/ }),
+  ).toBeVisible();
+  expect(calls.map((c) => c.url)).toEqual([path, path]);
+  expectReadOnly();
+});
+
+it.each([401, 403, 409, 'duplicate', 'repeated'] as const)(
+  'protects loaded study pages from a %s continuation',
+  async (mode) => {
+    const first = publishedPlan('first');
+    const second = publishedPlan('second');
+    const cursor = 'd'.repeat(64);
+    const { client } = mount((req) => {
+      const url = new URL(req.url);
+      if (url.pathname !== path) return denied(404);
+      if (!url.searchParams.has('after'))
+        return Response.json({ items: [first], next_cursor: cursor });
+      if (typeof mode === 'number') return denied(mode);
+      return mode === 'duplicate'
+        ? Response.json({ items: [first] })
+        : Response.json({ items: [second], next_cursor: cursor });
+    });
+    await click('加载更多任务');
+    const alert = await screen.findByRole('alert');
+    expect(screen.queryByText('sensitive-detail')).toBeNull();
+    if (mode === 401 || mode === 403) {
+      expect(alert).toHaveTextContent('已清除私有内容');
+      expect(screen.queryByText(/方案 first/)).toBeNull();
+      expect(
+        client.getQueriesData({ queryKey: ['research', 'web', 'studies'] }),
+      ).toEqual([]);
+    } else {
+      expect(alert).toHaveTextContent('游标已过期或记录冲突');
+      expect(screen.getByRole('heading', { name: /方案 first/ })).toBeVisible();
+      expect(screen.queryByText(/方案 second/)).toBeNull();
+      expect(screen.queryByText('加载更多任务')).toBeNull();
+      await click('刷新列表');
+      expect(await screen.findByText('加载更多任务')).toBeVisible();
+    }
+  },
+);
+it('accepts an independently verified Drive envelope with a fixed reference and retains the immutable projection', async () => {
+  const task = driveEntry('DISCOVERED', 'none', '0/0/0', {
+    ...driveSpec,
+    task_id: 'Case_Sensitive',
+  });
+  const item = {
+    ...task,
+    object_ref: {
+      kind: 'study_plan',
+      id: 'drive/' + task.plan.digest,
+      version: '1',
+      digest: 'sha256:' + task.plan.digest,
+    },
+    title: '合成补数任务',
+  };
+  mount(() => Response.json({ items: [item] }));
+  expect(
+    await screen.findByRole('heading', { name: /合成补数任务/ }),
+  ).toBeVisible();
+  expectReadOnly();
 });

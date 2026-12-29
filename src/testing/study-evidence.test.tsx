@@ -1,3 +1,4 @@
+import { objectRefHref } from '../domain/research/lineage';
 import '@testing-library/jest-dom/vitest';
 import { createHash, webcrypto } from 'node:crypto';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -1783,3 +1784,134 @@ it('rejects repeated keys and rounded integers in v3 list entries even if their 
     ).rejects.toThrow(InvalidStudyResponse);
   }
 });
+
+it.each([undefined, 1, 17, 4294967295])(
+  'keeps embedded factor approval horizon %s independent of report horizons',
+  async (horizon) => {
+    const ref = {
+      kind: 'factor_definition',
+      id: 'synthetic-factor',
+      version: '1',
+      digest: 'sha256:' + '3'.repeat(64),
+    };
+    const state = mount(objectRefHref(ref));
+    state.factors = [
+      {
+        factor_id: ref.id,
+        version: ref.version,
+        object_ref: ref,
+        state: 'research',
+        tradable: false,
+        selectable_for_backtest: false,
+        details: {
+          kind: 'factor',
+          history: [],
+          data_version: 'synthetic',
+          definition: '期限核验',
+          availability_rule: 'session_close',
+          warmup_sessions: '1',
+          approval_horizon: horizon,
+        },
+      },
+    ];
+    expect(await screen.findByText('期限核验')).toBeVisible();
+    expect(
+      screen.getByText(
+        horizon === undefined
+          ? '1 个交易会话（旧版默认）'
+          : horizon + ' 个交易会话',
+      ),
+    ).toBeVisible();
+  },
+);
+
+it('rejects a mismatched embedded factor digest before choosing an evaluation', async () => {
+  const ref = {
+    kind: 'factor_definition',
+    id: 'synthetic-factor',
+    version: '1',
+    digest: 'sha256:' + '3'.repeat(64),
+  };
+  const state = mount(objectRefHref(ref));
+  state.factors = [
+    {
+      factor_id: ref.id,
+      version: ref.version,
+      object_ref: { ...ref, digest: 'sha256:' + '7'.repeat(64) },
+      state: 'research',
+      details: {
+        kind: 'factor',
+        history: [],
+        data_version: 'synthetic',
+        definition: '不应选中',
+        availability_rule: 'session_close',
+        warmup_sessions: '1',
+      },
+    },
+  ];
+  expect(await screen.findByText(/未找到链接中的因子版本/)).toBeVisible();
+  expect(screen.queryByText('不应选中')).toBeNull();
+});
+
+it('reads the exact embedded evaluation without falling back to the latest report', async () => {
+  const evaluation = {
+    kind: 'study_run',
+    id: 'synthetic-factor/example',
+    version: '1',
+    digest: 'sha256:' + '4'.repeat(64),
+  };
+  const item = {
+    factor_id: 'synthetic-factor',
+    version: '1',
+    evaluation_id: 'example',
+    data_version: 'synthetic',
+    object_ref: evaluation,
+    peer_factors: [],
+    cost_bps: '0.0100',
+    windows: [],
+  };
+  const selection = { id: item.factor_id, version: item.version, evaluation };
+  const calls: string[] = [];
+  vi.stubGlobal('fetch', async (request: Request) => {
+    calls.push(new URL(request.url).pathname);
+    return Response.json({ item });
+  });
+  expect((await webResearch.factorReport(selection))?.objectRef).toEqual(
+    evaluation,
+  );
+  expect(calls).toEqual([
+    '/api/v1/factors/synthetic-factor/evaluations/example',
+  ]);
+  await expect(
+    webResearch.factorReport({
+      ...selection,
+      evaluation: { ...evaluation, digest: 'sha256:' + '9'.repeat(64) },
+    }),
+  ).rejects.toThrow();
+});
+
+it.each([null, 0, 1.5, 4294967296])(
+  'rejects malformed embedded factor approval horizon %s',
+  async (approval_horizon) => {
+    vi.stubGlobal('fetch', async () =>
+      Response.json({
+        items: [
+          {
+            factor_id: 'synthetic-factor',
+            version: '1',
+            state: 'research',
+            details: {
+              kind: 'factor',
+              history: [],
+              data_version: 'example',
+              definition: 'synthetic',
+              availability_rule: 'session_close',
+              approval_horizon,
+            },
+          },
+        ],
+      }),
+    );
+    await expect(webResearch.listFactors()).rejects.toThrow();
+  },
+);

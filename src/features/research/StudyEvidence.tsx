@@ -1,3 +1,5 @@
+import { meterPercent } from '../../domain/research/readings';
+import { useViewportTiers } from '../../hooks/useViewportTiers';
 import { Link } from 'react-router-dom';
 import {
   decimalBarPercent,
@@ -8,8 +10,10 @@ import {
 import {
   formatObjectRefShort,
   objectRefHref,
+  pinnedObject,
   verificationModeLabels,
 } from '../../domain/research/lineage';
+import { TrialReadings } from './TrialReadings';
 import { EventReport } from './EventReport';
 import {
   actionNames,
@@ -33,6 +37,7 @@ import {
   utc,
   verdictNames,
   type MatrixFindingView,
+  type MatrixReference,
   type StudyRow,
   type AnyStudySpec,
   type StudyProgress,
@@ -46,6 +51,37 @@ const v4PipelineOrder: readonly { id: V4LifecycleStage; label: string }[] = [
   { id: 'claimed', label: '4. 节点认领' },
   { id: 'verified_complete', label: '5. 等价核验' },
 ];
+
+function MatrixObjects({
+  refs,
+  input = false,
+}: {
+  refs: MatrixReference[];
+  input?: boolean;
+}) {
+  return (
+    <div className="study-buttons">
+      {refs.map((ref, i) => {
+        const key = `${ref.kind}:${ref.id}@${ref.version}#${i}`;
+        const prefix = input ? '输入 · ' : '';
+        if (pinnedObject(ref))
+          return (
+            <Link key={key} to={objectRefHref(ref)}>
+              {prefix}
+              {formatObjectRefShort(ref)} ↗
+            </Link>
+          );
+        return (
+          <code key={key}>
+            {prefix}
+            {ref.kind}:{ref.id}@{ref.version}#{ref.digest}
+            {typeof ref.version === 'number' ? '（整数版本）' : '（仅供核对）'}
+          </code>
+        );
+      })}
+    </div>
+  );
+}
 
 function Fields({ spec }: { spec: AnyStudySpec }) {
   const labels =
@@ -79,20 +115,19 @@ function MatrixResult({
   progress: StudyProgress;
   finding: MatrixFindingView;
 }) {
-  const shardPct =
-    mf.total_shards > 0
-      ? Math.min(100, Math.round((mf.completed_shards / mf.total_shards) * 100))
-      : 0;
-  const vramCap = Math.max(mf.estimated_vram_mb, mf.peak_vram_mb, 1);
-  const vramPeakPct =
-    mf.peak_vram_mb > 0
-      ? Math.min(100, Math.round((mf.peak_vram_mb / vramCap) * 100))
-      : 0;
+  const viewport = useViewportTiers();
+  const shardPct = meterPercent(mf.completed_shards, mf.total_shards);
+  const vramCap = Math.max(mf.estimated_vram_mb, mf.peak_vram_mb);
+  const vramPeakPct = meterPercent(mf.peak_vram_mb, vramCap);
   const vramExceeded =
     mf.estimated_vram_mb > 0 && mf.peak_vram_mb > mf.estimated_vram_mb;
 
   return (
-    <section className="study-block" aria-label="矩阵与 GPU 验收报告">
+    <section
+      {...viewport}
+      className="study-block"
+      aria-label="矩阵与 GPU 验收报告"
+    >
       <div className="study-heading">
         <h4>
           矩阵与 GPU 验收回执 ·{' '}
@@ -102,16 +137,18 @@ function MatrixResult({
         <strong className="study-pill">{verdictNames[p.verdict]}</strong>
       </div>
       <div className="study-visual-meters" aria-hidden="true">
-        <div className="study-visual-meter">
-          <div className="study-visual-meter-label">
-            <span>矩阵分片完成率</span>
-            <span>{shardPct}%</span>
+        {shardPct !== null && (
+          <div className="study-visual-meter">
+            <div className="study-visual-meter-label">
+              <span>矩阵分片完成率</span>
+              <span>{shardPct}%</span>
+            </div>
+            <div className="study-meter-track">
+              <span data-tone="good" style={{ width: `${shardPct}%` }} />
+            </div>
           </div>
-          <div className="study-meter-track">
-            <span data-tone="good" style={{ width: `${shardPct}%` }} />
-          </div>
-        </div>
-        {(mf.estimated_vram_mb > 0 || mf.peak_vram_mb > 0) && (
+        )}
+        {vramPeakPct !== null && (
           <div className="study-visual-meter">
             <div className="study-visual-meter-label">
               <span>峰值显存占用比</span>
@@ -166,17 +203,8 @@ function MatrixResult({
       </dl>
       {mf.emitted_refs.length > 0 && (
         <div>
-          <h5>产出锁定版本对象（ObjectRef 跨页深链）</h5>
-          <div className="study-buttons">
-            {mf.emitted_refs.map((ref) => (
-              <Link
-                key={`${ref.kind}:${ref.id}@${ref.version}#${ref.digest}`}
-                to={objectRefHref(ref)}
-              >
-                {formatObjectRefShort(ref)} ↗
-              </Link>
-            ))}
-          </div>
+          <h5>产出锁定版本对象</h5>
+          <MatrixObjects refs={mf.emitted_refs} />
         </div>
       )}
       <p className="study-small">
@@ -360,22 +388,16 @@ export function Evidence({ row }: { row: StudyRow }) {
               </dd>
             </div>
           </dl>
-          <div className="study-buttons">
-            {[
+          <MatrixObjects
+            input
+            refs={[
               spec.universe_ref,
               ...spec.dataset_refs,
               ...spec.factor_refs,
               ...spec.corr_matrix_refs,
               ...spec.model_refs,
-            ].map((ref, idx) => (
-              <Link
-                key={`${ref.kind}:${ref.id}@${ref.version}#${idx}`}
-                to={objectRefHref(ref)}
-              >
-                输入 · {formatObjectRefShort(ref)} ↗
-              </Link>
-            ))}
-          </div>
+            ]}
+          />
         </section>
       )}
       <section className="study-block" aria-label="研究进度">
@@ -462,7 +484,14 @@ export function Evidence({ row }: { row: StudyRow }) {
             <EventReport p={p} spec={spec} />
           ) : spec.schema === 'research.v4' ? (
             p.matrix_finding && (
-              <MatrixResult progress={p} finding={p.matrix_finding} />
+              <>
+                <MatrixResult progress={p} finding={p.matrix_finding} />
+                <TrialReadings
+                  spec={spec}
+                  progress={p}
+                  finding={p.matrix_finding}
+                />
+              </>
             )
           ) : (
             <Result progress={p} />
@@ -514,6 +543,9 @@ export function Evidence({ row }: { row: StudyRow }) {
         <summary>版本证据与规范内容</summary>
         <p className="study-small">
           计划摘要 <code>{row.plan.digest}</code>
+          {row.objectRef && (
+            <Link to={objectRefHref(row.objectRef)}>固定此计划版本 ↗</Link>
+          )}
         </p>
         <Fields spec={spec} />
         <pre>{row.plan.canonical}</pre>

@@ -1,3 +1,4 @@
+import { transferSource } from '../domain/research/sourceCoverage';
 import { privateOptions } from './adminWeb';
 import { strategyLabFeedback } from './generated/sdk.gen';
 import type {
@@ -91,7 +92,9 @@ function validateTransfer(t: Transfer) {
       t.expires_at <= 8_640_000_000_000,
   );
   check(count(t.required) && t.required > 0 && t.required <= 100_000);
-  check(count(t.verified) && t.verified <= t.required);
+  check(
+    count(t.verified) && t.verified <= t.required && transferSource(t) !== null,
+  );
   check(
     (t.state === 'ready' &&
       t.code === 'verified' &&

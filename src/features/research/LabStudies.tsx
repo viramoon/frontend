@@ -1,3 +1,15 @@
+import { planHref } from '../../domain/research/studies';
+import {
+  matchesReference,
+  requestedObjectRef,
+  setObjectRef,
+} from '../../domain/research/lineage';
+import {
+  labWindow,
+  type CurveTrial,
+  type CurveRound,
+} from '../../domain/research/labCurves';
+import { useViewportTiers } from '../../hooks/useViewportTiers';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import type {
@@ -50,6 +62,7 @@ const stamp = (s: string) => s.replace('T', ' ').replace(/Z$/, ' UTC');
 export function studiesHref(s?: Study, r?: Round, i?: number) {
   const params = new URLSearchParams({ library: 'lab', view: 'research' });
   if (s) params.set('study', s.id);
+  if (s?.object_ref) setObjectRef(params, s.object_ref);
   if (r) params.set('round', r.digest);
   if (i !== undefined) params.set('trial', String(i + 1));
   return '/strategies?' + params;
@@ -222,7 +235,7 @@ function TrialCompare({
                 <tr key={i}>
                   <th scope="row">
                     {found ? (
-                      <Link to={labHref(labRef('factor', f))}>
+                      <Link to={labHref(labRef('factor', f), found.object_ref)}>
                         {found.title} · v{found.version} ↗
                       </Link>
                     ) : (
@@ -338,7 +351,9 @@ function TrialView({
   catalog: c,
   scope,
   load,
+  onAccessChange,
 }: {
+  onAccessChange: StudyPage['onAccessChange'];
   round: Round;
   study: Study;
   index: number;
@@ -347,6 +362,8 @@ function TrialView({
   load: LoadTrial;
 }) {
   const t = r.trials[index];
+  const { holding_bars, missing_signals, missing_labels }: CurveTrial = t;
+  const minute = r.data.frequency === '1m';
   const { names, strategy } = resolve(c, t);
   const ready =
     strategy?.ready && c.dataset && scope === r.scope && scope === c.scope;
@@ -366,7 +383,7 @@ function TrialView({
         <div className="lab-heading">
           <h3>{t.label}</h3>
           {strategy ? (
-            <Link to={labHref(strategyRef(t))}>
+            <Link to={labHref(strategyRef(t), strategy.object_ref)}>
               {strategy.title} · v{strategy.version} ↗
             </Link>
           ) : (
@@ -412,9 +429,19 @@ function TrialView({
           <code>{r.data.digest}</code>
         </details>
       </section>
-      <ValidationPath trial={t} />
+      <ValidationPath
+        trial={t}
+        selection={{ study: s.id, round: r, index }}
+        onAccessChange={onAccessChange}
+      />
       <section className="lab-panel">
         <h3>验证期筛选过程</h3>
+        {holding_bars !== undefined && (
+          <p>
+            持有 {holding_bars} {minute ? '根分钟线' : '期'}
+          </p>
+        )}
+        {missing_signals !== undefined && <p>缺失信号 {missing_signals} 期</p>}
         <p className="lab-muted">
           从左到右逐层筛选，先核对前提，再检查分数，最后按仓位和资金条件建仓。0
           表示没有符合条件的观测，长横线表示没有读数。
@@ -445,12 +472,19 @@ function TrialView({
       </section>
       <TrialCompare round={r} index={index} catalog={c} />
       <section className="lab-panel">
-        <h3>因子前瞻 · {t.horizon_days} 日</h3>
+        <h3>
+          因子前瞻 · {t.horizon_days} {minute ? '根分钟线' : '日'}
+        </h3>
         <p>{ident(t.primary_factor)} 按训练期边界分组</p>
         <p className="lab-muted">
-          次日开盘到第 {t.horizon_days}{' '}
-          日收盘的标的原始收益。窗口可重叠，只用于描述信号，不能视为策略收益。没有完整窗口时不计入。
+          {minute ? (
+            <>下一根分钟线开盘到第 {t.horizon_days} 根分钟线收盘</>
+          ) : (
+            <>次日开盘到第 {t.horizon_days} 日收盘</>
+          )}
+          的标的原始收益。窗口可重叠，只用于描述信号，不能视为策略收益。没有完整窗口时不计入。
         </p>
+        {missing_labels !== undefined && <p>缺失标签 {missing_labels} 期</p>}
         <table className="lab-periods">
           <thead>
             <tr>
@@ -476,7 +510,7 @@ function TrialView({
         )}
       </section>
       <section className="lab-panel">
-        <LabResults run={run} names={names} />
+        <LabResults run={run} names={names} showCurve={false} />
       </section>
     </>
   );
@@ -568,6 +602,7 @@ function RoundProgressionTrack({
   rounds: readonly Round[];
   activeRound?: Round;
 }) {
+  const viewport = useViewportTiers();
   if (rounds.length < 2) return null;
   const chronological = [...rounds].sort((a, b) => a.number - b.number);
   const byDigest = new Map(chronological.map((item) => [item.digest, item]));
@@ -576,6 +611,7 @@ function RoundProgressionTrack({
 
   return (
     <section
+      {...viewport}
       className="lab-panel ledger-progression"
       aria-label="多轮假设演进轨迹"
     >
@@ -641,33 +677,55 @@ function studySummary(study: Study) {
   return parts.join(' · ');
 }
 
-export type StudyPage = { hasNext: boolean; busy: boolean; more: () => void };
+export type StudyPage = {
+  onAccessChange: (expired: boolean) => void;
+  hasNext: boolean;
+  busy: boolean;
+  more: () => void;
+};
 export function StudyReader({
   ledger,
   catalog,
   load,
   page,
+  pageError,
 }: {
   ledger: Ledger;
+  pageError?: string;
   catalog: LabCatalog;
   load: LoadTrial;
   page: StudyPage;
 }) {
   const [p] = useSearchParams();
   const [filter, find] = useState('');
-  const s = p.has('study')
-    ? ledger.studies.find((s) => s.id === p.get('study'))
-    : ledger.studies[0];
+  const ref = requestedObjectRef(p);
+  const s =
+    ref !== undefined
+      ? ledger.studies.find(
+          (item) =>
+            (!p.has('study') || item.id === p.get('study')) &&
+            matchesReference(ref, item.object_ref),
+        )
+      : p.has('study')
+        ? ledger.studies.find((s) => s.id === p.get('study'))
+        : ledger.studies[0];
   const rounds = s?.rounds.slice().sort((a, b) => b.number - a.number) ?? [];
   const r = p.has('round')
     ? rounds.find((r) => r.digest === p.get('round'))
     : p.has('number')
       ? rounds.find((r) => String(r.number) === p.get('number'))
       : rounds[0];
+  const sample = r && labWindow(r.data, r.verdict === 'aborted');
+  const links: CurveRound | undefined = r;
+  const plan = p.get('plan_digest');
   const pos = Number(p.get('trial') ?? '1') - 1;
   const valid =
     (!p.has('number') || (p.has('study') && !p.has('round'))) &&
-    ['study', 'round', 'trial', 'number'].every(
+    (plan === null ||
+      (p.has('study') &&
+        (p.has('number') || p.has('round')) &&
+        !!links?.plan_digests?.includes(plan))) &&
+    ['study', 'round', 'trial', 'number', 'plan_digest'].every(
       (k) => p.getAll(k).length <= 1,
     ) &&
     (!p.has('trial') ||
@@ -711,6 +769,7 @@ export function StudyReader({
             <p>{filter ? '没有匹配的研究' : '尚无已登记的研究。'}</p>
           )}
         </nav>
+        {pageError && <p role="alert">{pageError} 当前仅显示已核对的轮次。</p>}
         {page.hasNext && (
           <button type="button" disabled={page.busy} onClick={page.more}>
             {page.busy ? '正在读取…' : '加载更早的研究轮次'}
@@ -719,7 +778,7 @@ export function StudyReader({
       </aside>
       {!s || !valid || (!r && (p.has('round') || p.has('number'))) ? (
         <p role="status" className="lab-panel">
-          {p.has('study') || !valid
+          {p.has('study') || ref !== undefined || !valid
             ? page.hasNext
               ? '已加载的记录中没有这项研究，请继续加载更早的轮次。'
               : '链接指向的研究、轮次或试验无法核对，请从研究目录重选。'
@@ -776,6 +835,37 @@ export function StudyReader({
                   </details>
                 )}
               </nav>
+              {(!!links?.plan_digests?.length ||
+                !!links?.transfer_requests?.length) && (
+                <nav className="ledger-nav" aria-label="计划与补采请求">
+                  {links.plan_digests?.map((digest, index) => (
+                    <Link
+                      key={'plan-' + digest}
+                      to={planHref(digest)}
+                      title={digest}
+                      aria-current={plan === digest ? 'location' : undefined}
+                    >
+                      研究计划 {index + 1} · {digest.slice(0, 12)} ↗
+                    </Link>
+                  ))}
+                  {links.transfer_requests?.map((request, index) => (
+                    <Link
+                      key={'transfer-' + request}
+                      to={
+                        '/strategies?' +
+                        new URLSearchParams({
+                          library: 'lab',
+                          view: 'feedback',
+                          transfer: request,
+                        })
+                      }
+                      title={request}
+                    >
+                      行情补采 {index + 1} · {request.slice(0, 12)} ↗
+                    </Link>
+                  ))}
+                </nav>
+              )}
               <div className="lab-panel">
                 <div className="lab-heading">
                   <h3>第 {r.number} 轮 · 预注册与检验</h3>
@@ -825,13 +915,16 @@ export function StudyReader({
               </div>
               <section className="lab-panel">
                 <h3>样本与可见时间</h3>
+                {sample?.observationsOnly && (
+                  <p>本轮仅观察附表，没有试验与成交。</p>
+                )}
                 <p>
                   {r.data.domain} · {r.data.instrument} · {r.data.frequency} · v
                   {r.data.version}
                 </p>
                 {r.verdict === 'aborted' ? (
                   <p>
-                    申请范围 {r.data.start} 至 {r.data.end}
+                    申请范围 {sample?.start} 至 {sample?.end}
                     。研究中止，未形成验证结果。
                   </p>
                 ) : (
@@ -839,7 +932,7 @@ export function StudyReader({
                     <div>
                       <small>完整样本</small>
                       <p>
-                        {r.data.start} 至 {r.data.end}
+                        {sample?.start} 至 {sample?.end}
                       </p>
                     </div>
                     <div>
@@ -851,7 +944,7 @@ export function StudyReader({
                             : '验证切片'}
                       </small>
                       <p>
-                        {r.data.validation_start} 至 {r.data.end}
+                        {sample?.validation} 至 {sample?.end}
                       </p>
                     </div>
                     {r.data.first_signal && (
@@ -961,6 +1054,7 @@ export function StudyReader({
                     index={pos}
                     catalog={catalog}
                     scope={ledger.scope}
+                    onAccessChange={page.onAccessChange}
                     load={load}
                   />
                 </>

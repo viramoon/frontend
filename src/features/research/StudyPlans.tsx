@@ -1,3 +1,5 @@
+import { StudyRuntimeReadings } from './StudyRuntimeReadings';
+import { useViewportTiers } from '../../hooks/useViewportTiers';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -8,7 +10,12 @@ import { InvalidStudyResponse } from '../../api/studiesWeb';
 import { matchesCard, reference, sameCard } from '../../api/studyCards';
 import { useResearchLibrary, libraryKey } from '../../hooks/useResearchLibrary';
 import { useStudyLink } from '../../hooks/useStudyLink';
-import { OperationError } from '../../domain/operations';
+import {
+  deniedStudyRead,
+  studyKey,
+  useStudyIndex,
+} from '../../hooks/useStudyIndex';
+import { StudyFilterControls } from './StudyFilters';
 import {
   computeModes,
   v4Methods,
@@ -17,10 +24,11 @@ import {
   specMethod,
   specTrials,
   phaseNames,
+  planHref,
   studyStates,
   utc,
   type StudyItem,
-  type StudyIndexEntry,
+  type StudyFilters,
   type StudyLibrary,
   type StudyRow,
 } from '../../domain/research/studies';
@@ -29,22 +37,16 @@ import { Evidence } from './StudyEvidence';
 import { driveLabel, DriveTaskDetails } from './DriveTaskDetails';
 import {
   matchesObjectDigest,
+  matchesReference,
   requestedObjectRef,
   type ObjectRefView,
 } from '../../domain/research/lineage';
 import type { ResearchAdapter } from '../../domain/research/adapter';
 import './study-plans.css';
 
-function denied(error: unknown) {
-  return (
-    (error instanceof OperationError && error.code === 'forbidden') ||
-    (error instanceof WebRequestError &&
-      (error.status === 401 || error.status === 403))
-  );
-}
-
 function message(error: unknown) {
-  if (denied(error)) return '当前会话没有研究查看权限，请重新核对会话。';
+  if (deniedStudyRead(error))
+    return '当前会话没有研究查看权限，请重新核对会话。';
   if (error instanceof WebRequestError) {
     switch (error.status) {
       case 404:
@@ -85,9 +87,12 @@ function describe(row: StudyItem, now: number) {
   const drive = row.kind === 'drive';
   const p = row.progress;
   const status = p?.status;
-  const title = drive
+  const identity = drive
     ? row.plan.spec.task_id
     : row.plan.spec.research_id + ' · v' + row.plan.spec.version;
+  const title = row.context?.title
+    ? row.context.title + ' · ' + identity
+    : identity;
   const phase = drive
     ? driveLabel(row.progress)
     : row.state !== 'active'
@@ -145,13 +150,17 @@ function describe(row: StudyItem, now: number) {
   };
 }
 
-function useStudyClock(rows: StudyItem[]) {
-  const [now, setNow] = useState(Date.now);
+function useStudyClock(rows: StudyItem[], updated: number) {
+  const [tick, setNow] = useState(Date.now);
+  const now = Math.max(tick, updated);
   // A deadline can pass between foreground polls or while a read is pending.
   const next = Math.min(
     ...rows
       .flatMap((row) => [
         expiresAt(row) * 1000,
+        row.kind === 'history' && row.progress?.lease_expires_at
+          ? row.progress.lease_expires_at * 1000
+          : 0,
         row.progress ? row.progress.synced_at * 1000 + staleAfter : 0,
       ])
       .filter((t) => t > now),
@@ -164,15 +173,15 @@ function useStudyClock(rows: StudyItem[]) {
       Math.min(next - Date.now(), 2147483647),
     );
     window.addEventListener('focus', update);
+    document.addEventListener('visibilitychange', update);
     return () => {
       window.clearTimeout(timer);
       window.removeEventListener('focus', update);
+      document.removeEventListener('visibilitychange', update);
     };
   }, [next, now]);
   return now;
 }
-
-const studyKey = ['research', 'web', 'studies'] as const;
 
 type Props = { library: StudyLibrary; factors: ResearchAdapter['listFactors'] };
 export function StudyPlans({ library, factors }: Props) {
@@ -182,7 +191,7 @@ export function StudyPlans({ library, factors }: Props) {
   const [revoked, setRevoked] = useState(false);
   useLayoutEffect(() => {
     if (revoked) {
-      client.removeQueries({ queryKey: studyKey, exact: true });
+      client.removeQueries({ queryKey: studyKey });
       client.removeQueries({ queryKey: libraryKey, exact: true });
       recheckAdminSession();
     }
@@ -204,7 +213,7 @@ export function StudyPlans({ library, factors }: Props) {
     );
   return (
     <PrivateStudies
-      key={JSON.stringify(urlRef)}
+      key={JSON.stringify([urlRef, search.getAll('plan_digest')])}
       urlRef={urlRef}
       library={library}
       factors={factors}
@@ -363,25 +372,13 @@ function PrivateStudies({
   revoke: () => void;
 }) {
   const [searchParams] = useSearchParams();
+  const viewport = useViewportTiers();
   const [capacityOpen, setCapacityOpen] = useState(
     () => searchParams.get('capacity') === '1',
   );
-  const index = useQuery<StudyIndexEntry[]>({
-    queryKey: studyKey,
-    gcTime: 0,
-    refetchInterval: (query) =>
-      query.state.status === 'error' ? false : 30000,
-    retry: false,
-    staleTime: 0,
-    queryFn: async ({ signal }) => {
-      try {
-        return await library.list(signal);
-      } catch (error) {
-        if (!signal.aborted && denied(error)) revoke();
-        throw error;
-      }
-    },
-  });
+  const [filters, applyFilters] = useState<StudyFilters>({});
+  const pages = useStudyIndex(library, filters, revoke);
+  const { index, loaded, entries } = pages;
   const [filter, setFilter] = useState('');
   const [selected, setSelected] = useState<string>();
   const { target, lost } = useStudyLink();
@@ -389,11 +386,9 @@ function PrivateStudies({
   const link = dismissed ? undefined : target;
   const requested = link?.page === 'plan' ? link : undefined;
   const directed = requested || link?.page === 'report' || (lost && !dismissed);
-  const loaded = index.isSuccess && index.isFetchedAfterMount;
-  const entries = loaded ? index.data : [];
   const rows = entries.filter((row) => row.kind !== 'matrix');
   const matrixCount = entries.length - rows.length;
-  const now = useStudyClock(rows);
+  const now = useStudyClock(rows, index.dataUpdatedAt);
   const items = rows.map((row) => describe(row, now));
   const matching = items.filter(({ title }) =>
     title.toLowerCase().includes(filter.trim().toLowerCase()),
@@ -404,19 +399,29 @@ function PrivateStudies({
   const card = sources.data?.cards?.find(
     (c) => requested && sameCard(c, requested.card),
   );
-  const linkedPlan = !dismissed && urlRef !== undefined;
+  const digests = searchParams.getAll('plan_digest');
+  const linkedPlan = !dismissed && (urlRef !== undefined || digests.length > 0);
   const linked = directed || linkedPlan;
-  const urlMatchedItem =
-    !directed && !selected && linkedPlan && urlRef?.kind === 'study_plan'
-      ? items.find(
-          ({ row }) =>
-            row.kind === 'history' &&
-            row.plan.spec.research_id === urlRef.id &&
-            String(row.plan.spec.version) ===
-              urlRef.version.replace(/^v/i, '') &&
-            matchesObjectDigest(urlRef.digest, row.plan.digest),
-        )
-      : undefined;
+  const candidates =
+    !directed && !selected && linkedPlan
+      ? items.filter(({ row }) => {
+          if (
+            digests.length &&
+            (digests.length !== 1 || digests[0] !== row.plan.digest)
+          )
+            return false;
+          if (urlRef === undefined) return true;
+          if (urlRef?.kind !== 'study_plan') return false;
+          return row.objectRef
+            ? matchesReference(urlRef, row.objectRef)
+            : row.kind === 'history' &&
+                row.plan.spec.research_id === urlRef.id &&
+                String(row.plan.spec.version) ===
+                  urlRef.version.replace(/^v/i, '') &&
+                matchesObjectDigest(urlRef.digest, row.plan.digest);
+        })
+      : [];
+  const urlMatchedItem = candidates.length === 1 ? candidates[0] : undefined;
   const active = directed
     ? items.find(
         ({ row }) =>
@@ -449,7 +454,7 @@ function PrivateStudies({
     void index.refetch();
   };
   return (
-    <section className="studies" aria-label="只读研究任务">
+    <section {...viewport} className="studies" aria-label="只读研究任务">
       <div className="study-toolbar">
         <div>
           <h2>补数与 Colab 进度</h2>
@@ -466,12 +471,44 @@ function PrivateStudies({
           >
             {capacityOpen ? '收起算力' : '算力面板'}
           </button>
-          <button type="button" onClick={refresh} disabled={index.isFetching}>
+          <button type="button" onClick={refresh} disabled={pages.busy}>
             刷新列表
           </button>
         </div>
       </div>
       {capacityOpen && <ResearchCapacityPanel />}
+      <StudyFilterControls
+        current={filters}
+        apply={(value) => {
+          dismiss(true);
+          setSelected(undefined);
+          setFilter('');
+          applyFilters(value);
+        }}
+      />
+      {loaded && pages.hasNext && (
+        <div className="study-buttons" data-study-page="partial">
+          <span>已核对 {entries.length} 项，另有记录可加载。</span>
+          {!pages.expired && (
+            <button
+              type="button"
+              disabled={pages.busy}
+              onClick={() => void pages.more()}
+            >
+              {pages.error ? '重试加载更多任务' : '加载更多任务'}
+            </button>
+          )}
+          {pages.error && (
+            <p role="alert">
+              {pages.expired
+                ? '游标已过期或记录冲突，请刷新列表重新核对。'
+                : '未能加载下一页，可稍后重试。'}
+              已保留核对过的记录。
+            </p>
+          )}
+        </div>
+      )}
+
       {index.isFetching && !loaded && (
         <p role="status" className="study-callout">
           正在读取研究任务…
@@ -563,6 +600,33 @@ function PrivateStudies({
                     </a>
                   </div>
                 </div>
+                {row.context?.hypothesis && <p>{row.context.hypothesis}</p>}
+                {(row.context?.study || row.context?.parent) && (
+                  <nav className="study-buttons" aria-label="研究关联">
+                    {row.context.study && (
+                      <Link
+                        to={
+                          '/strategies?' +
+                          new URLSearchParams({
+                            library: 'lab',
+                            view: 'research',
+                            study: row.context.study.id,
+                            number: String(row.context.study.round),
+                            plan_digest: row.plan.digest,
+                          })
+                        }
+                      >
+                        核对课题 {row.context.study.id} 第{' '}
+                        {row.context.study.round} 轮 ↗
+                      </Link>
+                    )}
+                    {row.context.parent && (
+                      <Link to={planHref(row.context.parent)}>
+                        回看上一份计划 ↗
+                      </Link>
+                    )}
+                  </nav>
+                )}
                 {(active.expired || active.stale) && (
                   <p className="study-callout" data-warn>
                     {active.expired && '声明已过期，仅供历史核对。'}
@@ -570,6 +634,7 @@ function PrivateStudies({
                       '进度超过 5 分钟未更新，无法确认任务是否仍在运行。'}
                   </p>
                 )}
+                <StudyRuntimeReadings row={row} now={now} />
                 {row.kind === 'drive' ? (
                   <DriveTaskDetails task={row} />
                 ) : (
@@ -592,23 +657,25 @@ function PrivateStudies({
                         : '暂无研究任务'}
                 </h3>
                 <p role="status">
-                  {directed
-                    ? lost
-                      ? '回链已失效，请从有权查看的资料或因子重新定位。'
-                      : requested && sources.isPending
-                        ? '正在核对同版研究卡…'
-                        : requested && !card
-                          ? '同版研究卡不可读或摘要已变化。不会替换为其他版本。'
-                          : requested
-                            ? '此研究卡尚无同版计划或报告。'
-                            : '未找到同一修订的获准日线报告。'
-                    : linkedPlan
-                      ? '未找到与链接相符的历史计划。请核对代号、版本和摘要。'
-                      : selected
-                        ? '请重新选择要核对的任务。'
-                        : rows.length
-                          ? '清空查找条件，查看全部任务。'
-                          : '收到 Google Drive 任务后，这里将显示补数与执行状态。'}
+                  {linked && pages.hasNext
+                    ? '已加载的记录中没有匹配项。请继续加载更多任务。'
+                    : directed
+                      ? lost
+                        ? '回链已失效，请从有权查看的资料或因子重新定位。'
+                        : requested && sources.isPending
+                          ? '正在核对同版研究卡…'
+                          : requested && !card
+                            ? '同版研究卡不可读或摘要已变化。不会替换为其他版本。'
+                            : requested
+                              ? '此研究卡尚无同版计划或报告。'
+                              : '未找到同一修订的获准日线报告。'
+                      : linkedPlan
+                        ? '未找到与链接相符的历史计划。请核对代号、版本和摘要。'
+                        : selected
+                          ? '请重新选择要核对的任务。'
+                          : rows.length
+                            ? '清空查找条件，查看全部任务。'
+                            : '收到 Google Drive 任务后，这里将显示补数与执行状态。'}
                 </p>
                 {(linked || selected || rows.length > 0) && (
                   <button

@@ -1,3 +1,4 @@
+import { researchDecimal } from '../../domain/research/readings';
 import { useEffect, useRef } from 'react';
 import {
   ColorType,
@@ -28,7 +29,7 @@ export default function PortfolioPlot({
     const points = new Map<UTCTimestamp, PortfolioEquityPoint>();
     for (const point of history) {
       const time = (Date.parse(point.at) / 1000) as UTCTimestamp;
-      if (Number.isFinite(time) && Number.isFinite(Number(point.equity)))
+      if (Number.isFinite(time) && researchDecimal(point.equity))
         points.set(time, point);
     }
     if (points.size === 0) return;
