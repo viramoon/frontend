@@ -104,8 +104,8 @@ function RefLinks({
         ))}
       <Link
         to={reviewJournalPrefillHref({
-          kind: 'run',
-          reference: `${refValue.id}@${refValue.version}`,
+          kind: 'object',
+          reference: `${refValue.kind}:${refValue.id}@${refValue.version}${refValue.digest ? '#' + refValue.digest : ''}`,
           title: `投研对象 ${refValue.id}@${refValue.version} 复盘`,
         })}
       >

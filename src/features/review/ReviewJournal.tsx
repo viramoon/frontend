@@ -1,12 +1,18 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { SymbolBadge } from '../../components/SymbolBadge';
+import {
+  parseDependencyObjectRef,
+  objectRefHref,
+} from '../../domain/research/lineage';
 import './review-journal.css';
 
 const prefix = 'fertile.review-journal.v1.';
 const referenceLabels = {
   market: '行情快照',
   run: '回测 Run ID',
+  job: '历史回测作业 ID',
+  object: '研究对象引用',
   fill: '模拟成交引用',
 } as const;
 type Reference = {
@@ -32,7 +38,11 @@ type PrefillDraft = {
 function parsePrefillSearch(search: URLSearchParams): PrefillDraft {
   const rawKind = search.get('kind')?.trim() ?? '';
   let kind: Reference['kind'] | '' =
-    rawKind === 'market' || rawKind === 'run' || rawKind === 'fill'
+    rawKind === 'market' ||
+    rawKind === 'run' ||
+    rawKind === 'job' ||
+    rawKind === 'object' ||
+    rawKind === 'fill'
       ? rawKind
       : '';
   let reference = search.get('reference')?.trim() ?? '';
@@ -103,6 +113,13 @@ function referenceFor(values: FormData) {
   const value = String(values.get('reference') ?? '').trim();
   if (!value || !Object.hasOwn(referenceLabels, kind))
     throw new Error('请输入有效的关联引用。');
+  if (
+    kind === 'object' &&
+    (!/^[a-z0-9_]+:/i.test(value) || !parseDependencyObjectRef(value))
+  )
+    throw new Error('请输入完整的研究对象引用。');
+  if (kind === 'job' && !/^[1-9]\d*$/.test(value))
+    throw new Error('请输入有效的历史作业号。');
   if (kind !== 'market') return { kind, value };
   const date = new Date(String(values.get('asOf') ?? ''));
   if (!Number.isFinite(date.getTime())) throw new Error('请输入行情快照时间。');
@@ -113,8 +130,12 @@ function ReferenceView({ reference }: { reference: Reference }) {
   const { kind, value, asOf } = reference;
   if (!Object.hasOwn(referenceLabels, kind) || typeof value !== 'string')
     return null;
-  const href =
-    kind === 'run' ? `/backtests?run=${encodeURIComponent(value)}` : undefined;
+  const object = kind === 'object' ? parseDependencyObjectRef(value) : null;
+  const href = object
+    ? objectRefHref(object)
+    : kind === 'run' || kind === 'job'
+      ? `/backtests?${kind}=${encodeURIComponent(value)}`
+      : undefined;
   return (
     <p className="review-reference">
       {referenceLabels[kind]} ·{' '}
@@ -267,7 +288,7 @@ export function ReviewJournal() {
               <input
                 name="reference"
                 required
-                maxLength={160}
+                maxLength={kind === 'object' ? 1024 : 160}
                 value={referenceDraft}
                 onChange={(event) =>
                   setReferenceDraft(event.currentTarget.value)

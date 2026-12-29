@@ -421,7 +421,7 @@ export function BacktestRunActions({
     },
   );
   const reviewHref = reviewJournalPrefillHref({
-    kind: 'run',
+    kind: isHistoricalJob ? 'job' : 'run',
     reference: runOrJobId,
     title:
       titleHint ??

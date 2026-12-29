@@ -606,6 +606,10 @@ export function subaccountPrepareBindHref({
   return `/portfolio?${params.toString()}`;
 }
 
+export function lineageDigest(value: string): string {
+  return /^[0-9a-f]{64}$/.test(value) ? 'sha256:' + value : value;
+}
+
 export function reviewJournalPrefillHref({
   kind,
   reference,
@@ -613,7 +617,7 @@ export function reviewJournalPrefillHref({
   instrument,
   asOf,
 }: {
-  kind: 'market' | 'run' | 'fill';
+  kind: 'market' | 'run' | 'job' | 'object' | 'fill';
   reference: string;
   title?: string;
   instrument?: string;

@@ -11,6 +11,7 @@ import {
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { readResearchLineage } from '../api/researchLineageWeb';
 import { createOperationsFixture } from '../api/operationsFixture';
 import { AppRoutes } from '../app/routes/AppRoutes';
 import { MarketSession } from '../app/routes/MarketSession';
@@ -544,6 +545,57 @@ describe('Wave 3 · 投研证据链深链自动聚焦、资料卡血缘与复盘
     expect(within(lineageRegion).getByText('投研证据链')).toBeVisible();
     expect(within(lineageRegion).getByText(/card-alpha-1@2/)).toBeVisible();
     expect(localStorage.length + sessionStorage.length).toBe(0);
+  });
+
+  it.each([
+    ['job', '9223372036854775806', '/backtests?job=9223372036854775806'],
+    ['run', '901', '/backtests?run=901'],
+    [
+      'object',
+      'factor_definition:test.momentum@1.0.0#sha256:' + 'a'.repeat(64),
+      '/factors?ref_kind=factor_definition&ref_id=test.momentum&ref_version=1.0.0&ref_digest=sha256%3A' +
+        'a'.repeat(64),
+    ],
+  ] as const)(
+    'preserves the %s reference when saving locally',
+    async (kind, reference, href) => {
+      const user = userEvent.setup();
+      mountWithRouter(
+        reviewJournalPrefillHref({ kind, reference, title: '合成引用' }),
+        <ReviewJournal />,
+      );
+      expect(localStorage.length).toBe(0);
+      const form = within(screen.getByRole('form', { name: '新增复盘' }));
+      await user.type(form.getByLabelText('复盘内容'), '本地复盘');
+      await user.click(form.getByRole('button', { name: '保存复盘' }));
+      expect(screen.getByRole('link', { name: reference })).toHaveAttribute(
+        'href',
+        href,
+      );
+    },
+  );
+
+  it('sends exactly one SHA-256 prefix and omits genuinely absent digests', async () => {
+    const sent: (string | null)[] = [];
+    vi.stubGlobal('fetch', async (request: Request) => {
+      sent.push(new URL(request.url).searchParams.get('digest'));
+      return Response.json({}, { status: 409 });
+    });
+    for (const digest of ['a'.repeat(64), 'sha256:' + 'a'.repeat(64), '']) {
+      await expect(
+        readResearchLineage({
+          kind: 'study_plan',
+          id: 'example',
+          version: 'v1',
+          digest,
+        }),
+      ).rejects.toThrow();
+    }
+    expect(sent).toEqual([
+      'sha256:' + 'a'.repeat(64),
+      'sha256:' + 'a'.repeat(64),
+      null,
+    ]);
   });
 
   it('prefills ReviewJournal from URL query params without writing Web Storage until save and renders SymbolBadge on market refs', async () => {
