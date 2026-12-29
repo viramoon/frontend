@@ -1,7 +1,7 @@
-import {
-  cashUnderlyingSymbol,
-  extractTickerRoot,
-} from '../domain/market/watchlist';
+import { extractTickerRoot } from '../domain/market/watchlist';
+import { seriesIdentity } from '../domain/market/reference';
+import { priceCoverage, amountReason } from '../domain/market/amounts';
+import { SeriesSurface } from './SeriesSurface';
 import { buildSymbolDestinationHref } from '../domain/market/symbolNavigation';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -409,6 +409,20 @@ function MetadataCards({ item }: { item: CatalogItemView }) {
   );
 }
 
+function referenceStatus(data: OptionOverlayView) {
+  if (data.missingReason === 'legacy_archive')
+    return '旧版归档，底层来源与可用时间未核实';
+  const source =
+    data.referenceSource === 'ibkr.index' ? 'IBKR 指数' : 'Databento EQUS.MINI';
+  if (data.missingReason === 'unknown_underlying')
+    return '底层身份待核实，保留实际交易根';
+  if (data.missingReason === 'reference_unverified')
+    return source + ' · 缺少可核对的凭据';
+  if (data.missingReason === 'not_visible_at_cutoff')
+    return source + ' · 截止时不可见';
+  return source + ' · 首次可用 ' + formatUtcNanos(data.referenceAvailableNs);
+}
+
 function OptionOverlayPanel({
   defaultSymbol,
   defaultDate,
@@ -438,6 +452,13 @@ function OptionOverlayPanel({
     latestMinute ||
     (/^\d{3}$/.test(minuteText) && parsedMin >= 570 && parsedMin <= 959);
   const [expiry, setExpiry] = useState(overlayRequest?.expiry ?? '');
+  const series = seriesIdentity(symbol.trim().toUpperCase());
+  const matches =
+    series &&
+    series.listing_root === overlayRequest?.symbol &&
+    sessionDate === overlayRequest?.sessionDate &&
+    (expiry || undefined) === overlayRequest?.expiry &&
+    (latestMinute ? undefined : parsedMin) === overlayRequest?.minute;
 
   if (!marketEntitled) {
     return (
@@ -456,7 +477,7 @@ function OptionOverlayPanel({
       <h4>点时 K 线与期权叠加（严格防未来函数 PIT 截止）</h4>
       <div className="lineage-overlay-controls">
         <label>
-          叠加标的
+          期权交易根
           <input
             type="text"
             value={symbol}
@@ -503,10 +524,7 @@ function OptionOverlayPanel({
         <button
           type="button"
           disabled={
-            !symbol.trim() ||
-            !sessionDate.trim() ||
-            !validMinute ||
-            overlay.isPending
+            !series || !sessionDate.trim() || !validMinute || overlay.isPending
           }
           onClick={() => {
             if (!validMinute) return;
@@ -521,10 +539,24 @@ function OptionOverlayPanel({
           {overlay.isPending ? '读取叠加中…' : '加载 K 线与点时期权叠加'}
         </button>
       </div>
+      {series ? (
+        <p className="lineage-code">
+          {series.listing_root} ·{' '}
+          {series.asset_class === 'unknown'
+            ? '待核实底层'
+            : '底层 ' +
+              series.underlying_id +
+              (series.asset_class === 'index'
+                ? ' · 指数'
+                : ' · 股票或 ETF，按当时定义核实')}
+        </p>
+      ) : (
+        <p role="alert">请输入实际挂牌根，保留数字后缀。</p>
+      )}
       {!validMinute && (
         <p role="alert">请填写 570 至 959 的整数分钟，或选用最后已收分钟。</p>
       )}
-      {overlay.isError && (
+      {matches && overlay.isError && (
         <div role="alert" className="job-message">
           <p>
             {overlay.denied
@@ -538,9 +570,30 @@ function OptionOverlayPanel({
           )}
         </div>
       )}
-      {overlay.data && (
+      {matches && overlay.data && (
         <>
           <dl className="lineage-dl">
+            <div>
+              <dt>交易根与底层参考</dt>
+              <dd>
+                {overlay.data.listingRoot} ·{' '}
+                {overlay.data.assetClass === 'unknown'
+                  ? '底层待核实'
+                  : (overlay.data.underlyingId ?? '未核实')}{' '}
+                · {referenceStatus(overlay.data)}
+              </dd>
+            </div>
+            <div>
+              <dt>权利金计价覆盖</dt>
+              <dd>
+                {priceCoverage(
+                  overlay.data.activitySummary.priced,
+                  overlay.data.activitySummary.unpriced,
+                  overlay.data.activitySummary.knownPremium,
+                  overlay.data.activitySummary.amountReason,
+                )}
+              </dd>
+            </div>
             <div>
               <dt>PIT 截止窗口（UTC）</dt>
               <dd>
@@ -592,7 +645,7 @@ function OptionOverlayPanel({
                     </span>
                   </>
                 ) : (
-                  '该分钟无底层柱（可能稀疏或休市）'
+                  '该分钟无可用底层柱，未用 Greeks 补价'
                 )}
               </dd>
             </div>
@@ -607,8 +660,12 @@ function OptionOverlayPanel({
             <div>
               <dt>权利金 Call / Put / 净方向量</dt>
               <dd>
-                <code>{overlay.data.activitySummary.callPremium}</code> /{' '}
-                <code>{overlay.data.activitySummary.putPremium}</code> · 净方向{' '}
+                <code>
+                  {overlay.data.activitySummary.callPremium ?? '未知'}
+                </code>{' '}
+                /{' '}
+                <code>{overlay.data.activitySummary.putPremium ?? '未知'}</code>{' '}
+                · 净方向{' '}
                 <code>{overlay.data.activitySummary.netSignedVolume}</code>
               </dd>
             </div>
@@ -648,6 +705,10 @@ function OptionOverlayPanel({
               </dd>
             </div>
           </dl>
+          <SeriesSurface
+            key={[overlay.data.listingRoot, overlay.data.barCloseNs].join('|')}
+            data={overlay.data}
+          />
           {overlay.data.chain.length > 0 && (
             <div
               className="result-table-wrap"
@@ -658,18 +719,35 @@ function OptionOverlayPanel({
               <table className="result-table">
                 <thead>
                   <tr>
+                    <th scope="col">实际合约 / 规格</th>
                     <th scope="col">到期日</th>
                     <th scope="col">行权价</th>
                     <th scope="col">方向</th>
                     <th scope="col">买 / 卖 / 中间价</th>
                     <th scope="col">累计成交量（笔数）</th>
+                    <th scope="col">权利金 / 覆盖</th>
                     <th scope="col">点时可见 OI</th>
                     <th scope="col">IV / Gamma</th>
                   </tr>
                 </thead>
                 <tbody>
                   {overlay.data.chain.map((c) => (
-                    <tr key={`${c.expiry}-${c.strike}-${c.right}`}>
+                    <tr
+                      key={[
+                        c.listingRoot,
+                        c.contractId,
+                        c.expiry,
+                        c.strike,
+                        c.right,
+                      ].join('|')}
+                    >
+                      <td>
+                        <code>{c.contractId ?? c.listingRoot}</code>
+                        <br />
+                        <span title={c.specVersion ?? undefined}>
+                          {c.specVersion?.slice(0, 12) ?? '规格待核实'}
+                        </span>
+                      </td>
                       <td>{c.expiry}</td>
                       <td>
                         <code>{c.strike}</code>
@@ -682,6 +760,20 @@ function OptionOverlayPanel({
                       </td>
                       <td>
                         <code>{c.cumulativeVolume}</code>（{c.tradeCount}）
+                      </td>
+                      <td>
+                        {c.unpriced === '0' ? (
+                          (c.knownPremium ?? '无已计价成交')
+                        ) : c.unpriced == null ? (
+                          '覆盖未知'
+                        ) : (
+                          <>
+                            未知 · {c.unpriced} 张{amountReason(c.amountReason)}
+                            {c.knownPremium != null && (
+                              <span> · 已知小计 {c.knownPremium}</span>
+                            )}
+                          </>
+                        )}
                       </td>
                       <td>
                         <code>{c.visibleOi ?? '未发布'}</code>
@@ -1522,10 +1614,8 @@ export function ResearchLineageView({
 
                   <OptionOverlayPanel
                     key={`${lineage.data.root.objectRef.kind}:${lineage.data.root.objectRef.id}@${lineage.data.root.objectRef.version}`}
-                    defaultSymbol={cashUnderlyingSymbol(
-                      extractTickerRoot(
-                        lineage.data.root.instruments[0] ?? 'SPY',
-                      ),
+                    defaultSymbol={extractTickerRoot(
+                      lineage.data.root.instruments[0] ?? 'SPY',
                     )}
                     defaultDate={defaultSessionDateFromNanos(
                       lineage.data.root.asOfNs,

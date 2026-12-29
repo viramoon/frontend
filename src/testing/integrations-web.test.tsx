@@ -922,3 +922,25 @@ it('links only actual IBKR gap samples and keeps other products out of stock cov
     within(panel.getByRole('row', { name: /期权流/ })).getByText('5'),
   ).toBeVisible();
 });
+
+it('explains private root intent, separate data receipts and independent trading controls on a managed host', async () => {
+  const { unexpected } = productionPage(() =>
+    Response.json(hostSnapshot, {
+      headers: { 'X-Fertile-Production-Console': 'v1' },
+    }),
+  );
+  const host = within(await screen.findByRole('region', { name: '生产机' }));
+  expect(host.getByText('定月期货与现金指数').parentElement).toHaveTextContent(
+    'IBKR',
+  );
+  expect(
+    host.queryByText('指定期货、参考指数与市场宽度'),
+  ).not.toBeInTheDocument();
+  expect(host.getByText(/Drive 品种清单/)).toHaveTextContent(
+    '分别核对许可、实时回执和历史缺口',
+  );
+  expect(host.getByText(/不会移动持仓/)).toBeVisible();
+  expect(host.getByText(/不新增 IBKR 宽度订阅/)).toBeVisible();
+  expect(host.getByText(/只读检查/)).toHaveTextContent('检查不会开启交易');
+  expect(unexpected).toEqual([]);
+});

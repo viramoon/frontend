@@ -103,7 +103,7 @@ curl -fsS http://127.0.0.1:8090/api/v1/backtests/datasets
 
 ### 验证券商线路预算
 
-同一离线测试覆盖两页的「订阅额度与深度焦点」。目录为空或读取失败时，在「暂无标的」或「行情暂不可用」下方查看「订阅额度」。目录读取失败时，可用「重新读取行情」重试。有预算响应时，核对 IBKR L1 账户上限、常驻股票、热点期权、轮换期权及预留行数，确认零占用显示为 0。Web 订阅槽位独立显示已用、上限及可用数。预算读取失败、产品权限拒绝或接口明确待接入时，面板显示「券商线路额度待接入」，仍可查看成功取得的 Web 槽位。管理员会话失效时清除受限行情。部署核对使用配套 web 的只读预算接口。[预算接口与字段](src/api/README.md#行情视图适配层)
+同一离线测试覆盖两页的「订阅额度与深度焦点」。以下是旧版预算接口的离线读数。受管三源的实际定月与指数预算另从主机核对，不能从旧版配额推断授权。目录为空或读取失败时，在「暂无标的」或「行情暂不可用」下方查看「订阅额度」。目录读取失败时，可用「重新读取行情」重试。有预算响应时，核对 IBKR L1 账户上限、常驻股票、热点期权、轮换期权及预留行数，确认零占用显示为 0。Web 订阅槽位独立显示已用、上限及可用数。预算读取失败、产品权限拒绝或接口明确待接入时，面板显示「券商线路额度待接入」，仍可查看成功取得的 Web 槽位。管理员会话失效时清除受限行情。部署核对使用配套 web 的只读预算接口。[预算接口与字段](src/api/README.md#行情视图适配层)
 
 ### 离线合成回放
 
@@ -123,6 +123,13 @@ curl -fsS http://127.0.0.1:8090/api/v1/backtests/datasets
 运行 `pnpm test src/testing/chart.test.tsx` 核对合成刷新。最新柱改动和末尾追加只更新单个时点，等价响应跳过 K 线、量柱和指标序列写入。历史更正、回填、收缩和指标结构切换重新载入区间。十字线保留精确读数和指标缺口。用 `pnpm build` 和 `pnpm test:visual` 核对浏览器中的回放画布。
 
 运行 `pnpm test src/testing/gex-levels.test.tsx src/testing/options-flow-presets.test.tsx`，用合成响应核对仪表盘的「叠加与标记」中的 GEX 开关、标的切换时清除关键位、正式流水面板的 UTC 时间预设和浏览器保存范围。
+
+## 核对合约身份和金额
+
+1. 执行 `bash scripts/check-web-source.sh ../web` 和 `pnpm check:client`，核对同一 Web 提交的接口及合约名称。两项均通过再核对界面。
+2. 运行 `pnpm exec vitest run src/testing/series-identity.test.ts src/testing/series-amounts.test.ts src/testing/series-overlay.test.tsx src/testing/holding-units.test.tsx`。核对周系列、含数字的调整系列、未知乘数、部分计价、期货净方向和期权权利金。未计价张数保留，逐仓保证金缺失时显示未提供。
+3. 运行 `pnpm build`、`pnpm test:visual`。离线浏览器在 1280 和 320 像素宽度核对期限和隐含波动率图。切换观察到期日，对照原始合约。再改为未知调整系列，确保旧指数、参考价和期限图撤下。全程只用合成数据。
+4. 核对受管入口的「采集与存储 → Drive 品种清单」。只有管理权限可访问。清单应用与回退遵循[主机操作说明](https://github.com/viramoon/fertile/blob/main/ops/market-contracts.md)。确认实时回执、历史缺口和 Drive 回读后分别记录状态。需要恢复页面时按配套版本整体回滚，保留账户风险拦截。
 
 ## 验证期权页
 

@@ -1,3 +1,4 @@
+import { cellCoverage, priceCoverage } from '../../../domain/market/amounts';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import type {
@@ -99,6 +100,29 @@ function Exact({ c, report }: { c: OptionCell; report: OptionSession }) {
           </div>
         ))}
         <div>
+          <dt>实际合约</dt>
+          <dd>{c.native_id ?? '缺少原始合约标识'}</dd>
+        </div>
+        <div>
+          <dt>底层 / 规格 / 权利金乘数</dt>
+          <dd title={c.spec_version ?? undefined}>
+            {c.underlying_id ?? '未知'} /{' '}
+            {c.spec_version?.slice(0, 12) ?? '未核实'} /{' '}
+            {c.multiplier ?? '未知'}
+          </dd>
+        </div>
+        <div>
+          <dt>计价覆盖</dt>
+          <dd>
+            {cellCoverage(
+              c.tape_volume,
+              c.unpriced,
+              c.known_premium,
+              c.amount_reason,
+            )}
+          </dd>
+        </div>
+        <div>
           <dt>日终量 / 逐笔量</dt>
           <dd>
             {full(c.eod_volume)} / {full(c.tape_volume)}
@@ -123,7 +147,7 @@ function Exact({ c, report }: { c: OptionCell; report: OptionSession }) {
           <dd>{stamp(c.oi_ns)}</dd>
         </div>
         <div>
-          <dt>标的价</dt>
+          <dt>Greeks 估值参考</dt>
           <dd>
             {full(c.spot)} · {clock(c.spot_ms, true)}
           </dd>
@@ -151,7 +175,10 @@ function Exact({ c, report }: { c: OptionCell; report: OptionSession }) {
         </div>
         <div>
           <dt>最后交易日</dt>
-          <dd>{c.last_trade}</dd>
+          <dd>
+            {c.verified_last_trade ??
+              (c.native_id ? '未核实' : c.last_trade + '（旧版日历）')}
+          </dd>
         </div>
       </dl>
     </details>
@@ -318,7 +345,7 @@ function Minutes({ page }: { page: OptionPrintPage }) {
             <span>主动买 {full(active.flow?.buy)}</span>
             <span>主动卖 {full(active.flow?.sell)}</span>
             <span>未判向 {full(active.flow?.unknown)} 张</span>
-            <span>标的 {full(active.greeks?.spot)}</span>
+            <span>估值参考 {full(active.greeks?.spot)}</span>
             <span>Gamma {full(active.greeks?.gamma)}</span>
           </div>
           {marks.some((v) => v != null) ? (
@@ -426,10 +453,11 @@ function Minutes({ page }: { page: OptionPrintPage }) {
                         '主动卖出',
                         '未判向',
                         '对侧张数',
-                        '标的价',
+                        '估值参考',
                         'Gamma',
                         'IV',
                         'Greeks 首次可用',
+                        '权利金计价覆盖',
                       ].map((x) => (
                         <th key={x}>{x}</th>
                       ))}
@@ -455,6 +483,16 @@ function Minutes({ page }: { page: OptionPrintPage }) {
                           ))}
                           <td>{ratio(g?.iv)}</td>
                           <td>{stamp(g?.available_ns)}</td>
+                          <td>
+                            {f
+                              ? priceCoverage(
+                                  f.priced,
+                                  f.unpriced,
+                                  f.known_premium,
+                                  'unknown_multiplier',
+                                )
+                              : '—'}
+                          </td>
                         </tr>
                       ))}
                   </tbody>
@@ -595,10 +633,7 @@ export function ContractPanel({
           </p>
         )}
         {page && <Minutes page={page} />}
-        <Tape
-          {...{ selected, mode, contract, interest, tape }}
-          multiplier={report.multiplier}
-        />
+        <Tape {...{ selected, mode, contract, interest, tape }} />
       </div>
     </>
   );

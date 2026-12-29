@@ -54,6 +54,8 @@ Web 配置 `WEB_GUEST_BOARD_DIR`、`WEB_PRODUCTION_DIR` 或 `WEB_HOST_SETUP_DIR`
 
 领域层（`src/domain`）统一保存行情、研究和运维契约及纯十进制/定点计算，禁止依赖 React、`@tanstack/react-query` 或导入 `src/domain` 以外的本地模块。API 适配器（`src/api`）依赖生成客户端和领域模型，禁止导入 `src/components`、`src/features` 或 `src/app`。共享组件（`src/components`）使用领域模型展示读数及状态，禁止导入 `src/api` 或 `src/features`。各功能模块（`src/features/*`）通过自身适配器或公共 API 读写数据，功能之间严禁互相引用，统一由 `src/app` 组合。ESLint 规则 `architecture/module-boundaries` 检查层间与功能间的导入方向，[`scripts/verify-boundaries.mjs`](../scripts/verify-boundaries.mjs) 在 `pnpm lint` 中对 `@/` 别名、相对路径、类型导入、重导出、`require` 和无插值动态导入执行正反向回归校验。生成文件同样参与依赖检查，格式以生成器输出为准。[领域目录](../src/domain/README.md) · [依赖规则](../scripts/module-boundaries.mjs)
 
+实际期权根和底层在[名称解析](../src/domain/market/reference.ts)中分离。查询、跳转与缓存保留系列身份，未知调整合约不尝试按去尾数后的股票关联。三源生产配置只在同站受管入口操作，页面不持有 Drive 或券商凭据。数据源回执、历史缺口、账户授权各自核实。切换采集月份不会改变历史链接或持仓。
+
 主导航按四个一级业务域组织：态势与看盘、期权与组合风控、量化研究与回测、数据链路与运维，注册表中的 22 个顶层页面全部收录，包括市场雷达、分钟覆盖、期权热力图和 0DTE 持仓量。视口宽度至少 1080px 时，可从 56px 高的粘性琉璃顶栏悬停或点击展开二级分组浮层。浮层分为「核心工作台」和「专题与深度」两栏，每个入口带一行用途说明。较窄视口的顶栏高 52px，点击「菜单」打开侧滑导航，置顶四域胶囊速筛（`全部 / 看盘 / 风控 / 投研 / 运维`）与即时搜页框，展开时默认挂载全量 22 个链接。导航提供跳至主要内容、当前页标记，并在主导航和品牌链接中保留显式的 `?market=replay`、`?research=replay`、`?calendar=replay` 与 `?portfolio=replay`。
 
 `/strategies`（含 `/strategies/:id`）、`/factors`、`/backtests`、`/portfolio` 与 `/portfolio/risk` 在 `<main>` 顶部显示页内子工作台（L3），把原先只能靠查询参数打开的子视图（如 `?library=studies`、`?view=screener`、`?view=strategy`、`?portfolio=subaccounts`、`?view=preorder`）变成可见的胶囊链接，并标出当前所在的业务域。合成回放下无法打开的私有子视图显示原因，不提供会失败的链接。

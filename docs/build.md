@@ -51,6 +51,8 @@ pnpm check:client
 
 脚本从指定 Git 提交导出 web OpenAPI，用 Hey API 和 TanStack Query 插件生成 src/api/generated。openapi/web.commit 记录完整提交，openapi/web.openapi.json 保存该提交的代码导出。单仓更新使用 `pnpm generate:client`，CI 用 `pnpm check:client` 在临时目录再生成并核对。集成仓库可用 `scripts/gen-web-client.sh --check /path/to/contracts/web.openapi.json` 同时比较外部快照与生成结果。
 
+`from-web` 同步同一提交的 [market-names.json](../src/domain/market/market-names.json)。[来源核验](../scripts/check-web-source.sh)在检查 OpenAPI 后，按锁定的 Prettier 版本统一两边缩进和换行，逐字节核对生成结果。名称表是 Finance 导出的公开代码格式、系列与底层关系和旧名称，不能用于推断持有者清单、用途许可或合约规格。更改上游策略后按 Finance → Web → 前端的顺序重新导出，勿手改客户端或名称表。
+
 使用 `from-web` 时，脚本在临时目录将指定提交解包为本次构建的输入，保留源码内容，使用新的文件时间。这样即使连续导出多个历史提交并共用 Cargo 的构建缓存，也会重新编译相应的 Web 导出器。回到旧提交后同样需要执行生成比对。
 
 若 Web 仅更新了 Finance 来源，仍按上面的顺序从 Web 合入提交重新生成。接口字节相同时，提交中的生成差异应仅有 `openapi/web.commit`。总仓更新三个 gitlink 后运行 `scripts/contract-diff.sh --check-pins` 验证完整链路。主机配置、券商凭据和委托授权使用主生产机本地管理页，公开 SPA 不打包管理页或其密钥。

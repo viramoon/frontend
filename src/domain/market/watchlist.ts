@@ -1,3 +1,5 @@
+import { listingUnderlying } from './reference';
+
 export const watchlistLimit = 64;
 
 export function localPreferenceNotice(target: '自选' | '焦点' | '分组') {
@@ -31,15 +33,6 @@ export function watchlistMembers(
     throw new Error('每组最多保存 64 个标的。未更改自选。');
   return unique;
 }
-
-const cashRootAliases: Readonly<Record<string, string>> = {
-  SPXW: 'SPX',
-  SPXPM: 'SPX',
-  SPXQ: 'SPX',
-  NDXP: 'NDX',
-  VIXW: 'VIX',
-  RUTW: 'RUT',
-};
 
 const knownVenueByTicker: Readonly<Record<string, string>> = {
   SPY: 'ARCA',
@@ -125,7 +118,7 @@ export function extractTickerRoot(instrumentOrSymbol: string) {
 
 export function cashUnderlyingSymbol(root: string) {
   const normalized = root.trim().toUpperCase();
-  return cashRootAliases[normalized] ?? normalized;
+  return listingUnderlying(normalized);
 }
 
 export function resolveCanonicalInstrument(

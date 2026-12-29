@@ -5,6 +5,8 @@ import type {
   MarketRadarReconciliationData,
   OptionCell,
   OptionHeatmap,
+  OptionPrint,
+  QuoteMatch,
   OptionSession,
   PairComparison,
 } from '../../../api/generated/types.gen';
@@ -227,21 +229,60 @@ export function delta(a: Value, b: Value) {
   return x && y ? fixedText(decimalSubtract(x, y), true) : null;
 }
 export function sum(values: Value[]) {
-  if (!values.length || values.some((v) => v == null)) return null;
-  return fixedText(
-    values.reduce((a, v) => decimalAdd(a, read(v) ?? zeroDecimal), zeroDecimal),
-    true,
-  );
+  if (!values.length) return null;
+  let total = zeroDecimal;
+  for (const value of values) {
+    const n = read(value);
+    if (!n) return null;
+    total = decimalAdd(total, n);
+  }
+  return fixedText(total, true);
 }
 export function multiply(...values: Value[]) {
-  if (!values.length || values.some((v) => v == null)) return null;
-  return fixedText(
-    values.reduce(
-      (a, v) => decimalMultiply(a, read(v) ?? zeroDecimal),
-      unit(1n),
-    ),
-    true,
-  );
+  if (!values.length) return null;
+  let product = unit(1n);
+  for (const value of values) {
+    const n = read(value);
+    if (!n) return null;
+    product = decimalMultiply(product, n);
+  }
+  return fixedText(product, true);
+}
+
+// A day's multiplier cannot price a print. Only use the version attached
+// at the actual execution timestamp, with the exact native identity.
+export function tradePremium(
+  root: string,
+  row: OptionPrint,
+  quote: Pick<QuoteMatch, 'price' | 'size'>,
+) {
+  const n = row.multiplier,
+    strike = read(row.strike);
+  if (
+    row.amount_reason ||
+    !n ||
+    !Number.isSafeInteger(n) ||
+    n < 1 ||
+    n > 1000000 ||
+    !row.contract_id ||
+    !row.underlying_id ||
+    !/^[0-9a-f]{64}$/u.test(row.spec_version ?? '') ||
+    !strike ||
+    strike.places > 28 ||
+    strike.units <= 0n ||
+    !['C', 'P'].includes(row.right) ||
+    !/^\d+$/u.test(quote.size) ||
+    compareDecimals(quote.price, '0') !== 1
+  )
+    return null;
+  const mills = strike.units * 1000n;
+  const scale = 10n ** BigInt(strike.places);
+  if (
+    mills % scale ||
+    row.native_id !== [root, row.expiry, mills / scale, row.right].join(':')
+  )
+    return null;
+  return multiply(quote.price, quote.size, String(n));
 }
 export function peak(values: Value[]) {
   return values.reduce<string>(
@@ -261,6 +302,12 @@ export const directional = (metric: Metric) =>
   ['change', 'dealer', 'pressure', 'net', 'flow'].includes(metric);
 export function single(c: OptionCell | undefined, metric: Metric): Value {
   if (!c) return null;
+  if (
+    c.unpriced != null &&
+    c.unpriced !== '0' &&
+    ['premium', 'pressure'].includes(metric)
+  )
+    return null;
   switch (metric) {
     case 'pressure':
       return c.dealer == null ? null : delta(c.buy, c.sell);
@@ -314,7 +361,9 @@ export function combine(rows: PairComparison[]) {
       | 'same_quote'
       | 'conflicts',
   ) => rows.reduce((a, b) => a + BigInt(b[key]), 0n).toString();
+  const unpriced = rows.reduce((n, row) => n + BigInt(row.unpriced ?? 0), 0n);
   return {
+    unpriced: unpriced.toString(),
     base: count('base'),
     other: count('other'),
     matched: count('matched'),
@@ -323,8 +372,8 @@ export function combine(rows: PairComparison[]) {
     conflicts: count('conflicts'),
     quoted: count('quoted'),
     sameQuote: count('same_quote'),
-    premium: sum(rows.map((c) => c.premium)),
-    agreedPremium: sum(rows.map((c) => c.agreed_premium)),
+    premium: unpriced ? null : sum(rows.map((c) => c.premium)),
+    agreedPremium: unpriced ? null : sum(rows.map((c) => c.agreed_premium)),
   };
 }
 export function risk(s: OptionSession) {

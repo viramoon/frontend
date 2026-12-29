@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
+import { sample as syntheticSeries } from '../src/testing/syntheticSeries.ts';
 
 const origin = 'http://frontend.invalid';
 const dist = new URL('../dist/', import.meta.url);
@@ -2708,6 +2709,195 @@ test('dated futures keep the previous evening and midnight distinct across radar
         search:
           '?market=replay&symbol=6E-20261218&start=2026-11-16&end=2026-11-16',
       },
+    );
+  }
+});
+
+function syntheticOverlayPage() {
+  const factor = {
+    kind: 'factor_definition',
+    id: 'alpha/synthetic',
+    version: '1.0.0',
+    digest: 'sha256:' + '5'.repeat(64),
+  };
+  const search =
+    '?' +
+    new URLSearchParams(
+      Object.entries(factor).map(([k, v]) => ['ref_' + k, v]),
+    );
+  const lineage_digest = 'sha256:' + '8'.repeat(64);
+  const item = {
+    envelope: {
+      schema_version: 'object-ref.v1',
+      object_ref: factor,
+      category: 'factors',
+      canonical_uri:
+        'fertile://factor_definition/alpha/synthetic@1.0.0#' + factor.digest,
+      source: 'synthetic.catalog',
+      created_at_ns: 1764374400000000000,
+      as_of_ns: 1764370000000000000,
+      quality_status: 'verified',
+      review_state: 'out_of_sample_validation',
+      visibility_partition: 'dev',
+      instruments: ['SPXW'],
+      topics: [],
+      license: {
+        license_id: 'synthetic',
+        derive_allowed: true,
+        display_allowed: true,
+        cross_device: false,
+        hosted_colab: false,
+        revoked: false,
+      },
+    },
+    dependencies: [],
+    outputs: [],
+    consumers: [],
+    legacy_aliases: [],
+    metadata: { title: '合成期权观测' },
+  };
+  return {
+    search,
+    api: new Map([
+      [
+        '/api/v1/me/capabilities',
+        {
+          json: {
+            subject: 'admin',
+            products: ['strategy_research', 'restricted_market_data'],
+          },
+        },
+      ],
+      ['/api/v1/factors', { json: { items: [], next_cursor: null } }],
+      [
+        '/api/v1/research/catalog',
+        {
+          json: {
+            schema_version: 'object-catalog.v1',
+            active_release_id: 'synthetic-1',
+            manifest_digest: 'sha256:' + 'a'.repeat(64),
+            lineage_digest,
+            total: 1,
+            next_cursor: null,
+            items: [item],
+          },
+        },
+      ],
+      [
+        '/api/v1/research/lineage',
+        {
+          json: {
+            schema_version: 'lineage-index.v1',
+            lineage_digest,
+            root: item,
+            forward_dependencies: [],
+            reverse_consumers: [],
+            edges: [],
+            total_edges: 0,
+            integrity: {
+              dangling_refs_count: 0,
+              has_cycles: false,
+              holdout_leak_detected: false,
+              license_tainted: false,
+            },
+          },
+        },
+      ],
+      ['/api/v1/market/radar/option-overlay', { json: syntheticSeries() }],
+    ]),
+  };
+}
+
+test('PIT option series show exact weekly points and clear the index on an adjusted root', async () => {
+  for (const width of [1280, 320]) {
+    const offline = syntheticOverlayPage();
+    const endpoint = '/api/v1/market/radar/option-overlay';
+    await withOfflinePage(
+      { width, height: 880 },
+      '/factors',
+      async (page) => {
+        const panel = page.getByRole('region', { name: '点时 K 线与期权叠加' });
+        const root = panel.getByLabel('期权交易根');
+        const load = panel.getByRole('button', {
+          name: '加载 K 线与点时期权叠加',
+        });
+        await root.fill('spxw');
+        await panel.getByLabel('交易日', { exact: true }).fill('2025-11-28');
+        await panel.getByLabel(/最后已收分钟/).uncheck();
+        await panel.getByLabel('纽约分钟起点').fill('575');
+        const request = page.waitForRequest((url) =>
+          url.url().includes(endpoint),
+        );
+        await load.click();
+        const params = new URL((await request).url()).searchParams;
+        assert.deepEqual(
+          ['listing_root', 'underlying_id', 'asset_class', 'minute'].map((k) =>
+            params.get(k),
+          ),
+          ['SPXW', 'SPX', 'index', '575'],
+        );
+        await panel.getByText(/IBKR 指数/).waitFor();
+        const term = panel.getByRole('img', { name: /期限结构/ });
+        const smile = panel.getByRole('img', { name: /行权价与隐含波动率/ });
+        await assertRendered(term);
+        await assertRendered(smile);
+        const ivLabel = panel.locator('.series-iv span').first();
+        assert.ok(
+          (await ivLabel.evaluate((el) =>
+            parseFloat(
+              el.ownerDocument.defaultView.getComputedStyle(el).fontSize,
+            ),
+          )) >= 12,
+        );
+        for (const marker of await term.locator('g').all()) {
+          assert.ok(
+            await marker.evaluate((el) => {
+              const dot = el.getBoundingClientRect();
+              const grid = el.ownerSVGElement.getBoundingClientRect();
+              return (
+                dot.width >= 7 &&
+                dot.height >= 7 &&
+                dot.left >= grid.left &&
+                dot.right <= grid.right &&
+                dot.top >= grid.top &&
+                dot.bottom <= grid.bottom
+              );
+            }),
+          );
+        }
+        assert.equal(await term.locator('g').count(), 2);
+        assert.equal(await smile.locator('circle').count(), 1);
+        await panel.getByLabel('观察到期日').selectOption('2026-01-16');
+        await panel.getByText(/查看原始曲面点/).click();
+        const table = panel.getByRole('region', { name: '曲面原始观测点' });
+        await table
+          .getByRole('row', { name: /微笑.*SPXW:2026-01-16:410000:P/ })
+          .waitFor();
+        assert.equal(await smile.locator('circle').count(), 0);
+        assert.equal(await smile.locator('path').count(), 1);
+        assert.equal(
+          await table.evaluate((el) => el.scrollWidth),
+          await table.evaluate((el) => el.clientWidth),
+        );
+        assert.equal(
+          await page.locator('html').evaluate((el) => el.scrollWidth),
+          width,
+        );
+        offline.api.set(endpoint, { json: syntheticSeries('QQQ1') });
+        await root.fill('QQQ1');
+        await term.waitFor({ state: 'detached' });
+        assert.equal(await smile.count(), 0);
+        await load.click();
+        await panel.getByText(/无法选取平值合约/).waitFor();
+        await assertRendered(smile);
+        assert.equal(await term.count(), 0);
+        assert.doesNotMatch(await panel.innerText(), /SPXW|IBKR 指数/);
+        assert.equal(
+          await page.locator('html').evaluate((el) => el.scrollWidth),
+          width,
+        );
+      },
+      offline,
     );
   }
 });
