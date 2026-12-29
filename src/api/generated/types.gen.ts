@@ -6297,6 +6297,8 @@ export type ListData = {
 };
 
 export type ListErrors = {
+    401: ErrorBody;
+    403: ErrorBody;
     422: ErrorBody;
     502: ErrorBody;
     503: ErrorBody;
@@ -6392,6 +6394,8 @@ export type DatasetsData = {
 };
 
 export type DatasetsErrors = {
+    401: ErrorBody;
+    403: ErrorBody;
     502: ErrorBody;
     503: ErrorBody;
     504: ErrorBody;
@@ -6413,6 +6417,8 @@ export type SampleData = {
 };
 
 export type SampleErrors = {
+    401: ErrorBody;
+    403: ErrorBody;
     404: ErrorBody;
     502: ErrorBody;
     503: ErrorBody;
@@ -6460,6 +6466,8 @@ export type DetailData = {
 };
 
 export type DetailErrors = {
+    401: ErrorBody;
+    403: ErrorBody;
     404: ErrorBody;
     422: ErrorBody;
     502: ErrorBody;
@@ -6527,6 +6535,14 @@ export type BacktestReviewData = {
 };
 
 export type BacktestReviewErrors = {
+    /**
+     * Authentication required
+     */
+    401: ErrorBody;
+    /**
+     * Access denied
+     */
+    403: ErrorBody;
     404: ErrorBody;
     422: ErrorBody;
     /**
@@ -6616,6 +6632,14 @@ export type BacktestReviewBlockedData = {
 };
 
 export type BacktestReviewBlockedErrors = {
+    /**
+     * Authentication required
+     */
+    401: ErrorBody;
+    /**
+     * Access denied
+     */
+    403: ErrorBody;
     404: ErrorBody;
     422: ErrorBody;
     /**
@@ -6656,6 +6680,14 @@ export type BacktestReviewFillsData = {
 };
 
 export type BacktestReviewFillsErrors = {
+    /**
+     * Authentication required
+     */
+    401: ErrorBody;
+    /**
+     * Access denied
+     */
+    403: ErrorBody;
     404: ErrorBody;
     422: ErrorBody;
     /**
@@ -8835,6 +8867,8 @@ export type MarketStatusData = {
 };
 
 export type MarketStatusErrors = {
+    401: ErrorBody;
+    403: ErrorBody;
     502: ErrorBody;
     503: ErrorBody;
     504: ErrorBody;
@@ -11052,6 +11086,13 @@ export type StatusData = {
     query?: never;
     url: '/api/v1/system/status';
 };
+
+export type StatusErrors = {
+    401: ErrorBody;
+    403: ErrorBody;
+};
+
+export type StatusError = StatusErrors[keyof StatusErrors];
 
 export type StatusResponses = {
     200: SystemStatus;
