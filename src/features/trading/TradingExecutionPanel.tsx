@@ -97,6 +97,7 @@ function AuthorizedTradingExecutionBar() {
         entityId: resolvedViewEntity,
       })
     : null;
+  const visibleTarget = projected?.target ?? viewTarget;
   const activeEvent =
     projected?.annotations.find((a) => a.id === selectedEventId) ??
     projected?.annotations[0];
@@ -246,7 +247,7 @@ function AuthorizedTradingExecutionBar() {
                 value={resolvedViewEntity}
                 onChange={(e) =>
                   setViewTarget({
-                    ...viewTarget,
+                    ...visibleTarget,
                     entityId: e.currentTarget.value,
                     subAccountId: '',
                     strategyVersion: '',
@@ -265,12 +266,10 @@ function AuthorizedTradingExecutionBar() {
               观察虚拟子账户
               <select
                 aria-label="交易页观察虚拟子账户"
-                value={
-                  projected?.target.subAccountId ?? viewTarget.subAccountId
-                }
+                value={visibleTarget.subAccountId}
                 onChange={(e) =>
                   setViewTarget({
-                    ...viewTarget,
+                    ...visibleTarget,
                     entityId: resolvedViewEntity,
                     subAccountId: e.currentTarget.value,
                   })
@@ -291,13 +290,10 @@ function AuthorizedTradingExecutionBar() {
               观察策略版本
               <select
                 aria-label="交易页观察策略版本"
-                value={
-                  projected?.target.strategyVersion ??
-                  viewTarget.strategyVersion
-                }
+                value={visibleTarget.strategyVersion}
                 onChange={(e) =>
                   setViewTarget({
-                    ...viewTarget,
+                    ...visibleTarget,
                     entityId: resolvedViewEntity,
                     strategyVersion: e.currentTarget.value,
                   })
@@ -315,10 +311,10 @@ function AuthorizedTradingExecutionBar() {
               观察标的
               <select
                 aria-label="交易页观察标的"
-                value={projected?.target.symbol ?? viewTarget.symbol}
+                value={visibleTarget.symbol}
                 onChange={(e) =>
                   setViewTarget({
-                    ...viewTarget,
+                    ...visibleTarget,
                     entityId: resolvedViewEntity,
                     symbol: e.currentTarget.value,
                   })

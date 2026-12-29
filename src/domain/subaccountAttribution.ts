@@ -1178,8 +1178,17 @@ export function projectDetailForViewingTarget(
     target.subAccountId &&
     target.subAccountId !== EXTERNAL_UNASSIGNED_KEY &&
     !subMap.has(target.subAccountId);
+  const removedStrategy =
+    target.strategyVersion && !strategySet.has(target.strategyVersion);
+  const removedSymbol = target.symbol && !symbolSet.has(target.symbol);
   if (removedSub) {
     target = { ...target, subAccountId: '', strategyVersion: '', symbol: '' };
+  } else if (removedStrategy || removedSymbol) {
+    target = {
+      ...target,
+      strategyVersion: removedStrategy ? '' : target.strategyVersion,
+      symbol: removedSymbol ? '' : target.symbol,
+    };
   }
 
   const chosenSub =
@@ -1558,6 +1567,12 @@ export function projectDetailForViewingTarget(
     target.fromDate ||
     target.toDate;
   if (removedSub) scopeLabel += '（原子账户已移除，已清空对象筛选）';
+  else if (removedStrategy || removedSymbol) {
+    const fields = [removedStrategy && '策略版本', removedSymbol && '标的']
+      .filter(Boolean)
+      .join('、');
+    scopeLabel += `（已清空失效筛选：${fields}）`;
+  }
   return {
     target,
     entityId: entity.account_id,

@@ -349,6 +349,7 @@ export function TwoTierPreOrderRisk({
       })
     : null;
 
+  const visibleTarget = projected?.target ?? viewTarget;
   const resolvedCompareId =
     compareEntityId && entities.some((e) => e.account_id === compareEntityId)
       ? compareEntityId
@@ -634,7 +635,7 @@ export function TwoTierPreOrderRisk({
               value={resolvedViewEntityId}
               onChange={(e) =>
                 setViewTarget({
-                  ...viewTarget,
+                  ...visibleTarget,
                   entityId: e.currentTarget.value,
                   subAccountId: '',
                   strategyVersion: '',
@@ -653,10 +654,10 @@ export function TwoTierPreOrderRisk({
             观察虚拟子账户
             <select
               aria-label="风险页观察虚拟子账户"
-              value={projected?.target.subAccountId ?? viewTarget.subAccountId}
+              value={visibleTarget.subAccountId}
               onChange={(e) =>
                 setViewTarget({
-                  ...viewTarget,
+                  ...visibleTarget,
                   entityId: resolvedViewEntityId,
                   subAccountId: e.currentTarget.value,
                 })
@@ -677,12 +678,10 @@ export function TwoTierPreOrderRisk({
             观察策略版本
             <select
               aria-label="风险页观察策略版本"
-              value={
-                projected?.target.strategyVersion ?? viewTarget.strategyVersion
-              }
+              value={visibleTarget.strategyVersion}
               onChange={(e) =>
                 setViewTarget({
-                  ...viewTarget,
+                  ...visibleTarget,
                   entityId: resolvedViewEntityId,
                   strategyVersion: e.currentTarget.value,
                 })
@@ -700,10 +699,10 @@ export function TwoTierPreOrderRisk({
             观察标的
             <select
               aria-label="风险页观察标的"
-              value={projected?.target.symbol ?? viewTarget.symbol}
+              value={visibleTarget.symbol}
               onChange={(e) =>
                 setViewTarget({
-                  ...viewTarget,
+                  ...visibleTarget,
                   entityId: resolvedViewEntityId,
                   symbol: e.currentTarget.value,
                 })
@@ -734,7 +733,7 @@ export function TwoTierPreOrderRisk({
                 {
                   id: `risk-preset-${Date.now()}`,
                   name: presetName.trim(),
-                  target: { ...viewTarget, entityId: resolvedViewEntityId },
+                  target: { ...visibleTarget, entityId: resolvedViewEntityId },
                 },
                 ...presets.filter((p) => p.name !== presetName.trim()),
               ].slice(0, 10);

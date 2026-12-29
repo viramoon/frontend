@@ -1457,6 +1457,81 @@ describe('historical allocation evidence and account scope', () => {
       )?.strategyVersion,
     ).toBeNull();
   });
+  it.each([
+    {
+      stale: { strategyVersion: 'retired@v1' },
+      valid: { symbol: 'ALPHA.XNYS' },
+    },
+    {
+      stale: { symbol: 'REMOVED.XNYS' },
+      valid: { strategyVersion: 'momentum_orb@v2' },
+    },
+  ])(
+    'removes only a missing preset filter $stale and retains valid scope',
+    ({ stale, valid }) => {
+      const detail = syntheticSubaccountDetails['paper-core'];
+      const target = {
+        ...all,
+        subAccountId: 'alpha-intraday',
+        fromDate: '2026-01-01',
+        ...valid,
+      };
+      const restored = projectDetailForViewingTarget(detail, {
+        ...target,
+        ...stale,
+      });
+      expect(restored.target).toEqual(target);
+      expect(restored.annotations.length).toBeGreaterThan(0);
+      expect(restored.annotations).toEqual(
+        projectDetailForViewingTarget(detail, target).annotations,
+      );
+      expect(restored.scopeLabel).toContain('已清空失效筛选');
+    },
+  );
+  it.each([
+    ['/portfolio?portfolio=subaccounts', '', '视角预设名称', '保存视角预设'],
+    ['/portfolio/risk?view=preorder', '风险页', '风险页预设名称', '保存预设'],
+  ])(
+    'resaves only visible selections after restoring an obsolete preset on %s',
+    async (path, prefix, label, save) => {
+      window.localStorage.setItem(
+        VIEWING_PRESETS_STORAGE_KEY,
+        JSON.stringify([
+          {
+            id: 'prior',
+            name: '旧条件',
+            target: {
+              ...all,
+              strategyVersion: 'retired@v1',
+              symbol: 'REMOVED.XNYS',
+            },
+          },
+        ]),
+      );
+      mountRoute(path);
+      fireEvent.click(
+        await screen.findByText('套用预设：旧条件', {}, { timeout: 5000 }),
+      );
+      expect(await screen.findByText(/已清空失效筛选/)).toBeVisible();
+      expect(screen.getByLabelText(prefix + '观察策略版本')).toHaveValue('');
+      expect(screen.getByLabelText(prefix + '观察标的')).toHaveValue('');
+      fireEvent.change(screen.getByLabelText(label), {
+        target: { value: '新条件' },
+      });
+      fireEvent.click(screen.getByText(save));
+      const saved = JSON.parse(
+        window.localStorage.getItem(VIEWING_PRESETS_STORAGE_KEY)!,
+      );
+      expect(saved[0]).toMatchObject({ name: '新条件', target: all });
+      fireEvent.change(screen.getByLabelText(prefix + '观察策略版本'), {
+        target: { value: 'momentum_orb@v2' },
+      });
+      expect(screen.queryByText(/已清空失效筛选/)).not.toBeInTheDocument();
+      expect(screen.getByLabelText(prefix + '观察策略版本')).toHaveValue(
+        'momentum_orb@v2',
+      );
+    },
+  );
   it('shows holds, withholds entity buckets and clears removed target presets', () => {
     const detail = structuredClone(syntheticSubaccountDetails['paper-core']);
     const sub = detail.entity.sub_accounts[0];
