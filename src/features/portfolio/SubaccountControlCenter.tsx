@@ -16,6 +16,7 @@ import {
   normalizeSubaccountError,
   readSubaccountEntityDetail,
   type TimedEntityDetail as EntityAccountDetail,
+  readAccountStrategies,
   readSubaccountOverview,
   submitSubaccountAllocation,
   submitSubaccountBinding,
@@ -44,6 +45,7 @@ import {
 import { usePaperBindings } from '../../hooks/usePaperBindings';
 import { useAdminSession } from '../../hooks/useAdminProduct';
 import { Amount, Indicator, Stamp } from './AccountUI';
+import { AccountStrategyReceipts } from './AccountStrategyReceipts';
 import { PortfolioStopBar } from './PortfolioStopBar';
 import { SubaccountAttributionPanel } from './SubaccountAttributionPanel';
 import { SubaccountAuditLedgerPanel } from './SubaccountAuditLedgerPanel';
@@ -621,6 +623,27 @@ export function SubaccountControlCenter({
   const overview = replay ? syntheticSubaccountOverview : overviewQuery.data;
   const entities = overview?.entities ?? [];
 
+  const canReadReceipts =
+    !replay &&
+    !session?.offline &&
+    !session?.failed &&
+    Boolean(session?.products?.includes('portfolio')) &&
+    overviewQuery.isSuccess &&
+    entities.length > 0;
+  const accountStrategiesQuery = useQuery({
+    queryKey: ['portfolio', 'web', 'account-strategies', session?.generation],
+    queryFn: ({ signal }) => readAccountStrategies(signal),
+    enabled: canReadReceipts,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+    refetchInterval: canReadReceipts ? 15_000 : false,
+  });
+  const catalog =
+    canReadReceipts && accountStrategiesQuery.isSuccess
+      ? accountStrategiesQuery.data
+      : undefined;
+
   const { details, failures } = useSubaccountDetails(
     'portfolio',
     replay ? [] : entities.map((e) => e.account_id),
@@ -671,7 +694,29 @@ export function SubaccountControlCenter({
   const bindableStrategies: readonly BindableStrategyOption[] = replay
     ? SYNTHETIC_BINDABLE_STRATEGIES
     : [
-        ...(dailyStrategiesQuery.data ?? []).map((item) => ({
+        ...(catalog?.strategies ?? []).map((item) => ({
+          key:
+            'approved:' +
+            item.strategy_id +
+            '@' +
+            item.strategy_version +
+            ':' +
+            item.strategy_digest,
+          kindLabel: '账户已核准 · ' + item.frequency,
+          strategyId: item.strategy_id,
+          version: item.strategy_version,
+          digest: item.strategy_digest,
+          title:
+            item.title +
+            ' · ' +
+            item.instrument +
+            ' · 依赖 ' +
+            item.inputs.join('、'),
+        })),
+        ...(canQueryStrategyCatalogs
+          ? (dailyStrategiesQuery.data ?? [])
+          : []
+        ).map((item) => ({
           key: `daily:${item.id}@${item.version}`,
           kindLabel: '日线策略',
           strategyId: item.id,
@@ -679,7 +724,10 @@ export function SubaccountControlCenter({
           digest: item.content_sha256,
           title: item.id,
         })),
-        ...(paperStrategiesQuery.data ?? []).map((item) => ({
+        ...(canQueryStrategyCatalogs
+          ? (paperStrategiesQuery.data ?? [])
+          : []
+        ).map((item) => ({
           key: `paper:${item.id}@${item.version}`,
           kindLabel: 'Paper 分钟',
           strategyId: item.id,
@@ -825,6 +873,9 @@ export function SubaccountControlCenter({
     });
     await queryClient.invalidateQueries({
       queryKey: ['portfolio', 'web', 'subaccounts-detail'],
+    });
+    await queryClient.invalidateQueries({
+      queryKey: ['portfolio', 'web', 'account-strategies'],
     });
   }
 
@@ -1189,6 +1240,15 @@ export function SubaccountControlCenter({
             ))}
           </div>
 
+          {canReadReceipts && (
+            <AccountStrategyReceipts
+              entities={entities}
+              catalog={catalog}
+              asOf={accountStrategiesQuery.dataUpdatedAt}
+              failed={accountStrategiesQuery.isError}
+              refresh={() => void accountStrategiesQuery.refetch()}
+            />
+          )}
           <SubaccountDetailErrors failures={failures} />
           <OrderReconciliationTabs
             failedDetails={failures}
@@ -1629,7 +1689,9 @@ export function SubaccountControlCenter({
                 {bindTarget === 'sub_account' && (
                   <>
                     <div className="ac-filters">
-                      {(replay || hasStrategyResearch) && (
+                      {replay ||
+                      hasStrategyResearch ||
+                      catalog?.strategies.length ? (
                         <label>
                           从已登记策略选择（自动带出版本与 64 位 SHA-256）
                           <select
@@ -1666,7 +1728,7 @@ export function SubaccountControlCenter({
                             ))}
                           </select>
                         </label>
-                      )}
+                      ) : null}
                       <label>
                         策略标识（strategy_id）
                         <input
@@ -2210,7 +2272,9 @@ export function SubaccountControlCenter({
                   安全切换顺序：第一步先暂停旧绑定新单（begin），核查在途未结委托、残余持仓与保留中的当日风控占用（不静默平仓、不重置当日风控配额）；在途单结清后，显式选择旧仓处理方式完成交接（complete），交接后自动落入「仅运行信号」。
                 </p>
                 <div className="ac-filters">
-                  {(replay || hasStrategyResearch) && (
+                  {replay ||
+                  hasStrategyResearch ||
+                  catalog?.strategies.length ? (
                     <label>
                       从已登记新策略选择（自动带出版本与 64 位 SHA-256）
                       <select
@@ -2246,7 +2310,7 @@ export function SubaccountControlCenter({
                         ))}
                       </select>
                     </label>
-                  )}
+                  ) : null}
                   <label>
                     新策略标识
                     <input

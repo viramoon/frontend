@@ -29,9 +29,11 @@ export type AccountDay = {
     equity?: MaybeMoney;
     external?: MaybeMoney;
     gap: boolean;
+    net_cash_flow?: null | MoneyText;
     pnl?: MaybeMoney;
     realized?: MaybeMoney;
     return_pct?: MaybeMoney;
+    twr_return_pct?: null | MoneyText;
     unrealized?: MaybeMoney;
 };
 
@@ -107,6 +109,18 @@ export type AccountHolding = {
     weight_pct?: MaybeMoney;
 };
 
+export type AccountLastOrder = {
+    at_ns: string;
+    filled: U64;
+    requested: U64;
+    side: AccountOrderSide;
+    status: AccountOrderResult;
+};
+
+export type AccountOrderResult = 'filled' | 'partially_filled_cancelled' | 'cancelled';
+
+export type AccountOrderSide = 'buy' | 'sell';
+
 export type AccountOverview = {
     accounts: Array<AccountSummary>;
     generated_ms: number;
@@ -135,6 +149,50 @@ export type AccountStats = {
     win_pct?: MaybeMoney;
     wins: U64;
 };
+
+export type AccountStrategyCatalog = {
+    receipts: Array<AccountStrategyReceipt>;
+    schema: string;
+    strategies: Array<AccountStrategyChoice>;
+};
+
+export type AccountStrategyChannel = 'paper' | 'live';
+
+export type AccountStrategyChoice = {
+    frequency: string;
+    holding_bars?: OptU32;
+    inputs: Array<string>;
+    instrument: string;
+    kind: AccountStrategyKind;
+    strategy_digest: string;
+    strategy_id: string;
+    strategy_version: string;
+    title: string;
+};
+
+export type AccountStrategyKind = 'lab' | 'declaration' | 'minute';
+
+export type AccountStrategyReceipt = {
+    account_id: string;
+    at_ns: string;
+    binding_revision: U64;
+    channel: AccountStrategyChannel;
+    held?: number | null;
+    inputs: Array<string>;
+    instrument?: string | null;
+    last_order?: null | AccountLastOrder;
+    reason?: string | null;
+    signal_ns?: string | null;
+    status: AccountStrategyStatus;
+    stop_price?: string | null;
+    strategy_digest: string;
+    strategy_id: string;
+    strategy_version: string;
+    sub_account_id: string;
+    target?: number | null;
+};
+
+export type AccountStrategyStatus = 'disabled' | 'signal_only' | 'waiting' | 'submitted' | 'holding' | 'filled' | 'partially_filled_cancelled' | 'cancelled' | 'blocked' | 'reconcile_required';
 
 export type AccountSummary = {
     account_type: string;
@@ -171,6 +229,13 @@ export type AccountSummary = {
 
 export type Activate = {
     test_id: string;
+};
+
+export type ActivePlanBinding = {
+    active_venue_tier: string;
+    lease_expires_at: number;
+    plan_digest: string;
+    shard_count: U32;
 };
 
 export type AdapterResult = 'missing_credential' | 'unsupported' | 'deadline_exceeded';
@@ -680,6 +745,7 @@ export type ClosedBar = {
 
 export type ColabDispatcherCapacityView = {
     active_colab_sessions: U32;
+    active_plans?: Array<ActivePlanBinding>;
     available_tiers: Array<GpuTierName>;
     last_orphan_reap_at?: OptTime;
     low_cu_alert: boolean;
@@ -836,6 +902,15 @@ export type Correction = {
     target_seq: U64Text;
 };
 
+export type CorrelationCell = {
+    column: U32;
+    correlation: ResearchDecimalText;
+    /**
+     * Global zero-based indices, with row <= column.
+     */
+    row: number;
+};
+
 export type CorrelationMatrixSummary = {
     factor_count: U32;
     max_abs_corr?: null | ResearchDecimalText;
@@ -888,6 +963,12 @@ export type CryptoMarketEvidence = {
     metadata: boolean;
     price_precision?: number | null;
     snapshot: boolean;
+};
+
+export type DailyAttribution = {
+    attribution: AttributionBreakdownView;
+    date: string;
+    sub_account_id?: string | null;
 };
 
 export type DailyScreen = {
@@ -1114,6 +1195,8 @@ export type DriveMode = 'local_test';
 export type EntityAccountDetail = {
     active_reservations: Array<OpenReservationView>;
     attribution: AttributionBreakdownView;
+    daily_attribution_next_cursor?: string | null;
+    daily_attribution_series?: Array<DailyAttribution>;
     entity: EntityAccountView;
     open_orders: Array<CoordinatedOrderView>;
     recent_fills: Array<ApportionedFillView>;
@@ -1169,6 +1252,12 @@ export type EntityReconciliationView = {
     invariant_holds: boolean;
     quarantined_symbols: Array<string>;
     reason?: string | null;
+};
+
+export type EpochLoss = {
+    epoch: U32;
+    train_loss: TrialDecimalText;
+    validation_loss?: null | TrialDecimalText;
 };
 
 export type ErrorBody = {
@@ -1437,12 +1526,29 @@ export type ExternalCalendarPage = {
     status: CalendarFeedStatus;
 };
 
+export type FactorCorrelations = {
+    /**
+     * Unavailable pairs are omitted. No implied zeros.
+     */
+    cells: Array<CorrelationCell>;
+    column_start: U32;
+    columns: Array<ResearchObjectRef>;
+    corr_matrix_ref: ResearchObjectRef;
+    factor_count: U32;
+    row_start: U32;
+    rows: Array<ResearchObjectRef>;
+};
+
 /**
  * Exact fixed-point Decimal text at F8 precision.
  */
 export type FactorDecimal = string;
 
 export type FactorDetails = {
+    /**
+     * IC horizon fixed at registration, in input sessions. Omitted means one.
+     */
+    approval_horizon?: number;
     asset_scope: Array<string>;
     availability_rule: string;
     data_version: string;
@@ -1472,6 +1578,12 @@ export type FactorDistribution = {
     sample_std?: MaybeFactor;
 };
 
+export type FactorEquityPoint = {
+    date: string;
+    equity: FactorDecimal;
+    quantile: U32;
+};
+
 export type FactorEvaluationDetail = {
     as_of: Time;
     item: FactorEvaluationItem;
@@ -1484,6 +1596,7 @@ export type FactorEvaluationItem = {
     data_version: string;
     evaluation_id: string;
     factor_id: string;
+    object_ref?: null | ResearchObjectRef;
     peer_factors: Array<FactorPeer>;
     quantile_count: U32;
     version: string;
@@ -1498,6 +1611,12 @@ export type FactorEvaluationPage = {
     items: Array<FactorEvaluationItem>;
     next_cursor?: string | null;
     schema_version: number;
+};
+
+export type FactorIcPoint = {
+    date: string;
+    horizon: U32;
+    ic: FactorDecimal;
 };
 
 export type FactorInstrumentRankRow = {
@@ -1545,6 +1664,7 @@ export type FactorReadItem = {
     access: FactorReadAccess;
     details: FactorDetails;
     factor_id: string;
+    object_ref?: null | ResearchObjectRef;
     selectable_for_backtest: boolean;
     state: FactorState;
     tradable: boolean;
@@ -1592,6 +1712,7 @@ export type FactorScreenerResponse = {
 export type FactorState = 'research' | 'out_of_sample_validation' | 'observe_only' | 'backtest_selectable' | 'research_only';
 
 export type FactorUniverseScreener = {
+    histogram_bins?: Array<HistogramBin>;
     id: string;
     label: string;
     rows: Array<FactorInstrumentRankRow>;
@@ -1616,12 +1737,13 @@ export type FactorWindowSummary = {
     factor_coverage?: MaybeFactor;
     gross_information: FactorDistribution;
     /**
-     * Information coefficient distributions keyed by horizon in sessions (`1`, `5`, `20`).
+     * Information coefficient distributions keyed by positive session horizon.
      */
     ic: {
         [key: string]: FactorDistribution;
     };
     net_information: FactorDistribution;
+    quantile_equity_series?: Array<FactorEquityPoint>;
     quantiles: Array<FactorPortfolioSummary>;
     /**
      * Cross-sectional rank correlation distributions keyed by peer `factor_id@version`.
@@ -1629,7 +1751,12 @@ export type FactorWindowSummary = {
     redundancy: {
         [key: string]: FactorDistribution;
     };
+    rolling_ic_series?: Array<FactorIcPoint>;
     scored_coverage?: MaybeFactor;
+    /**
+     * At least one axis has older observations outside the retained 1,500.
+     */
+    series_truncated?: boolean | null;
     window: FactorWindowBounds;
 };
 
@@ -1766,7 +1893,18 @@ export type Gap = {
 
 export type GapCause = 'license_skip' | 'rotation' | 'source_rate_limit' | 'disconnected' | 'source_gap' | 'storage_unavailable';
 
+export type GapReason = 'market_closed' | 'settled_sparse' | 'pending_backfill' | 'not_subscribed';
+
 export type GapRecovery = 'tick_backfilled' | 'bar_backfilled' | 'book_restored_from_snapshot' | 'history_unrecoverable';
+
+/**
+ * Half-open UTC interval backed by explicit session or research evidence.
+ */
+export type GapSpan = {
+    end: Time;
+    reason: GapReason;
+    start: Time;
+};
 
 export type GatewayAllocationRequest = {
     /**
@@ -1887,6 +2025,12 @@ export type Health = {
 
 export type Heartbeat = {
     [key: string]: never;
+};
+
+export type HistogramBin = {
+    count: U32;
+    lower: ResearchDecimalText;
+    upper: ResearchDecimalText;
 };
 
 /**
@@ -2233,6 +2377,13 @@ export type LabBest = {
     validation_sharpe?: string | null;
 };
 
+export type LabCalibration = {
+    count: U32;
+    observed: string;
+    output: string;
+    predicted: string;
+};
+
 export type LabCatalog = {
     can_activate: boolean;
     dataset?: null | LabDataset;
@@ -2267,6 +2418,8 @@ export type LabConfig = {
     threshold: string;
     weights: Array<string>;
 };
+
+export type LabCoverageState = 'pending' | 'partial' | 'ready' | 'blocked' | 'unknown';
 
 export type LabDataset = {
     annual_periods: U32;
@@ -2332,6 +2485,7 @@ export type LabFactor = {
      */
     gate_only?: boolean;
     id: string;
+    object_ref?: LabObjectRef;
     summary: string;
     title: string;
     version: string;
@@ -2391,11 +2545,21 @@ export type LabFeedbackReport = {
 
 export type LabFeedbackStatus = 'pending' | 'clear' | 'issue' | 'blocked';
 
+export type LabFrequency = '1m' | '1d';
+
 export type LabFunnel = {
     funded: U32;
     passed_gates: U32;
     passed_score: U32;
     periods: U32;
+};
+
+export type LabImportance = {
+    feature: string;
+    /**
+     * Signed change in out-of-sample absolute error after replacing one input.
+     */
+    importance: string;
 };
 
 export type LabLink = {
@@ -2405,11 +2569,24 @@ export type LabLink = {
     to: string;
 };
 
+export type LabLoss = {
+    epoch: number;
+    train_loss: string;
+    validation_loss?: string;
+};
+
+export type LabMarketSource = 'databento' | 'thetadata' | 'ibkr_reference' | 'drive_macro';
+
 export type LabMarketTransfer = {
     code: string;
+    end_date?: string;
     expires_at: U64;
+    frequency?: LabFrequency;
+    instrument_count?: U32;
     request: string;
     required: U32;
+    source_coverage?: Array<LabSourceCoverage>;
+    start_date?: string;
     state: LabTransferState;
     verified: U32;
 };
@@ -2427,15 +2604,19 @@ export type LabMode = 'linear' | 'sequential' | 'neural';
 
 export type LabModel = {
     architecture: string;
+    calibration_bins?: Array<LabCalibration>;
     digest: string;
     /**
      * Research-only counterfactual roles. Never part of an active binding.
      */
     effects?: Array<LabOutput>;
+    feature_importance?: Array<LabImportance>;
     id: string;
     inputs: Array<string>;
+    loss_curve?: Array<LabLoss>;
     loss_limit: string;
     meets_threshold: boolean;
+    object_ref?: LabObjectRef;
     outputs: Array<LabOutput>;
     /**
      * Both fields are null for a research forecast with no strategy binding.
@@ -2459,6 +2640,16 @@ export type LabNetwork = {
     weights: Array<Array<string>>;
 };
 
+export type LabObjectRef = {
+    /**
+     * sha256: followed by the full, lowercase SHA-256.
+     */
+    digest: string;
+    id: string;
+    kind: string;
+    version: string;
+};
+
 export type LabOutput = {
     horizon: U32;
     limit: string | null;
@@ -2472,6 +2663,14 @@ export type LabOutputRole = 'forecast' | 'score' | 'feature' | 'risk_cap' | 'ris
 export type LabPhase = 'entry' | 'stop' | 'close';
 
 export type LabPoint = {
+    /**
+     * UTC nanosecond bar timestamp, required for minute evidence.
+     */
+    at?: string;
+    /**
+     * Gross buy-and-hold return from the first close, when available.
+     */
+    benchmark_return?: string;
     date: string;
     drawdown: string;
     total_return: string;
@@ -2497,6 +2696,10 @@ export type LabReceiptStatus = 'simulated' | 'filled' | 'unchanged' | 'blocked' 
 
 export type LabResult = {
     config: LabConfig;
+    /**
+     * Whole window. Nested trials may omit this redundant copy of curve.
+     */
+    equity_curve?: Array<LabPoint>;
     factors: Array<LabAttribution>;
     metrics: LabMetrics;
     run_id: string;
@@ -2508,6 +2711,7 @@ export type LabResult = {
     validation_metrics?: LabMetrics;
     validation_periods?: number;
     validation_sharpe?: string | null;
+    validation_start?: string;
     version: string;
 };
 
@@ -2527,8 +2731,15 @@ export type LabRound = {
     next_step: string;
     number: U32;
     parent: string | null;
+    plan_digests?: Array<string>;
+    /**
+     * When the current licence hides the benchmark, SHA-256 of the
+     * entire displayed object with original identifiers but without this key.
+     */
+    projection_digest?: string;
     registered_at: string;
     scope: string;
+    transfer_requests?: Array<string>;
     trials: Array<LabTrial>;
     venue: LabVenue;
     verdict: LabVerdict;
@@ -2546,20 +2757,26 @@ export type LabSample = {
     digest: string;
     domain: string;
     end: string;
+    end_at?: string;
     fields: Array<string>;
     first_settlement?: string | null;
     first_signal?: string | null;
     first_target?: string | null;
     frequency: string;
     instrument: string;
+    observations_only?: boolean;
     start: string;
+    start_at?: string;
     validation_start: string;
+    validation_start_at?: string;
     version: string;
 };
 
 export type LabSegment = {
     end: string;
+    end_at?: string;
     start: string;
+    start_at?: string;
     total_return: string;
     trades: U32;
 };
@@ -2571,12 +2788,21 @@ export type LabSelection = {
 
 export type LabSizing = 'fixed_amount' | 'fixed_percent' | 'kelly' | 'half_kelly';
 
+export type LabSourceCoverage = {
+    code?: string;
+    required: U32;
+    source: LabMarketSource;
+    state: LabCoverageState;
+    verified: U32;
+};
+
 export type LabStrategy = {
     active?: null | LabSelection;
     best?: null | LabBest;
     config: LabConfig;
     factor_ids: Array<string>;
     id: string;
+    object_ref?: LabObjectRef;
     ready: boolean;
     summary: string;
     title: string;
@@ -2594,9 +2820,29 @@ export type LabStudies = {
 export type LabStudy = {
     documents: Array<LabStudyRef>;
     id: string;
+    object_ref?: LabObjectRef;
     question: string;
     rounds: Array<LabRound>;
     title: string;
+};
+
+export type LabStudyCurve = {
+    curve: Array<LabPoint>;
+    curve_digest: string;
+    digest: string;
+    label: string;
+    number: U32;
+    original_points: U32;
+    /**
+     * When the current licence hides the benchmark, SHA-256 of the
+     * entire displayed object with original identifiers but without this key.
+     */
+    projection_digest?: string;
+    schema: string;
+    study: string;
+    trial: U32;
+    validation_start: string;
+    validation_start_at?: string;
 };
 
 export type LabStudyRef = {
@@ -2608,8 +2854,19 @@ export type LabTransferState = 'pending' | 'ready' | 'blocked';
 
 export type LabTrial = {
     curve: Array<LabPoint>;
+    /**
+     * Full SHA-256 of the separate, reviewed curve when the preview is shorter.
+     */
+    curve_digest?: string;
     factors: Array<LabStudyRef>;
     funnel: LabFunnel;
+    /**
+     * Holding period in bars, independent of the prediction horizon.
+     */
+    holding_bars?: number;
+    /**
+     * Prediction horizon in bars, including for minute trials.
+     */
     horizon_days: number;
     horizon_groups: [
         LabQuintile,
@@ -2619,6 +2876,8 @@ export type LabTrial = {
         LabQuintile
     ];
     label: string;
+    missing_labels?: number;
+    missing_signals?: number;
     path_digest: string;
     primary_factor: LabStudyRef;
     replayable: boolean;
@@ -3032,6 +3291,7 @@ export type MatrixFinding = {
     emitted_refs: Array<CanonicalObjectRef>;
     estimated_vram_mb: U32;
     execution_verification: string;
+    loss_curve?: Array<EpochLoss>;
     max_abs_error: string;
     max_rel_error: string;
     net_return?: string | null;
@@ -3042,7 +3302,9 @@ export type MatrixFinding = {
     request_digest: string;
     schema: string;
     task_type: string;
+    top_trials?: Array<TopTrial>;
     total_shards: U32;
+    trial_score_histogram?: Array<TrialHistogramBin>;
     turnover?: string | null;
     verification_mode: string;
     verification_passed: boolean;
@@ -3121,6 +3383,7 @@ export type MinuteCoverage = {
     days: Array<CoverageDay>;
     detail?: string | null;
     expiry?: string | null;
+    gap_spans?: Array<GapSpan>;
     right?: string | null;
     strike?: string | null;
     symbol: string;
@@ -3421,7 +3684,12 @@ export type OptionOverlayResponse = {
     options_access: ProductPolicy;
     session_date: string;
     skew_summary: OptionOverlaySkewSummary;
+    smile_points?: Array<OptionSmilePoint>;
     symbol: string;
+    /**
+     * Nearest positive observed IV per expiry. No interpolation across dates.
+     */
+    term_structure?: Array<OptionTermPoint>;
     underlying_access: ProductPolicy;
     underlying_bar?: null | UnderlyingOverlayBar;
 };
@@ -3517,6 +3785,13 @@ export type OptionSession = {
     valuation_ms?: OptU32;
 };
 
+export type OptionSmilePoint = {
+    expiry: string;
+    iv: RadarDecimalText;
+    right: string;
+    strike: RadarDecimalText;
+};
+
 export type OptionTaskCount = {
     empty: U32;
     failed: U32;
@@ -3525,6 +3800,12 @@ export type OptionTaskCount = {
     paused: U32;
     ready: U32;
     total: U32;
+};
+
+export type OptionTermPoint = {
+    atm_iv: RadarDecimalText;
+    atm_strike: RadarDecimalText;
+    expiry: string;
 };
 
 export type OriginalSourceReference = {
@@ -3711,6 +3992,8 @@ export type PortfolioEquityPoint = {
     at: Time;
     daily_pnl?: null | PortfolioPnl;
     equity: PortfolioDecimal;
+    net_cash_flow?: MaybePortfolio;
+    twr_return_pct?: MaybePortfolio;
 };
 
 export type PortfolioExposure = {
@@ -4327,6 +4610,7 @@ export type ResearchArtifactMetadata = {
     correlation_blocks?: null | CorrelationMatrixSummary;
     data_gaps?: Array<DataGapSummary>;
     formula_dag_summary?: null | FormulaDagSummary;
+    gap_spans?: Array<GapSpan>;
     hypothesis?: string | null;
     parameters?: {
         [key: string]: string;
@@ -4442,12 +4726,17 @@ export type ResearchLineageIntegrity = {
 };
 
 export type ResearchLineageNeighbor = {
+    combination_weight?: null | ResearchDecimalText;
+    deflated_score?: null | ResearchDecimalText;
     distance: U32;
     envelope?: null | ResearchEnvelopeView;
+    gap_count?: number | null;
     metadata?: null | ResearchArtifactMetadata;
     object_ref: ResearchObjectRef;
+    primary_metric?: string | null;
     relation: string;
     tainted_license: boolean;
+    validation_score?: null | ResearchDecimalText;
 };
 
 export type ResearchLineageResponse = {
@@ -4465,6 +4754,7 @@ export type ResearchLineageResponse = {
 export type ResearchLogicalCategory = 'bars' | 'options' | 'macro' | 'library' | 'factors' | 'studies' | 'strategies';
 
 export type ResearchNodeCapacityView = {
+    active_plans?: Array<ActivePlanBinding>;
     cuda_version?: string | null;
     expires_at?: OptTime;
     free_vram_mb?: number | null;
@@ -4805,6 +5095,14 @@ export type SmaSignal = {
     target_shares: DecimalText;
 };
 
+export type SourceCoverage = {
+    code?: string | null;
+    required: U32;
+    source: string;
+    state: string;
+    verified: U32;
+};
+
 export type SourceObservation = {
     channel: Token;
     epoch: U64Text;
@@ -4927,15 +5225,30 @@ export type StudyAction = {
     value: U32;
 };
 
+export type StudyDisposition = {
+    object_ref: ResearchObjectRef;
+    reviewed_at: number;
+    status: string;
+};
+
 export type StudyEntry = {
     actions: Array<StudyAction>;
     attempt_limit: U32;
+    dispositions?: Array<StudyDisposition>;
+    held_reasons?: Array<string>;
+    hypothesis_summary?: string | null;
     lifecycle_stage?: string | null;
+    object_ref?: null | ResearchObjectRef;
+    parent_plan_digest?: string | null;
     plan: StudyPreview;
     priority: U32;
     progress?: null | StudyProgress;
     revision: U32;
+    round_number?: OptU32;
+    stage_timestamps?: Array<StudyStageTimestamp>;
     state: string;
+    study_id?: string | null;
+    title?: string | null;
 };
 
 export type StudyFinding = {
@@ -4954,6 +5267,7 @@ export type StudyFinding = {
 
 export type StudyIndex = {
     items: Array<StudyEntry>;
+    next_cursor?: string | null;
 };
 
 export type StudyPreview = {
@@ -4971,15 +5285,23 @@ export type StudyPreview = {
 
 export type StudyProgress = {
     accepted: Array<number>;
+    active_venue_tier?: string | null;
     attempts: U32;
+    completed_shards?: OptU32;
     conflicts: U32;
     coverage: string;
     duplicates: U32;
+    end_date?: string | null;
     event_finding?: null | EventFinding;
     event_gaps?: null | EventGaps;
+    failed_shards?: OptU32;
     failures: U32;
     finding?: null | StudyFinding;
+    frequency?: string | null;
+    instrument_count?: OptU32;
+    lease_expires_at?: number | null;
     matrix_finding?: null | MatrixFinding;
+    observed_trials?: OptU32;
     paper: string;
     pending: Array<number>;
     permission: string;
@@ -4988,8 +5310,11 @@ export type StudyProgress = {
     resource_trend: string;
     revision: U32;
     sessions: Array<StudySession>;
+    source_coverage?: Array<SourceCoverage>;
+    start_date?: string | null;
     status: string;
     synced_at: number;
+    total_shards?: OptU32;
     verdict: string;
 };
 
@@ -5013,6 +5338,11 @@ export type StudySession = {
     availability: string;
     capability: string;
     session: string;
+};
+
+export type StudyStageTimestamp = {
+    at: number;
+    stage: string;
 };
 
 export type SubAccountBindingResponse = {
@@ -5213,6 +5543,14 @@ export type TimingPolicy = {
 
 export type Token = string;
 
+export type TopTrial = {
+    parameters: {
+        [key: string]: string;
+    };
+    score: TrialDecimalText;
+    trial_index: U32;
+};
+
 export type Trade = {
     price: DecimalText;
     quantity: DecimalText;
@@ -5258,6 +5596,14 @@ export type Transition = {
     evidence_ref?: string | null;
     previous: FactorState;
     reason: string;
+};
+
+export type TrialDecimalText = string;
+
+export type TrialHistogramBin = {
+    count: U32;
+    lower: TrialDecimalText;
+    upper: TrialDecimalText;
 };
 
 export type U32 = number;
@@ -5352,6 +5698,7 @@ export type VirtualSubAccountView = {
         [key: string]: MoneyText;
     };
     legacy_strategy_ref?: string | null;
+    pending_strategy_digest?: string | null;
     pending_strategy_ref?: string | null;
     positions: Array<SubAccountHoldingView>;
     realized_pnl: MoneyText;
@@ -5547,30 +5894,32 @@ export type M = number;
 
 export type N = number;
 
-export type O = ProductToken;
+export type O = number;
 
-export type P = string;
+export type P = ProductToken;
 
 export type Q = string;
 
 export type R = string;
 
-export type S = ProductToken;
+export type S = string;
 
-export type T = string;
+export type T = ProductToken;
 
 export type U = string;
 
 export type V = string;
 
+export type W = string;
+
 /**
  * Inclusive WAL cutoff. Preserve it when following next_after.
  */
-export type W = string;
-
 export type X = string;
 
 export type Y = string;
+
+export type Z = string;
 
 /**
  * Stable idempotency key (1..128 visible ASCII characters)
@@ -5673,7 +6022,7 @@ export type X2 = string;
 
 export type Y2 = string;
 
-export type Z = string;
+export type Z2 = string;
 
 export type AccountOverviewData = {
     body?: never;
@@ -5892,7 +6241,17 @@ export type SubaccountEntityDetailData = {
          */
         account_id: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * Optional exact alias filtering the daily series only.
+         */
+        daily_sub_account_id?: string;
+        /**
+         * Opaque boundary from the previous response, for older daily rows.
+         */
+        daily_after?: string;
+        daily_limit?: number;
+    };
     url: '/api/v1/accounts/subaccounts/{account_id}';
 };
 
@@ -7051,6 +7410,54 @@ export type FactorListResponses = {
 };
 
 export type FactorListResponse = FactorListResponses[keyof FactorListResponses];
+
+export type FactorCorrelationsData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * URL-encoded canonical fertile://factor_corr_matrix/id@version#sha256:… URI.
+         */
+        corr_matrix_ref: string;
+        row_start?: U32;
+        column_start?: U32;
+        limit?: number;
+    };
+    url: '/api/v1/factors/correlations';
+};
+
+export type FactorCorrelationsErrors = {
+    400: ErrorBody;
+    /**
+     * Authentication required
+     */
+    401: ErrorBody;
+    /**
+     * Access denied
+     */
+    403: ErrorBody;
+    404: ErrorBody;
+    /**
+     * Finance response error
+     */
+    502: ErrorBody;
+    /**
+     * Finance unavailable
+     */
+    503: ErrorBody;
+    /**
+     * Finance request timed out
+     */
+    504: ErrorBody;
+};
+
+export type FactorCorrelationsError = FactorCorrelationsErrors[keyof FactorCorrelationsErrors];
+
+export type FactorCorrelationsResponses = {
+    200: FactorCorrelations;
+};
+
+export type FactorCorrelationsResponse = FactorCorrelationsResponses[keyof FactorCorrelationsResponses];
 
 export type FactorScreenerData = {
     body?: never;
@@ -10454,11 +10861,21 @@ export type ResearchLineageResponse2 = ResearchLineageResponses[keyof ResearchLi
 export type ListStudiesData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        schema?: string;
+        state?: string;
+        study_id?: string;
+        limit?: number;
+        /**
+         * Opaque cursor tied to the same schema, state and study filters.
+         */
+        after?: string;
+    };
     url: '/api/v1/research/plans';
 };
 
 export type ListStudiesErrors = {
+    400: ErrorBody;
     /**
      * Authentication required
      */
@@ -10720,6 +11137,33 @@ export type StrategyLabCatalogResponses = {
 };
 
 export type StrategyLabCatalogResponse = StrategyLabCatalogResponses[keyof StrategyLabCatalogResponses];
+
+export type StrategyLabAccountStrategiesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/strategy-lab/account-strategies';
+};
+
+export type StrategyLabAccountStrategiesErrors = {
+    401: ErrorBody;
+    403: ErrorBody;
+    404: ErrorBody;
+    409: ErrorBody;
+    422: ErrorBody;
+    429: ErrorBody;
+    502: ErrorBody;
+    503: ErrorBody;
+    504: ErrorBody;
+};
+
+export type StrategyLabAccountStrategiesError = StrategyLabAccountStrategiesErrors[keyof StrategyLabAccountStrategiesErrors];
+
+export type StrategyLabAccountStrategiesResponses = {
+    200: AccountStrategyCatalog;
+};
+
+export type StrategyLabAccountStrategiesResponse = StrategyLabAccountStrategiesResponses[keyof StrategyLabAccountStrategiesResponses];
 
 export type StrategyLabActivateData = {
     body: LabActivate;
@@ -11015,6 +11459,50 @@ export type StrategyLabStudiesResponses = {
 };
 
 export type StrategyLabStudiesResponse = StrategyLabStudiesResponses[keyof StrategyLabStudiesResponses];
+
+export type StrategyLabStudyCurveData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Exact study id
+         */
+        study: string;
+        /**
+         * One-based round number
+         */
+        number: number;
+        /**
+         * Full lowercase SHA-256 of the reviewed round
+         */
+        digest: string;
+        /**
+         * Zero-based trial index in the round
+         */
+        trial: number;
+    };
+    url: '/api/v1/strategy-lab/study-curve';
+};
+
+export type StrategyLabStudyCurveErrors = {
+    401: ErrorBody;
+    403: ErrorBody;
+    404: ErrorBody;
+    409: ErrorBody;
+    422: ErrorBody;
+    429: ErrorBody;
+    502: ErrorBody;
+    503: ErrorBody;
+    504: ErrorBody;
+};
+
+export type StrategyLabStudyCurveError = StrategyLabStudyCurveErrors[keyof StrategyLabStudyCurveErrors];
+
+export type StrategyLabStudyCurveResponses = {
+    200: LabStudyCurve;
+};
+
+export type StrategyLabStudyCurveResponse = StrategyLabStudyCurveResponses[keyof StrategyLabStudyCurveResponses];
 
 export type MarketStreamData = {
     body?: never;
