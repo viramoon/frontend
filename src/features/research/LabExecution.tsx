@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { adminWriteSignal, requestStatus } from '../../api/adminWeb';
-import { changeLabExecution, readLabExecution } from '../../api/strategyLabWeb';
+import { stopLabExecution, readLabExecution } from '../../api/strategyLabWeb';
 import { OperationError } from '../../domain/operations';
 import {
   executionChannels,
@@ -10,7 +10,6 @@ import {
   executionPhases,
   receiptStates,
   receiptTime,
-  canStartExecution,
   sameExecution,
   type Execution,
   type BoundExecution,
@@ -23,6 +22,7 @@ import {
   type LabCatalog,
   type LabRun,
 } from '../../domain/research/strategyLab';
+import { useAdminSession } from '../../hooks/useAdminProduct';
 import './lab-execution.css';
 
 function denied(error: unknown) {
@@ -48,7 +48,7 @@ function errorMessage(error: unknown) {
 }
 function statusHint(state: Execution) {
   if (state.status === 'unbound')
-    return '请在主机上为单个交易窗口核准策略版本、回测编号与执行通道。完成后刷新状态。';
+    return '没有历史单窗绑定。请在子账户工作台核对当前策略与执行状态。';
   if (state.status === 'reconcile_required')
     return '需人工核对持仓及未决委托。请在对应账户完成对账，停止执行不会替你平仓。';
   if (state.status === 'blocked')
@@ -59,11 +59,7 @@ function statusHint(state: Execution) {
       : '本窗口已处理，包括无需调仓的情况。请核对实际回执。';
   if (state.enabled)
     return '执行已启动，等待主机调度及授权检查。启动成功不代表委托已发出或成交。';
-  if (state.last_receipt)
-    return '当前绑定已有执行记录。重新执行前请核对回执并在主机上核准新的窗口。';
-  if (!state.ready)
-    return '当前窗口未就绪或已结束。请核对主机上的绑定、时间窗和授权。';
-  return '请先核对当前绑定。启动仅作用于该版本与交易窗口，主机仍会检查授权和风险限制。';
+  return '此处保留历史单窗记录。新策略由账户绑定和独立开关控制。';
 }
 function LastReceipt({ receipt }: { receipt: ExecutionReceipt | null }) {
   return (
@@ -112,18 +108,18 @@ type Props = {
   recent: LabRun | undefined;
   revoke: () => void;
 };
-type Confirm = { action: 'start' | 'stop'; target: BoundExecution };
-function matches(state: Execution | undefined, confirm: Confirm) {
+function matches(state: Execution | undefined, confirm: BoundExecution) {
   return (
     !!state &&
     state.status !== 'unbound' &&
-    sameExecution(state, confirm.target) &&
-    state.binding_revision === confirm.target.binding_revision &&
-    (confirm.action === 'start' ? canStartExecution(state) : state.enabled)
+    sameExecution(state, confirm) &&
+    state.binding_revision === confirm.binding_revision &&
+    state.enabled
   );
 }
 export function LabExecution({ catalog, requested, recent, revoke }: Props) {
-  const [confirm, setConfirm] = useState<Confirm>();
+  const hasPortfolio = useAdminSession()?.products?.includes('portfolio');
+  const [confirm, setConfirm] = useState<BoundExecution>();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ revision: string; text: string }>();
   const [error, setError] = useState('');
@@ -151,11 +147,7 @@ export function LabExecution({ catalog, requested, recent, revoke }: Props) {
   const mismatch =
     requested !== undefined &&
     (!ref || requested !== ref || recent?.run_id !== bound?.run_id);
-  const action = bound?.enabled ? 'stop' : 'start';
-  const canChange =
-    bound &&
-    !mismatch &&
-    (bound.enabled || (!!strategy && canStartExecution(bound)));
+  const canChange = bound?.enabled && !mismatch;
   const confirming = confirm && matches(bound, confirm) && canChange;
   function reset() {
     setNotice(undefined);
@@ -184,11 +176,7 @@ export function LabExecution({ catalog, requested, recent, revoke }: Props) {
         await query.refetch();
         return;
       }
-      const saved = await changeLabExecution(
-        confirm.action,
-        confirm.target,
-        signal,
-      );
+      const saved = await stopLabExecution(confirm, signal);
       signal.throwIfAborted();
       const checked = await query.refetch();
       signal.throwIfAborted();
@@ -206,9 +194,7 @@ export function LabExecution({ catalog, requested, recent, revoke }: Props) {
       }
       setNotice({
         revision: saved.binding_revision,
-        text: saved.enabled
-          ? '启动已确认，后续结果请查看执行回执。'
-          : '已确认停止后续执行。请核对持仓与未决委托。',
+        text: '已确认停止后续执行。请核对持仓与未决委托。',
       });
     } catch (e) {
       if (signal.aborted) return;
@@ -228,7 +214,11 @@ export function LabExecution({ catalog, requested, recent, revoke }: Props) {
         <div>
           <h2 id="lab-execution-title">执行设置与回执</h2>
           <p className="lab-muted">
-            仅控制主机已核准的模拟执行。此处不能授予实盘权限。启停本地信号不会更改执行状态。
+            Paper 与 Live
+            按各自账户绑定的策略监听和执行。请在子账户工作台查看当前回执、风控和委托开关。
+            {hasPortfolio && (
+              <Link to="/portfolio?portfolio=subaccounts">去子账户管理 →</Link>
+            )}
           </p>
         </div>
         <button
@@ -253,7 +243,7 @@ export function LabExecution({ catalog, requested, recent, revoke }: Props) {
           <div className="lab-execution-grid">
             <section className="lab-panel lab-binding">
               <div className="lab-heading">
-                <h3>主机执行绑定</h3>
+                <h3>历史单窗绑定</h3>
                 <span className={state.enabled ? 'lab-success' : 'lab-muted'}>
                   {state.enabled ? '执行开关已开' : '执行开关已关'}
                 </span>
@@ -299,17 +289,17 @@ export function LabExecution({ catalog, requested, recent, revoke }: Props) {
                     </p>
                   ) : !strategy ? (
                     <p className="lab-disabled">
-                      目录中缺少绑定的策略版本，暂不能启动。
+                      目录中缺少该历史版本，请按回测编号核对。
                     </p>
                   ) : bound.run_id === recent?.run_id ? (
                     <p className="lab-success">与本次回测一致</p>
                   ) : null}
                   <p className="lab-muted">
-                    策略、通道及授权由主机配置。页面不能更换账户、修改交易额度或放宽风控。
+                    本页仅查询或停止历史模拟窗口。旧开关与账户许可分开，停止旧窗口不会改变子账户设置。
                   </p>
                 </>
               ) : (
-                <p className="lab-muted">未收到主机核准的执行绑定。</p>
+                <p className="lab-muted">没有历史单窗记录。</p>
               )}
             </section>
             <section className="lab-panel lab-execution-status">
@@ -343,15 +333,13 @@ export function LabExecution({ catalog, requested, recent, revoke }: Props) {
                   <div className="lab-activation">
                     <div role="group" aria-label="确认执行设置">
                       <p>
-                        {action === 'start' ? '启动' : '停止'}「
+                        停止「
                         {strategy?.title ?? bound.strategy_id}」v{bound.version}{' '}
                         · {executionChannels[bound.channel]}？
                       </p>
                       <code>{bound.run_id}</code>
                       <p className="lab-muted">
-                        {action === 'start'
-                          ? '主机可在获准窗口内按策略执行模拟交易。'
-                          : '停止后续执行不会自动撤单或平仓，已有持仓和未决委托须人工核对。'}
+                        停止后续执行不会自动撤单或平仓，已有持仓和未决委托须人工核对。
                       </p>
                       <div className="lab-actions">
                         <button type="button" onClick={reset}>
@@ -363,7 +351,7 @@ export function LabExecution({ catalog, requested, recent, revoke }: Props) {
                           disabled={query.isFetching}
                           onClick={() => void submit()}
                         >
-                          {action === 'start' ? '确认启动执行' : '确认停止执行'}
+                          确认停止执行
                         </button>
                       </div>
                     </div>
@@ -371,14 +359,13 @@ export function LabExecution({ catalog, requested, recent, revoke }: Props) {
                 ) : (
                   <button
                     type="button"
-                    className={action === 'start' ? 'lab-primary' : ''}
                     disabled={query.isFetching}
                     onClick={() => {
                       reset();
-                      setConfirm({ action, target: bound });
+                      setConfirm(bound);
                     }}
                   >
-                    {action === 'start' ? '启动策略执行' : '停止策略执行'}
+                    停止策略执行
                   </button>
                 ))
               )}

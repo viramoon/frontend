@@ -217,7 +217,7 @@ function Experiment({
           !saved ||
           (action === 'activate'
             ? saved.active?.run_id !== confirm.target
-            : saved.active !== null)
+            : saved.active?.run_id === confirm.target)
         ) {
           setError('未能从目录确认变更结果，请先刷新核对当前版本。');
         } else if (action === 'deactivate')
@@ -326,7 +326,7 @@ function Experiment({
               >
                 <p>
                   停用「{s.title}」v{s.version}{' '}
-                  当前的本地信号？已启动的执行仍独立运行。此操作不会撤单或平仓。
+                  这个回测编号的本地信号？使用该编号的账户将失去策略资格。请先核对持仓和在途委托。此操作不会撤单或平仓。
                 </p>
                 <code>{s.active.run_id}</code>
                 <div className="lab-actions">
@@ -401,12 +401,12 @@ function Experiment({
           <div className="lab-panel">
             <LabResults run={run} names={names} prior={compare} />
             <Link to={executionHref(labRef('strategy', s))}>
-              核对策略执行与回执 →
+              核对策略执行与回执（历史单窗）→
             </Link>
             <section className="lab-activation">
               <h3>本地策略信号</h3>
               <p className="lab-muted">
-                启停本地信号不会启动或停止策略执行，也不会发送委托。
+                按回测编号单独选用或停用。此处只预览一个编号。请在子账户核对所有已审核版本、账户开关和许可。
               </p>
               <details>
                 <summary>回测编号 · {run.run_id.slice(0, 12)}</summary>
@@ -426,7 +426,8 @@ function Experiment({
                 <div role="group" aria-label="确认启用">
                   <p>
                     启用「{s.title}」v{s.version} · {labModes[draft.mode]} ·{' '}
-                    {labSizes[draft.sizing]}，替换该策略当前的本地信号配置？
+                    {labSizes[draft.sizing]}
+                    ，将该回测编号加入本地信号候选？其他已选版本保持不变。
                   </p>
                   <code>{run.run_id}</code>
                   <div className="lab-actions">
@@ -928,7 +929,7 @@ export default function StrategyLab() {
               ← 返回研究目录
             </Link>
           ) : (
-            <Link to={executionHref()}>执行设置与回执 →</Link>
+            <Link to={executionHref()}>执行设置与回执（历史单窗）→</Link>
           ))}
         {c?.dataset &&
           !feedback &&

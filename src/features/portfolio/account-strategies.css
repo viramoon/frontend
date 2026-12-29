@@ -1,0 +1,21 @@
+.ac-strategy {
+  display: grid;
+  gap: 0.6rem;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.ac-strategy :is(.ac-select, .ac-metric) {
+  min-width: 0;
+  white-space: normal;
+}
+.ac-strategy .ac-select {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ac-strategy :is(code, time) {
+  user-select: all;
+  font-variant-numeric: tabular-nums;
+}
+.ac-strategy .ac-detail-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}

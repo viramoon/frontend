@@ -78,8 +78,16 @@ const ERROR_EXPLANATIONS: Record<string, string> = {
     '子账户风控限额不得放宽父级实体账户风控约束或超出子账户分配本金（409 父子风控支配违规）。',
   strategy_switch_required:
     '该虚拟子账户已绑定活动策略，必须通过「安全策略切换」先暂停旧绑定新单后再交接（409 strategy_switch_required）。',
+  host_channel_mismatch:
+    '主机许可与当前通道、账户或绑定不符。请在生产机重新核验后刷新（host_channel_mismatch）。',
+  host_channel_unknown:
+    '无法核实主机许可，请检查通道状态（host_channel_unknown）。',
+  strategy_approval_required:
+    '选定版本未获准或已撤销。请刷新并核对完整策略摘要（strategy_approval_required）。',
+  switch_state_changed_read_first:
+    '待交接版本或修订已变化。请先回读账户和审计记录（switch_state_changed_read_first）。',
   confirmation_mismatch:
-    '开启委托确认摘要与上游最新预检状态不一致，请先刷新核对本金、策略与风控摘要后再确认（409 confirmation_mismatch）。',
+    '开启委托确认摘要与上游最新预检状态不一致，请先刷新核对本金、策略摘要、绑定修订和风控后再确认（409 confirmation_mismatch）。',
   live_grant_required:
     '开启实盘（Live）委托必须提供预授权的本机短期临时授权引用与匹配到期时间（禁止输入券商密码）。',
   live_grant_expired:
@@ -122,17 +130,20 @@ export function normalizeSubaccountError(
         : status === 504 || status == null
           ? 'finance_timeout_read_before_retry'
           : 'request_failed');
-    const serverMsg = error.detail?.message;
-    const base =
-      ERROR_EXPLANATIONS[rawCode] ??
-      (status === 504
+    // Show local explanations and a bounded machine code. A rejected write
+    // can contain private host information in the service's raw message.
+    const code = /^[a-z][a-z0-9_]{0,79}$/.test(rawCode)
+      ? rawCode
+      : 'request_failed';
+    const base = Object.hasOwn(ERROR_EXPLANATIONS, code)
+      ? ERROR_EXPLANATIONS[code]
+      : status === 504
         ? ERROR_EXPLANATIONS.finance_timeout_read_before_retry
-        : `请求失败（HTTP ${status ?? '未知'} · ${rawCode}）`);
+        : `请求失败（HTTP ${status ?? '未知'} · ${code}）`;
     return new SubaccountControlError({
       status,
-      code: rawCode,
-      message: serverMsg ? `${base}（${serverMsg}）` : base,
-      serverMessage: serverMsg,
+      code,
+      message: base,
       idempotencyKey: context?.idempotencyKey,
       targetAccountId: context?.targetAccountId,
     });

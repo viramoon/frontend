@@ -1,0 +1,1146 @@
+import '@testing-library/jest-dom/vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { parseAccountStrategies } from '../api/accountStrategies';
+import { targetPermit } from '../api/channelPermit';
+import type { DomainVirtualSubAccount } from '../domain/subaccountAttribution';
+import type {
+  GatewayBindingRequest,
+  GatewaySetExecutionModeRequest,
+  GatewayStrategySwitchRequest,
+} from '../api/generated/types.gen';
+import { createSubaccountIdempotencyKey } from '../api/subaccountsWeb';
+import {
+  childConfirmation,
+  currentReceipt,
+  selectedStrategy,
+  strategyIdentity,
+  strategyKey,
+  versionRef,
+  type AccountStrategies,
+  type AccountStrategy,
+  type AccountStrategyReceipt,
+} from '../domain/accountStrategies';
+import { AccountStrategyPanel } from '../features/portfolio/AccountStrategyPanel';
+import { BindingActions } from '../features/portfolio/BindingActions';
+import { StrategyHandoff } from '../features/portfolio/StrategyHandoff';
+import { ExecutionModeControl } from '../features/portfolio/ExecutionModeControl';
+import {
+  confirmationFor,
+  modeApplied,
+  type AccountControlProps,
+  type GuardedWrite,
+} from '../features/portfolio/accountControl';
+import { syntheticSubaccountDetails } from '../features/portfolio/subaccountSyntheticData';
+
+// Synthetic data only. The two runs differ in the very last digest character.
+const first: AccountStrategy = {
+  strategy_id: 'trend',
+  strategy_version: 'v3',
+  strategy_digest: 'a'.repeat(64),
+  title: '合成趋势',
+  kind: 'lab',
+  instrument: 'ALPHA.XNYS',
+  frequency: '1d',
+  holding_bars: 7,
+  inputs: ['ALPHA.XNYS', 'BETA.XNAS'],
+};
+const second: AccountStrategy = {
+  ...first,
+  strategy_digest: 'a'.repeat(63) + 'b',
+  holding_bars: null,
+};
+const now = 1798594700000;
+const receipt: AccountStrategyReceipt = {
+  ...strategyIdentity(first),
+  channel: 'paper',
+  account_id: 'paper-core',
+  sub_account_id: 'alpha-intraday',
+  binding_revision: 3,
+  instrument: first.instrument,
+  inputs: [...first.inputs],
+  status: 'submitted',
+  reason: 'ioc_remainder_cancelled',
+  at_ns: '1798594699999999999',
+  signal_ns: '1798594699123456789',
+  held: 0,
+  target: Number.MAX_SAFE_INTEGER,
+  stop_price: '9'.repeat(64) + '.' + '0'.repeat(127) + '1',
+};
+function catalog(): AccountStrategies {
+  return structuredClone({
+    schema: 'account-strategies.v1',
+    strategies: [first, second],
+    receipts: [receipt],
+  });
+}
+
+function account(channel: 'paper' | 'live' = 'paper') {
+  const detail = structuredClone(syntheticSubaccountDetails['paper-core']);
+  const { entity } = detail;
+  entity.environment = channel;
+  entity.live_authorized = channel === 'live';
+  entity.connection.read_only_market_gateway = true;
+  entity.reconciliation.external_quarantined = false;
+  entity.execution_mode = 'execution_enabled';
+  entity.execution_enabled = true;
+  const [sub] = entity.sub_accounts;
+  sub.strategy_version_ref = versionRef(first);
+  sub.strategy_digest = first.strategy_digest;
+  sub.execution_mode = 'signal_only';
+  sub.execution_enabled = false;
+  detail.active_reservations = [];
+  return { entity, sub, detail };
+}
+
+const clients: QueryClient[] = [];
+afterEach(() => {
+  cleanup();
+  clients.splice(0).forEach((client) => client.clear());
+  vi.unstubAllGlobals();
+});
+
+describe('validated private account strategy projection', () => {
+  it('retains complete keys, decimal text, UTC nanoseconds, nulls and both channels', () => {
+    const page = catalog();
+    page.receipts.push({
+      ...receipt,
+      channel: 'live',
+      held: null,
+      instrument: null,
+      inputs: [],
+    });
+    page.strategies.push({
+      ...first,
+      kind: 'declaration',
+      strategy_id: 'separate',
+    });
+    page.strategies.push({
+      ...first,
+      kind: 'minute',
+      strategy_id: 'minute',
+      frequency: '1m',
+    });
+    expect(parseAccountStrategies(page)).toEqual(page);
+    expect(versionRef(first)).toBe('trend@vv3');
+    expect(selectedStrategy(page, second)?.holding_bars).toBeNull();
+    expect(
+      selectedStrategy(page, { ...second, strategy_digest: 'b'.repeat(64) }),
+    ).toBeUndefined();
+    expect(strategyIdentity(first)).toEqual({
+      strategy_id: 'trend',
+      strategy_version: 'v3',
+      strategy_digest: first.strategy_digest,
+    });
+    expect(
+      parseAccountStrategies({ ...page, strategies: [], receipts: [] })
+        .strategies,
+    ).toHaveLength(0);
+  });
+
+  it.each([
+    { schema: 'account-strategies.v2' },
+    { code: 'not part of contract' },
+    { strategies: [first, first] },
+    { receipts: [receipt, receipt] },
+    { strategies: Array(513).fill(first) },
+    { receipts: Array(513).fill(receipt) },
+    { strategies: null },
+    { receipts: [null] },
+  ])('rejects a malformed catalog %#', (change) => {
+    expect(() => parseAccountStrategies({ ...catalog(), ...change })).toThrow();
+  });
+
+  it.each([
+    { kind: 'paper' },
+    { strategy_id: '9trend' },
+    { strategy_version: 'a'.repeat(33) },
+    { strategy_digest: 'A'.repeat(64) },
+    { holding_bars: 0 },
+    { holding_bars: 1.1 },
+    { holding_bars: 100001 },
+    { frequency: '1h' },
+    { inputs: ['REF.XNAS'] },
+    { inputs: [] },
+    { inputs: [first.instrument, first.instrument] },
+    { title: '\n' },
+    { title: 'U12345678' },
+    { title: 'x'.repeat(193) },
+    { instrument: null, inputs: [] },
+    { channel: 'live' },
+    { inputs: [first.instrument, 'A/B'] },
+    {
+      inputs: [
+        first.instrument,
+        ...Array.from({ length: 32 }, (_, i) => 's' + i),
+      ],
+    },
+  ])('rejects an invalid approved option %#', (change) => {
+    expect(() =>
+      parseAccountStrategies({
+        ...catalog(),
+        strategies: [{ ...first, ...change }],
+      }),
+    ).toThrow();
+  });
+
+  it.each([
+    { channel: 'simulate' },
+    { account_id: 'du1234' },
+    { sub_account_id: 'child.' },
+    { binding_revision: '1' },
+    { binding_revision: 'a'.repeat(64) },
+    { binding_revision: -1 },
+    { strategy_id: 'x@v' },
+    { reason: 'internal message' },
+    { reason: 'x'.repeat(81) },
+    { stop_price: '0.00' },
+    { stop_price: '1e-3' },
+    { stop_price: 1.5 },
+    { stop_price: '9'.repeat(65) },
+    { held: -1 },
+    { target: 2 ** 53 },
+    { at_ns: 1 },
+    { signal_ns: '0' },
+    { status: 'simulated' },
+    { instrument: null },
+    { inputs: ['ALPHA.XNYS'] },
+    { inputs: [...first.inputs].reverse() },
+    { unknown: null },
+    { instrument: 'BETA.XNAS' },
+  ])('rejects a malformed or mislabeled receipt %#', (change) => {
+    expect(() =>
+      parseAccountStrategies({
+        ...catalog(),
+        receipts: [{ ...receipt, ...change }],
+      }),
+    ).toThrow();
+  });
+
+  it('requires every nullable field and accepts empty unresolved dependencies', () => {
+    const page = catalog();
+    const item = {
+      ...receipt,
+      instrument: null,
+      inputs: [],
+      held: null,
+      target: null,
+      at_ns: '1',
+      signal_ns: null,
+      stop_price: null,
+      reason: null,
+    };
+    expect(
+      parseAccountStrategies({ ...page, receipts: [item] }).receipts[0],
+    ).toEqual(item);
+    for (const key of Object.keys(item)) {
+      const incomplete = Object.fromEntries(
+        Object.entries(item).filter(([k]) => k !== key),
+      );
+      expect(() =>
+        parseAccountStrategies({ ...page, receipts: [incomplete] }),
+      ).toThrow();
+    }
+    for (const key of Object.keys(second)) {
+      const incomplete = Object.fromEntries(
+        Object.entries(second).filter(([k]) => k !== key),
+      );
+      expect(() =>
+        parseAccountStrategies({ ...page, strategies: [incomplete] }),
+      ).toThrow();
+    }
+  });
+});
+
+describe('account, parameter and revision scope', () => {
+  it.each([
+    { channel: 'live' },
+    { account_id: 'other' },
+    { sub_account_id: 'other' },
+    { strategy_id: 'other' },
+    { strategy_version: '3' },
+    { strategy_digest: second.strategy_digest },
+    { binding_revision: 2 },
+  ])(
+    'does not associate a receipt that differs in one coordinate %#',
+    (change) => {
+      const { entity, sub } = account();
+      const page = parseAccountStrategies({
+        ...catalog(),
+        receipts: [{ ...receipt, ...change }],
+      });
+      expect(currentReceipt(page, entity, sub)).toBeUndefined();
+    },
+  );
+
+  it('keeps historical observations separate from approval, exact position, current grant and full execution', () => {
+    const { entity, sub } = account();
+    const page = catalog();
+    const props = { entity, sub, now, refreshing: false, refresh: vi.fn() };
+    const ui = render(<AccountStrategyPanel {...props} catalog={page} />);
+    expect(screen.getByText('最近运行回执 · 已提交委托')).toBeVisible();
+    expect(screen.getByText(/未成交的剩余数量已取消/)).toBeVisible();
+    expect(screen.queryByText(/全部成交/)).toBeNull();
+    expect(screen.getByText('0 / 9007199254740991')).toBeVisible();
+    expect(screen.getByText(receipt.stop_price!)).toBeVisible();
+    expect(screen.getByTitle(receipt.at_ns)).toHaveTextContent(
+      '2026-12-30 01:38:19.999999999Z',
+    );
+    expect(screen.getByTitle(receipt.signal_ns!)).toHaveTextContent(
+      '2026-12-30 01:38:19.123456789Z',
+    );
+    expect(screen.getByText('7 根日线')).toBeVisible();
+    fireEvent.click(screen.getByText('刷新策略与回执'));
+    expect(props.refresh).toHaveBeenCalledTimes(1);
+    ui.rerender(
+      <AccountStrategyPanel
+        {...props}
+        catalog={{ ...page, strategies: [second] }}
+        now={now + 301_000}
+      />,
+    );
+    expect(screen.getByText(/当前绑定不在已审核目录/)).toBeVisible();
+    expect(screen.getByText(/仅供历史核对/)).toBeVisible();
+    expect(screen.queryByText(second.strategy_digest)).toBeNull();
+    ui.rerender(
+      <AccountStrategyPanel
+        {...props}
+        catalog={page}
+        error="无法核验账户策略"
+      />,
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent('无法核验账户策略');
+    expect(screen.queryByText(receipt.stop_price!)).toBeNull();
+    ui.rerender(
+      <AccountStrategyPanel
+        {...props}
+        catalog={page}
+        sub={entity.sub_accounts[1]}
+      />,
+    );
+    expect(screen.queryByText(receipt.stop_price!)).toBeNull();
+    expect(screen.getByText(/尚无匹配此账户/)).toBeVisible();
+  });
+
+  it.each([
+    ['blocked', 'stale_quote', '下单前报价已过期'],
+    ['blocked', 'authorization_required', '缺少当前账户的执行许可'],
+    ['blocked', 'future_block', '原因未识别'],
+    ['signal_only', 'signal_only', '仅观察，不发委托'],
+    ['blocked', 'contract_mismatch', '交易合约与核准记录不符'],
+    ['reconcile_required', 'reconcile_required', '核对未决委托'],
+    ['filled', 'holding_period', '全部成交'],
+    ['filled', 'stop_loss', '触发止损'],
+  ])(
+    'shows %s and %s without substituting another status',
+    (status, reason, text) => {
+      const { entity, sub } = account();
+      const page = parseAccountStrategies({
+        ...catalog(),
+        receipts: [{ ...receipt, status, reason }],
+      });
+      render(
+        <AccountStrategyPanel
+          now={now}
+          refreshing={false}
+          refresh={vi.fn()}
+          catalog={page}
+          entity={entity}
+          sub={sub}
+        />,
+      );
+      const panel = screen.getByRole('region', { name: '账户绑定与运行回执' });
+      expect(panel).toHaveTextContent(text);
+      expect(panel).toHaveTextContent(reason);
+      if (status !== 'filled') expect(panel).not.toHaveTextContent('全部成交');
+    },
+  );
+});
+
+function slot(channel: 'paper' | 'live', timestamp = Date.now()) {
+  return {
+    configured: true,
+    armed: true,
+    simulated: false,
+    targetAccountId: 'paper-core',
+    entities: [
+      {
+        id: 'paper-core',
+        children: [
+          {
+            id: 'alpha-intraday',
+            plan: 'trend',
+            version: 'v3',
+            digest: first.strategy_digest,
+            bindingRevision: 3,
+            switch: 'steady',
+          },
+        ],
+      },
+    ],
+    liveGrant:
+      channel === 'live'
+        ? {
+            accountId: 'paper-core',
+            reference: 'grant-live-' + 'a'.repeat(32),
+            issuedNs: String(BigInt(timestamp - 1_000) * 1_000_000n),
+            expiresNs: String(BigInt(timestamp + 120_000) * 1_000_000n),
+          }
+        : undefined,
+  };
+}
+
+it.each(['paper', 'live'] as const)(
+  'requires exact %s host and ledger approval including an A → B → A revision',
+  (channel) => {
+    const { sub, entity } = account(channel);
+    const grant = slot(channel, now);
+    const child = {
+      ...childConfirmation(sub)!,
+      sub_account_id: sub.sub_account_id,
+    };
+    const check = () =>
+      targetPermit(grant, channel, entity.account_id, child, now);
+    expect(check()).toBeTruthy();
+    expect(targetPermit(grant, channel, 'other', child, now)).toBeNull();
+    expect(
+      targetPermit(
+        grant,
+        channel,
+        entity.account_id,
+        { ...child, sub_account_id: 'other' },
+        now,
+      ),
+    ).toBeNull();
+    expect(
+      targetPermit(
+        grant,
+        channel,
+        entity.account_id,
+        { ...child, binding_revision: 5 },
+        now,
+      ),
+    ).toBeNull();
+    expect(
+      targetPermit(
+        grant,
+        channel,
+        entity.account_id,
+        { ...child, strategy_digest: second.strategy_digest },
+        now,
+      ),
+    ).toBeNull();
+    grant.entities[0].children[0].switch = 'awaiting_handoff';
+    expect(check()).toBeNull();
+    grant.entities[0].children[0].switch = 'steady';
+    grant.entities[0].children.push({ ...grant.entities[0].children[0] });
+    expect(check()).toBeNull();
+    grant.entities.push({ ...grant.entities[0] });
+    expect(
+      targetPermit(grant, channel, entity.account_id, null, now),
+    ).toBeNull();
+    expect(childConfirmation({ ...sub, binding_revision: 0 })).toBeUndefined();
+    expect(
+      childConfirmation({ ...sub, binding_revision: 2 ** 32 }),
+    ).toBeUndefined();
+    expect(
+      childConfirmation({ ...sub, pending_strategy_ref: versionRef(second) }),
+    ).toBeUndefined();
+  },
+);
+
+function controls(channel: 'paper' | 'live' = 'paper') {
+  const original = account(channel);
+  const ledger = structuredClone(original.detail);
+  const child: DomainVirtualSubAccount = ledger.entity.sub_accounts[0];
+  const host = slot(channel);
+  const notify = vi.fn();
+  const fresh = catalog();
+  const readCatalog = vi.fn(async () => parseAccountStrategies(fresh));
+  const fail = vi.fn();
+  const lifetime = new AbortController();
+  const write: GuardedWrite = async (_label, id, prefix, run) => {
+    expect(id).toBe(original.entity.account_id);
+    try {
+      await run(createSubaccountIdempotencyKey(prefix), lifetime.signal);
+    } catch (error) {
+      fail(error);
+    }
+  };
+  const props = {
+    entity: original.entity,
+    sub: original.sub,
+    catalog: catalog(),
+    readCatalog,
+    busy: false,
+    write,
+    notify,
+  } satisfies AccountControlProps;
+  const calls: { path: string; body: unknown; headers: Headers }[] = [];
+  const options = {
+    wrongDigest: false,
+    denied: false,
+    wrongAccount: false,
+    refused: false,
+    blocked: false,
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (req: Request) => {
+      const { origin, pathname: path } = new URL(req.url);
+      expect(origin).toBe(location.origin);
+      expect(req.cache).toBe('no-store');
+      expect(req.credentials).toBe('same-origin');
+      if (path === '/api/v1/me/capabilities')
+        return Response.json(
+          options.denied
+            ? { subject: 'anonymous', products: [] }
+            : {
+                subject: 'admin',
+                products: ['portfolio'],
+                csrf_token: 'synthetic-csrf',
+              },
+        );
+      if (
+        path === '/api/v1/accounts/subaccounts/paper-core' &&
+        req.method === 'GET'
+      )
+        return Response.json(ledger);
+      const body = await req.clone().json();
+      expect(req.method).toBe('POST');
+      expect(req.headers.get('Origin')).toBe(origin);
+      expect(req.headers.get('X-CSRF-Token')).toBe('synthetic-csrf');
+      if (path === '/manage/production/action') {
+        expect(body).toEqual({ action: 'status', args: {}, revision: '' });
+        return Response.json({ status: { channels: { [channel]: host } } });
+      }
+      expect(req.headers.get('Idempotency-Key')).toBeTruthy();
+      calls.push({ path, body, headers: req.headers });
+      if (options.refused)
+        return Response.json(
+          {
+            error: {
+              code: 'confirmation_mismatch',
+              message: 'do not display private details',
+            },
+          },
+          { status: 409 },
+        );
+      if (path === '/api/v1/execution/subaccounts/paper-core/mode') {
+        const request = body as GatewaySetExecutionModeRequest;
+        const target = request.sub_account_id ? child : ledger.entity;
+        target.execution_enabled = request.mode === 'execution_enabled';
+        target.execution_mode = request.mode;
+        if (options.wrongDigest) child.strategy_digest = second.strategy_digest;
+        return Response.json(ledger.entity);
+      }
+      if (path === '/api/v1/accounts/subaccounts/paper-core/bindings') {
+        const request = body as GatewayBindingRequest;
+        if (!request.dry_run && request.strategy) {
+          child.strategy_version_ref = versionRef(request.strategy);
+          child.strategy_digest = options.wrongDigest
+            ? first.strategy_digest
+            : request.strategy.strategy_digest;
+          child.execution_mode = 'signal_only';
+        }
+        return Response.json({
+          target: request.target,
+          account_id: options.wrongAccount ? 'other' : 'paper-core',
+          sub_account_id: request.sub_account_id,
+          valid: !options.blocked,
+          applied: !request.dry_run,
+          strategy_version_ref: request.strategy
+            ? versionRef(request.strategy)
+            : null,
+          risk_profile_digest: child.risk_profile?.digest,
+          dominance_violations: options.blocked
+            ? ['parent_child_dominance_violation']
+            : [],
+          state_breaches: [],
+        });
+      }
+      if (path === '/api/v1/execution/subaccounts/paper-core/strategy-switch') {
+        const request = body as GatewayStrategySwitchRequest;
+        const beginning = request.action === 'begin';
+        child.execution_enabled = false;
+        child.execution_mode = beginning
+          ? 'pausing_old_binding'
+          : 'signal_only';
+        child.switch_state = beginning ? 'awaiting_handoff' : 'steady';
+        child.pending_strategy_ref = beginning ? versionRef(second) : null;
+        child.pending_strategy_digest = beginning
+          ? second.strategy_digest
+          : null;
+        if (!beginning) child.binding_revision++;
+        if (request.action === 'complete') {
+          child.strategy_digest = options.wrongDigest
+            ? first.strategy_digest
+            : second.strategy_digest;
+        }
+        return Response.json({
+          sub_account_id: child.sub_account_id,
+          account_id: 'paper-core',
+          binding_revision: child.binding_revision,
+          execution_mode: child.execution_mode,
+          execution_enabled: false,
+          switch_state: child.switch_state,
+          active_strategy_ref: child.strategy_version_ref,
+          pending_strategy_ref: child.pending_strategy_ref,
+          pending_strategy_digest: beginning
+            ? options.wrongDigest
+              ? first.strategy_digest
+              : second.strategy_digest
+            : null,
+          in_flight_orders: [],
+          residual_positions: { 'ALPHA.XNYS': '100.01' },
+          daily_orders_used: 3,
+          daily_buy_notional_used: '999.0100',
+          handoff_options: ['retain_legacy', 'transfer_to_new_binding'],
+        });
+      }
+      throw Error('Unexpected path');
+    }),
+  );
+  return {
+    original,
+    ledger,
+    child,
+    host,
+    props,
+    notify,
+    fail,
+    calls,
+    fresh,
+    options,
+    lifetime,
+  };
+}
+
+describe('reviewed strategy and risk binding', () => {
+  function binding() {
+    const page = controls();
+    for (const child of [page.original.sub, page.child]) {
+      child.strategy_version_ref = null;
+      child.strategy_digest = null;
+      child.execution_mode = 'disabled';
+      child.binding_revision = 1;
+    }
+    const props = {
+      ...page.props,
+      level: 'sub_account' as const,
+      profile: page.original.sub.risk_profile!,
+      switchInstead: vi.fn(),
+    };
+    const ui = render(<BindingActions {...props} />);
+    const select = screen.getByLabelText('选择绑定策略');
+    const dry = () => screen.getByText('预检校验（dry_run）');
+    const save = () => screen.getByText('确认保存绑定');
+    return { ...page, props, ui, select, dry, save };
+  }
+  it('requires an explicit exact selection, a matching dry run and independent confirmation, writes only the triad', async () => {
+    const { select, dry, save, calls, notify } = binding();
+    expect(dry()).toBeDisabled();
+    expect(save()).toBeDisabled();
+    expect(within(select).getAllByRole('option')).toHaveLength(3);
+    fireEvent.change(select, { target: { value: strategyKey(second) } });
+    expect(screen.getByText('按策略动态决定')).toBeVisible();
+    expect(screen.getByText(second.strategy_digest)).toBeVisible();
+    expect(calls).toHaveLength(0);
+    expect(save()).toBeDisabled();
+    fireEvent.click(dry());
+    await waitFor(() => expect(save()).toBeEnabled());
+    fireEvent.click(save());
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledWith(
+        expect.stringContaining('绑定已回读核验'),
+      ),
+    );
+    expect(calls).toHaveLength(2);
+    for (const [i, call] of calls.entries()) {
+      const body = call.body as GatewayBindingRequest;
+      expect(body.strategy).toEqual(strategyIdentity(second));
+      expect(body.dry_run).toBe(i === 0);
+      expect(body.sub_account_id).toBe('alpha-intraday');
+      expect(call.path).toMatch(/\/bindings$/);
+    }
+    expect(calls[0].headers.get('Idempotency-Key')).not.toBe(
+      calls[1].headers.get('Idempotency-Key'),
+    );
+    expect(sessionStorage.length + localStorage.length).toBe(0);
+  });
+
+  it('discards dry runs on edits, rejects wrong targets and never silently substitutes another approved digest', async () => {
+    const { select, dry, save, ui, props, fail, options } = binding();
+    fireEvent.change(select, { target: { value: strategyKey(second) } });
+    fireEvent.click(dry());
+    await waitFor(() => expect(save()).toBeEnabled());
+    ui.rerender(
+      <BindingActions
+        {...props}
+        profile={{ ...props.profile, max_daily_orders: 0 }}
+      />,
+    );
+    expect(save()).toBeDisabled();
+    ui.rerender(<BindingActions {...props} />);
+    expect(save()).toBeDisabled();
+    options.wrongAccount = true;
+    fireEvent.click(dry());
+    await waitFor(() =>
+      expect(fail).toHaveBeenCalledWith(
+        expect.objectContaining({ code: 'readback_mismatch' }),
+      ),
+    );
+    expect(save()).toBeDisabled();
+    ui.rerender(
+      <BindingActions
+        {...props}
+        catalog={{ ...catalog(), strategies: [first] }}
+      />,
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent('未选择其他版本');
+    expect(screen.getByLabelText('选择绑定策略')).toHaveValue('');
+    expect(dry()).toBeDisabled();
+    expect(screen.queryByRole('textbox')).toBeNull();
+  });
+
+  it('never saves a rejected preview and rechecks the selected identity before posting', async () => {
+    const { select, dry, save, fresh, fail, calls, options } = binding();
+    fireEvent.change(select, { target: { value: strategyKey(second) } });
+    options.blocked = true;
+    fireEvent.click(dry());
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'parent_child_dominance_violation',
+    );
+    expect(save()).toBeDisabled();
+    options.blocked = false;
+    fireEvent.click(dry());
+    await waitFor(() => expect(save()).toBeEnabled());
+    fresh.strategies = [first];
+    fireEvent.click(save());
+    await waitFor(() =>
+      expect(fail).toHaveBeenCalledWith(
+        expect.objectContaining({ code: 'confirmation_mismatch' }),
+      ),
+    );
+    expect(
+      calls.every((call) => (call.body as GatewayBindingRequest).dry_run),
+    ).toBe(true);
+    expect(save()).toBeDisabled();
+  });
+
+  it('moves an already bound account to the switch wizard without sending anything', () => {
+    const { props, calls } = controls();
+    const switchInstead = vi.fn();
+    render(
+      <BindingActions
+        {...props}
+        requested={second}
+        level="sub_account"
+        profile={props.sub.risk_profile!}
+        switchInstead={switchInstead}
+      />,
+    );
+    expect(screen.getByText('预检校验（dry_run）')).toBeDisabled();
+    fireEvent.click(screen.getByText('带入安全切换向导'));
+    expect(switchInstead).toHaveBeenCalledWith(strategyIdentity(second));
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe('exact strategy handoff', () => {
+  function handoff() {
+    const page = controls();
+    const props = {
+      ...page.props,
+      requested: second,
+      detail: page.original.detail,
+    };
+    const ui = render(<StrategyHandoff {...props} />);
+    const complete = () => screen.getByText(/确认交接并切入/);
+    expect(complete()).toBeDisabled();
+    const begin = () =>
+      fireEvent.click(screen.getByText(/暂停旧绑定新单并检查仓位/));
+    const reread = (detail = page.ledger) =>
+      ui.rerender(
+        <StrategyHandoff
+          {...props}
+          entity={detail.entity}
+          sub={detail.entity.sub_accounts[0]}
+          detail={detail}
+        />,
+      );
+    return { ...page, ui, complete, begin, reread };
+  }
+
+  it.each([false, true])(
+    'keeps begin digest, waits for reservations and checks revision after complete (bad readback %s)',
+    async (bad) => {
+      const { begin, reread, complete, calls, notify, fail, ledger, options } =
+        handoff();
+      begin();
+      await waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
+      const waiting = structuredClone(ledger);
+      waiting.active_reservations =
+        syntheticSubaccountDetails['paper-core'].active_reservations;
+      expect(waiting.active_reservations.length).toBeGreaterThan(0);
+      reread(waiting);
+      expect(screen.getByLabelText('选择换绑策略')).toBeDisabled();
+      expect(screen.getByText(/100.01/)).toBeVisible();
+      expect(screen.getByLabelText(/显式交接转移/)).toBeDisabled();
+      expect(complete()).toBeDisabled();
+      reread(structuredClone(ledger));
+      expect(complete()).toBeDisabled();
+      fireEvent.click(screen.getByLabelText(/显式交接转移/));
+      expect(complete()).toBeEnabled();
+      options.wrongDigest = bad;
+      fireEvent.click(complete());
+      await waitFor(() =>
+        expect(notify.mock.calls.length + fail.mock.calls.length).toBe(2),
+      );
+      expect(calls.map((c) => c.body)).toEqual(
+        ['begin', 'complete'].map((action) => ({
+          action,
+          operator: 'web_admin',
+          sub_account_id: 'alpha-intraday',
+          binding_revision: 3,
+          new_strategy: strategyIdentity(second),
+          handoff_mode: action === 'begin' ? null : 'transfer_to_new_binding',
+        })),
+      );
+      if (bad)
+        expect(fail).toHaveBeenCalledWith(
+          expect.objectContaining({ code: 'readback_mismatch' }),
+        );
+      else
+        expect(notify).toHaveBeenLastCalledWith(
+          expect.stringContaining('修订 4'),
+        );
+      expect(ledger.entity.sub_accounts[0].execution_enabled).toBe(false);
+    },
+  );
+
+  it('allows abort after loss of approval or reload, but only for the exact pending identity and revision', async () => {
+    const { begin, notify, ui, props, calls, ledger, fresh } = handoff();
+    begin();
+    await waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
+    ui.unmount();
+    fresh.strategies = [first];
+    const detail = structuredClone(ledger);
+    const entity = detail.entity;
+    render(
+      <StrategyHandoff
+        {...props}
+        catalog={undefined}
+        entity={entity}
+        sub={entity.sub_accounts[0]}
+        detail={detail}
+      />,
+    );
+    expect(screen.getByText(second.strategy_digest)).toBeVisible();
+    expect(screen.getByText(/确认交接并切入/)).toBeDisabled();
+    fireEvent.click(screen.getByText('中止切换（abort）'));
+    await waitFor(() =>
+      expect(notify).toHaveBeenLastCalledWith(
+        expect.stringContaining('已中止'),
+      ),
+    );
+    expect(calls[1].body).toMatchObject({
+      action: 'abort',
+      binding_revision: 3,
+      new_strategy: strategyIdentity(second),
+    });
+    expect(props.readCatalog).toHaveBeenCalledTimes(1);
+    expect(ledger.entity.sub_accounts[0].binding_revision).toBe(4);
+  });
+
+  it.each(['revision', 'digest', 'positions', 'in-flight'] as const)(
+    'rejects changes in %s between review and complete',
+    async (change) => {
+      const { begin, notify, reread, ledger, child, complete, calls, fail } =
+        handoff();
+      begin();
+      await waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
+      reread(structuredClone(ledger));
+      fireEvent.click(screen.getByLabelText(/保留原归属/));
+      expect(complete()).toBeEnabled();
+      switch (change) {
+        case 'revision':
+          child.binding_revision++;
+          break;
+        case 'digest':
+          child.pending_strategy_digest = first.strategy_digest;
+          break;
+        case 'positions':
+          child.positions[0].quantity = '765.4321';
+          break;
+        case 'in-flight':
+          ledger.active_reservations =
+            syntheticSubaccountDetails['paper-core'].active_reservations;
+          break;
+      }
+      fireEvent.click(complete());
+      await waitFor(() =>
+        expect(fail).toHaveBeenCalledWith(
+          expect.objectContaining({ code: 'confirmation_mismatch' }),
+        ),
+      );
+      expect(calls).toHaveLength(1);
+      expect(notify).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('never confirms a begin receipt for the wrong digest, but leaves abort available', async () => {
+    const { options, begin, fail, complete, reread, calls, notify, ledger } =
+      handoff();
+    options.wrongDigest = true;
+    begin();
+    await waitFor(() =>
+      expect(fail).toHaveBeenCalledWith(
+        expect.objectContaining({ code: 'readback_mismatch' }),
+      ),
+    );
+    reread(structuredClone(ledger));
+    expect(complete()).toBeDisabled();
+    fireEvent.click(screen.getByText('中止切换（abort）'));
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledWith(expect.stringContaining('已中止')),
+    );
+    expect(calls[1].body).toMatchObject({
+      action: 'abort',
+      binding_revision: 3,
+      new_strategy: strategyIdentity(second),
+    });
+    expect(ledger.entity.sub_accounts[0].binding_revision).toBe(4);
+  });
+});
+
+describe('account execution confirmation', () => {
+  function open(channel: 'paper' | 'live' = 'paper', entityOnly = false) {
+    const page = controls(channel);
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: 0 } },
+    });
+    clients.push(client);
+    const form = (props: AccountControlProps) => (
+      <QueryClientProvider client={client}>
+        <ExecutionModeControl {...props} />
+      </QueryClientProvider>
+    );
+    const ui = render(
+      form({ ...page.props, sub: entityOnly ? undefined : page.props.sub }),
+    );
+    const update = (props: AccountControlProps) => ui.rerender(form(props));
+    return { ...page, update };
+  }
+  const start = () =>
+    fireEvent.click(screen.getByText('开启委托（需核对预检摘要）'));
+  const arm = () => screen.getByText('核对预检摘要并确认开启委托');
+  async function review() {
+    start();
+    await waitFor(() => expect(arm()).toBeEnabled());
+  }
+
+  it.each(['paper', 'live'] as const)(
+    'sends one explicitly reviewed %s confirmation and no order or grant',
+    async (channel) => {
+      const { calls, notify, host, original } = open(channel);
+      await review();
+      expect(screen.getByText(first.strategy_digest)).toBeVisible();
+      expect(screen.getByText('修订 3')).toBeVisible();
+      expect(calls).toHaveLength(0);
+      expect(screen.queryByRole('textbox')).toBeNull();
+      fireEvent.click(arm());
+      await waitFor(() =>
+        expect(notify).toHaveBeenCalledWith(
+          expect.stringContaining('已开启委托'),
+        ),
+      );
+      expect(calls).toHaveLength(1);
+      expect(calls[0].path).toBe(
+        '/api/v1/execution/subaccounts/paper-core/mode',
+      );
+      expect(calls[0].body).toEqual({
+        mode: 'execution_enabled',
+        operator: 'web_admin',
+        sub_account_id: 'alpha-intraday',
+        live_grant: null,
+        confirmation: {
+          environment: channel,
+          masked_account_id: 'paper-core',
+          sub_account_id: 'alpha-intraday',
+          strategy_version_ref: 'trend@vv3',
+          strategy_digest: first.strategy_digest,
+          binding_revision: 3,
+          capital: '45000.00',
+          risk_limits_digest: original.sub.risk_profile?.digest,
+          max_order_notional: '15000.00',
+          max_gross_exposure: '40000.00',
+          max_daily_loss: '1500.00',
+          max_drawdown_bps: '300',
+          expires_ns: null,
+          live_grant_ref: host.liveGrant?.reference ?? null,
+        },
+      });
+      expect(screen.queryByText('核对预检摘要并确认开启委托')).toBeNull();
+      expect(localStorage.length + sessionStorage.length).toBe(0);
+    },
+  );
+
+  it('does not require or transmit strategy fields when enabling only the parent', async () => {
+    const { calls, notify, props } = open('paper', true);
+    await review();
+    fireEvent.click(arm());
+    await waitFor(() => expect(notify).toHaveBeenCalledOnce());
+    const request = calls[0].body as GatewaySetExecutionModeRequest;
+    expect(request.sub_account_id).toBeNull();
+    expect(request.confirmation?.capital).toBe(props.entity.verified_capital);
+    expect(request.confirmation).not.toHaveProperty('strategy_version_ref');
+    expect(request.confirmation).not.toHaveProperty('strategy_digest');
+    expect(request.confirmation).not.toHaveProperty('binding_revision');
+    const result = {
+      ...props.entity,
+      execution_mode: 'signal_only',
+      execution_enabled: false,
+    };
+    expect(modeApplied(props.entity, undefined, 'disabled', result)).toBe(true);
+    expect(modeApplied(props.entity, props.sub, 'disabled', result)).toBe(
+      false,
+    );
+  });
+
+  it.each([
+    'revision',
+    'digest',
+    'risk',
+    'limit',
+    'approval',
+    'inputs',
+    'permit',
+    'host binding',
+    'denied',
+    'expired',
+  ] as const)(
+    'rechecks %s at the moment of confirmation, never automatically retrying',
+    async (change) => {
+      const { host, child, calls, fail, notify, fresh, options } = open('live');
+      await review();
+      switch (change) {
+        case 'revision':
+          child.binding_revision = 5;
+          break;
+        case 'digest':
+          child.strategy_digest = second.strategy_digest;
+          break;
+        case 'risk':
+          child.risk_profile!.digest = '3'.repeat(64);
+          break;
+        case 'limit':
+          child.risk_profile!.max_daily_loss = '1.0001';
+          break;
+        case 'approval':
+          fresh.strategies = [second];
+          break;
+        case 'inputs':
+          fresh.strategies[0].inputs = ['ALPHA.XNYS'];
+          fresh.receipts = [];
+          break;
+        case 'permit':
+          host.liveGrant!.reference = 'grant-live-' + 'b'.repeat(32);
+          break;
+        case 'host binding':
+          host.entities[0].children[0].bindingRevision = 4;
+          break;
+        case 'denied':
+          options.denied = true;
+          break;
+        case 'expired':
+          host.liveGrant!.expiresNs = host.liveGrant!.issuedNs;
+          break;
+      }
+      fireEvent.click(arm());
+      await waitFor(() => expect(fail).toHaveBeenCalledOnce());
+      expect(calls).toHaveLength(0);
+      expect(notify).not.toHaveBeenCalled();
+      expect(screen.queryByText('核对预检摘要并确认开启委托')).toBeNull();
+    },
+  );
+  it.each(['wrongDigest', 'refused'] as const)(
+    'does not claim success or reuse the previous confirmation after %s',
+    async (problem) => {
+      const { calls, fail, notify, options } = open();
+      await review();
+      options[problem] = true;
+      fireEvent.click(arm());
+      await waitFor(() => expect(fail).toHaveBeenCalledOnce());
+      expect(fail.mock.calls[0][0].message).not.toContain('private details');
+      expect(calls).toHaveLength(1);
+      expect(notify).not.toHaveBeenCalled();
+      expect(screen.queryByText('核对预检摘要并确认开启委托')).toBeNull();
+    },
+  );
+
+  it('drops a review on scope change and allows disabling even without approval or a host permit', async () => {
+    const { props, update, host, calls, notify } = open('live');
+    await review();
+    host.armed = false;
+    update({ ...props, sub: props.entity.sub_accounts[1] });
+    expect(screen.queryByText('核对预检摘要并确认开启委托')).toBeNull();
+    update({ ...props, catalog: undefined });
+    start();
+    expect(arm()).toBeDisabled();
+    expect(screen.getByRole('alert')).toHaveTextContent('当前绑定未获核验');
+    fireEvent.click(screen.getByText('已关闭（disabled）'));
+    fireEvent.click(screen.getByText('确认切换为已关闭'));
+    await waitFor(() => expect(notify).toHaveBeenCalledOnce());
+    expect(calls).toHaveLength(1);
+    expect(calls[0].body).toEqual({
+      mode: 'disabled',
+      sub_account_id: 'alpha-intraday',
+      operator: 'web_admin',
+      confirmation: null,
+      live_grant: null,
+    });
+  });
+
+  it('requires independent Live authorization, a valid child binding and an unfenced target', () => {
+    const { entity, sub } = account('live');
+    const confirm = () =>
+      confirmationFor(entity, sub, catalog(), 'grant-live-' + 'a'.repeat(32));
+    expect(confirm()).toMatchObject({
+      binding_revision: 3,
+      strategy_digest: first.strategy_digest,
+    });
+    entity.live_authorized = false;
+    expect(confirm).toThrow();
+    entity.live_authorized = true;
+    sub.switch_state = 'awaiting_handoff';
+    expect(confirm).toThrow();
+    sub.switch_state = 'steady';
+    entity.active_fences = [
+      {
+        scope: 'sub_account',
+        account_id: 'paper-core',
+        sub_account_id: 'other',
+        active: true,
+        allow_close_only: true,
+        operator: 'test',
+        reason: 'stop',
+        triggered_at_ns: 1,
+      },
+    ];
+    expect(confirm()).toMatchObject({ binding_revision: 3 });
+    entity.active_fences[0].sub_account_id = sub.sub_account_id;
+    expect(confirm).toThrow();
+    entity.active_fences = [];
+    entity.reconciliation.external_quarantined = true;
+    expect(confirm).toThrow();
+  });
+});

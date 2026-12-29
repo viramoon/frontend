@@ -1,7 +1,21 @@
 import { adminMutationHeaders, privateOptions } from './adminWeb';
 import { client } from './generated/client.gen';
 
+import type { ChildConfirmation } from '../domain/accountStrategies';
+
+type HostTarget = {
+  id: string;
+  children?: {
+    id: string;
+    plan: string;
+    version: string;
+    digest: string;
+    bindingRevision: number;
+    switch: string;
+  }[];
+};
 type Slot = {
+  entities?: HostTarget[];
   configured: boolean;
   armed: boolean;
   simulated: boolean;
@@ -34,6 +48,9 @@ export function currentPermit(
     environment !== 'live' ||
     !grant ||
     grant.accountId !== accountId ||
+    typeof grant.reference !== 'string' ||
+    typeof grant.issuedNs !== 'string' ||
+    typeof grant.expiresNs !== 'string' ||
     !/^grant-live-[a-f0-9]{32}$/.test(grant.reference) ||
     !/^[0-9]{19}$/.test(grant.issuedNs) ||
     !/^[0-9]{19}$/.test(grant.expiresNs)
@@ -49,10 +66,40 @@ export function currentPermit(
   };
 }
 
+export function targetPermit(
+  slot: Slot | undefined,
+  environment: string,
+  accountId: string,
+  child: (ChildConfirmation & { sub_account_id: string }) | null,
+  nowMs = Date.now(),
+) {
+  const permit = currentPermit(slot, environment, accountId, nowMs);
+  if (!permit || !Array.isArray(slot?.entities)) return null;
+  const entities = slot.entities.filter((e) => e?.id === accountId);
+  if (entities.length !== 1) return null;
+  if (!child) return permit;
+  const rows = entities[0].children;
+  if (!Array.isArray(rows)) return null;
+  const matches = rows.filter((c) => c?.id === child.sub_account_id);
+  const [record] = matches;
+  if (
+    matches.length !== 1 ||
+    record.switch !== 'steady' ||
+    typeof record.plan !== 'string' ||
+    typeof record.version !== 'string' ||
+    record.plan + '@v' + record.version !== child.strategy_version_ref ||
+    record.digest !== child.strategy_digest ||
+    record.bindingRevision !== child.binding_revision
+  )
+    return null;
+  return permit;
+}
+
 export async function readChannelPermit(
   environment: string,
   accountId: string,
   signal: AbortSignal,
+  child: (ChildConfirmation & { sub_account_id: string }) | null = null,
 ) {
   signal = AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
   const headers = await adminMutationHeaders('portfolio', signal);
@@ -68,9 +115,10 @@ export async function readChannelPermit(
   const data = response.data as {
     status?: { channels?: Record<string, Slot> };
   };
-  return currentPermit(
+  return targetPermit(
     data?.status?.channels?.[environment],
     environment,
     accountId,
+    child,
   );
 }

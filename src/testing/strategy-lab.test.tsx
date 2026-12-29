@@ -136,6 +136,7 @@ function mount({
   path = '/strategies?library=lab',
   failure = 0,
   wrong = false,
+  remainingSignal = null as LabCatalog['strategies'][number]['active'],
   outcome = sample,
   execution = undefined as ((path: string) => Response) | undefined,
   catalogFailure = 0,
@@ -192,7 +193,7 @@ function mount({
         version: wrong ? 'x' : '3',
       });
     if (url.pathname === root + '/deactivate') {
-      data.strategies[0].active = null;
+      data.strategies[0].active = remainingSignal;
       return Response.json({
         strategy_id: 'trend',
         version: '3',
@@ -412,6 +413,29 @@ it('confirms the exact active run before stopping local signals without new data
     confirm: true,
   });
 });
+it('deactivates the exact preview even if another selected run remains under the same version', async () => {
+  const data = catalog();
+  data.strategies[0].active = { config, run_id: sample.run_id };
+  const other = {
+    config: { ...config, stop_loss: '0.09' },
+    run_id: 'a'.repeat(64),
+  };
+  const { writes } = mount({ data, remainingSignal: other });
+  fireEvent.click(await screen.findByText('停用本地信号'));
+  expect(screen.getByText(/将失去策略资格/)).toBeVisible();
+  expect(screen.getByText(sample.run_id)).toBeVisible();
+  fireEvent.click(screen.getByText('确认停用本地信号'));
+  expect(await screen.findByText('已停用该版本的本地信号。')).toBeVisible();
+  expect(screen.getByTitle(other.run_id)).toBeVisible();
+  expect(writes).toHaveLength(1);
+  expect(writes[0].body).toEqual({
+    strategy_id: 'trend',
+    version: '3',
+    run_id: sample.run_id,
+    confirm: true,
+  });
+});
+
 it('permits a gate-only factor only as a zero-weight prerequisite', async () => {
   const data = catalog();
   data.factors[0].id = 'example-gate';
@@ -537,9 +561,9 @@ const syntheticReceipt = {
   at_ns: '946684800123456789',
 };
 function executionMock() {
-  let record: object = off;
+  let record: object = armed;
   return (path: string) => {
-    if (path.endsWith('/start')) record = armed;
+    if (path.endsWith('/start')) throw Error('Unexpected legacy start');
     if (path.endsWith('/stop'))
       record = { ...off, status: 'stopped', binding_revision: 'e'.repeat(64) };
     return Response.json(record);
@@ -574,30 +598,57 @@ it('reads an unbound host without suggesting the signal has traded', async () =>
   expect(screen.queryByText('启动策略执行')).toBeNull();
   expect(writes).toHaveLength(0);
 });
-it('explicitly starts and stops only the observed binding, checking the rotated revision after each action', async () => {
-  const { writes, requests } = mount({ execution: executionMock() });
+it('does not start a ready historical window or write a binding from the research page', async () => {
+  const { writes } = mount({ execution: () => Response.json(off) });
   fireEvent.click(await screen.findByRole('link', { name: /执行设置与回执/ }));
-  fireEvent.click(await screen.findByText('启动策略执行'));
+  expect(await screen.findByText('尚未启动')).toBeVisible();
+  expect(screen.getByText('历史单窗绑定')).toBeVisible();
+  expect(screen.queryByText('启动策略执行')).toBeNull();
+  expect(screen.queryByText('确认启动执行')).toBeNull();
+  expect(screen.queryByText('停止策略执行')).toBeNull();
+  expect(writes).toHaveLength(0);
+});
+it('cancels and explicitly stops only the observed historical window, checking each rotated revision', async () => {
+  let record = armed;
+  const { writes, requests } = mount({
+    execution: (path) => {
+      if (path.endsWith('/stop'))
+        record = {
+          ...off,
+          status: 'stopped',
+          binding_revision: 'e'.repeat(64),
+        };
+      return Response.json(record);
+    },
+  });
+  fireEvent.click(await screen.findByRole('link', { name: /执行设置与回执/ }));
+  fireEvent.click(await screen.findByText('停止策略执行'));
   expect(writes).toHaveLength(0);
   fireEvent.click(screen.getByText('取消'));
   expect(writes).toHaveLength(0);
-  fireEvent.click(screen.getByText('启动策略执行'));
-  fireEvent.click(screen.getByText('确认启动执行'));
-  expect(await screen.findByText(/启动已确认/)).toBeVisible();
   expect(screen.getByText(/尚无执行回执/)).toBeVisible();
   expect(screen.getByText('已启动，等待调度')).toBeVisible();
-  expect(writes[0].body).toEqual({ ...binding, confirm: true });
-  fireEvent.click(screen.getByText('停止策略执行'));
-  expect(writes).toHaveLength(1);
-  fireEvent.click(screen.getByText('确认停止执行'));
-  expect(await screen.findByText(/已确认停止/)).toBeVisible();
-  expect(writes[1].body).toEqual({
-    ...binding,
-    binding_revision: armed.binding_revision,
-    confirm: true,
-  });
+  for (const [i, revision] of [
+    armed.binding_revision,
+    'f'.repeat(64),
+  ].entries()) {
+    if (i) {
+      record = { ...armed, binding_revision: revision };
+      fireEvent.click(screen.getByText('刷新执行状态'));
+    }
+    fireEvent.click(await screen.findByText('停止策略执行'));
+    expect(writes).toHaveLength(i);
+    fireEvent.click(screen.getByText('确认停止执行'));
+    expect(await screen.findByText(/已确认停止/)).toBeVisible();
+    expect(writes[i].body).toEqual({
+      ...binding,
+      binding_revision: revision,
+      confirm: true,
+    });
+    expect(screen.queryByText('启动策略执行')).toBeNull();
+  }
   expect(writes.map((w) => w.path)).toEqual([
-    root + '/execution/start',
+    root + '/execution/stop',
     root + '/execution/stop',
   ]);
   for (const { headers } of writes) {
@@ -621,13 +672,13 @@ it('refuses an outdated revision or a changed host channel on the second confirm
     execution: () =>
       Response.json(
         changed
-          ? { ...off, channel: 'paper', binding_revision: 'a'.repeat(64) }
-          : off,
+          ? { ...armed, channel: 'paper', binding_revision: 'a'.repeat(64) }
+          : armed,
       ),
   });
-  fireEvent.click(await screen.findByText('启动策略执行'));
+  fireEvent.click(await screen.findByText('停止策略执行'));
   changed = true;
-  fireEvent.click(screen.getByText('确认启动执行'));
+  fireEvent.click(screen.getByText('确认停止执行'));
   expect(await screen.findByText(/本次未提交/)).toBeVisible();
   expect(await screen.findByText('模拟账户')).toBeVisible();
   expect(writes).toHaveLength(0);
@@ -718,29 +769,30 @@ it.each([
   expect(screen.queryByText('启动策略执行')).toBeNull();
   expect(writes).toHaveLength(0);
 });
-it('never automatically retries a rejected start operation', async () => {
+it('never automatically retries a rejected historical stop', async () => {
   const { writes } = mount({
     path: executionPath,
     execution: executionMock(),
     failure: 409,
   });
-  fireEvent.click(await screen.findByText('启动策略执行'));
-  fireEvent.click(screen.getByText('确认启动执行'));
+  fireEvent.click(await screen.findByText('停止策略执行'));
+  fireEvent.click(screen.getByText('确认停止执行'));
   expect(await screen.findByText(/执行窗口已变化/)).toBeVisible();
   expect(screen.queryByText('never render server internals')).toBeNull();
   expect(writes).toHaveLength(1);
 });
-it('refuses to report success if the start response has a different run', async () => {
+it('refuses to report success if the stop response has a different run', async () => {
   const { writes } = mount({
     path: executionPath,
     execution: (path) =>
       Response.json(
-        path.endsWith('/start') ? { ...armed, run_id: 'f'.repeat(64) } : off,
+        path.endsWith('/stop') ? { ...off, run_id: 'f'.repeat(64) } : armed,
       ),
   });
-  fireEvent.click(await screen.findByText('启动策略执行'));
-  fireEvent.click(screen.getByText('确认启动执行'));
+  fireEvent.click(await screen.findByText('停止策略执行'));
+  fireEvent.click(screen.getByText('确认停止执行'));
   expect(await screen.findByText(/未能核实执行状态/)).toBeVisible();
+  expect(screen.queryByText(/已确认停止/)).toBeNull();
   expect(screen.queryByText(/启动已确认/)).toBeNull();
   expect(writes).toHaveLength(1);
 });
