@@ -1,3 +1,6 @@
+import { StudyCurve } from './LabCurves';
+import type { CurveSelection } from '../../api/labCurveEvidence';
+import { LabDiagnostics } from './LabDiagnostics';
 import { useViewportTiers } from '../../hooks/useViewportTiers';
 import { useState } from 'react';
 import type { Exhibit, Model, Trial } from '../../api/labStudiesWeb';
@@ -265,49 +268,68 @@ export function Evidence({
     </section>
   );
 }
-export function ValidationPath({ trial: t }: { trial: Trial }) {
+export function ValidationPath({
+  trial: t,
+  selection,
+  onAccessChange,
+}: {
+  trial: Trial;
+  selection: CurveSelection;
+  onAccessChange: (expired: boolean) => void;
+}) {
+  const segments = selection.round.trials[selection.index].segments;
   const dates = t.curve.map((p) => p.date);
   return (
     <section className="lab-panel">
-      <div className="lab-heading">
-        <h3>验证期路径</h3>
-        <small>{dates.length} 个观测点 · 零线为基准</small>
-      </div>
-      {dates.length ? (
-        <>
-          <div className="ledger-grid">
-            <Trace
-              labels={dates}
-              values={t.curve.map((p) => p.total_return)}
-              name="累计收益"
-              unit="percent"
-            />
-            <Trace
-              labels={dates}
-              values={t.curve.map((p) => p.drawdown)}
-              name="回撤深度"
-              unit="percent"
-            />
-          </div>
-          <p className="lab-muted">
-            滑动刻度查看对应日期。以验证期起点为基准，长区间仅展示抽样点。
-          </p>
-          <details>
-            <summary>路径原值与摘要</summary>
-            <code>{t.path_digest}</code>
-            <EvidenceTable
-              title="验证路径"
-              columns={[
-                { name: '交易日', unit: 'date' },
-                { name: '累计收益', unit: 'percent' },
-                { name: '回撤', unit: 'percent' },
-              ]}
-              rows={t.curve.map((p) => [p.date, p.total_return, p.drawdown])}
-            />
-          </details>
-        </>
+      {t.result.validation_start ? (
+        <StudyCurve selection={selection} onAccessChange={onAccessChange} />
       ) : (
-        <p>没有有效路径观测。</p>
+        <>
+          <div className="lab-heading">
+            <h3>验证期路径</h3>
+            <small>{dates.length} 个观测点 · 零线为基准</small>
+          </div>
+          {dates.length ? (
+            <>
+              <div className="ledger-grid">
+                <Trace
+                  labels={dates}
+                  values={t.curve.map((p) => p.total_return)}
+                  name="累计收益"
+                  unit="percent"
+                />
+                <Trace
+                  labels={dates}
+                  values={t.curve.map((p) => p.drawdown)}
+                  name="回撤深度"
+                  unit="percent"
+                />
+              </div>
+              <p className="lab-muted">
+                滑动刻度查看对应日期。以验证期起点为基准，长区间仅展示抽样点。
+              </p>
+              <details>
+                <summary>路径原值与摘要</summary>
+                <code>{t.path_digest}</code>
+                <EvidenceTable
+                  title="验证路径"
+                  columns={[
+                    { name: '交易日', unit: 'date' },
+                    { name: '累计收益', unit: 'percent' },
+                    { name: '回撤', unit: 'percent' },
+                  ]}
+                  rows={t.curve.map((p) => [
+                    p.date,
+                    p.total_return,
+                    p.drawdown,
+                  ])}
+                />
+              </details>
+            </>
+          ) : (
+            <p>没有有效路径观测。</p>
+          )}
+        </>
       )}
       <h3>分段稳定性</h3>
       <p className="lab-muted">
@@ -315,10 +337,10 @@ export function ValidationPath({ trial: t }: { trial: Trial }) {
       </p>
       {t.segments.length ? (
         <div className="ledger-segments">
-          {t.segments.map((s) => (
-            <div key={s.start}>
+          {segments.map((s) => (
+            <div key={s.start_at ?? s.start}>
               <small>
-                {s.start} 至 {s.end}
+                {s.start_at ?? s.start} 至 {s.end_at ?? s.end}
               </small>
               <strong title={s.total_return}>
                 {metricText(s.total_return)}
@@ -425,6 +447,7 @@ export function ModelSummary({
             <small>模型摘要</small>
             <code>{m.digest}</code>
           </details>
+          <LabDiagnostics model={m} />
         </div>
       ))}
       <p className="lab-muted">

@@ -1,3 +1,4 @@
+import { labWindow, type CurveTrial } from '../../domain/research/labCurves';
 import { useViewportTiers } from '../../hooks/useViewportTiers';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
@@ -339,7 +340,9 @@ function TrialView({
   catalog: c,
   scope,
   load,
+  onAccessChange,
 }: {
+  onAccessChange: StudyPage['onAccessChange'];
   round: Round;
   study: Study;
   index: number;
@@ -348,6 +351,8 @@ function TrialView({
   load: LoadTrial;
 }) {
   const t = r.trials[index];
+  const { holding_bars, missing_signals, missing_labels }: CurveTrial = t;
+  const minute = r.data.frequency === '1m';
   const { names, strategy } = resolve(c, t);
   const ready =
     strategy?.ready && c.dataset && scope === r.scope && scope === c.scope;
@@ -413,9 +418,19 @@ function TrialView({
           <code>{r.data.digest}</code>
         </details>
       </section>
-      <ValidationPath trial={t} />
+      <ValidationPath
+        trial={t}
+        selection={{ study: s.id, round: r, index }}
+        onAccessChange={onAccessChange}
+      />
       <section className="lab-panel">
         <h3>验证期筛选过程</h3>
+        {holding_bars !== undefined && (
+          <p>
+            持有 {holding_bars} {minute ? '根分钟线' : '期'}
+          </p>
+        )}
+        {missing_signals !== undefined && <p>缺失信号 {missing_signals} 期</p>}
         <p className="lab-muted">
           从左到右逐层筛选，先核对前提，再检查分数，最后按仓位和资金条件建仓。0
           表示没有符合条件的观测，长横线表示没有读数。
@@ -446,12 +461,19 @@ function TrialView({
       </section>
       <TrialCompare round={r} index={index} catalog={c} />
       <section className="lab-panel">
-        <h3>因子前瞻 · {t.horizon_days} 日</h3>
+        <h3>
+          因子前瞻 · {t.horizon_days} {minute ? '根分钟线' : '日'}
+        </h3>
         <p>{ident(t.primary_factor)} 按训练期边界分组</p>
         <p className="lab-muted">
-          次日开盘到第 {t.horizon_days}{' '}
-          日收盘的标的原始收益。窗口可重叠，只用于描述信号，不能视为策略收益。没有完整窗口时不计入。
+          {minute ? (
+            <>下一根分钟线开盘到第 {t.horizon_days} 根分钟线收盘</>
+          ) : (
+            <>次日开盘到第 {t.horizon_days} 日收盘</>
+          )}
+          的标的原始收益。窗口可重叠，只用于描述信号，不能视为策略收益。没有完整窗口时不计入。
         </p>
+        {missing_labels !== undefined && <p>缺失标签 {missing_labels} 期</p>}
         <table className="lab-periods">
           <thead>
             <tr>
@@ -477,7 +499,7 @@ function TrialView({
         )}
       </section>
       <section className="lab-panel">
-        <LabResults run={run} names={names} />
+        <LabResults run={run} names={names} showCurve={false} />
       </section>
     </>
   );
@@ -644,7 +666,12 @@ function studySummary(study: Study) {
   return parts.join(' · ');
 }
 
-export type StudyPage = { hasNext: boolean; busy: boolean; more: () => void };
+export type StudyPage = {
+  onAccessChange: (expired: boolean) => void;
+  hasNext: boolean;
+  busy: boolean;
+  more: () => void;
+};
 export function StudyReader({
   ledger,
   catalog,
@@ -669,6 +696,7 @@ export function StudyReader({
     : p.has('number')
       ? rounds.find((r) => String(r.number) === p.get('number'))
       : rounds[0];
+  const sample = r && labWindow(r.data, r.verdict === 'aborted');
   const pos = Number(p.get('trial') ?? '1') - 1;
   const valid =
     (!p.has('number') || (p.has('study') && !p.has('round'))) &&
@@ -831,13 +859,16 @@ export function StudyReader({
               </div>
               <section className="lab-panel">
                 <h3>样本与可见时间</h3>
+                {sample?.observationsOnly && (
+                  <p>本轮仅观察附表，没有试验与成交。</p>
+                )}
                 <p>
                   {r.data.domain} · {r.data.instrument} · {r.data.frequency} · v
                   {r.data.version}
                 </p>
                 {r.verdict === 'aborted' ? (
                   <p>
-                    申请范围 {r.data.start} 至 {r.data.end}
+                    申请范围 {sample?.start} 至 {sample?.end}
                     。研究中止，未形成验证结果。
                   </p>
                 ) : (
@@ -845,7 +876,7 @@ export function StudyReader({
                     <div>
                       <small>完整样本</small>
                       <p>
-                        {r.data.start} 至 {r.data.end}
+                        {sample?.start} 至 {sample?.end}
                       </p>
                     </div>
                     <div>
@@ -857,7 +888,7 @@ export function StudyReader({
                             : '验证切片'}
                       </small>
                       <p>
-                        {r.data.validation_start} 至 {r.data.end}
+                        {sample?.validation} 至 {sample?.end}
                       </p>
                     </div>
                     {r.data.first_signal && (
@@ -967,6 +998,7 @@ export function StudyReader({
                     index={pos}
                     catalog={catalog}
                     scope={ledger.scope}
+                    onAccessChange={page.onAccessChange}
                     load={load}
                   />
                 </>

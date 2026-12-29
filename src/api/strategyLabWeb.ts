@@ -1,3 +1,4 @@
+import { validEquityCurve } from '../domain/research/labCurves';
 import {
   adminMutationHeaders,
   adminWriteSignal,
@@ -199,7 +200,13 @@ export async function backtestLab(
     },
   });
   options.signal.throwIfAborted();
-  return validateLabRun(data as LabRun, s, config, rows);
+  const run = validateLabRun(data as LabRun, s, config, rows);
+  ensure(
+    run.equity_curve === undefined
+      ? run.validation_start === undefined
+      : validEquityCurve(run.equity_curve, run),
+  );
+  return run;
 }
 
 export function validateLabRun(
@@ -207,6 +214,7 @@ export function validateLabRun(
   s: Pick<LabStrategy, 'id' | 'version' | 'factor_ids'>,
   config: LabConfig,
   rows?: number,
+  missingSignals = 0,
 ) {
   ensure(
     run.strategy_id === s.id &&
@@ -262,7 +270,8 @@ export function validateLabRun(
     );
     ensure(
       validation === undefined ||
-        factor.quintiles.reduce((n, q) => n + q.count, 0) === validation,
+        factor.quintiles.reduce((n, q) => n + q.count, 0) + missingSignals ===
+          validation,
     );
     const cuts = factor.cutpoints;
     ensure(

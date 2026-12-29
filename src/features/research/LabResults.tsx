@@ -1,3 +1,5 @@
+import { EquityCurveReadings } from './LabCurves';
+import { originalPoints } from '../../domain/research/labCurves';
 import { useViewportTiers } from '../../hooks/useViewportTiers';
 import { Link } from 'react-router-dom';
 import {
@@ -25,10 +27,12 @@ export function LabResults({
   run,
   names,
   prior,
+  showCurve = true,
 }: {
   run: LabRun;
   names: FactorNames;
   prior?: LabRun;
+  showCurve?: boolean;
 }) {
   const m = run.metrics;
   const v = run.validation_metrics;
@@ -46,6 +50,13 @@ export function LabResults({
             : '开发样本'}
         </span>
       </div>
+      {showCurve && run.equity_curve && run.validation_start && (
+        <EquityCurveReadings
+          points={run.equity_curve}
+          original={originalPoints(run)}
+          validationStart={run.validation_start}
+        />
+      )}
       {v ? (
         <table className="lab-periods">
           <thead>

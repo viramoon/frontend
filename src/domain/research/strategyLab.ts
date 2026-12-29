@@ -52,7 +52,17 @@ export type LabCatalog = {
   can_activate: boolean;
 };
 type Metric = string | null;
+export type LabPoint = {
+  date: string;
+  at?: string;
+  total_return: string;
+  drawdown: string;
+  benchmark_return?: string;
+};
+
 export type LabRun = Saved & {
+  equity_curve?: readonly LabPoint[];
+  validation_start?: string;
   strategy_id: string;
   version: string;
   training_periods?: number;

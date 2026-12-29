@@ -1,3 +1,4 @@
+import { useAdminSession } from '../../hooks/useAdminProduct';
 import { useViewportTiers } from '../../hooks/useViewportTiers';
 import {
   useInfiniteQuery,
@@ -817,6 +818,7 @@ function Workspace({
 }
 export default function StrategyLab() {
   const client = useQueryClient();
+  const session = useAdminSession();
   const [params] = useSearchParams();
   const viewport = useViewportTiers();
   const [locked, lock] = useState(false);
@@ -827,7 +829,7 @@ export default function StrategyLab() {
   const [cleared, showCleared] = useState(false);
   const feedback = params.get('view') === 'feedback';
   const query = useQuery({
-    queryKey,
+    queryKey: [...queryKey, session?.generation],
     queryFn: ({ signal }) => readLab(signal),
     enabled: !locked && !feedback,
     retry: false,
@@ -842,7 +844,12 @@ export default function StrategyLab() {
     !locked &&
     params.get('view') !== 'execution' &&
     (query.data.scope !== undefined || research);
-  const studyKey = [...queryKey, 'studies', query.data?.scope];
+  const studyKey = [
+    ...queryKey,
+    'studies',
+    session?.generation,
+    query.data?.scope,
+  ];
   const studies = useInfiniteQuery({
     queryKey: studyKey,
     initialPageParam: null as string | null,
@@ -1017,6 +1024,11 @@ export default function StrategyLab() {
               : studies.data
           }
           page={{
+            onAccessChange: (expired) => {
+              if (expired) return revoke();
+              client.removeQueries({ queryKey: [...queryKey, 'study-curve'] });
+              void client.resetQueries({ queryKey: studyKey, exact: true });
+            },
             hasNext: studies.hasNextPage && !restartStudies,
             busy: studies.isFetching || refreshing,
             more: () => {

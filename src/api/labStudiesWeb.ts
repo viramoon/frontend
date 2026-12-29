@@ -1,3 +1,10 @@
+import {
+  labWindow,
+  trialCoverage,
+  validTrialPath,
+} from '../domain/research/labCurves';
+import { validRoundEvidence } from './labCurveEvidence';
+import { validModelEvidence } from '../domain/research/labDiagnostics';
 // The generated SDK owns transport. Narrow optional fields in recorded runs
 // only after checking the same metrics and configuration as an ordinary rerun.
 import { privateOptions } from './adminWeb';
@@ -69,6 +76,7 @@ function models(items: Model[], study = false) {
         orderedCuts([m.validation_loss, m.loss_limit]) === m.meets_threshold &&
         typeof m.architecture === 'string',
     );
+    check(validModelEvidence(m));
     if (m.effects !== undefined) {
       const effects = m.effects;
       check(
@@ -196,13 +204,18 @@ function trial(t: Trial, r: Round) {
       t.factors.every(ref) &&
       ref({ id: m.strategy_id, version: m.version }),
   );
+  const coverage = trialCoverage(t, r.data);
+  check(coverage);
   validateLabRun(
     m,
     { id: m.strategy_id, version: m.version, factor_ids: ids },
     m.config,
+    undefined,
+    coverage.missing,
   );
   check(
     m.factors.every((v, i) => v.id === ids[i]) &&
+      m.training_periods <= 500000 &&
       m.validation_periods === f.periods &&
       f.funded === m.validation_metrics.trades,
   );
@@ -211,9 +224,9 @@ function trial(t: Trial, r: Round) {
   check(
     count(t.horizon_days) &&
       t.horizon_days >= 1 &&
-      t.horizon_days <= 365 &&
+      t.horizon_days <= 100000 &&
       t.horizon_groups.length === 5 &&
-      t.horizon_groups.reduce((n, q) => n + q.count, 0) ===
+      t.horizon_groups.reduce((n, q) => n + q.count, 0) + coverage.labels ===
         Math.max(f.periods - t.horizon_days + 1, 0) &&
       t.horizon_groups.every(
         (q, i) =>
@@ -225,31 +238,7 @@ function trial(t: Trial, r: Round) {
               exact(q.mean_return))),
       ),
   );
-  const inside = (d: string) =>
-    date(d) && r.data.validation_start <= d && d <= r.data.end;
-  check(
-    t.curve.length <= 120 &&
-      t.curve.every(
-        (p, i) =>
-          inside(p.date) &&
-          (!i || t.curve[i - 1].date < p.date) &&
-          exact(p.total_return) &&
-          exact(p.drawdown),
-      ),
-  );
-  check(
-    t.segments.length <= 3 &&
-      t.segments.every(
-        (s, i) =>
-          inside(s.start) &&
-          inside(s.end) &&
-          s.start <= s.end &&
-          (!i || t.segments[i - 1].end < s.start) &&
-          count(s.trades) &&
-          exact(s.total_return),
-      ) &&
-      t.segments.reduce((n, s) => n + s.trades, 0) === f.funded,
-  );
+  check(validTrialPath(t, r.data));
 }
 function feedback(r: Round) {
   check(count(r.failure_count));
@@ -393,6 +382,7 @@ export async function readStudies(signal: AbortSignal, cursor: string | null) {
           ['local_worker', 'hosted_colab', 'simulated_colab'].includes(r.venue),
       );
       const d = r.data;
+      const window = labWindow(d, r.verdict === 'aborted');
       check(
         [
           r.hypothesis,
@@ -415,6 +405,9 @@ export async function readStudies(signal: AbortSignal, cursor: string | null) {
           utc(d.as_of) &&
           count(d.annual_periods) &&
           d.annual_periods > 0 &&
+          d.annual_periods <= (d.frequency === '1m' ? 1000000 : 366) &&
+          !/(^|[/_.-])holdout($|[/_.-])/i.test(d.domain) &&
+          window &&
           [d.start, d.end, d.validation_start].every(date) &&
           d.start <= d.validation_start &&
           d.validation_start <= d.end,
@@ -439,7 +432,14 @@ export async function readStudies(signal: AbortSignal, cursor: string | null) {
       models(r.models, true);
       exhibits(r.exhibits === undefined ? [] : r.exhibits);
       check(Array.isArray(r.trials) && r.trials.length <= 32);
+      const { observationsOnly } = window;
+      check(
+        observationsOnly === undefined ||
+          (observationsOnly === true && !r.trials.length && !r.models.length),
+      );
       for (const t of r.trials) trial(t, r);
+      check(await validRoundEvidence(r));
+      combined.throwIfAborted();
     }
   }
   return ledger;
