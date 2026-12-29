@@ -101,6 +101,29 @@ afterEach(() => {
 });
 
 describe('Wave 3 · 五类核心实体胶囊与渐进上下文小菜单', () => {
+  it.each([
+    ['TEST.B.XNYS', 'TEST.B', 'TEST.B'],
+    ['TEST.B', 'TEST.B', 'TEST.B'],
+    ['SPXW.INDEX', 'SPX', 'SPXW'],
+    ['6E-20261218.CME', '6E-20261218', '6E-20261218'],
+    ['3ABC.XNAS', '3ABC', '3ABC'],
+    ['BTC-USD', 'BTC', 'BTC'],
+    ['TEST.ZZ', 'TEST.ZZ', 'TEST.ZZ'],
+  ])(
+    'retains the correct root when navigating from %s',
+    (symbol, cash, root) => {
+      expect(buildSymbolDestinationHref('radar', symbol, '')).toBe(
+        `/market/radar?symbol=${cash}`,
+      );
+      expect(buildSymbolDestinationHref('coverage', symbol, '')).toBe(
+        `/market/coverage?symbol=${cash}`,
+      );
+      expect(buildSymbolDestinationHref('heatmap', symbol, '')).toBe(
+        `/options/heatmap?root=${root}`,
+      );
+    },
+  );
+
   it('supports bare ticker and full InstrumentId in SymbolBadge with all 10 destinations, live strategy backtest fix, and keyboard navigation', async () => {
     const user = userEvent.setup();
     vi.stubGlobal(

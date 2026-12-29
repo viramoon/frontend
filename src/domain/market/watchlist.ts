@@ -81,14 +81,46 @@ export function isNavigableSymbol(value: string, replay = false) {
   );
 }
 
+// A class share (BRK.B) is also syntactically a valid InstrumentId.
+// Only remove a venue we recognize, keeping ambiguous symbols intact.
+const knownVenueSuffixes = new Set([
+  ...Object.values(knownVenueByTicker),
+  'XNYS',
+  'NYSE',
+  'NASDAQ',
+  'ARCX',
+  'AMEX',
+  'XASE',
+  'BATS',
+  'INDEX',
+  'CBOE',
+  'CFE',
+  'CME',
+  'ICE',
+  'CBOT',
+  'NYMEX',
+  'COMEX',
+  'XCME',
+  'XCBT',
+  'XCBO',
+  'SMART',
+  'IBKR',
+  'BINANCE',
+  'HYPERLIQUID',
+  'SYNTHETIC',
+  'TEST',
+]);
+
 export function extractTickerRoot(instrumentOrSymbol: string) {
   const trimmed = instrumentOrSymbol.trim().toUpperCase();
   if (!trimmed) return '';
   if (/^[A-Z0-9]{1,24}-USD(?![\s\S])/u.test(trimmed)) {
     return trimmed.slice(0, -4);
   }
-  const dot = trimmed.indexOf('.');
-  return dot > 0 ? trimmed.slice(0, dot) : trimmed;
+  const dot = trimmed.lastIndexOf('.');
+  return dot > 0 && knownVenueSuffixes.has(trimmed.slice(dot + 1))
+    ? trimmed.slice(0, dot)
+    : trimmed;
 }
 
 export function cashUnderlyingSymbol(root: string) {

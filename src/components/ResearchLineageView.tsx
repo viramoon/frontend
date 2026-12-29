@@ -1,3 +1,8 @@
+import {
+  cashUnderlyingSymbol,
+  extractTickerRoot,
+} from '../domain/market/watchlist';
+import { buildSymbolDestinationHref } from '../domain/market/symbolNavigation';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -296,7 +301,7 @@ function MetadataCards({ item }: { item: CatalogItemView }) {
                         <span key={sym}>
                           {idx > 0 && '、'}
                           <Link
-                            to={`/market/coverage?symbol=${encodeURIComponent(sym)}`}
+                            to={buildSymbolDestinationHref('coverage', sym, '')}
                           >
                             {sym}
                           </Link>
@@ -1517,9 +1522,11 @@ export function ResearchLineageView({
 
                   <OptionOverlayPanel
                     key={`${lineage.data.root.objectRef.kind}:${lineage.data.root.objectRef.id}@${lineage.data.root.objectRef.version}`}
-                    defaultSymbol={
-                      lineage.data.root.instruments[0]?.split('.')[0] ?? 'SPY'
-                    }
+                    defaultSymbol={cashUnderlyingSymbol(
+                      extractTickerRoot(
+                        lineage.data.root.instruments[0] ?? 'SPY',
+                      ),
+                    )}
                     defaultDate={defaultSessionDateFromNanos(
                       lineage.data.root.asOfNs,
                     )}
