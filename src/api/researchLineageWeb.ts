@@ -358,6 +358,14 @@ export async function readRadarOptionOverlay(
   },
   signal?: AbortSignal,
 ): Promise<OptionOverlayView> {
+  if (
+    query.minute !== undefined &&
+    (!Number.isInteger(query.minute) ||
+      query.minute < 570 ||
+      query.minute > 959)
+  ) {
+    throw new Error('Invalid option overlay minute');
+  }
   const { data } = await marketRadarOptionOverlay({
     ...privateOptions,
     query: { max_contracts: 25, ...query },

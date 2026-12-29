@@ -833,6 +833,7 @@ describe('W5a 水位、分区回执、实时因子排行、research.v4 与跨页
   });
 
   it('links pinned ObjectRef lineage across /research-library, /factors, /strategies, and /backtests while gating PIT option overlay by restricted_market_data', async () => {
+    const overlayMinutes: (string | null)[] = [];
     let marketGranted = false;
     const factorRef = pinnedRef(
       'factor_definition',
@@ -1064,10 +1065,11 @@ describe('W5a 水位、分区回执、实时因子排行、research.v4 与跨页
         return Response.json({ items: [], next_cursor: null });
       }
       if (url.pathname === '/api/v1/market/radar/option-overlay') {
+        overlayMinutes.push(url.searchParams.get('minute'));
         return Response.json({
           symbol: 'SPY',
           session_date: '2025-11-28',
-          bar_minute: 959,
+          bar_minute: Number(url.searchParams.get('minute') ?? '779'),
           bar_open_ns: 1764363540000000000,
           bar_close_ns: 1764363600000000000,
           underlying_access: {
@@ -1081,7 +1083,7 @@ describe('W5a 水位、分区回执、实时因子排行、research.v4 与跨页
             license: 'synthetic',
           },
           underlying_bar: {
-            minute: 959,
+            minute: Number(url.searchParams.get('minute') ?? '779'),
             open: '601.1250',
             high: '602.5000',
             low: '600.8750',
@@ -1204,6 +1206,20 @@ describe('W5a 水位、分区回执、实时因子排行、research.v4 与跨页
     );
     expect(chainTable.getByText('600.000')).toBeVisible();
     expect(chainTable.getByText('19800')).toBeVisible();
+    expect(overlayMinutes).toEqual([null]);
+    await user.click(screen.getByLabelText(/最后已收分钟/));
+    const minute = screen.getByLabelText('纽约分钟起点');
+    for (const value of ['', '569', '960', '600.5']) {
+      fireEvent.change(minute, { target: { value } });
+      expect(loadOverlay).toBeDisabled();
+    }
+    for (const value of ['570', '779']) {
+      fireEvent.change(minute, { target: { value } });
+      await waitFor(() => expect(loadOverlay).toBeEnabled());
+      await user.click(loadOverlay);
+      await waitFor(() => expect(overlayMinutes.at(-1)).toBe(value));
+    }
+    expect(overlayMinutes).toEqual([null, '570', '779']);
   });
 
   it('gates lineage expansion for anonymous viewers on /backtests and fails closed on tampered research.v4 receipts or floating-point declarations', async () => {

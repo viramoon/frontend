@@ -423,10 +423,15 @@ function OptionOverlayPanel({
     overlayRequest?.sessionDate ?? defaultDate,
   );
   const [minuteText, setMinuteText] = useState(
-    overlayRequest?.minute !== undefined
-      ? String(overlayRequest.minute)
-      : '959',
+    overlayRequest?.minute !== undefined ? String(overlayRequest.minute) : '',
   );
+  const [latestMinute, setLatestMinute] = useState(
+    overlayRequest?.minute === undefined,
+  );
+  const parsedMin = Number(minuteText);
+  const validMinute =
+    latestMinute ||
+    (/^\d{3}$/.test(minuteText) && parsedMin >= 570 && parsedMin <= 959);
   const [expiry, setExpiry] = useState(overlayRequest?.expiry ?? '');
 
   if (!marketEntitled) {
@@ -463,11 +468,21 @@ function OptionOverlayPanel({
           />
         </label>
         <label>
+          <input
+            type="checkbox"
+            checked={latestMinute}
+            onChange={(e) => setLatestMinute(e.currentTarget.checked)}
+          />
+          最后已收分钟（按交易日历）
+        </label>
+        <label>
           纽约分钟起点
           <input
             type="number"
             min={570}
             max={959}
+            disabled={latestMinute}
+            aria-invalid={!validMinute}
             value={minuteText}
             onChange={(e) => setMinuteText(e.target.value)}
           />
@@ -482,16 +497,18 @@ function OptionOverlayPanel({
         </label>
         <button
           type="button"
-          disabled={!symbol.trim() || !sessionDate.trim() || overlay.isPending}
+          disabled={
+            !symbol.trim() ||
+            !sessionDate.trim() ||
+            !validMinute ||
+            overlay.isPending
+          }
           onClick={() => {
-            const parsedMin = Number(minuteText);
+            if (!validMinute) return;
             onRequestOverlay({
               symbol: symbol.trim().toUpperCase(),
               sessionDate: sessionDate.trim(),
-              minute:
-                Number.isInteger(parsedMin) && parsedMin >= 0
-                  ? parsedMin
-                  : undefined,
+              minute: latestMinute ? undefined : parsedMin,
               expiry: expiry.trim() || undefined,
             });
           }}
@@ -499,6 +516,9 @@ function OptionOverlayPanel({
           {overlay.isPending ? '读取叠加中…' : '加载 K 线与点时期权叠加'}
         </button>
       </div>
+      {!validMinute && (
+        <p role="alert">请填写 570 至 959 的整数分钟，或选用最后已收分钟。</p>
+      )}
       {overlay.isError && (
         <div role="alert" className="job-message">
           <p>
