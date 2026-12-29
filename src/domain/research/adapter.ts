@@ -453,13 +453,14 @@ export interface ResearchAdapter {
   listDatasets(
     input: Pick<CompiledPlan, 'bars' | 'universe'>,
   ): Promise<Dataset[]>;
-  listFactors(): Promise<Factor[]>;
+  listFactors(signal?: AbortSignal): Promise<Factor[]>;
   factorCorrelations?: CorrelationReader;
   factorReport(
     selection: Version & {
       studyDataVersion?: string;
       evaluation?: ObjectRefView;
     },
+    signal?: AbortSignal,
   ): Promise<FactorReport | null>;
   listFactorEvaluations?(
     selection: Version & {
@@ -478,8 +479,9 @@ export interface ResearchAdapter {
     universe: FactorUniverseRanks,
     signal: AbortSignal,
   ): Promise<FactorUniverseRanks | null>;
+  // null opens the published ranking without a catalog selection.
   factorScreener?(
-    selection: Version,
+    selection: Version | ObjectRefView | null,
     signal: AbortSignal,
   ): Promise<FactorScreenerSnapshot | null>;
   listRuns(): Promise<RunSummary[]>;

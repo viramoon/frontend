@@ -267,3 +267,68 @@ it('reads 4 IC horizons and 5 quantiles per window without truncating the 34th f
   bounds.phase = 'out_of_sample';
   await expect(webResearch.listFactorEvaluations!(selected)).rejects.toThrow();
 });
+
+it('opens a separately published ranking with no definition list, selecting a panel by its exact four fields', async () => {
+  const calls = setup((url) => {
+    const scope = url.searchParams.get('universe') ?? undefined;
+    return page([item(false, scope), item(true, scope)]);
+  });
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: 0 } },
+  });
+  clients.push(client);
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <FactorScreener
+          adapter={webResearch}
+          factors={[]}
+          publication={null}
+          choose={vi.fn()}
+        />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  const picker = await screen.findByLabelText('已发布排行版本');
+  expect(picker).toHaveValue('0');
+  fireEvent.change(picker, { target: { value: '1' } });
+  expect(await screen.findByLabelText('已发布排行版本')).toHaveValue('1');
+  fireEvent.click(await screen.findByText('读取标的明细'));
+  expect(await screen.findByText('PANEL0')).toBeVisible();
+  expect(screen.queryByText('DEMO0')).toBeNull();
+  expect(calls.filter((u) => u.searchParams.has('factor_id'))).toHaveLength(1);
+  const stale = {
+    ...item(true).object_ref,
+    digest: 'sha256:' + 'd'.repeat(64),
+  };
+  expect(
+    await webResearch.factorScreener!(stale, new AbortController().signal),
+  ).toBeNull();
+});
+
+it.each(['catalog', 'evaluation'] as const)(
+  'stops a cancelled %s read before the next private request',
+  async (target) => {
+    const cancelled = new AbortController();
+    const calls = setup(() => {
+      cancelled.abort();
+      return Response.json({
+        items: [
+          {
+            factor_id: selected.id,
+            version: selected.version,
+            evaluation_id: 'round',
+            data_version: 'dev',
+          },
+        ],
+        next_cursor: 'later',
+      });
+    });
+    const result =
+      target === 'catalog'
+        ? webResearch.listFactors(cancelled.signal)
+        : webResearch.factorReport(selected, cancelled.signal);
+    await expect(result).rejects.toMatchObject({ name: 'AbortError' });
+    expect(calls).toHaveLength(1);
+  },
+);

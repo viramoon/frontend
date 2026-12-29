@@ -24,6 +24,8 @@ import {
 } from '../../domain/research/adapter';
 import {
   objectRefHref,
+  sameObjectRef,
+  type ObjectRefView,
   reviewStateLabels,
 } from '../../domain/research/lineage';
 import { compareDecimals } from './reviewMath';
@@ -375,13 +377,26 @@ export function FactorScreener({
   adapter,
   factors,
   selected,
+  publication,
   choose,
-}: VersionSelection & { adapter: ResearchAdapter }) {
+}: VersionSelection & {
+  adapter: ResearchAdapter;
+  publication?: ObjectRefView | null;
+}) {
   const viewport = useViewportTiers();
   const session = useAdminSession();
   const client = useQueryClient();
   const [revoked, revoke] = useState(false);
-  const canQuery = Boolean(!revoked && selected && adapter.factorScreener);
+  const [published, choosePublished] = useState<ObjectRefView>();
+  const standalone = publication !== undefined && adapter.source === 'web';
+  const selection = standalone
+    ? (published ?? publication)
+    : selected
+      ? { id: selected.id, version: selected.version }
+      : undefined;
+  const canQuery = Boolean(
+    !revoked && selection !== undefined && adapter.factorScreener,
+  );
   const snapshot = useQuery({
     networkMode: researchNetworkMode(adapter.source),
     gcTime: adapter.source === 'web' ? 0 : undefined,
@@ -390,15 +405,11 @@ export function FactorScreener({
       adapter.source,
       'factor-screener',
       session?.generation,
-      selected?.id,
-      selected?.version,
+      selection,
     ],
     queryFn: ({ signal }) =>
-      selected && adapter.factorScreener
-        ? adapter.factorScreener(
-            { id: selected.id, version: selected.version },
-            signal,
-          )
+      selection !== undefined && adapter.factorScreener
+        ? adapter.factorScreener(selection, signal)
         : Promise.resolve(null),
     enabled: canQuery,
     retry: false,
@@ -416,6 +427,8 @@ export function FactorScreener({
     });
     recheckAdminSession();
   };
+  const ranking = snapshot.data?.leaderboard;
+  const current = snapshot.data?.publication?.objectRef;
   const status = requestStatus(snapshot.error);
   const denied = status === 401 || status === 403;
 
@@ -426,7 +439,11 @@ export function FactorScreener({
       aria-labelledby="factor-screener-title"
     >
       <h2 id="factor-screener-title">因子筛选与排行</h2>
-      <FactorVersion factors={factors} selected={selected} choose={choose} />
+      {!standalone ? (
+        <FactorVersion factors={factors} selected={selected} choose={choose} />
+      ) : (
+        <p>可按完整版本和摘要单独查看已发布的排行与标的明细。</p>
+      )}
       {!adapter.factorScreener && (
         <p className="job-note" role="status">
           排行不可用。当前只发布了因子目录和评价，尚未提供可读取的最新横截面排名。
@@ -437,6 +454,29 @@ export function FactorScreener({
       )}
       {canQuery && (
         <>
+          {standalone && !snapshot.isError && current && ranking && (
+            <label>
+              已发布排行版本
+              <select
+                aria-label="已发布排行版本"
+                value={ranking.findIndex((item) =>
+                  sameObjectRef(item.objectRef, current),
+                )}
+                onChange={(event) =>
+                  choosePublished(
+                    ranking[event.currentTarget.selectedIndex]?.objectRef,
+                  )
+                }
+              >
+                {ranking.map((item, i) => (
+                  <option key={i} value={i}>
+                    {item.title} · {item.objectRef.kind} · {item.objectRef.id}@
+                    {item.objectRef.version}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {snapshot.isPending && <p role="status">正在读取因子截面…</p>}
           {snapshot.isError && (
             <div className="job-message" role="alert">

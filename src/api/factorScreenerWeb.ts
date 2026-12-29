@@ -183,60 +183,68 @@ export const readFactorScreener: NonNullable<
   const { items, asOf, freshness } = ranking;
   // A definition and its separately published panel can share the same rank,
   // name and version. A catalog selection addresses the definition first.
+  const ranked = [...items].sort((left, right) => left.rank - right.rank);
   const exact = (kind: string) =>
+    selection &&
     findFactorVersion(
-      items.filter((item) => item.object_ref.kind === kind),
+      ranked.filter((item) => item.object_ref.kind === kind),
       selection,
       (item) => item.object_ref,
     );
-  const matched = exact('factor_definition') ?? exact('factor_panel');
+  // The screener can be published independently. Never substitute another
+  // item when the caller asked for a version or a specific ObjectRef.
+  const matched = !selection
+    ? ranked.find((item) => visible(item) && validStudy(item.study_digest))
+    : 'kind' in selection
+      ? ranked.find(
+          (item) => visible(item) && sameObjectRef(item.object_ref, selection),
+        )
+      : (exact('factor_definition') ?? exact('factor_panel'));
   if (!matched) return null;
-  const leaderboard: FactorLeaderboardItem[] = [...items]
-    .sort((left, right) => left.rank - right.rank)
-    .map((item) => ({
-      rank: item.rank,
-      title: item.title,
-      objectRef: {
-        kind: item.object_ref.kind,
-        id: item.object_ref.id,
-        version: item.object_ref.version,
-        digest: item.object_ref.digest,
-      },
-      reviewState: item.review_state,
-      tradable: item.tradable,
-      studyDigest: item.study_digest,
-      rankIc: item.rank_ic,
-      icir: item.icir,
-      netReturn: item.net_return,
-      grossReturn: item.gross_return ?? null,
-      turnover: item.turnover,
-      maxPairwiseCorr: item.max_pairwise_corr ?? null,
-      coverageRatio: item.coverage_ratio ?? null,
-      datasetWindow: {
-        asOf: item.dataset_window.as_of,
-        barFrequency: item.dataset_window.bar_frequency,
-        start: item.dataset_window.start,
-        end: item.dataset_window.end,
-        datasetRef: item.dataset_window.dataset_ref
-          ? {
-              kind: item.dataset_window.dataset_ref.kind,
-              id: item.dataset_window.dataset_ref.id,
-              version: item.dataset_window.dataset_ref.version,
-              digest: item.dataset_window.dataset_ref.digest,
-            }
-          : null,
-      },
-      applicabilityBounds: {
-        assetScope: item.applicability_bounds.asset_scope,
-        horizonBars: item.applicability_bounds.horizon_bars,
-        universeId: item.applicability_bounds.universe_id,
-        minLiquidityNotional:
-          item.applicability_bounds.min_liquidity_notional ?? null,
-        maxCapacityNotional:
-          item.applicability_bounds.max_capacity_notional ?? null,
-        regimeNotes: item.applicability_bounds.regime_notes ?? [],
-      },
-    }));
+  const leaderboard: FactorLeaderboardItem[] = ranked.map((item) => ({
+    rank: item.rank,
+    title: item.title,
+    objectRef: {
+      kind: item.object_ref.kind,
+      id: item.object_ref.id,
+      version: item.object_ref.version,
+      digest: item.object_ref.digest,
+    },
+    reviewState: item.review_state,
+    tradable: item.tradable,
+    studyDigest: item.study_digest,
+    rankIc: item.rank_ic,
+    icir: item.icir,
+    netReturn: item.net_return,
+    grossReturn: item.gross_return ?? null,
+    turnover: item.turnover,
+    maxPairwiseCorr: item.max_pairwise_corr ?? null,
+    coverageRatio: item.coverage_ratio ?? null,
+    datasetWindow: {
+      asOf: item.dataset_window.as_of,
+      barFrequency: item.dataset_window.bar_frequency,
+      start: item.dataset_window.start,
+      end: item.dataset_window.end,
+      datasetRef: item.dataset_window.dataset_ref
+        ? {
+            kind: item.dataset_window.dataset_ref.kind,
+            id: item.dataset_window.dataset_ref.id,
+            version: item.dataset_window.dataset_ref.version,
+            digest: item.dataset_window.dataset_ref.digest,
+          }
+        : null,
+    },
+    applicabilityBounds: {
+      assetScope: item.applicability_bounds.asset_scope,
+      horizonBars: item.applicability_bounds.horizon_bars,
+      universeId: item.applicability_bounds.universe_id,
+      minLiquidityNotional:
+        item.applicability_bounds.min_liquidity_notional ?? null,
+      maxCapacityNotional:
+        item.applicability_bounds.max_capacity_notional ?? null,
+      regimeNotes: item.applicability_bounds.regime_notes ?? [],
+    },
+  }));
   const universes = (matched.universes ?? []).map(universeView);
   check(
     universes.length <= 16 &&

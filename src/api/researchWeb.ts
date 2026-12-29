@@ -61,7 +61,12 @@ import { studiesWeb } from './studiesWeb';
 import { sessionDate } from '../utils/sessionDate';
 
 const product = 'strategy_research';
-const http = () => ({ ...privateOptions, signal: AbortSignal.timeout(10_000) });
+const http = (signal?: AbortSignal) => ({
+  ...privateOptions,
+  signal: signal
+    ? AbortSignal.any([signal, AbortSignal.timeout(10_000)])
+    : AbortSignal.timeout(10_000),
+});
 
 function revision({
   id,
@@ -649,14 +654,18 @@ export const webResearch: ResearchAdapter = {
   async listDatasets() {
     return [];
   },
-  async listFactors() {
-    const items = await readPages(
-      async (after) =>
-        (await factorList({ ...http(), query: { after, limit: 100 } })).data,
-    );
+  async listFactors(signal) {
+    const items = await readPages(async (after) => {
+      const { data } = await factorList({
+        ...http(signal),
+        query: { after, limit: 100 },
+      });
+      signal?.throwIfAborted();
+      return data;
+    });
     return items.map(factorView);
   },
-  async factorReport({ id, version, studyDataVersion, evaluation }) {
+  async factorReport({ id, version, studyDataVersion, evaluation }, signal) {
     const matches = (r: FactorEvaluationItem) =>
       r.factor_id === id &&
       r.version === version &&
@@ -683,10 +692,11 @@ export const webResearch: ResearchAdapter = {
       reference = evaluation;
     } else {
       const { data } = await factorEvaluations({
-        ...http(),
+        ...http(signal),
         path: { id },
         query: { version, limit: 1 },
       });
+      signal?.throwIfAborted();
       const first = data.items[0];
       if (!first) return null;
       if (!matches(first)) throw new Error('Mismatched factor evaluation');
@@ -695,10 +705,11 @@ export const webResearch: ResearchAdapter = {
       reference = evaluationRef(first);
     }
     const { data: report } = await factorEvaluation({
-      ...http(),
+      ...http(signal),
       path: { id, evaluation_id: evaluationId },
       query: { version },
     });
+    signal?.throwIfAborted();
     if (
       !matches(report.item) ||
       report.item.evaluation_id !== evaluationId ||
@@ -712,12 +723,8 @@ export const webResearch: ResearchAdapter = {
     { id, version, studyDataVersion, limit = 10, after },
     signal,
   ) {
-    const requestSignal = signal
-      ? AbortSignal.any([signal, AbortSignal.timeout(10_000)])
-      : AbortSignal.timeout(10_000);
     const { data } = await factorEvaluations({
-      ...privateOptions,
-      signal: requestSignal,
+      ...http(signal),
       path: { id },
       query: { version, limit, ...(after ? { after } : {}) },
     });
@@ -730,6 +737,7 @@ export const webResearch: ResearchAdapter = {
         (r.data_version === studyDataVersion &&
           approvedAccess(r) &&
           r.peer_factors.every(approvedAccess)));
+    signal?.throwIfAborted();
     const items: FactorEvaluationRound[] = data.items
       .filter(matches)
       .map((item) => ({

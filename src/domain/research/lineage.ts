@@ -551,6 +551,8 @@ export function objectRefHref(
     params.set('research', 'replay');
   }
   setObjectRef(params, ref);
+  if (target === 'factors' && ref.kind === 'factor_panel' && !options?.replay)
+    params.set('view', 'screener');
   const basePath =
     target === 'library'
       ? '/research-library'
