@@ -61,6 +61,60 @@ it('retains all 128 expiries and 64 quotes for each, including those beyond a tr
   expect(quotes.getAllByText('Put')).toHaveLength(32);
 });
 
+it('enforces both expiry and quote limits even on sparse snapshots', () => {
+  const { sessionDate, termStructure, smilePoints } = surface();
+  const extra = { ...smilePoints[0], expiry: '2027-01-01' };
+  const marks = [...smilePoints.filter((_, i) => i % 64 === 0), extra];
+  expect(marks).toHaveLength(129);
+  expect(optionSurface({ sessionDate, smilePoints: marks })).toBeNull();
+  expect(
+    optionSurface({
+      sessionDate,
+      termStructure: [
+        ...termStructure,
+        { ...termStructure[0], expiry: extra.expiry },
+      ],
+    }),
+  ).toBeNull();
+  expect(
+    optionSurface({ sessionDate, smilePoints: [...smilePoints, extra] }),
+  ).toBeNull();
+  for (const iv of ['0', '-1', '9'.repeat(49), '0.' + '9'.repeat(33)]) {
+    expect(
+      optionSurface({ sessionDate, smilePoints: [{ ...extra, iv }] }),
+    ).toBeNull();
+  }
+});
+
+it('discards stale readings when the requested expiry changes without another read', () => {
+  const { sessionDate, smilePoints } = surface();
+  const first = smilePoints[0];
+  const last = smilePoints[127 * 64];
+  const snapshot = { sessionDate, smilePoints: [first, last] };
+  const fetch = vi.fn();
+  vi.stubGlobal('fetch', fetch);
+  const view = render(<OptionSurface snapshot={snapshot} />);
+  const select = screen.getByRole('combobox');
+  fireEvent.change(select, { target: { value: last.expiry } });
+  expect(select).toHaveValue(last.expiry);
+  expect(screen.getByText(last.iv)).toBeVisible();
+  view.rerender(
+    <OptionSurface snapshot={snapshot} requestedExpiry={first.expiry} />,
+  );
+  expect(screen.getByRole('alert')).toBeVisible();
+  expect(screen.queryByText(last.iv)).toBeNull();
+  view.rerender(
+    <OptionSurface
+      snapshot={{ sessionDate, smilePoints: [first] }}
+      requestedExpiry={first.expiry}
+    />,
+  );
+  expect(screen.getByRole('combobox')).toHaveValue(first.expiry);
+  expect(screen.getByText(first.iv)).toBeVisible();
+  expect(screen.queryByText(last.iv)).toBeNull();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
 it('rejects missing ATM witnesses, stale dates, inverted strikes, duplicate rights and cross-expiry leakage', () => {
   const { sessionDate, termStructure, smilePoints } = surface();
   const first = smilePoints[0],
