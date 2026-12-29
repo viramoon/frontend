@@ -185,6 +185,8 @@ it('uses the generated option overlay for the requested minute and all published
     max_contracts: '1',
   });
   expect(result.chain).toHaveLength(1);
+  expect(result.activitySummary.callPremium).toBeNull();
+  expect(result.activitySummary.putPremium).toBeNull();
   expect(result.termStructure).toEqual(termStructure);
   expect(result.smilePoints).toHaveLength(8192);
   expect(result.smilePoints?.at(-1)).toEqual(smilePoints.at(-1));

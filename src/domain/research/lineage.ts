@@ -325,8 +325,8 @@ export type OptionOverlayView = {
     totalVolume: string;
     callVolume: string;
     putVolume: string;
-    callPremium: string;
-    putPremium: string;
+    callPremium: string | null;
+    putPremium: string | null;
     netSignedVolume: string;
     putCallVolumeRatio: string | null;
     totalVisibleOi: string;

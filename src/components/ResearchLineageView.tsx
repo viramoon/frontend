@@ -617,8 +617,12 @@ function OptionOverlayPanel({
             <div>
               <dt>权利金 Call / Put / 净方向量</dt>
               <dd>
-                <code>{overlay.data.activitySummary.callPremium}</code> /{' '}
-                <code>{overlay.data.activitySummary.putPremium}</code> · 净方向{' '}
+                <code>
+                  {overlay.data.activitySummary.callPremium ?? '未知'}
+                </code>{' '}
+                /{' '}
+                <code>{overlay.data.activitySummary.putPremium ?? '未知'}</code>{' '}
+                · 净方向{' '}
                 <code>{overlay.data.activitySummary.netSignedVolume}</code>
               </dd>
             </div>
