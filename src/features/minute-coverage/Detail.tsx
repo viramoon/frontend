@@ -184,7 +184,9 @@ export function Detail({
               {day.last_trade_at && (
                 <span>
                   {' '}
-                  · 最后交易时刻 {asOf(day.last_trade_at)}（纽约时间）
+                  · 最后交易时刻 {asOf(day.last_trade_at)}
+                  {day.last_trade_at.match(/\.\d+/)?.[0]}（纽约时间） · UTC{' '}
+                  <time dateTime={day.last_trade_at}>{day.last_trade_at}</time>
                 </span>
               )}
             </p>
@@ -291,7 +293,7 @@ export function Detail({
             ? '当日没有适用的分钟窗口。'
             : /[as]/.test(day.minutes)
               ? '本页没有归档或种子明细，无法判断逐分钟缺口。'
-              : /^f+$/.test(day.minutes)
+              : /^f+o*$/.test(day.minutes)
                 ? '所选交易日尚无已收完的分钟。'
                 : '已过时段没有发现缺口。'}
         </p>
