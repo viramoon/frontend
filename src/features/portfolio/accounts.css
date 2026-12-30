@@ -601,6 +601,12 @@
   }
 }
 @media (max-width: 680px) {
+  .ac-workspace .ac-badge {
+    max-width: 100%;
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   .ac-workspace .ac-row {
     gap: 0.45rem 0.65rem;
   }

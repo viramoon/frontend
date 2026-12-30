@@ -316,48 +316,56 @@ describe('multi-account & virtual subaccount workspace, risk, 3-tier stop & attr
   });
 
   it('executes allocation, dominance-checked binding, Paper & Live precheck execution arming, and safe strategy switch with CSRF & Idempotency-Key', async () => {
-    const draft = {
+    const overview = structuredClone(syntheticSubaccountOverview);
+    const [paper, live] = overview.entities;
+    const original = {
+      strategy_id: 'momentum_orb',
+      strategy_version: '2',
+      strategy_digest: 'a'.repeat(64),
+    };
+    const next = {
       strategy_id: 'breakout_v3',
       strategy_version: 'v3',
       strategy_digest: 'b'.repeat(64),
     };
-    let paused = false;
-    function reconcile(
-      entity: (typeof syntheticSubaccountOverview.entities)[number],
-    ) {
-      if (!paused || entity.account_id !== 'paper-core') return entity;
-      return {
-        ...entity,
-        sub_accounts: entity.sub_accounts.map((item) =>
-          item.sub_account_id === 'alpha-intraday'
-            ? {
-                ...item,
-                switch_state: 'pausing_old_binding',
-                pending_strategy_ref: 'breakout_v3@vv3',
-                pending_strategy_digest: draft.strategy_digest,
-              }
-            : item,
-        ),
-      };
-    }
+    const approved = [original, next].map((identity) => ({
+      ...identity,
+      title: '合成策略',
+      kind: 'lab',
+      frequency: '1d',
+      holding_bars: 3,
+      instrument: 'ALPHA.XNYS',
+      inputs: ['ALPHA.XNYS'],
+    }));
     const { calls } = mountRoute('/portfolio?portfolio=subaccounts', {
       handler: (call) => {
+        if (call.pathname === '/api/v1/strategy-lab/account-strategies')
+          return Response.json({
+            schema: 'account-strategies.v1',
+            strategies: approved,
+            receipts: [],
+          });
+        if (call.method === 'POST') {
+          expect(call.headers.get('X-CSRF-Token')).toBe('csrf-w5b-token');
+          expect(call.headers.get('Origin')).toBe(window.location.origin);
+          expect(call.headers.get('Idempotency-Key')).toBeTruthy();
+        }
         if (
           call.pathname === '/api/v1/accounts/subaccounts' &&
           call.method === 'GET'
         ) {
-          return Response.json({
-            ...syntheticSubaccountOverview,
-            entities: syntheticSubaccountOverview.entities.map(reconcile),
-          });
+          return Response.json(overview);
         }
         if (
           call.pathname.startsWith('/api/v1/accounts/subaccounts/') &&
           call.method === 'GET'
         ) {
           const id = call.pathname.split('/')[5];
-          const detail = syntheticSubaccountDetails[id];
-          return Response.json({ ...detail, entity: reconcile(detail.entity) });
+          return Response.json({
+            ...syntheticSubaccountDetails[id],
+            active_reservations: [],
+            entity: overview.entities.find((row) => row.account_id === id),
+          });
         }
         if (
           call.pathname ===
@@ -390,6 +398,12 @@ describe('multi-account & virtual subaccount workspace, risk, 3-tier stop & attr
             '/api/v1/accounts/subaccounts/paper-core/bindings' &&
           call.method === 'POST'
         ) {
+          expect(call.body).toMatchObject({
+            dry_run: true,
+            target: 'sub_account',
+            sub_account_id: 'alpha-intraday',
+            strategy: null,
+          });
           return Response.json(
             {
               error: {
@@ -414,15 +428,17 @@ describe('multi-account & virtual subaccount workspace, risk, 3-tier stop & attr
           expect(body.confirmation).toMatchObject({
             sub_account_id: 'live-quant-a',
             strategy_version_ref: 'momentum_orb@v2',
-            strategy_digest: 'a'.repeat(64),
+            strategy_digest: original.strategy_digest,
             binding_revision: 1,
           });
-          return Response.json({
-            ...syntheticSubaccountOverview.entities[1],
-            execution_mode: 'execution_enabled',
-            execution_enabled: true,
-            live_authorized: true,
+          expect(body).toMatchObject({
+            sub_account_id: 'live-quant-a',
+            live_grant: { operator: 'local_admin', ttl_ns: 3600000000000 },
           });
+          live.live_authorized = true;
+          live.sub_accounts[0].execution_mode = 'execution_enabled';
+          live.sub_accounts[0].execution_enabled = true;
+          return Response.json(live);
         }
         if (
           call.pathname ===
@@ -433,21 +449,38 @@ describe('multi-account & virtual subaccount workspace, risk, 3-tier stop & attr
             action: string;
             handoff_mode?: string | null;
           };
-          expect(body).toMatchObject({
+          expect(call.body).toMatchObject({
             binding_revision: 3,
-            new_strategy: draft,
+            new_strategy: next,
+            sub_account_id: 'alpha-intraday',
+            handoff_mode:
+              body.action === 'begin' ? null : 'transfer_to_new_binding',
           });
-          paused = body.action === 'begin';
+          const beginning = body.action === 'begin';
+          const child = Object.assign(paper.sub_accounts[0], {
+            switch_state: beginning ? 'pausing_old_binding' : 'steady',
+            execution_mode: beginning ? 'pausing_old_binding' : 'signal_only',
+            execution_enabled: false,
+            binding_revision: beginning ? 3 : 4,
+            strategy_version_ref: beginning
+              ? 'momentum_orb@v2'
+              : 'breakout_v3@vv3',
+            strategy_digest: beginning
+              ? original.strategy_digest
+              : next.strategy_digest,
+            pending_strategy_ref: beginning ? 'breakout_v3@vv3' : null,
+            pending_strategy_digest: beginning ? next.strategy_digest : null,
+          });
           return Response.json({
             account_id: 'paper-core',
-            pending_strategy_ref: paused ? 'breakout_v3@vv3' : null,
-            pending_strategy_digest: paused ? draft.strategy_digest : null,
             sub_account_id: 'alpha-intraday',
-            switch_state:
-              body.action === 'begin' ? 'pausing_old_binding' : 'steady',
-            execution_mode: 'signal_only',
-            execution_enabled: false,
-            binding_revision: body.action === 'begin' ? 3 : 4,
+            switch_state: child.switch_state,
+            execution_mode: child.execution_mode,
+            execution_enabled: child.execution_enabled,
+            binding_revision: child.binding_revision,
+            pending_strategy_ref: child.pending_strategy_ref,
+            pending_strategy_digest: child.pending_strategy_digest,
+            active_strategy_ref: child.strategy_version_ref,
             legacy_positions: { 'ALPHA.XNYS': '100' },
             in_flight_orders: [],
             residual_positions: { 'ALPHA.XNYS': '100' },
@@ -513,25 +546,33 @@ describe('multi-account & virtual subaccount workspace, risk, 3-tier stop & attr
       target: { value: '30000.00' },
     });
     expect(screen.getByText(/检测到父子风控支配约束违规/)).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: '确认保存绑定' }));
+    fireEvent.click(screen.getByLabelText(/仅更新子账户风控/));
+    const bindingSave = screen.getByRole('button', { name: '确认保存绑定' });
+    expect(bindingSave).toBeDisabled();
+    fireEvent.click(bindingSave);
+    expect(
+      calls.filter((call) => call.pathname.endsWith('/bindings')),
+    ).toHaveLength(0);
+    fireEvent.click(screen.getByText('预检校验（dry_run）'));
     expect(await screen.findByText(/409 父子风控支配违规/)).toBeVisible();
 
     // 3. Safe Strategy Switch wizard (begin -> inspect -> complete)
     fireEvent.click(
       screen.getByRole('button', { name: '4. 安全策略切换向导' }),
     );
+    expect(screen.getByText(/暂停旧绑定新单并检查仓位/)).toBeDisabled();
     expect(screen.getByRole('button', { name: /（begin）/ })).toBeDisabled();
     expect(screen.getByRole('button', { name: /（complete）/ })).toBeDisabled();
     expect(screen.getByRole('button', { name: /（abort）/ })).toBeDisabled();
-    fireEvent.change(screen.getByLabelText('新策略标识'), {
-      target: { value: draft.strategy_id },
-    });
-    fireEvent.change(screen.getByLabelText('新策略版本'), {
-      target: { value: draft.strategy_version },
-    });
+    expect(screen.queryByLabelText('新策略标识')).toBeNull();
+    expect(screen.queryByLabelText('新策略版本')).toBeNull();
+    expect(screen.queryByLabelText('新策略摘要')).toBeNull();
+    // A version alone is never an approved choice.
+    const picker = screen.getByLabelText('选择换绑策略');
+    fireEvent.change(picker, { target: { value: 'breakout_v3@vv3' } });
     expect(screen.getByRole('button', { name: /（begin）/ })).toBeDisabled();
-    fireEvent.change(screen.getByLabelText('新策略摘要'), {
-      target: { value: draft.strategy_digest },
+    fireEvent.change(screen.getByLabelText('选择换绑策略'), {
+      target: { value: 'breakout_v3@vv3#' + next.strategy_digest },
     });
     fireEvent.click(
       screen.getByRole('button', {
@@ -539,18 +580,25 @@ describe('multi-account & virtual subaccount workspace, risk, 3-tier stop & attr
       }),
     );
     expect(
-      await screen.findByText(/切换状态：pausing_old_binding/),
+      await screen.findByText(/切换状态 · pausing_old_binding · 修订 3/),
     ).toBeVisible();
+    expect(screen.getByText(/确认交接并切入仅运行信号/)).toBeDisabled();
+    await waitFor(() =>
+      expect(screen.getByLabelText(/显式交接转移/)).toBeEnabled(),
+    );
+    // A different approved selection cannot replace the pending target.
+    expect(picker).toBeDisabled();
+    fireEvent.change(picker, {
+      target: { value: 'momentum_orb@v2#' + original.strategy_digest },
+    });
+    expect(picker).toHaveValue('breakout_v3@vv3#' + next.strategy_digest);
+    fireEvent.click(
+      screen.getByLabelText(/显式交接转移（transfer_to_new_binding/),
+    );
     await waitFor(() =>
       expect(
         screen.getByRole('button', { name: /（complete）/ }),
       ).toBeEnabled(),
-    );
-    fireEvent.change(screen.getByLabelText('新策略版本'), {
-      target: { value: 'changed' },
-    });
-    fireEvent.click(
-      screen.getByLabelText(/显式交接转移（transfer_to_new_binding/),
     );
     fireEvent.click(
       screen.getByRole('button', {
@@ -561,6 +609,15 @@ describe('multi-account & virtual subaccount workspace, risk, 3-tier stop & attr
       await screen.findByText(/已完成 alpha-intraday 策略交接/),
     ).toBeVisible();
 
+    expect(paper.sub_accounts[0]).toMatchObject({
+      binding_revision: 4,
+      execution_mode: 'signal_only',
+      execution_enabled: false,
+      strategy_digest: next.strategy_digest,
+    });
+    await waitFor(() =>
+      expect(screen.getByLabelText('管理目标实体账户')).toBeEnabled(),
+    );
     // 4. Live execution mode requires temporary local live_grant_ref
     fireEvent.change(screen.getByLabelText('管理目标实体账户'), {
       target: { value: 'live-main' },
@@ -584,6 +641,15 @@ describe('multi-account & virtual subaccount workspace, risk, 3-tier stop & attr
       await screen.findByText(/已核对预检摘要并开启 live-main/),
     ).toBeVisible();
     expect(calls.length).toBeGreaterThan(4);
+    const posts = calls.filter((call) => call.method === 'POST');
+    expect(
+      posts.filter((call) => call.pathname.endsWith('/mode')),
+    ).toHaveLength(1);
+    expect(
+      new Set(posts.map((call) => call.headers.get('Idempotency-Key'))).size,
+    ).toBe(posts.length);
+    expect(live.execution_enabled).toBe(false);
+    expect(live.sub_accounts[0].execution_enabled).toBe(true);
   });
 
   it.each([
@@ -600,19 +666,23 @@ describe('multi-account & virtual subaccount workspace, risk, 3-tier stop & attr
         pending_strategy_ref: 'replacement@vv2',
         pending_strategy_digest: digest,
       });
-      const { calls } = mountRoute('/portfolio?portfolio=subaccounts', {
-        handler(call) {
-          if (call.pathname === '/api/v1/accounts/subaccounts')
-            return Response.json(overview);
-          if (call.pathname === '/api/v1/accounts/subaccounts/paper-core') {
-            return Response.json({
-              ...syntheticSubaccountDetails['paper-core'],
-              entity: overview.entities[0],
-            });
-          }
-          return Response.json({}, { status: 409 });
+      const { calls } = mountRoute(
+        '/portfolio?portfolio=subaccounts&bind_strategy=replacement&bind_version=unrelated&bind_digest=' +
+          'f'.repeat(64),
+        {
+          handler(call) {
+            if (call.pathname === '/api/v1/accounts/subaccounts')
+              return Response.json(overview);
+            if (call.pathname === '/api/v1/accounts/subaccounts/paper-core') {
+              return Response.json({
+                ...syntheticSubaccountDetails['paper-core'],
+                entity: overview.entities[0],
+              });
+            }
+            return Response.json({}, { status: 409 });
+          },
         },
-      });
+      );
       fireEvent.click(
         await screen.findByRole('button', { name: '4. 安全策略切换向导' }),
       );
@@ -628,9 +698,12 @@ describe('multi-account & virtual subaccount workspace, risk, 3-tier stop & attr
         expect(write()).toHaveLength(0);
         return;
       }
-      fireEvent.change(screen.getByLabelText('新策略版本'), {
-        target: { value: 'unrelated' },
-      });
+      // The unrelated deep link must not override a retired pending target.
+      expect(screen.queryByLabelText('新策略版本')).toBeNull();
+      expect(screen.getByText(/待交接版本/)).toHaveTextContent(
+        'replacement@vv2',
+      );
+      expect(screen.getByText(/待交接版本/)).toHaveTextContent('e'.repeat(64));
       fireEvent.click(abort);
       await waitFor(() => expect(write()).toHaveLength(1));
       expect(write()[0].body).toEqual({
@@ -1362,8 +1435,15 @@ it('submits zero daily orders and subsecond ages exactly, never reviving superse
         posted.push(call);
         if (posted.length === 1) await gate;
         return Response.json({
-          applied: false,
+          applied: posted.length === 4,
           valid: true,
+          target: 'sub_account',
+          account_id: 'paper-core',
+          sub_account_id: 'alpha-intraday',
+          risk_profile_digest:
+            syntheticSubaccountOverview.entities[0].sub_accounts[0]
+              .risk_profile!.digest,
+          strategy_version_ref: null,
           dominance_violations: [],
           state_breaches: [],
         });
@@ -1376,6 +1456,7 @@ it('submits zero daily orders and subsecond ages exactly, never reviving superse
   );
   const change = (label: string, value: string) =>
     fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  fireEvent.click(screen.getByLabelText(/仅更新子账户风控/));
   const preview = screen.getByText('预检校验（dry_run）');
   const save = screen.getByText('确认保存绑定');
   for (const invalid of ['', 'abc', '-1', '1.1']) {
@@ -1401,11 +1482,19 @@ it('submits zero daily orders and subsecond ages exactly, never reviving superse
   await waitFor(() => expect(preview).toBeEnabled());
   change('单笔上限', '10000');
   expect(screen.queryByText(/支配校验通过/)).toBeNull();
+  expect(save).toBeDisabled();
   fireEvent.click(save);
+  expect(posted).toHaveLength(2);
+  fireEvent.click(preview);
   await waitFor(() => expect(posted).toHaveLength(3));
+  await waitFor(() => expect(save).toBeEnabled());
+  fireEvent.click(save);
+  await waitFor(() => expect(posted).toHaveLength(4));
+  expect(await screen.findByText(/绑定已回读核验/)).toBeVisible();
   for (const [i, call] of posted.entries())
     expect(call.body).toMatchObject({
-      dry_run: i < 2,
+      dry_run: i < 3,
+      strategy: null,
       risk_profile: {
         max_daily_orders: 0,
         max_quote_age_ns: 500000000,
@@ -1859,4 +1948,351 @@ describe('account strategy execution receipts', () => {
     });
     expect(replay.calls.some((c) => c.pathname === path)).toBe(false);
   });
+});
+
+it('invalidates a strategy retry during each 504 read and after a changed binding, even if the earlier view returns', async () => {
+  const overview = structuredClone(syntheticSubaccountOverview);
+  const paper = overview.entities[0];
+  const child = paper.sub_accounts[0];
+  const next = {
+    strategy_id: 'breakout_v3',
+    strategy_version: 'v3',
+    strategy_digest: 'd'.repeat(64),
+    title: '合成交接',
+    kind: 'lab',
+    frequency: '1d',
+    holding_bars: 3,
+    instrument: 'ALPHA.XNYS',
+    inputs: ['ALPHA.XNYS'],
+  };
+  let failRead = false;
+  const { calls } = mountRoute('/portfolio?portfolio=subaccounts&tab=switch', {
+    handler(call) {
+      if (call.pathname === '/api/v1/strategy-lab/account-strategies')
+        return Response.json({
+          schema: 'account-strategies.v1',
+          strategies: [next],
+          receipts: [],
+        });
+      if (call.pathname === '/api/v1/accounts/subaccounts')
+        return Response.json(overview);
+      if (call.pathname === '/api/v1/accounts/subaccounts/paper-core')
+        return failRead
+          ? Response.json({}, { status: 503 })
+          : Response.json({
+              ...syntheticSubaccountDetails['paper-core'],
+              entity: paper,
+            });
+      if (
+        call.pathname ===
+        '/api/v1/execution/subaccounts/paper-core/strategy-switch'
+      )
+        return Response.json({}, { status: 504 });
+      return Response.json({}, { status: 404 });
+    },
+  });
+  fireEvent.change(await screen.findByLabelText('选择换绑策略'), {
+    target: { value: 'breakout_v3@vv3#' + next.strategy_digest },
+  });
+  fireEvent.click(screen.getByText(/暂停旧绑定新单并检查仓位/));
+  const read = await screen.findByText('1. 先回读核实当前状态');
+  const retry = screen.getByText('2. 以原幂等键对账重试');
+  const clear = screen.getByText('清除挂起提示');
+  const writes = () => calls.filter((c) => c.method === 'POST');
+  expect(writes()).toHaveLength(1);
+  expect(retry).toBeDisabled();
+  expect(screen.getByLabelText('管理目标实体账户')).toBeDisabled();
+  fireEvent.click(read);
+  await waitFor(() => expect(retry).toBeEnabled());
+
+  failRead = true;
+  fireEvent.click(read);
+  expect(retry).toBeDisabled();
+  expect(clear).toBeDisabled();
+  await waitFor(() => expect(read).toBeEnabled());
+  expect(retry).toBeDisabled();
+  expect(screen.getByText(/回读核实失败/)).toBeVisible();
+  fireEvent.click(retry);
+  expect(writes()).toHaveLength(1);
+
+  failRead = false;
+  child.binding_revision++;
+  fireEvent.click(read);
+  await waitFor(() => expect(read).toBeEnabled());
+  expect(retry).toBeDisabled();
+  expect(screen.getByText(/原确认已失效/)).toBeVisible();
+  child.binding_revision--;
+  fireEvent.click(read);
+  await waitFor(() => expect(read).toBeEnabled());
+  expect(retry).toBeDisabled();
+  fireEvent.click(retry);
+  expect(writes()).toHaveLength(1);
+  fireEvent.click(clear);
+  expect(screen.getByLabelText('管理目标实体账户')).toBeEnabled();
+});
+
+it.each([
+  'applied without response',
+  'unavailable readback',
+  'never delivered',
+  'binding changed before retry',
+] as const)(
+  'recovers an execution confirmation without an unintended second activation (%s)',
+  async (scenario) => {
+    const overview = structuredClone(syntheticSubaccountOverview);
+    const paper = overview.entities[0];
+    paper.reconciliation.external_quarantined = false;
+    const child = paper.sub_accounts[0];
+    child.execution_enabled = false;
+    child.execution_mode = 'signal_only';
+    let failRead = false;
+    let sent = 0;
+    const { calls } = mountRoute('/portfolio?portfolio=subaccounts&tab=mode', {
+      handler(call) {
+        if (call.pathname === '/api/v1/strategy-lab/account-strategies')
+          return Response.json({
+            schema: 'account-strategies.v1',
+            receipts: [],
+            strategies: [
+              {
+                strategy_id: 'momentum_orb',
+                strategy_version: '2',
+                strategy_digest: 'a'.repeat(64),
+                title: '合成信号',
+                kind: 'lab',
+                frequency: '1d',
+                holding_bars: 3,
+                instrument: 'ALPHA.XNYS',
+                inputs: ['ALPHA.XNYS'],
+              },
+            ],
+          });
+        if (call.pathname === '/api/v1/accounts/subaccounts')
+          return Response.json(overview);
+        if (call.pathname === '/api/v1/accounts/subaccounts/paper-core')
+          return failRead
+            ? Response.json({}, { status: 503 })
+            : Response.json({
+                ...syntheticSubaccountDetails['paper-core'],
+                entity: paper,
+              });
+        if (call.pathname === '/api/v1/execution/subaccounts/paper-core/mode') {
+          const body = call.body as { mode: string };
+          if (body.mode === 'execution_enabled') {
+            sent++;
+            if (
+              sent === 1 &&
+              (scenario === 'never delivered' ||
+                scenario === 'binding changed before retry')
+            )
+              return Response.json({}, { status: 504 });
+            child.execution_enabled = true;
+            child.execution_mode = 'execution_enabled';
+            if (sent === 1 && scenario === 'applied without response')
+              return Response.json({}, { status: 504 });
+            if (sent === 1 && scenario === 'unavailable readback')
+              failRead = true;
+          } else {
+            child.execution_enabled = false;
+            child.execution_mode = 'disabled';
+          }
+          return Response.json(paper);
+        }
+        return Response.json({}, { status: 404 });
+      },
+    });
+    const posts = () => calls.filter((c) => c.method === 'POST');
+    await screen.findAllByText(/当前绑定暂无匹配回执/);
+    fireEvent.click(await screen.findByText('开启委托（需核对预检摘要）'));
+    const confirm = screen.getByText('核对预检摘要并确认开启委托');
+    await waitFor(() => expect(confirm).toBeEnabled());
+    fireEvent.click(confirm);
+    const read = await screen.findByText('1. 先回读核实当前状态');
+    const retry = screen.getByText('2. 以原幂等键对账重试');
+    const clear = screen.getByText('清除挂起提示');
+    expect(screen.queryByText(/已核对预检摘要并开启/)).toBeNull();
+    expect(posts()).toHaveLength(1);
+    expect(posts()[0].body).toMatchObject({
+      mode: 'execution_enabled',
+      sub_account_id: 'alpha-intraday',
+      confirmation: {
+        binding_revision: 3,
+        strategy_digest: 'a'.repeat(64),
+        strategy_version_ref: 'momentum_orb@v2',
+      },
+    });
+    expect(retry).toBeDisabled();
+    expect(clear).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: '全局停止新增委托' }),
+    ).toBeEnabled();
+    const target = screen.getByLabelText('管理目标实体账户');
+    expect(target).toBeDisabled();
+    fireEvent.change(target, { target: { value: 'live-main' } });
+    expect(target).toHaveValue('paper-core');
+    failRead = false;
+    fireEvent.click(read);
+    await waitFor(() => expect(clear).toBeEnabled());
+    expect(posts()).toHaveLength(1);
+    if (
+      scenario === 'never delivered' ||
+      scenario === 'binding changed before retry'
+    ) {
+      expect(retry).toBeEnabled();
+      if (scenario === 'binding changed before retry') child.binding_revision++;
+      fireEvent.click(retry);
+      if (scenario === 'binding changed before retry') {
+        expect(await screen.findByText(/原确认已失效/)).toBeVisible();
+        expect(posts()).toHaveLength(1);
+        expect(retry).toBeDisabled();
+        expect(child.execution_enabled).toBe(false);
+        return;
+      }
+      expect(await screen.findByText(/已核对预检摘要并开启/)).toBeVisible();
+      expect(posts()).toHaveLength(2);
+      const [first, second] = posts();
+      expect(first.headers.get('Idempotency-Key')).toBeTruthy();
+      expect(second.headers.get('Idempotency-Key')).toBe(
+        first.headers.get('Idempotency-Key'),
+      );
+      expect(second.body).toEqual(first.body);
+      return;
+    }
+    expect(retry).toBeDisabled();
+    fireEvent.click(retry);
+    expect(posts()).toHaveLength(1);
+    expect(await screen.findByText(/原确认已失效/)).toBeVisible();
+    fireEvent.click(clear);
+    expect(screen.queryByText('核对预检摘要并确认开启委托')).toBeNull();
+    fireEvent.click(screen.getByText(/确认切换为/));
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    expect(posts()[1].body).toMatchObject({
+      mode: 'disabled',
+      sub_account_id: 'alpha-intraday',
+      confirmation: null,
+    });
+    expect(child.execution_enabled).toBe(false);
+    expect(sent).toBe(1);
+  },
+);
+
+it('keeps an applied begin with a lost receipt paused until an explicit exact abort, including after an account change', async () => {
+  const overview = structuredClone(syntheticSubaccountOverview);
+  const paper = overview.entities[0];
+  const child = paper.sub_accounts[0];
+  const next = {
+    strategy_id: 'replacement',
+    strategy_version: 'v2',
+    strategy_digest: 'c'.repeat(64),
+  };
+  let withdrawn = false;
+  const { calls } = mountRoute('/portfolio?portfolio=subaccounts&tab=switch', {
+    handler(call) {
+      if (call.pathname === '/api/v1/strategy-lab/account-strategies')
+        return Response.json({
+          schema: 'account-strategies.v1',
+          receipts: [],
+          strategies: withdrawn
+            ? []
+            : [
+                {
+                  ...next,
+                  title: '合成交接',
+                  kind: 'lab',
+                  frequency: '1d',
+                  holding_bars: 2,
+                  instrument: 'ALPHA.XNYS',
+                  inputs: ['ALPHA.XNYS'],
+                },
+              ],
+        });
+      if (call.pathname === '/api/v1/accounts/subaccounts')
+        return Response.json(overview);
+      if (call.pathname === '/api/v1/accounts/subaccounts/paper-core')
+        return Response.json({
+          ...syntheticSubaccountDetails['paper-core'],
+          entity: paper,
+        });
+      if (
+        call.pathname ===
+        '/api/v1/execution/subaccounts/paper-core/strategy-switch'
+      ) {
+        const body = call.body as { action: string };
+        if (body.action === 'begin') {
+          Object.assign(child, {
+            execution_mode: 'pausing_old_binding',
+            execution_enabled: false,
+            switch_state: 'awaiting_handoff',
+            pending_strategy_ref: 'replacement@vv2',
+            pending_strategy_digest: next.strategy_digest,
+          });
+          withdrawn = true;
+          return Response.json({}, { status: 504 });
+        }
+        expect(body.action).toBe('abort');
+        Object.assign(child, {
+          binding_revision: 4,
+          switch_state: 'steady',
+          execution_mode: 'signal_only',
+          execution_enabled: false,
+          pending_strategy_ref: null,
+          pending_strategy_digest: null,
+        });
+        return Response.json({
+          account_id: paper.account_id,
+          sub_account_id: child.sub_account_id,
+          active_strategy_ref: child.strategy_version_ref,
+          binding_revision: 4,
+          switch_state: 'steady',
+          execution_mode: 'signal_only',
+          execution_enabled: false,
+          pending_strategy_ref: null,
+          pending_strategy_digest: null,
+        });
+      }
+      return Response.json({}, { status: 404 });
+    },
+  });
+  const writes = () => calls.filter((c) => c.method === 'POST');
+  fireEvent.change(await screen.findByLabelText('选择换绑策略'), {
+    target: { value: 'replacement@vv2#' + next.strategy_digest },
+  });
+  fireEvent.click(screen.getByText(/暂停旧绑定新单并检查仓位/));
+  fireEvent.click(await screen.findByText('1. 先回读核实当前状态'));
+  const clear = screen.getByText('清除挂起提示');
+  await waitFor(() => expect(clear).toBeEnabled());
+  expect(screen.getByText('2. 以原幂等键对账重试')).toBeDisabled();
+  expect(screen.getByText(/原确认已失效/)).toBeVisible();
+  fireEvent.click(clear);
+  const change = (value: string) =>
+    fireEvent.change(screen.getByLabelText('管理目标实体账户'), {
+      target: { value },
+    });
+  change('live-main');
+  expect(screen.queryByText('replacement@vv2')).toBeNull();
+  expect(screen.getByText(/中止切换（abort）/)).toBeDisabled();
+  change('paper-core');
+  expect(screen.getByText(/确认交接并切入/)).toBeDisabled();
+  expect(screen.getByText(/暂停旧绑定新单并检查仓位/)).toBeDisabled();
+  expect(screen.getByText(/待交接版本/)).toHaveTextContent(
+    next.strategy_digest,
+  );
+  expect(writes()).toHaveLength(1);
+  fireEvent.click(screen.getByText(/中止切换（abort）/));
+  expect(
+    await screen.findByText(/已中止 alpha-intraday 策略切换/),
+  ).toBeVisible();
+  expect(writes().map((c) => c.body)).toEqual(
+    ['begin', 'abort'].map((action) => ({
+      action,
+      new_strategy: next,
+      operator: 'web_admin',
+      sub_account_id: 'alpha-intraday',
+      binding_revision: 3,
+      handoff_mode: null,
+    })),
+  );
+  expect(child.binding_revision).toBe(4);
+  expect(child.strategy_digest).toBe('a'.repeat(64));
+  expect(child.execution_enabled).toBe(false);
 });

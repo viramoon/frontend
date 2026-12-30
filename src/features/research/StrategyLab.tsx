@@ -46,6 +46,12 @@ import { ParameterComparison } from './LabComparison';
 import { LabFeedback } from './LabFeedback';
 import { LabExecution } from './LabExecution';
 import { LabTuning } from './LabTuning';
+import { useAccountStrategies } from '../../hooks/useAccountStrategies';
+import { useStudyLink } from '../../hooks/useStudyLink';
+import {
+  strategyIdentity,
+  type AccountStrategies,
+} from '../../domain/accountStrategies';
 import './strategy-lab.css';
 import {
   InvalidStudyLedger,
@@ -119,6 +125,7 @@ function Experiment({
   strategy: s,
   catalog,
   names,
+  readingStudies,
   refreshing,
   onWriting,
   edited,
@@ -132,6 +139,7 @@ function Experiment({
   strategy: LabStrategy;
   catalog: LabCatalog;
   names: FactorNames;
+  readingStudies: boolean;
   previousRun: LabRun | undefined;
   compare?: LabRun;
   remember: (run: LabRun) => void;
@@ -178,7 +186,22 @@ function Experiment({
       ? '仅作前提条件的因子必须使用顺序筛选，且权重为零。'
       : undefined);
   const ready = !!catalog.dataset && s.ready;
-  const active = !!run && s.active?.run_id === run.run_id;
+  // Web has two lab workers. Leave one available for an immediate experiment
+  // while the first page of study metadata is still loading.
+  const accounts = useAccountStrategies(true, readingStudies);
+  const { follow } = useStudyLink();
+  const choices = (page?: AccountStrategies) =>
+    page?.strategies.filter(
+      (candidate) =>
+        candidate.kind === 'lab' &&
+        candidate.strategy_id === s.id &&
+        candidate.strategy_version === s.version,
+    ) ?? [];
+  const approved = choices(accounts.catalog);
+  const active =
+    !!run &&
+    (s.active?.run_id === run.run_id ||
+      approved.some((candidate) => candidate.strategy_digest === run.run_id));
   const eligible =
     !!run &&
     run.validation_sharpe !== null &&
@@ -197,7 +220,19 @@ function Experiment({
     confirm.target === run?.run_id &&
     confirm.previous === s.active?.run_id;
   const stopping =
-    confirm?.action === 'deactivate' && confirm.target === s.active?.run_id;
+    confirm?.action === 'deactivate' &&
+    confirm.previous === s.active?.run_id &&
+    (confirm.target === s.active?.run_id ||
+      approved.some(
+        (candidate) => candidate.strategy_digest === confirm.target,
+      ));
+  function stop(runId: string) {
+    setConfirm({
+      action: 'deactivate',
+      target: runId,
+      previous: s.active?.run_id,
+    });
+  }
   async function submit(action: 'backtest' | 'activate' | 'deactivate') {
     if (current.current || refreshing) return;
     if (action !== 'deactivate' && (problem || !ready)) return;
@@ -214,22 +249,49 @@ function Experiment({
     try {
       if (action !== 'backtest') {
         if (!confirm) return;
+        // Only one run is previewed by the lab. Recheck any other selected
+        // digest in the same account catalog before revoking it.
+        if (action === 'deactivate' && confirm.target !== s.active?.run_id) {
+          const fresh = choices(await accounts.readCatalog(signal));
+          if (
+            !fresh.some(
+              (candidate) => candidate.strategy_digest === confirm.target,
+            )
+          ) {
+            setError('该回测编号已不在审核目录中，请重新核对。');
+            return;
+          }
+        }
         await selectLabRun(action, s, confirm.target, signal);
         signal.throwIfAborted();
         const snapshot = await refresh();
+        signal.throwIfAborted();
+        const projection = accounts.available
+          ? await accounts.readCatalog(signal).catch(() => undefined)
+          : undefined;
         if (signal.aborted) return;
+        const stillApproved = choices(projection).some(
+          (candidate) => candidate.strategy_digest === confirm.target,
+        );
         const saved = snapshot?.strategies.find(
           (i) => i.id === s.id && i.version === s.version,
         );
         if (
           !saved ||
           (action === 'activate'
-            ? saved.active?.run_id !== confirm.target
-            : saved.active !== null)
+            ? saved.active?.run_id !== confirm.target && !stillApproved
+            : saved.active?.run_id === confirm.target || stillApproved)
         ) {
           setError('未能从目录确认变更结果，请先刷新核对当前版本。');
-        } else if (action === 'deactivate')
+        } else if (accounts.available && !projection) {
+          setError(
+            '信号变更已提交，账户策略目录暂时无法核验。请刷新已选版本，不要重复提交。',
+          );
+        } else if (action === 'deactivate') {
           setNotice('已停用该版本的本地信号。');
+        } else if (accounts.available && !stillApproved) {
+          setNotice('本地信号已选用，本次回测尚未进入账户审核目录。');
+        }
       } else {
         setRun(undefined);
         const result = await backtestLab(
@@ -324,8 +386,72 @@ function Experiment({
               </button>
             </div>
           )}
-          {s.active &&
-            catalog.can_activate &&
+          {accounts.available && (
+            <section aria-label="已选回测与账户绑定" className="lab-activation">
+              <div className="lab-heading">
+                <strong>已审核的回测版本</strong>
+                <button
+                  type="button"
+                  disabled={readingStudies}
+                  onClick={accounts.refresh}
+                >
+                  刷新已选版本
+                </button>
+              </div>
+              {accounts.failed ? (
+                <p role="status">无法核验账户策略。请刷新后再准备绑定。</p>
+              ) : !accounts.catalog ? (
+                <p role="status">正在核对已选版本…</p>
+              ) : !approved.length ? (
+                <p>当前策略尚无已审核的账户版本。</p>
+              ) : (
+                <>
+                  <p className="lab-muted">
+                    按回测编号核对参数，进入子账户只预填绑定草稿。
+                  </p>
+                  {approved.map((candidate) => (
+                    <div
+                      className="lab-approved-run"
+                      key={candidate.strategy_digest}
+                    >
+                      <div>
+                        {candidate.instrument} · {candidate.frequency}
+                        {candidate.holding_bars != null
+                          ? ' · 持有 ' + candidate.holding_bars + ' 根'
+                          : ' · 动态持有期'}
+                        {run?.run_id === candidate.strategy_digest &&
+                          ' · 本次回测'}
+                      </div>
+                      <code>{candidate.strategy_digest}</code>
+                      <div className="lab-actions">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            follow({
+                              page: 'binding',
+                              strategy: strategyIdentity(candidate),
+                            })
+                          }
+                        >
+                          去子账户准备绑定 →
+                        </button>
+                        {catalog.can_activate &&
+                          candidate.strategy_digest !== s.active?.run_id && (
+                            <button
+                              type="button"
+                              onClick={() => stop(candidate.strategy_digest)}
+                            >
+                              停用此编号
+                            </button>
+                          )}
+                      </div>
+                    </div>
+                  ))}
+                </>
+              )}
+            </section>
+          )}
+          {catalog.can_activate &&
             (stopping ? (
               <div
                 className="lab-activation"
@@ -334,9 +460,9 @@ function Experiment({
               >
                 <p>
                   停用「{s.title}」v{s.version}{' '}
-                  当前的本地信号？已启动的执行仍独立运行。此操作不会撤单或平仓。
+                  这个回测编号的本地信号？使用该编号的账户将失去策略资格。请先核对持仓和在途委托。此操作不会撤单或平仓。
                 </p>
-                <code>{s.active.run_id}</code>
+                <code>{confirm.target}</code>
                 <div className="lab-actions">
                   <button type="button" onClick={() => setConfirm(undefined)}>
                     取消
@@ -350,14 +476,11 @@ function Experiment({
                 </div>
               </div>
             ) : (
-              <button
-                type="button"
-                onClick={() =>
-                  setConfirm({ action: 'deactivate', target: s.active!.run_id })
-                }
-              >
-                {busy === 'deactivate' ? '核对停用状态…' : '停用本地信号'}
-              </button>
+              s.active && (
+                <button type="button" onClick={() => stop(s.active!.run_id)}>
+                  {busy === 'deactivate' ? '核对停用状态…' : '停用本地信号'}
+                </button>
+              )
             ))}
           {notice && (
             <p role="status" className="lab-success">
@@ -409,12 +532,12 @@ function Experiment({
           <div className="lab-panel">
             <LabResults run={run} names={names} prior={compare} />
             <Link to={executionHref(labRef('strategy', s))}>
-              核对策略执行与回执 →
+              核对策略执行与回执（历史单窗）→
             </Link>
             <section className="lab-activation">
               <h3>本地策略信号</h3>
               <p className="lab-muted">
-                启停本地信号不会启动或停止策略执行，也不会发送委托。
+                按回测编号单独选用或停用。此处只预览一个编号。请在子账户核对所有已审核版本、账户开关和许可。
               </p>
               <details>
                 <summary>回测编号 · {run.run_id.slice(0, 12)}</summary>
@@ -434,7 +557,8 @@ function Experiment({
                 <div role="group" aria-label="确认启用">
                   <p>
                     启用「{s.title}」v{s.version} · {labModes[draft.mode]} ·{' '}
-                    {labSizes[draft.sizing]}，替换该策略当前的本地信号配置？
+                    {labSizes[draft.sizing]}
+                    ，将该回测编号加入本地信号候选？其他已选版本保持不变。
                   </p>
                   <code>{run.run_id}</code>
                   <div className="lab-actions">
@@ -817,6 +941,7 @@ function Workspace({
               strategy={selected.item}
               catalog={c}
               names={names}
+              readingStudies={page.busy}
               refreshing={refreshing}
               onWriting={onWriting}
               edited={edited}
@@ -913,7 +1038,8 @@ export default function StrategyLab() {
   };
   const refresh = async () => {
     showCleared(false);
-    return (await query.refetch()).data;
+    const result = await query.refetch();
+    return result.isSuccess ? result.data : undefined;
   };
   async function reload() {
     if (refreshing || writing) return;
@@ -981,7 +1107,7 @@ export default function StrategyLab() {
               ← 返回研究目录
             </Link>
           ) : (
-            <Link to={executionHref()}>执行设置与回执 →</Link>
+            <Link to={executionHref()}>执行设置与回执（历史单窗）→</Link>
           ))}
         {c?.dataset &&
           !feedback &&

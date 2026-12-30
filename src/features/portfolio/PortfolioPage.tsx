@@ -452,7 +452,6 @@ export function WebPortfolio() {
       ? ['portfolio', 'web', 'snapshot', account]
       : ['portfolio', 'web'],
     queryFn: ({ signal }) => readPortfolio(signal, account),
-    enabled: view !== 'accounts' && view !== 'subaccounts',
     staleTime: 0,
     gcTime: 0,
     refetchInterval: 30_000,
@@ -462,19 +461,12 @@ export function WebPortfolio() {
     (result.data.state === 'available'
       ? !!result.data.snapshot.account_id
       : result.data.reason !== 'account_source_unconfigured');
-  if (
-    view === 'accounts' ||
-    view === 'subaccounts' ||
-    (multi && view !== 'detail')
-  ) {
+  if (multi && view !== 'detail') {
     return (
       <Suspense
         fallback={<DataState kind="loading" title="正在读取账户总览" />}
       >
-        <AccountWorkspace
-          initial={account}
-          initialTab={view === 'subaccounts' ? 'subaccounts' : 'accounts'}
-        />
+        <AccountWorkspace initial={account} />
       </Suspense>
     );
   }

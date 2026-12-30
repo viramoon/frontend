@@ -65,14 +65,6 @@ export function sameExecution(a: ExecutionTarget, b: ExecutionTarget) {
     a.run_id === b.run_id
   );
 }
-export function canStartExecution(state: BoundExecution) {
-  return (
-    state.ready &&
-    !state.enabled &&
-    (state.status === 'inactive' || state.status === 'stopped') &&
-    state.last_receipt === null
-  );
-}
 export function receiptTime(ns: string) {
   return new Date(Number(BigInt(ns) / 1_000_000n)).toISOString();
 }

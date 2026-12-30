@@ -3,6 +3,7 @@ import { createHash, webcrypto } from 'node:crypto';
 import { canonicalJson } from '../domain/research/studies';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -10,9 +11,14 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../app/routes/AppRoutes';
+import type { AccountStrategy } from '../domain/accountStrategies';
+import {
+  syntheticSubaccountDetails,
+  syntheticSubaccountOverview,
+} from '../features/portfolio/subaccountSyntheticData';
 import {
   barWidths,
   parameterChanges,
@@ -132,17 +138,35 @@ const sample: LabRun = {
   validation_sharpe: '0.8',
 };
 const queries: QueryClient[] = [];
+function LocationProbe() {
+  const { pathname, search, state } = useLocation();
+  return (
+    <output aria-label="当前地址与历史状态">
+      {JSON.stringify({ pathname, search, state })}
+    </output>
+  );
+}
 function mount({
   data = catalog(),
   admin = true,
   path = '/strategies?library=lab',
   failure = 0,
   wrong = false,
+  remainingSignal = null as LabCatalog['strategies'][number]['active'],
   outcome = sample,
   execution = undefined as ((path: string) => Response) | undefined,
   catalogFailure = 0,
   feedback = undefined as ((url: URL) => Response) | undefined,
-  studies = undefined as ((url: URL) => Response) | undefined,
+  studies = undefined as
+    | ((url: URL) => Response | Promise<Response>)
+    | undefined,
+  approvals = undefined as ((writes: number) => AccountStrategy[]) | undefined,
+  backtest = undefined as
+    | ((draft: {
+        strategy_id: string;
+        config: LabConfig;
+      }) => Response | Promise<Response>)
+    | undefined,
   curve = undefined as ((url: URL) => Response) | undefined,
 } = {}) {
   const client = new QueryClient({
@@ -159,15 +183,33 @@ function mount({
         admin
           ? {
               subject: 'admin',
-              products: ['strategy_research'],
+              products: approvals
+                ? ['strategy_research', 'portfolio']
+                : ['strategy_research'],
               csrf_token: token,
             }
           : { subject: 'anonymous', products: [] },
       );
+    if (approvals && url.pathname.startsWith('/api/v1/accounts/')) {
+      requests.push(req);
+      if (req.method !== 'GET') throw Error('Unexpected account write');
+      if (url.pathname === '/api/v1/accounts/subaccounts')
+        return Response.json(syntheticSubaccountOverview);
+      const detail = syntheticSubaccountDetails[url.pathname.split('/')[5]];
+      return detail
+        ? Response.json(detail)
+        : Response.json({}, { status: 404 });
+    }
     if (!url.pathname.startsWith(root))
       return Response.json({}, { status: 404 });
     requests.push(req);
     if (req.method === 'GET') {
+      if (url.pathname === root + '/account-strategies' && approvals)
+        return Response.json({
+          schema: 'account-strategies.v1',
+          strategies: approvals(writes.length),
+          receipts: [],
+        });
       if (url.pathname === root + '/feedback' && feedback) return feedback(url);
       if (url.pathname === root + '/studies' && studies) return studies(url);
       if (url.pathname === root + '/study-curve' && curve) return curve(url);
@@ -190,13 +232,15 @@ function mount({
     if (url.pathname.startsWith(root + '/execution/') && execution)
       return execution(url.pathname);
     if (url.pathname === root + '/backtest')
-      return Response.json({
-        ...outcome,
-        config: body.config,
-        version: wrong ? 'x' : '3',
-      });
+      return backtest
+        ? backtest(body)
+        : Response.json({
+            ...outcome,
+            config: body.config,
+            version: wrong ? 'x' : '3',
+          });
     if (url.pathname === root + '/deactivate') {
-      data.strategies[0].active = null;
+      data.strategies[0].active = remainingSignal;
       return Response.json({
         strategy_id: 'trend',
         version: '3',
@@ -219,6 +263,7 @@ function mount({
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
         <AppRoutes />
+        {approvals && <LocationProbe />}
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -488,6 +533,160 @@ it('confirms the exact active run before stopping local signals without new data
     confirm: true,
   });
 });
+it('deactivates the exact preview even if another selected run remains under the same version', async () => {
+  const data = catalog();
+  data.strategies[0].active = { config, run_id: sample.run_id };
+  const other = {
+    config: { ...config, stop_loss: '0.09' },
+    run_id: 'a'.repeat(64),
+  };
+  const { writes } = mount({ data, remainingSignal: other });
+  fireEvent.click(await screen.findByText('停用本地信号'));
+  expect(screen.getByText(/将失去策略资格/)).toBeVisible();
+  expect(screen.getByText(sample.run_id)).toBeVisible();
+  fireEvent.click(screen.getByText('确认停用本地信号'));
+  expect(await screen.findByText('已停用该版本的本地信号。')).toBeVisible();
+  expect(screen.getByTitle(other.run_id)).toBeVisible();
+  expect(writes).toHaveLength(1);
+  expect(writes[0].body).toEqual({
+    strategy_id: 'trend',
+    version: '3',
+    run_id: sample.run_id,
+    confirm: true,
+  });
+});
+
+const approvedRun = (digest: string): AccountStrategy => ({
+  strategy_id: 'trend',
+  strategy_version: '3',
+  strategy_digest: digest,
+  kind: 'lab',
+  title: '波动突破',
+  frequency: '1d',
+  instrument: 'ALPHA.XNYS',
+  inputs: ['ALPHA.XNYS', 'BETA.XNAS'],
+  holding_bars: 4,
+});
+const earlier = approvedRun('a'.repeat(64));
+const preview = approvedRun(sample.run_id);
+function twoRuns() {
+  const data = catalog();
+  data.strategies[0].active = { config, run_id: sample.run_id };
+  return data;
+}
+
+it('only requests the private account catalog when portfolio is granted as well as strategy research', async () => {
+  const { requests } = mount({ data: twoRuns() });
+  expect(await screen.findByText('停用本地信号')).toBeVisible();
+  expect(screen.queryByLabelText('已选回测与账户绑定')).toBeNull();
+  expect(requests.map((r) => new URL(r.url).pathname)).not.toContain(
+    root + '/account-strategies',
+  );
+});
+
+it('revokes a selected non-preview digest exactly while the other approved parameters remain', async () => {
+  const data = twoRuns();
+  const { writes, requests } = mount({
+    data,
+    remainingSignal: data.strategies[0].active,
+    approvals: (writes) => (writes ? [preview] : [earlier, preview]),
+  });
+  fireEvent.click(await screen.findByText('停用此编号'));
+  const dialog = within(screen.getByRole('group', { name: '确认停用' }));
+  expect(dialog.getByText(earlier.strategy_digest)).toBeVisible();
+  expect(dialog.queryByText(preview.strategy_digest)).toBeNull();
+  expect(writes).toHaveLength(0);
+  fireEvent.click(dialog.getByText('确认停用本地信号'));
+  expect(await screen.findByText('已停用该版本的本地信号。')).toBeVisible();
+  expect(writes).toHaveLength(1);
+  expect(writes[0].path).toBe(root + '/deactivate');
+  expect(writes[0].body).toEqual({
+    strategy_id: 'trend',
+    version: '3',
+    run_id: earlier.strategy_digest,
+    confirm: true,
+  });
+  expect(
+    requests.filter(
+      (r) => new URL(r.url).pathname === root + '/account-strategies',
+    ),
+  ).toHaveLength(3);
+  expect(screen.getByTitle(preview.strategy_digest)).toBeVisible();
+  expect(screen.queryByText('停用此编号')).toBeNull();
+});
+
+it('refuses to revoke a non-preview digest that disappeared during confirmation', async () => {
+  let selected = [earlier, preview];
+  const { writes } = mount({ data: twoRuns(), approvals: () => selected });
+  fireEvent.click(await screen.findByText('停用此编号'));
+  selected = [preview];
+  fireEvent.click(screen.getByText('确认停用本地信号'));
+  expect(
+    await screen.findByText('该回测编号已不在审核目录中，请重新核对。'),
+  ).toBeVisible();
+  expect(screen.getByTitle(preview.strategy_digest)).toBeVisible();
+  expect(writes).toHaveLength(0);
+});
+
+it.each([true, false])(
+  'carries one exact digest to the account draft without writing, publishing it or substituting a sibling version (still approved %s)',
+  async (valid) => {
+    let selected = [
+      earlier,
+      preview,
+      { ...earlier, strategy_version: '4' },
+      { ...earlier, kind: 'minute' as const, strategy_digest: 'd'.repeat(64) },
+    ];
+    const { requests, writes } = mount({
+      data: twoRuns(),
+      approvals: () => selected,
+    });
+    const links = await screen.findAllByRole('button', {
+      name: /去子账户准备绑定/,
+    });
+    expect(links).toHaveLength(2);
+    if (!valid) selected = [preview];
+    fireEvent.click(links[0]);
+    const nav = screen.getByLabelText('当前地址与历史状态').textContent!;
+    expect(JSON.parse(nav)).toEqual({
+      pathname: '/portfolio',
+      search: '?portfolio=subaccounts&tab=bind',
+      state: { researchLink: expect.stringMatching(/^[a-f0-9-]{36}$/) },
+    });
+    const form = within(
+      await screen.findByRole('region', { name: '策略与版本化风控绑定表单' }),
+    );
+    const selector = await form.findByLabelText('从已登记策略选择');
+    expect(selector).toHaveValue(
+      valid ? 'trend@v3#' + earlier.strategy_digest : '',
+    );
+    expect(form.getByLabelText('策略内容摘要')).toHaveValue(
+      valid ? earlier.strategy_digest : '',
+    );
+    expect(form.getByLabelText('策略内容摘要')).toHaveAttribute('readonly');
+    expect(form.getByRole('button', { name: '确认保存绑定' })).toBeDisabled();
+    if (valid) {
+      expect(form.getByText(/已从投研策略页预填候选策略/)).toBeVisible();
+      fireEvent.change(selector, {
+        target: { value: 'trend@v3#' + preview.strategy_digest },
+      });
+      expect(form.queryByText(/已从投研策略页预填候选策略/)).toBeNull();
+      expect(form.getByLabelText('策略内容摘要')).toHaveValue(
+        preview.strategy_digest,
+      );
+    } else {
+      expect(form.getByText(/指定版本或摘要未获核验/)).toBeVisible();
+      expect(form.getByRole('button', { name: /预检校验/ })).toBeDisabled();
+    }
+    for (const store of [window.localStorage, window.sessionStorage]) {
+      expect(JSON.stringify(store)).not.toContain(earlier.strategy_digest);
+      expect(JSON.stringify(store)).not.toContain(preview.strategy_digest);
+    }
+    expect(requests.every((req) => req.method === 'GET')).toBe(true);
+    expect(writes).toHaveLength(0);
+  },
+);
+
 it('permits a gate-only factor only as a zero-weight prerequisite', async () => {
   const data = catalog();
   data.factors[0].id = 'example-gate';
@@ -613,9 +812,9 @@ const syntheticReceipt = {
   at_ns: '946684800123456789',
 };
 function executionMock() {
-  let record: object = off;
+  let record: object = armed;
   return (path: string) => {
-    if (path.endsWith('/start')) record = armed;
+    if (path.endsWith('/start')) throw Error('Unexpected legacy start');
     if (path.endsWith('/stop'))
       record = { ...off, status: 'stopped', binding_revision: 'e'.repeat(64) };
     return Response.json(record);
@@ -650,30 +849,57 @@ it('reads an unbound host without suggesting the signal has traded', async () =>
   expect(screen.queryByText('启动策略执行')).toBeNull();
   expect(writes).toHaveLength(0);
 });
-it('explicitly starts and stops only the observed binding, checking the rotated revision after each action', async () => {
-  const { writes, requests } = mount({ execution: executionMock() });
+it('does not start a ready historical window or write a binding from the research page', async () => {
+  const { writes } = mount({ execution: () => Response.json(off) });
   fireEvent.click(await screen.findByRole('link', { name: /执行设置与回执/ }));
-  fireEvent.click(await screen.findByText('启动策略执行'));
+  expect(await screen.findByText('尚未启动')).toBeVisible();
+  expect(screen.getByText('历史单窗绑定')).toBeVisible();
+  expect(screen.queryByText('启动策略执行')).toBeNull();
+  expect(screen.queryByText('确认启动执行')).toBeNull();
+  expect(screen.queryByText('停止策略执行')).toBeNull();
+  expect(writes).toHaveLength(0);
+});
+it('cancels and explicitly stops only the observed historical window, checking each rotated revision', async () => {
+  let record = armed;
+  const { writes, requests } = mount({
+    execution: (path) => {
+      if (path.endsWith('/stop'))
+        record = {
+          ...off,
+          status: 'stopped',
+          binding_revision: 'e'.repeat(64),
+        };
+      return Response.json(record);
+    },
+  });
+  fireEvent.click(await screen.findByRole('link', { name: /执行设置与回执/ }));
+  fireEvent.click(await screen.findByText('停止策略执行'));
   expect(writes).toHaveLength(0);
   fireEvent.click(screen.getByText('取消'));
   expect(writes).toHaveLength(0);
-  fireEvent.click(screen.getByText('启动策略执行'));
-  fireEvent.click(screen.getByText('确认启动执行'));
-  expect(await screen.findByText(/启动已确认/)).toBeVisible();
   expect(screen.getByText(/尚无执行回执/)).toBeVisible();
   expect(screen.getByText('已启动，等待调度')).toBeVisible();
-  expect(writes[0].body).toEqual({ ...binding, confirm: true });
-  fireEvent.click(screen.getByText('停止策略执行'));
-  expect(writes).toHaveLength(1);
-  fireEvent.click(screen.getByText('确认停止执行'));
-  expect(await screen.findByText(/已确认停止/)).toBeVisible();
-  expect(writes[1].body).toEqual({
-    ...binding,
-    binding_revision: armed.binding_revision,
-    confirm: true,
-  });
+  for (const [i, revision] of [
+    armed.binding_revision,
+    'f'.repeat(64),
+  ].entries()) {
+    if (i) {
+      record = { ...armed, binding_revision: revision };
+      fireEvent.click(screen.getByText('刷新执行状态'));
+    }
+    fireEvent.click(await screen.findByText('停止策略执行'));
+    expect(writes).toHaveLength(i);
+    fireEvent.click(screen.getByText('确认停止执行'));
+    expect(await screen.findByText(/已确认停止/)).toBeVisible();
+    expect(writes[i].body).toEqual({
+      ...binding,
+      binding_revision: revision,
+      confirm: true,
+    });
+    expect(screen.queryByText('启动策略执行')).toBeNull();
+  }
   expect(writes.map((w) => w.path)).toEqual([
-    root + '/execution/start',
+    root + '/execution/stop',
     root + '/execution/stop',
   ]);
   for (const { headers } of writes) {
@@ -697,13 +923,13 @@ it('refuses an outdated revision or a changed host channel on the second confirm
     execution: () =>
       Response.json(
         changed
-          ? { ...off, channel: 'paper', binding_revision: 'a'.repeat(64) }
-          : off,
+          ? { ...armed, channel: 'paper', binding_revision: 'a'.repeat(64) }
+          : armed,
       ),
   });
-  fireEvent.click(await screen.findByText('启动策略执行'));
+  fireEvent.click(await screen.findByText('停止策略执行'));
   changed = true;
-  fireEvent.click(screen.getByText('确认启动执行'));
+  fireEvent.click(screen.getByText('确认停止执行'));
   expect(await screen.findByText(/本次未提交/)).toBeVisible();
   expect(await screen.findByText('模拟账户')).toBeVisible();
   expect(writes).toHaveLength(0);
@@ -794,29 +1020,30 @@ it.each([
   expect(screen.queryByText('启动策略执行')).toBeNull();
   expect(writes).toHaveLength(0);
 });
-it('never automatically retries a rejected start operation', async () => {
+it('never automatically retries a rejected historical stop', async () => {
   const { writes } = mount({
     path: executionPath,
     execution: executionMock(),
     failure: 409,
   });
-  fireEvent.click(await screen.findByText('启动策略执行'));
-  fireEvent.click(screen.getByText('确认启动执行'));
+  fireEvent.click(await screen.findByText('停止策略执行'));
+  fireEvent.click(screen.getByText('确认停止执行'));
   expect(await screen.findByText(/执行窗口已变化/)).toBeVisible();
   expect(screen.queryByText('never render server internals')).toBeNull();
   expect(writes).toHaveLength(1);
 });
-it('refuses to report success if the start response has a different run', async () => {
+it('refuses to report success if the stop response has a different run', async () => {
   const { writes } = mount({
     path: executionPath,
     execution: (path) =>
       Response.json(
-        path.endsWith('/start') ? { ...armed, run_id: 'f'.repeat(64) } : off,
+        path.endsWith('/stop') ? { ...off, run_id: 'f'.repeat(64) } : armed,
       ),
   });
-  fireEvent.click(await screen.findByText('启动策略执行'));
-  fireEvent.click(screen.getByText('确认启动执行'));
+  fireEvent.click(await screen.findByText('停止策略执行'));
+  fireEvent.click(screen.getByText('确认停止执行'));
   expect(await screen.findByText(/未能核实执行状态/)).toBeVisible();
+  expect(screen.queryByText(/已确认停止/)).toBeNull();
   expect(screen.queryByText(/启动已确认/)).toBeNull();
   expect(writes).toHaveLength(1);
 });
@@ -1006,6 +1233,131 @@ it.each([true, false])(
 
 const studyScope = '7'.repeat(64);
 const studyPath = '/strategies?library=lab&view=research';
+it('does not resubmit a busy experiment or discard another approved result', async () => {
+  const { writes } = mount({ failure: 429, approvals: () => [earlier] });
+  expect(await screen.findByText(earlier.strategy_digest)).toBeVisible();
+  fireEvent.click(screen.getByText('运行回测'));
+  expect(await screen.findByText(/研究进程繁忙/)).toBeVisible();
+  expect(screen.queryByText('确认启用本地信号')).toBeNull();
+  expect(screen.getByText(earlier.strategy_digest)).toBeVisible();
+  fireEvent.click(screen.getByText('刷新已选版本'));
+  await waitFor(() =>
+    expect(screen.getByText(earlier.strategy_digest)).toBeVisible(),
+  );
+  expect(writes.map((w) => w.path)).toEqual([root + '/backtest']);
+});
+
+it('ignores a late backtest after changing plans without clearing the new result or its approvals', async () => {
+  const data = catalog();
+  data.strategies.push({
+    ...data.strategies[0],
+    id: 'second',
+    title: '第二方案',
+  });
+  const other = {
+    ...earlier,
+    strategy_id: 'second',
+    strategy_digest: 'f'.repeat(64),
+  };
+  let release!: (response: Response) => void;
+  const pending = new Promise<Response>((resolve) => {
+    release = resolve;
+  });
+  const { writes, requests } = mount({
+    data,
+    approvals: () => [earlier, other],
+    backtest: ({ strategy_id, config }) =>
+      strategy_id === 'trend'
+        ? pending
+        : Response.json({
+            ...sample,
+            strategy_id,
+            config,
+            run_id: 'c'.repeat(64),
+          }),
+  });
+  await screen.findByText(earlier.strategy_digest);
+  fireEvent.click(screen.getByText('运行回测'));
+  await waitFor(() => expect(writes).toHaveLength(1));
+  const old = requests.find(
+    (r) => new URL(r.url).pathname === root + '/backtest',
+  )!;
+  fireEvent.click(screen.getByRole('link', { name: /第二方案/ }));
+  await screen.findByText(other.strategy_digest);
+  expect(old.signal.aborted).toBe(true);
+  fireEvent.click(screen.getByText('运行回测'));
+  await screen.findByText('c'.repeat(64));
+  const original = writes[0].body as { config: LabConfig };
+  await act(async () => {
+    release(Response.json({ ...sample, config: original.config }));
+    await pending;
+  });
+  await waitFor(() => expect(screen.getByLabelText('入场阈值')).toBeEnabled());
+  expect(screen.getByText('c'.repeat(64))).toBeInTheDocument();
+  expect(screen.queryByText(sample.run_id)).toBeNull();
+  expect(screen.getByText(other.strategy_digest)).toBeVisible();
+  expect(screen.queryByText(earlier.strategy_digest)).toBeNull();
+  expect(writes.map((w) => w.path)).toEqual([
+    root + '/backtest',
+    root + '/backtest',
+  ]);
+});
+
+it('cancels an unfinished study read on unmount and never starts a deferred account read for a retired view', async () => {
+  let finish!: (response: Response) => void;
+  const pending = new Promise<Response>((resolve) => {
+    finish = resolve;
+  });
+  const { requests, writes } = mount({
+    data: { ...catalog(), scope: studyScope },
+    studies: () => pending,
+    approvals: () => [earlier],
+  });
+  await screen.findByText('运行回测');
+  const read = requests.find(
+    (req) => new URL(req.url).pathname === root + '/studies',
+  );
+  expect(read?.signal.aborted).toBe(false);
+  cleanup();
+  expect(read?.signal.aborted).toBe(true);
+  await act(async () => {
+    finish(Response.json(published()));
+    await pending;
+  });
+  expect(
+    requests.filter(
+      (req) => new URL(req.url).pathname === root + '/account-strategies',
+    ),
+  ).toHaveLength(0);
+  expect(writes).toHaveLength(0);
+});
+
+it('reserves a lab worker for an immediate backtest while study metadata is loading', async () => {
+  let finish!: (response: Response) => void;
+  const pending = new Promise<Response>((resolve) => {
+    finish = resolve;
+  });
+  const { requests, writes } = mount({
+    data: { ...catalog(), scope: studyScope },
+    studies: () => pending,
+    approvals: () => [earlier],
+  });
+  const reads = (path: string) =>
+    requests.filter((r) => new URL(r.url).pathname === root + path);
+  const backtest = await screen.findByText('运行回测');
+  expect(reads('/studies')).toHaveLength(1);
+  expect(reads('/account-strategies')).toHaveLength(0);
+  expect(backtest).toBeEnabled();
+  fireEvent.click(backtest);
+  await waitFor(() =>
+    expect(writes.map((w) => w.path)).toEqual([root + '/backtest']),
+  );
+  expect(reads('/account-strategies')).toHaveLength(0);
+  finish(Response.json(published()));
+  expect(await screen.findByText(earlier.strategy_digest)).toBeVisible();
+  expect(reads('/account-strategies')).toHaveLength(1);
+  expect(writes).toHaveLength(1);
+});
 function published() {
   const factor = { id: 'vol', version: '2' };
   const result = {

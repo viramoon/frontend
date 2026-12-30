@@ -58,47 +58,54 @@ export function LabResults({
         />
       )}
       {v ? (
-        <table className="lab-periods">
-          <thead>
-            <tr>
-              <th>指标</th>
-              <th>全期</th>
-              <th>验证段</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(
-              [
-                ['Sharpe', 'sharpe'],
-                ['年化收益', 'annual_return'],
-                ['累计收益', 'total_return'],
-                ['最大回撤', 'max_drawdown'],
-                ['P95 回撤', 'p95_drawdown'],
-                ['交易笔数', 'trades'],
-              ] as const
-            ).map(([name, field]) => (
-              <tr key={field}>
-                <th scope="row">{name}</th>
-                {[m, v].map((metrics, index) => (
-                  <td key={index}>
-                    {field === 'trades' ? (
-                      metrics.trades
-                    ) : field === 'sharpe' ? (
-                      <data
-                        value={metrics.sharpe ?? ''}
-                        title={metrics.sharpe ?? ''}
-                      >
-                        {metricText(metrics.sharpe, false)}
-                      </data>
-                    ) : (
-                      <Percent value={metrics[field]} />
-                    )}
-                  </td>
-                ))}
+        <div
+          className="lab-table-scroll"
+          role="region"
+          aria-label="全期与验证段回测指标"
+          tabIndex={0}
+        >
+          <table className="lab-periods">
+            <thead>
+              <tr>
+                <th>指标</th>
+                <th>全期</th>
+                <th>验证段</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {(
+                [
+                  ['Sharpe', 'sharpe'],
+                  ['年化收益', 'annual_return'],
+                  ['累计收益', 'total_return'],
+                  ['最大回撤', 'max_drawdown'],
+                  ['P95 回撤', 'p95_drawdown'],
+                  ['交易笔数', 'trades'],
+                ] as const
+              ).map(([name, field]) => (
+                <tr key={field}>
+                  <th scope="row">{name}</th>
+                  {[m, v].map((metrics, index) => (
+                    <td key={index}>
+                      {field === 'trades' ? (
+                        metrics.trades
+                      ) : field === 'sharpe' ? (
+                        <data
+                          value={metrics.sharpe ?? ''}
+                          title={metrics.sharpe ?? ''}
+                        >
+                          {metricText(metrics.sharpe, false)}
+                        </data>
+                      ) : (
+                        <Percent value={metrics[field]} />
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : (
         <>
           <dl className="lab-metrics">

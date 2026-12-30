@@ -8,7 +8,18 @@
   --lab-gap: clamp(0.85rem, 1.2vw, 1.25rem);
 }
 .strategy-lab
-  :where(section, article, div, aside, nav, form, fieldset, header, figure) {
+  :where(
+    section,
+    article,
+    div,
+    aside,
+    nav,
+    form,
+    fieldset,
+    header,
+    figure,
+    details
+  ) {
   min-width: 0;
 }
 .strategy-lab :where(button, a, input, select) {
@@ -653,4 +664,17 @@
     table-layout: auto;
     min-width: 22rem;
   }
+}
+
+.lab-approved-run {
+  display: grid;
+  gap: 0.4rem;
+  padding-block: 0.6rem;
+  border-top: 1px solid var(--line);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lab-approved-run code {
+  user-select: all;
+  white-space: normal;
 }

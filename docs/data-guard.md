@@ -6,6 +6,7 @@ v1 的付费数据、真实行情及衍生样本、截图、录屏、数据库�
 
 | 种子 | 生成方式 | 使用位置 |
 | --- | --- | --- |
+| 绑定账户策略 | [固定合成子账户](../src/features/portfolio/subaccountSyntheticData.ts)配合虚构标的、重复字符摘要、手写十进制值和纳秒时间。内存请求模拟主机许可、审核变化、旧仓、委托和回执，无真实账户或交易连接 | [双通道组件测试](../src/testing/account-strategies.test.tsx)、[子账户工作台](../src/testing/subaccounts-execution.test.tsx)、[研究与账户跳转](../src/testing/strategy-lab.test.tsx) |
 | 策略实验室 | 手工编写虚构文档、因子、版本、十进制参数与回测分组。固定 UTC 时点及重复字符摘要模拟主机绑定、版本变化和回执。另从 2018 年元旦起按日递增 1,488 点，用轮次和试验序号构造收益，先取完整曲线和归档摘要，再移除假设基准并校验可见记录。独立回测从 2019 年元旦逐日递增 1,500 个观测，固定合成基准与末日收益，并用相差一个最小十进制单位的反例核验末值。不读取私人资料、行情、账户或外部连接 | [研究及执行测试](../src/testing/strategy-lab.test.tsx) |
 | `market-terminal-v1` | 固定的虚构基价、价格步长、48 个收盘偏移及成交量公式。U2a 的扩展标的按数值种子用 32 位线性同余序列扰动偏移。以固定 UTC 时钟生成 1 小时 K 线及报价，以 BigInt 聚合 4 小时 K 线。价格和数量分别以十进制字符串保存精度。 | 终端、自选列表、精确读数、组件与浏览器渲染测试 |
 | 合约时点与金额 | [合成系列](../src/testing/syntheticSeries.ts)在固定 UTC 分钟构造两个虚构到期日、价格、成交数、授权和缺失乘数。另从 2026 年 1 月 2 日起逐日构造 128 个期限，每期从 100.001 至 100.032 以整毫递增各一对 Call 与 Put。IV 由期限序号和 32 位定点常量构造，合约页只有首行。[分钟覆盖](../src/testing/minute-coverage.test.tsx) 使用合成回放交易日的固定 UTC 缺口端点，精确到纳秒。账户、挂牌与金额边界均手写定点向量，不读取源数据。 | [叠加](../src/testing/series-overlay.test.tsx)、[完整曲面](../src/testing/option-surface.test.tsx)、[持仓](../src/testing/holding-units.test.tsx)、[权利金](../src/testing/series-amounts.test.ts)、[身份](../src/testing/series-identity.test.ts)和[断网浏览器](../scripts/visual-market.test.mjs) |

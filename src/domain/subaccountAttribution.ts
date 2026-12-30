@@ -80,6 +80,7 @@ export type DomainVirtualSubAccount = {
   strategy_version_ref?: string | null;
   strategy_digest?: string | null;
   pending_strategy_ref?: string | null;
+  pending_strategy_digest?: string | null;
   legacy_strategy_ref?: string | null;
   legacy_positions: Record<string, string>;
   risk_profile?: DomainRiskProfile | null;

@@ -4,7 +4,11 @@
 
 [研究反馈](labFeedbackWeb.ts) 单独调用 `strategyLabFeedback`，只发送同源、无查询参数、禁止缓存的管理员请求。区分整页 `LabFeedbackReport` 与单轮 `LabFeedback`，核对双项计数、优先级、来源、补采状态、交易日覆盖和原因码。权限失效时清除实验室缓存，校验失败时撤下旧内容。只有已匹配的 SDK 记录可按课题和轮次跳转。
 
-[策略实验室](strategyLabWeb.ts)使用同一生成客户端的 `strategyLabCatalog`、`strategyLabBacktest`、`strategyLabActivate`、`strategyLabDeactivate` 和三个 `strategyLabExecution*` 操作。[研究记录](labStudiesWeb.ts) 使用 `strategyLabStudies` 按整轮分页，只合并同一范围且不重叠的结果。静态页面不读取研究文件，校验游标、模型损失、反馈、展示单元格和试验统计后才呈现。提交前复核研究权限与 CSRF 令牌，每次新操作分配唯一幂等键。网络异常不自动重放变更。回测须匹配策略版本、完整十进制配置、因子集合与五档分组。验证段指标、训练与验证期数须同时出现或同时省略。启停信号后回读目录。启停执行须回传主机已核准的通道、绑定修订号和精确回测版本，核对新修订号并再次读取执行状态。切换会话时中止请求，拒绝授权后撤下私有视图。
+[策略实验室](strategyLabWeb.ts)使用同一生成客户端的 `strategyLabCatalog`、`strategyLabBacktest`、`strategyLabActivate`、`strategyLabDeactivate` 及历史单窗的 `strategyLabExecution`、`strategyLabExecutionStop`。[研究记录](labStudiesWeb.ts) 使用 `strategyLabStudies` 按整轮分页，只合并同一范围且不重叠的结果。静态页面不读取研究文件，校验游标、模型损失、反馈、展示单元格和试验统计后才呈现。提交前复核研究权限与 CSRF 令牌，每次新操作分配唯一幂等键。网络异常不自动重放变更。回测须匹配策略版本、完整十进制配置、因子集合与五档分组。验证段指标、训练与验证期数须同时出现或同时省略。启停信号后回读目录。停止旧窗口须回传已核准的通道、绑定修订和精确回测版本，核对新修订并再次读取执行状态。历史单窗的 64 位字符串修订与账户的整数修订各自核验。切换会话时中止请求，拒绝授权后撤下私有视图。
+
+[子账户适配](subaccountsWeb.ts)复用生成的 `strategyLabAccountStrategies`，由[共享查询](../hooks/useAccountStrategies.ts)按管理员会话读取。[账户策略投影校验](accountStrategies.ts)按 `account-strategies.v1` 检查已审核目录与最近观察的结构、输入和精度。回执可属于已撤销的参数版本。展示前按[完整身份和账本修订](../domain/accountStrategies.ts)核对归属。[主机许可](channelPermit.ts)只读取当前状态，按通道与账户独立核验。子账户还需精确匹配主机及账本的策略、版本、摘要和修订。读取状态不会签发许可。受管主机由同源 `/manage/production/action` 的 `status` 核对通道，Live 只引用主机许可。受管账户换绑开始后，若实体开关已开或 Live 许可仍有效，先读主机状态以同步旧授权失效，再自动回读账本。这一次只读状态请求若收到主机忙或状态变化的 409，最多补读两次。其他失败直接提示，原变更不会重发。仅独立 HTTP 环回开发入口保留[短期许可确认](localGrant.ts)，浏览器无法精确序列化纳秒整数时禁止提交。
+
+启用子账户时的 `confirmation` 包含 `strategy_version_ref`、`strategy_digest`、`binding_revision`。实体级不带这三项。降级不附带许可。换绑的 `begin`、`complete` 和 `abort` 都传当前正整数修订和 `new_strategy` 的完整目标。完成须确认仓位处置方式，中止不依赖目标仍在审批目录。冲突先回读账户与审批状态，刷新前不自动重试。
 
 离线浏览器用例读取本地构建，并拦截模拟的系统状态、示例回测、管理员能力检查、W8 敞口和场所深度响应。[浏览器测试边界](../../docs/data-guard.md#浏览器测试)
 

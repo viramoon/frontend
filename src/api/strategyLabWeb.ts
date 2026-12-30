@@ -13,7 +13,6 @@ import {
   strategyLabCatalog,
   strategyLabDeactivate,
   strategyLabExecution,
-  strategyLabExecutionStart,
   strategyLabExecutionStop,
 } from './generated/sdk.gen';
 import {
@@ -21,7 +20,6 @@ import {
   executionStates,
   receiptStates,
   executionPhases,
-  canStartExecution,
   sameExecution,
   type BoundExecution,
   type Execution,
@@ -418,17 +416,14 @@ export async function readLabExecution(signal: AbortSignal) {
   });
   return executionState(response.data);
 }
-export async function changeLabExecution(
-  action: 'start' | 'stop',
+export async function stopLabExecution(
   state: BoundExecution,
   lifetime: AbortSignal,
 ) {
-  ensure(action === 'start' ? canStartExecution(state) : state.enabled);
+  ensure(state.enabled);
   const { strategy_id, version, run_id, channel, binding_revision } = state;
   const options = await writeOptions(lifetime);
-  const change =
-    action === 'start' ? strategyLabExecutionStart : strategyLabExecutionStop;
-  const { data } = await change({
+  const { data } = await strategyLabExecutionStop({
     ...options,
     body: {
       strategy_id,
@@ -444,7 +439,7 @@ export async function changeLabExecution(
   ensure(
     saved.status !== 'unbound' &&
       sameExecution(saved, state) &&
-      saved.enabled === (action === 'start') &&
+      !saved.enabled &&
       saved.binding_revision !== binding_revision,
   );
   return saved;
