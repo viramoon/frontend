@@ -954,6 +954,10 @@ export type CoverageBar = {
 };
 
 export type CoverageDay = {
+    /**
+     * Verified final trading instant. A trailing 'o' is outside the contract lifecycle.
+     */
+    last_trade_at?: string | null;
     minutes: string;
     reason?: string | null;
     receipt?: null | DayPartitionReceipt;

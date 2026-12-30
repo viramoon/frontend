@@ -67,9 +67,42 @@ export function minuteLabel(minute: number, extended: boolean) {
 export function coverageMinute(local: number, extended: boolean) {
   return extended ? (local + priorEvening) % 1440 : local;
 }
+export function validFinalSession(
+  day: CoverageDay,
+  symbol: string,
+  asset: string,
+) {
+  if (day.last_trade_at == null) return !day.minutes.includes('o');
+  const end = new Date(day.last_trade_at);
+  if (
+    !Number.isFinite(end.getTime()) ||
+    asset !== 'future' ||
+    day.start_minute !== 0 ||
+    futureExpiry(symbol) !== day.session_date ||
+    dateLimits(false, end).regular !== day.session_date ||
+    ![1140, 1380].includes(day.minutes.length)
+  )
+    return false;
+  const [hour, minute] = new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  })
+    .format(end)
+    .split(':')
+    .map(Number);
+  const limit = priorEvening + hour * 60 + minute;
+  const tail = day.minutes.slice(limit);
+  return (
+    limit <= 1380 &&
+    !day.minutes.slice(0, limit).includes('o') &&
+    tail === 'o'.repeat(tail.length)
+  );
+}
 export function validate(q: Query, until: string) {
   if (!validMarketRoot(q.symbol))
-    return '请填写有效的标的代码或期权根，定月期货须包含 YYYYMMDD 格式的准确到期日。';
+    return '请填写有效的标的代码或期权根，定月期货须包含 YYYYMMDD 格式的核准最后交易日。';
   if (
     q.expiry !== undefined &&
     (futureExpiry(q.symbol) || marketStatistic(q.symbol))
@@ -241,6 +274,7 @@ export const labels: Record<string, string> = {
   a: '已归档释放',
   s: '独立种子未展示',
   f: '尚未收完',
+  o: '已过最后交易时刻',
 };
 export function group(code: string) {
   if (code === 'b') return 'bar';
@@ -251,6 +285,7 @@ export function group(code: string) {
   if (code === 'w') return 'waiting';
   if (code === 's' || code === 'a') return 'stored';
   if (code === 'u') return 'unknown';
+  if (code === 'o') return 'outside';
   return 'future';
 }
 export type Segment = { start: number; end: number; code: string };
@@ -285,7 +320,7 @@ export function counts(days: CoverageDay[]) {
   };
   for (const d of days)
     for (const c of d.minutes) {
-      if (c === 'f') continue;
+      if (c === 'f' || c === 'o') continue;
       result.total++;
       if (c === 'b' || c === 'p') result.bars++;
       if (c === 'p') result.provisional++;
@@ -297,6 +332,8 @@ export function counts(days: CoverageDay[]) {
   return result;
 }
 export function hint(day: CoverageDay, code: string, option: boolean) {
+  if (code === 'o')
+    return '此合约已停止交易。截止后的时段不计入应采分钟，也不表示零成交。';
   if (day.reason === 'calendar')
     return '交易日历与已排程的时段不一致，请先核对当天收盘时间。';
   if (day.state === 'outside') return '已过最后交易日，这一天不计入缺口。';

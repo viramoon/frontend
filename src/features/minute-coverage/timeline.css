@@ -22,6 +22,9 @@
 .mc-stored {
   --mc-swatch: var(--badge-stale-border);
 }
+.mc-outside {
+  --mc-swatch: var(--chart-line-benchmark);
+}
 .mc-future {
   --mc-swatch: var(--state-border);
 }
