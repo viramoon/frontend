@@ -248,6 +248,12 @@ export function Grid({ days, selected, minute, pick, future }: Props) {
         </label>
       </div>
       <div className="mc-legend">
+        {days.some((day) => day.minutes.includes('o')) && (
+          <span>
+            <i className="mc-dot mc-outside" />
+            合约已截止
+          </span>
+        )}
         {colors.map(([key, label]) => (
           <span key={key}>
             <i className={'mc-dot mc-' + key} />
