@@ -33,6 +33,7 @@ import {
   type DateLimits,
   formatDueMs,
   reasons,
+  validFinalSession,
   watermarkSources,
   type Change,
   type Query,
@@ -368,6 +369,13 @@ export function Coverage({
       });
       if (
         data.days.some(
+          (day) => !validFinalSession(day, data.symbol, data.asset),
+        )
+      ) {
+        throw new Error('Invalid final trading session');
+      }
+      if (
+        data.days.some(
           (day) =>
             day.reason != null &&
             (!Object.hasOwn(reasons, day.reason) ||
@@ -608,8 +616,8 @@ export function Coverage({
         {q.expiry
           ? '按确切合约核对一分钟 OHLCV。未平仓量按日发布，逐笔和 Greeks 不参与本页覆盖统计。'
           : futureExpiry(q.symbol)
-            ? '按指定到期合约和纽约交易日核对。扩展时段从前日 18:00 起算，旧版 VX 常规时段仍从 09:30 起算。'
-            : '股票按美股现金交易时段核对。指数不提供股票成交量。期货请填合约代码和准确到期日，如 ES-YYYYMMDD。'}
+            ? '按实际定月合约和纽约交易日核对。代码日期是经核准的最后交易日。扩展时段从前日 18:00 起算，旧版 VX 常规时段仍从 09:30 起算。'
+            : '股票按美股现金交易时段核对。指数不提供股票成交量。期货请填品种代码和经核准的最后交易日，如 ES-YYYYMMDD。'}
       </p>
     </section>
   );

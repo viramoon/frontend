@@ -4,6 +4,7 @@ import type {
   PartitionReceiptDrilldown,
 } from '../../api/generated/types.gen';
 import {
+  asOf,
   clock,
   minuteLabel,
   priorEvening,
@@ -50,7 +51,8 @@ export function Detail({
   const extended = data.asset === 'future' && start === 0;
   const label = (minute: number) => minuteLabel(minute, extended);
   const code = day.minutes[minute - start];
-  const bar = data.bars.find((b) => b.minute === minute);
+  const bar =
+    code === 'o' ? undefined : data.bars.find((b) => b.minute === minute);
   const sparse = isSettledSparse(day) || drilldown?.settled_sparse === true;
   const ranges = segments(day).filter(
     (s) => gap(s.code) && !(sparse && s.code === 'n'),
@@ -112,7 +114,8 @@ export function Detail({
                 <div>
                   <dt>稀疏日复核明细</dt>
                   <dd>
-                    实测 {sparseDetail.observed_minutes} / 应采{' '}
+                    实测 {sparseDetail.observed_minutes} /{' '}
+                    {day.last_trade_at ? '原账时段' : '应采'}{' '}
                     {sparseDetail.expected_minutes} 分钟 ·{' '}
                     {sparseDetail.confirmations} 次确认
                   </dd>
@@ -178,6 +181,12 @@ export function Detail({
                 ? shift(day.session_date, -1)
                 : day.session_date}{' '}
               · 交易时段从前日 18:00 开始
+              {day.last_trade_at && (
+                <span>
+                  {' '}
+                  · 最后交易时刻 {asOf(day.last_trade_at)}（纽约时间）
+                </span>
+              )}
             </p>
           )}
           <div className="mc-subhead">

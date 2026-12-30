@@ -622,3 +622,61 @@ it('keeps the published UTC gap interval on a licensed option and removes it on 
   expect(calls).toHaveLength(2);
   expect(unexpected).toEqual([]);
 });
+
+it('keeps the last tradable minute of a dated future separate from the inactive tail', async () => {
+  const date = '2026-09-18';
+  const q = { symbol: 'ES-20260918', start: date, end: date, detail: date };
+  const block = {
+    session_date: date,
+    state: 'retry',
+    reason: 'partial',
+    start_minute: 0,
+    last_trade_at: '2026-09-18T13:30:00Z',
+    minutes: 'n'.repeat(929) + 'b' + 'o'.repeat(450),
+  };
+  const last = {
+    minute: 929,
+    open: '1',
+    high: '2',
+    low: '1',
+    close: '1.125',
+    volume: '3',
+  };
+  const { unexpected } = mount(path + '?' + new URLSearchParams(q), () =>
+    Response.json({ ...sample(q), days: [block], bars: [last] }),
+  );
+  await grid();
+  expect(counts([block])).toMatchObject({
+    total: 930,
+    bars: 1,
+    empty: 929,
+    open: 0,
+    zero: 0,
+  });
+  expect(detail().getByText(/最后交易时刻.*09:30:00/)).toBeVisible();
+  input('定位分钟', '09:29');
+  expect(detail().getByText('1.125')).toBeVisible();
+  select('后一分钟');
+  expect(detail().getByText('已过最后交易时刻')).toBeVisible();
+  expect(detail().queryByText('1.125')).toBeNull();
+  expect(detail().getByText(/不计入应采分钟/)).toBeVisible();
+  expect(unexpected).toEqual([]);
+});
+
+it('does not display an unverified or displaced final session suffix', async () => {
+  const date = '2026-09-18';
+  const q = { symbol: 'ES-20260918', start: date, end: date, detail: date };
+  const block = {
+    session_date: date,
+    state: 'retry',
+    reason: 'partial',
+    start_minute: 0,
+    last_trade_at: '2026-09-18T13:30:00Z',
+    minutes: 'n'.repeat(929) + 'o'.repeat(451),
+  };
+  mount(path + '?' + new URLSearchParams(q), () =>
+    Response.json({ ...sample(q), days: [block], bars: [] }),
+  );
+  expect(await screen.findByRole('alert')).toBeVisible();
+  expect(screen.queryByRole('complementary', { name: '分钟明细' })).toBeNull();
+});
