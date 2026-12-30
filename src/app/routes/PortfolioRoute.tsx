@@ -13,10 +13,32 @@ const WebPortfolio = lazy(() =>
 const ReplayPortfolio = lazy(
   () => import('../../features/portfolio/PortfolioReplay'),
 );
+const AccountWorkspace = lazy(
+  () => import('../../features/portfolio/AccountWorkspace'),
+);
+// An explicit binding link needs both modules. Start them together only
+// after the holder passes the portfolio check, without loading a snapshot.
+const SubaccountWorkspace = lazy(async () => {
+  const [{ default: Workspace }, { SubaccountControlCenter }] =
+    await Promise.all([
+      import('../../features/portfolio/AccountWorkspace'),
+      import('../../features/portfolio/SubaccountControlCenter'),
+    ]);
+  return {
+    default: ({ initial }: { initial?: string }) => (
+      <Workspace
+        initial={initial}
+        initialTab="subaccounts"
+        Control={SubaccountControlCenter}
+      />
+    ),
+  };
+});
 
 export function PortfolioRoute() {
   const [search] = useSearchParams();
-  if (search.get('portfolio') === 'replay') {
+  const view = search.get('portfolio');
+  if (view === 'replay') {
     return (
       <Suspense
         fallback={<DataState kind="loading" title="正在加载合成组合" />}
@@ -28,7 +50,13 @@ export function PortfolioRoute() {
 
   return (
     <AdminProductAccess title="账户与组合" product="portfolio">
-      <WebPortfolio />
+      {view === 'subaccounts' ? (
+        <SubaccountWorkspace initial={search.get('account') || undefined} />
+      ) : view === 'accounts' ? (
+        <AccountWorkspace initial={search.get('account') || undefined} />
+      ) : (
+        <WebPortfolio />
+      )}
     </AdminProductAccess>
   );
 }

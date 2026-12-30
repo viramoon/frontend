@@ -2,7 +2,7 @@ import { SubaccountHoldings } from './HoldingUnits';
 import { useSubaccountDetails } from '../../hooks/useSubaccountDetails';
 import { SubaccountDetailErrors } from '../../components/SubaccountDetailErrors';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { adminWriteSignal, recheckAdminSession } from '../../api/adminWeb';
 import type { EntityAccountView } from '../../api/generated/types.gen';
@@ -15,6 +15,7 @@ import type {
 import { BindingActions } from './BindingActions';
 import { StrategyHandoff } from './StrategyHandoff';
 import { ExecutionModeControl } from './ExecutionModeControl';
+import { sameTarget, targetKey } from './accountControl';
 import {
   createSubaccountIdempotencyKey,
   normalizeSubaccountError,
@@ -99,6 +100,9 @@ type AdminTab = 'allocate' | 'bind' | 'mode' | 'switch';
 type PendingMutation = {
   label: string;
   targetAccountId: string;
+  review: object;
+  changed: boolean;
+  failedRead?: boolean;
   idempotencyKey: string;
   error: SubaccountControlError;
   readVerified: boolean;
@@ -736,6 +740,18 @@ export function SubaccountControlCenter({
   );
   const [pending504, setPending504] = useState<PendingMutation | null>(null);
   const [verifying504, setVerifying504] = useState(false);
+  const identity = adminEntity && targetKey(adminEntity, adminSub);
+  // An observed change invalidates a timed-out request even after A → B → A.
+  const review = useMemo(() => ({ identity }), [identity]);
+  const changed =
+    pending504 && (pending504.review !== review || pending504.changed);
+  const canRetry =
+    !!pending504 &&
+    pending504.readVerified &&
+    !changed &&
+    !verifying504 &&
+    !busyAction &&
+    pending504.targetAccountId === adminEntityId;
 
   function chooseTarget(account: string, sub: string) {
     if (busyAction || pending504) return;
@@ -782,6 +798,10 @@ export function SubaccountControlCenter({
     setBusyAction(label);
     setActionError(null);
     setStatusMessage(null);
+    if (existingKey)
+      setPending504(
+        (pending) => pending && { ...pending, readVerified: false },
+      );
     try {
       await fn(key, signal);
       signal.throwIfAborted();
@@ -814,10 +834,12 @@ export function SubaccountControlCenter({
       ) {
         await refreshAll();
       }
-      if (norm.isTimeoutReadBeforeRetry) {
+      if (norm.isTimeoutReadBeforeRetry || norm.code === 'readback_mismatch') {
         setPending504({
           label,
           targetAccountId,
+          review,
+          changed: norm.code === 'readback_mismatch',
           idempotencyKey: key,
           error: norm,
           readVerified: false,
@@ -832,22 +854,41 @@ export function SubaccountControlCenter({
   }
 
   async function verify504State() {
-    if (!pending504) return;
+    if (!pending504 || writing.current) return;
+    const controller = new AbortController();
+    writing.current = controller;
+    const signal = AbortSignal.any([controller.signal, adminWriteSignal()]);
+    setPending504({ ...pending504, readVerified: false, failedRead: false });
+    setActionError(null);
+    setStatusMessage(null);
     setVerifying504(true);
     try {
-      await readSubaccountOverview();
-      if (pending504.targetAccountId) {
-        await readSubaccountEntityDetail(pending504.targetAccountId);
-      }
+      const id = pending504.targetAccountId;
+      const latest = await readSubaccountOverview(signal);
+      const detail = await readSubaccountEntityDetail(id, signal);
+      signal.throwIfAborted();
+      const targets = latest.entities.filter((e) => e.account_id === id);
+      const stale =
+        !!changed ||
+        !adminEntity ||
+        targets.length !== 1 ||
+        !sameTarget(adminEntity, adminSub, targets[0]) ||
+        !sameTarget(adminEntity, adminSub, detail.entity);
       await refreshAll();
-      setPending504({ ...pending504, readVerified: true });
-      setStatusMessage(
-        `已完成账户 ${pending504.targetAccountId} 最新状态回读核实；若变更尚未生效，可点击「以原幂等键对账重试」。`,
-      );
+      signal.throwIfAborted();
+      setPending504({
+        ...pending504,
+        readVerified: true,
+        failedRead: false,
+        changed: stale,
+      });
     } catch (err) {
+      if (signal.aborted) return;
+      setPending504({ ...pending504, readVerified: false, failedRead: true });
       setActionError(normalizeSubaccountError(err));
     } finally {
-      setVerifying504(false);
+      writing.current = null;
+      if (!controller.signal.aborted) setVerifying504(false);
     }
   }
 
@@ -942,6 +983,9 @@ export function SubaccountControlCenter({
     catalog,
     readCatalog: strategies.readCatalog,
     write: runGuardedWrite,
+    standalone:
+      window.location.protocol === 'http:' &&
+      ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname),
     notify: setStatusMessage,
     busy: !!busyAction || !!pending504,
     replay,
@@ -1252,7 +1296,8 @@ export function SubaccountControlCenter({
                 <strong>③ 幂等确认</strong> · 默认关闭委托 / Live 独立临时授权
               </li>
               <li data-active={safetyStep === 4 || undefined}>
-                <strong>④ 504 超时恢复</strong> · 先回读核实再原幂等键重试
+                <strong>④ 504 超时恢复</strong> ·
+                回读核实后，仅对未生效的原请求重试
               </li>
             </ol>
 
@@ -1265,10 +1310,30 @@ export function SubaccountControlCenter({
             {pending504 && (
               <div className="ac-alert" role="alert">
                 <strong>
-                  504 写请求超时恢复（{pending504.label} ·
-                  先回读核实再原键重试）
+                  {pending504.error.status === 504
+                    ? '504 写请求超时恢复'
+                    : '写请求结果待核实'}
+                  （{pending504.label} · 请先回读核实）
                 </strong>
                 <p>{pending504.error.message}</p>
+                {pending504.failedRead && (
+                  <p>回读核实失败，不能重试。请恢复连接后重新核对。</p>
+                )}
+                {changed ? (
+                  <p>
+                    原确认已失效。请求可能已生效，请核对账户开关、绑定修订和审计记录，不要重复提交。
+                  </p>
+                ) : (
+                  canRetry && (
+                    <p>
+                      已完成账户 {pending504.targetAccountId}{' '}
+                      最新状态回读核实。若变更尚未生效，可按原幂等键对账重试。
+                    </p>
+                  )
+                )}
+                {actionError &&
+                  actionError !== pending504.error &&
+                  !pending504.failedRead && <p>{actionError.message}</p>}
                 <p>
                   目标账户：<code>{pending504.targetAccountId}</code> ·
                   保留原幂等键：
@@ -1277,7 +1342,7 @@ export function SubaccountControlCenter({
                 <div className="ac-row">
                   <button
                     type="button"
-                    disabled={verifying504}
+                    disabled={verifying504 || !!busyAction}
                     onClick={() => void verify504State()}
                   >
                     {verifying504 ? '正在回读核实…' : '1. 先回读核实当前状态'}
@@ -1285,18 +1350,24 @@ export function SubaccountControlCenter({
                   <button
                     type="button"
                     className="ac-primary"
-                    disabled={
-                      !pending504.readVerified ||
-                      busyAction !== null ||
-                      pending504.targetAccountId !== adminEntityId
-                    }
+                    disabled={!canRetry}
                     onClick={() =>
+                      canRetry &&
                       void pending504.retry(pending504.idempotencyKey)
                     }
                   >
                     2. 以原幂等键对账重试
                   </button>
-                  <button type="button" onClick={() => setPending504(null)}>
+                  <button
+                    type="button"
+                    disabled={
+                      verifying504 || !!busyAction || !pending504.readVerified
+                    }
+                    onClick={() => {
+                      setPending504(null);
+                      setActionError(null);
+                    }}
+                  >
                     清除挂起提示
                   </button>
                 </div>
@@ -1673,15 +1744,7 @@ export function SubaccountControlCenter({
               </div>
             )}
             {adminTab === 'mode' && controls && (
-              <ExecutionModeControl
-                {...controls}
-                standalone={
-                  window.location.protocol === 'http:' &&
-                  ['localhost', '127.0.0.1', '[::1]'].includes(
-                    window.location.hostname,
-                  )
-                }
-              />
+              <ExecutionModeControl {...controls} />
             )}
             {adminTab === 'switch' &&
               controls &&

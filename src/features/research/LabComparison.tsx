@@ -59,24 +59,31 @@ export function ParameterComparison({
           {changes.length === 0 ? (
             <p className="lab-muted">当前参数与对照一致。</p>
           ) : (
-            <table>
-              <thead>
-                <tr>
-                  <th>参数</th>
-                  <th>{baseline.label}</th>
-                  <th>当前值</th>
-                </tr>
-              </thead>
-              <tbody>
-                {changes.map(({ name, before, after }, i) => (
-                  <tr key={i}>
-                    <th scope="row">{name}</th>
-                    <td>{before}</td>
-                    <td>{after}</td>
+            <div
+              className="lab-table-scroll"
+              role="region"
+              aria-label="参数差异明细"
+              tabIndex={0}
+            >
+              <table>
+                <thead>
+                  <tr>
+                    <th>参数</th>
+                    <th>{baseline.label}</th>
+                    <th>当前值</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {changes.map(({ name, before, after }, i) => (
+                    <tr key={i}>
+                      <th scope="row">{name}</th>
+                      <td>{before}</td>
+                      <td>{after}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </>
       )}

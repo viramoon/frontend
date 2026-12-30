@@ -17,7 +17,11 @@ import type {
   StrategySwitchView,
   SubAccountBindingResponse,
 } from '../../api/generated/types.gen';
-import { SubaccountControlError } from '../../api/subaccountsWeb';
+import {
+  readSubaccountEntityDetail,
+  SubaccountControlError,
+} from '../../api/subaccountsWeb';
+import { OperationError } from '../../domain/operations';
 
 export type AccountControlProps = {
   entity: Entity;
@@ -52,6 +56,22 @@ export function requireReadback(matches: unknown): asserts matches {
       code: 'readback_mismatch',
       message: '回执或账本未确认本次变更。请回读账户和审计记录，不要重复提交。',
     });
+}
+
+// A successful write followed by a failed read is an unresolved change.
+// Never treat a second POST as a way to read back the first one.
+export async function readAfterWrite(id: string, signal: AbortSignal) {
+  try {
+    return await readSubaccountEntityDetail(id, signal);
+  } catch (error) {
+    signal.throwIfAborted();
+    if (error instanceof OperationError && error.code === 'forbidden')
+      throw error;
+    throw new SubaccountControlError({
+      code: 'readback_mismatch',
+      message: '请求已提交，但未能回读账本。请核对实际状态，不要重复提交。',
+    });
+  }
 }
 
 // Include the values displayed in the confirmation. A digest alone does not

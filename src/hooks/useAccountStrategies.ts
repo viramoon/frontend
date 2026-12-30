@@ -5,7 +5,7 @@ import { useAdminSession } from './useAdminProduct';
 
 // The lab and account workspace share one short-lived private projection.
 // A failed refresh must not leave yesterday's approvals available to a form.
-export function useAccountStrategies(enabled: boolean) {
+export function useAccountStrategies(enabled: boolean, deferReads = false) {
   const session = useAdminSession();
   const available =
     enabled &&
@@ -13,14 +13,15 @@ export function useAccountStrategies(enabled: boolean) {
     !session?.failed &&
     !session?.signOut &&
     Boolean(session?.products?.includes('portfolio'));
+  const automatic = available && !deferReads;
   const query = useQuery({
     queryKey: ['portfolio', 'web', 'account-strategies', session?.generation],
     queryFn: ({ signal }) => readAccountStrategies(signal),
-    enabled: available,
+    enabled: automatic,
     staleTime: 0,
     gcTime: 0,
     retry: false,
-    refetchInterval: available ? 15_000 : false,
+    refetchInterval: automatic ? 15_000 : false,
   });
 
   async function readCatalog(signal: AbortSignal) {
@@ -43,7 +44,7 @@ export function useAccountStrategies(enabled: boolean) {
     failed: query.isError || query.isPaused,
     asOf: query.dataUpdatedAt,
     refresh: () => {
-      if (available) void query.refetch({ cancelRefetch: false });
+      if (automatic) void query.refetch({ cancelRefetch: false });
     },
   };
 }

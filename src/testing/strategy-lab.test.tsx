@@ -3,6 +3,7 @@ import { createHash, webcrypto } from 'node:crypto';
 import { canonicalJson } from '../domain/research/studies';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -156,8 +157,16 @@ function mount({
   execution = undefined as ((path: string) => Response) | undefined,
   catalogFailure = 0,
   feedback = undefined as ((url: URL) => Response) | undefined,
-  studies = undefined as ((url: URL) => Response) | undefined,
+  studies = undefined as
+    | ((url: URL) => Response | Promise<Response>)
+    | undefined,
   approvals = undefined as ((writes: number) => AccountStrategy[]) | undefined,
+  backtest = undefined as
+    | ((draft: {
+        strategy_id: string;
+        config: LabConfig;
+      }) => Response | Promise<Response>)
+    | undefined,
   curve = undefined as ((url: URL) => Response) | undefined,
 } = {}) {
   const client = new QueryClient({
@@ -223,11 +232,13 @@ function mount({
     if (url.pathname.startsWith(root + '/execution/') && execution)
       return execution(url.pathname);
     if (url.pathname === root + '/backtest')
-      return Response.json({
-        ...outcome,
-        config: body.config,
-        version: wrong ? 'x' : '3',
-      });
+      return backtest
+        ? backtest(body)
+        : Response.json({
+            ...outcome,
+            config: body.config,
+            version: wrong ? 'x' : '3',
+          });
     if (url.pathname === root + '/deactivate') {
       data.strategies[0].active = remainingSignal;
       return Response.json({
@@ -1222,6 +1233,131 @@ it.each([true, false])(
 
 const studyScope = '7'.repeat(64);
 const studyPath = '/strategies?library=lab&view=research';
+it('does not resubmit a busy experiment or discard another approved result', async () => {
+  const { writes } = mount({ failure: 429, approvals: () => [earlier] });
+  expect(await screen.findByText(earlier.strategy_digest)).toBeVisible();
+  fireEvent.click(screen.getByText('运行回测'));
+  expect(await screen.findByText(/研究进程繁忙/)).toBeVisible();
+  expect(screen.queryByText('确认启用本地信号')).toBeNull();
+  expect(screen.getByText(earlier.strategy_digest)).toBeVisible();
+  fireEvent.click(screen.getByText('刷新已选版本'));
+  await waitFor(() =>
+    expect(screen.getByText(earlier.strategy_digest)).toBeVisible(),
+  );
+  expect(writes.map((w) => w.path)).toEqual([root + '/backtest']);
+});
+
+it('ignores a late backtest after changing plans without clearing the new result or its approvals', async () => {
+  const data = catalog();
+  data.strategies.push({
+    ...data.strategies[0],
+    id: 'second',
+    title: '第二方案',
+  });
+  const other = {
+    ...earlier,
+    strategy_id: 'second',
+    strategy_digest: 'f'.repeat(64),
+  };
+  let release!: (response: Response) => void;
+  const pending = new Promise<Response>((resolve) => {
+    release = resolve;
+  });
+  const { writes, requests } = mount({
+    data,
+    approvals: () => [earlier, other],
+    backtest: ({ strategy_id, config }) =>
+      strategy_id === 'trend'
+        ? pending
+        : Response.json({
+            ...sample,
+            strategy_id,
+            config,
+            run_id: 'c'.repeat(64),
+          }),
+  });
+  await screen.findByText(earlier.strategy_digest);
+  fireEvent.click(screen.getByText('运行回测'));
+  await waitFor(() => expect(writes).toHaveLength(1));
+  const old = requests.find(
+    (r) => new URL(r.url).pathname === root + '/backtest',
+  )!;
+  fireEvent.click(screen.getByRole('link', { name: /第二方案/ }));
+  await screen.findByText(other.strategy_digest);
+  expect(old.signal.aborted).toBe(true);
+  fireEvent.click(screen.getByText('运行回测'));
+  await screen.findByText('c'.repeat(64));
+  const original = writes[0].body as { config: LabConfig };
+  await act(async () => {
+    release(Response.json({ ...sample, config: original.config }));
+    await pending;
+  });
+  await waitFor(() => expect(screen.getByLabelText('入场阈值')).toBeEnabled());
+  expect(screen.getByText('c'.repeat(64))).toBeInTheDocument();
+  expect(screen.queryByText(sample.run_id)).toBeNull();
+  expect(screen.getByText(other.strategy_digest)).toBeVisible();
+  expect(screen.queryByText(earlier.strategy_digest)).toBeNull();
+  expect(writes.map((w) => w.path)).toEqual([
+    root + '/backtest',
+    root + '/backtest',
+  ]);
+});
+
+it('cancels an unfinished study read on unmount and never starts a deferred account read for a retired view', async () => {
+  let finish!: (response: Response) => void;
+  const pending = new Promise<Response>((resolve) => {
+    finish = resolve;
+  });
+  const { requests, writes } = mount({
+    data: { ...catalog(), scope: studyScope },
+    studies: () => pending,
+    approvals: () => [earlier],
+  });
+  await screen.findByText('运行回测');
+  const read = requests.find(
+    (req) => new URL(req.url).pathname === root + '/studies',
+  );
+  expect(read?.signal.aborted).toBe(false);
+  cleanup();
+  expect(read?.signal.aborted).toBe(true);
+  await act(async () => {
+    finish(Response.json(published()));
+    await pending;
+  });
+  expect(
+    requests.filter(
+      (req) => new URL(req.url).pathname === root + '/account-strategies',
+    ),
+  ).toHaveLength(0);
+  expect(writes).toHaveLength(0);
+});
+
+it('reserves a lab worker for an immediate backtest while study metadata is loading', async () => {
+  let finish!: (response: Response) => void;
+  const pending = new Promise<Response>((resolve) => {
+    finish = resolve;
+  });
+  const { requests, writes } = mount({
+    data: { ...catalog(), scope: studyScope },
+    studies: () => pending,
+    approvals: () => [earlier],
+  });
+  const reads = (path: string) =>
+    requests.filter((r) => new URL(r.url).pathname === root + path);
+  const backtest = await screen.findByText('运行回测');
+  expect(reads('/studies')).toHaveLength(1);
+  expect(reads('/account-strategies')).toHaveLength(0);
+  expect(backtest).toBeEnabled();
+  fireEvent.click(backtest);
+  await waitFor(() =>
+    expect(writes.map((w) => w.path)).toEqual([root + '/backtest']),
+  );
+  expect(reads('/account-strategies')).toHaveLength(0);
+  finish(Response.json(published()));
+  expect(await screen.findByText(earlier.strategy_digest)).toBeVisible();
+  expect(reads('/account-strategies')).toHaveLength(1);
+  expect(writes).toHaveLength(1);
+});
 function published() {
   const factor = { id: 'vol', version: '2' };
   const result = {

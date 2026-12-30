@@ -509,6 +509,9 @@ function controls(channel: 'paper' | 'live' = 'paper') {
     wrongAccount: false,
     refused: false,
     blocked: false,
+    disarmOnSwitch: false,
+    statusReads: 0,
+    statusFailures: [] as number[],
   };
   vi.stubGlobal(
     'fetch',
@@ -538,6 +541,15 @@ function controls(channel: 'paper' | 'live' = 'paper') {
       expect(req.headers.get('X-CSRF-Token')).toBe('synthetic-csrf');
       if (path === '/manage/production/action') {
         expect(body).toEqual({ action: 'status', args: {}, revision: '' });
+        options.statusReads++;
+        const status = options.statusFailures.shift();
+        if (status) return Response.json({}, { status });
+        if (options.disarmOnSwitch && child.switch_state !== 'steady') {
+          ledger.entity.execution_enabled = false;
+          ledger.entity.execution_mode = 'signal_only';
+          ledger.entity.live_authorized = false;
+          host.armed = false;
+        }
         return Response.json({ status: { channels: { [channel]: host } } });
       }
       expect(req.headers.get('Idempotency-Key')).toBeTruthy();
@@ -895,6 +907,73 @@ describe('exact strategy handoff', () => {
       );
     return { ...page, ui, complete, begin, reread };
   }
+
+  it.each([0, 1, 2])(
+    'observes host disarm after begin and %i busy status reads before presenting the refreshed ledger for handoff',
+    async (busy) => {
+      const {
+        begin,
+        ledger,
+        host,
+        options,
+        notify,
+        reread,
+        complete,
+        calls,
+        fail,
+      } = handoff();
+      options.disarmOnSwitch = true;
+      options.statusFailures = Array(busy).fill(409);
+      begin();
+      await waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
+      expect(options.statusReads).toBe(busy + 1);
+      expect(host.armed).toBe(false);
+      expect(ledger.entity.execution_enabled).toBe(false);
+      reread(structuredClone(ledger));
+      fireEvent.click(screen.getByLabelText(/显式交接转移/));
+      expect(complete()).toBeEnabled();
+      fireEvent.click(complete());
+      await waitFor(() => expect(notify).toHaveBeenCalledTimes(2));
+      expect(fail).not.toHaveBeenCalled();
+      expect(
+        calls.map(({ body }) => (body as GatewayStrategySwitchRequest).action),
+      ).toEqual(['begin', 'complete']);
+      expect(ledger.entity.execution_enabled).toBe(false);
+      expect(ledger.entity.sub_accounts[0].execution_enabled).toBe(false);
+    },
+  );
+
+  it.each([
+    [503, 1],
+    [429, 1],
+    [409, 3],
+  ])(
+    'retains a valid begin receipt after host status %i, and still checks the parent before complete',
+    async (status, total) => {
+      const { begin, ledger, options, notify, reread, complete, calls, fail } =
+        handoff();
+      options.statusFailures = Array(4).fill(status);
+      begin();
+      await waitFor(() =>
+        expect(notify).toHaveBeenCalledWith(
+          expect.stringContaining('主机状态暂时无法读取'),
+        ),
+      );
+      expect(options.statusReads).toBe(total);
+      reread(structuredClone(ledger));
+      fireEvent.click(screen.getByLabelText(/显式交接转移/));
+      ledger.entity.execution_enabled = false;
+      fireEvent.click(complete());
+      await waitFor(() =>
+        expect(fail).toHaveBeenCalledWith(
+          expect.objectContaining({ code: 'confirmation_mismatch' }),
+        ),
+      );
+      expect(calls).toHaveLength(1);
+      expect(complete()).toBeDisabled();
+      expect(screen.getByText('中止切换（abort）')).toBeEnabled();
+    },
+  );
 
   it.each([false, true])(
     'keeps begin digest, waits for reservations and checks revision after complete (bad readback %s)',

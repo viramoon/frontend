@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { observeChannelAfterPause } from '../../api/channelPermit';
 import type { StrategySwitchView } from '../../api/generated/types.gen';
 import {
   readSubaccountEntityDetail,
@@ -23,6 +24,7 @@ import { quantityUnit } from './HoldingUnits';
 import { StrategyPicker } from './StrategyPicker';
 import {
   findChild,
+  readAfterWrite,
   requireCurrent,
   requireReadback,
   sameStrategy,
@@ -85,6 +87,7 @@ function HandoffForm({
   sub,
   catalog,
   readCatalog,
+  standalone,
   write,
   busy,
   notify,
@@ -209,19 +212,34 @@ function HandoffForm({
       signal.throwIfAborted();
       if (action === 'begin') {
         requireReadback(next && switchBegun(entity, sub, next, receipt));
+        // The host pins switch_state. Its next status poll retires the old
+        // permit and can disable the parent. Observe that transition before
+        // refreshing the ledger, never by resubmitting begin or enabling orders.
+        let warning = standalone ? '' : '交接后须重新核对主机许可和两级开关。';
+        if (
+          !standalone &&
+          (entity.execution_enabled || entity.live_authorized)
+        ) {
+          const observed = await observeChannelAfterPause(
+            entity.environment,
+            account,
+            signal,
+          );
+          signal.throwIfAborted();
+          if (!observed)
+            warning = '主机状态暂时无法读取，请核实通道和账户开关。';
+        }
         setPending({ choice: next, receipt });
         setMode(undefined);
         notify(
           '已暂停 ' +
             id +
-            ' 旧策略新增委托，请核对在途单与残余持仓后确认交接。',
+            ' 旧策略新增委托，请核对在途单与残余持仓后确认交接。' +
+            warning,
         );
         return;
       }
-      const { entity: after } = await readSubaccountEntityDetail(
-        account,
-        signal,
-      );
+      const { entity: after } = await readAfterWrite(account, signal);
       signal.throwIfAborted();
       if (action === 'complete') {
         requireReadback(

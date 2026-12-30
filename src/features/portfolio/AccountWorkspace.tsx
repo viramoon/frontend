@@ -591,10 +591,14 @@ export default function AccountWorkspace({
   initial,
   replay,
   initialTab = 'accounts',
+  Control = SubaccountControlCenter,
 }: {
   initial?: string;
   replay?: AccountReplay;
   initialTab?: 'accounts' | 'subaccounts';
+  Control?:
+    | typeof SubaccountControlCenter
+    | typeof import('./SubaccountControlCenter').SubaccountControlCenter;
 }) {
   const [search, setSearch] = useSearchParams();
   const urlSubaccounts =
@@ -717,10 +721,7 @@ export default function AccountWorkspace({
             />
           }
         >
-          <SubaccountControlCenter
-            initialAccount={initial}
-            replay={Boolean(replay)}
-          />
+          <Control initialAccount={initial} replay={Boolean(replay)} />
         </Suspense>
       ) : (
         <>

@@ -1,4 +1,5 @@
 import { adminMutationHeaders, privateOptions } from './adminWeb';
+import { WebRequestError } from './index';
 import { client } from './generated/client.gen';
 
 import type { ChildConfirmation } from '../domain/accountStrategies';
@@ -124,4 +125,25 @@ export async function readChannelPermit(
     accountId,
     child,
   );
+}
+
+// A host retiring a worker can return busy or changed while holding its
+// control lock. Only repeat the read-only status query, never the mutation
+// that started the handoff or a grant/enable request.
+export async function observeChannelAfterPause(
+  environment: string,
+  accountId: string,
+  signal: AbortSignal,
+) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    signal.throwIfAborted();
+    try {
+      await readChannelPermit(environment, accountId, signal, null);
+      return true;
+    } catch (error) {
+      signal.throwIfAborted();
+      if (!(error instanceof WebRequestError && error.status === 409)) break;
+    }
+  }
+  return false;
 }

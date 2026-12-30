@@ -17,6 +17,7 @@ import { StrategyPicker } from './StrategyPicker';
 import {
   bindingApplied,
   bindingReceiptMatches,
+  readAfterWrite,
   requireCurrent,
   requireReadback,
   sameStrategy,
@@ -202,7 +203,7 @@ function BindingReview({
           setChecked({ draft, receipt });
           return;
         }
-        const { entity: after } = await readSubaccountEntityDetail(id, signal);
+        const { entity: after } = await readAfterWrite(id, signal);
         signal.throwIfAborted();
         requireReadback(
           (receipt.risk_profile_digest ?? null) ===

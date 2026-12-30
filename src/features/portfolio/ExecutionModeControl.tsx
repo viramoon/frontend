@@ -20,6 +20,7 @@ import {
   executionBlock,
   findChild,
   modeApplied,
+  readAfterWrite,
   requireCurrent,
   requireReadback,
   sameStrategy,
@@ -161,10 +162,7 @@ function ModeForm({
         );
         signal.throwIfAborted();
         requireReadback(modeApplied(entity, sub, mode, result));
-        const { entity: observed } = await readSubaccountEntityDetail(
-          id,
-          signal,
-        );
+        const { entity: observed } = await readAfterWrite(id, signal);
         signal.throwIfAborted();
         requireReadback(modeApplied(entity, sub, mode, observed));
         notify(

@@ -125,6 +125,7 @@ function Experiment({
   strategy: s,
   catalog,
   names,
+  readingStudies,
   refreshing,
   onWriting,
   edited,
@@ -138,6 +139,7 @@ function Experiment({
   strategy: LabStrategy;
   catalog: LabCatalog;
   names: FactorNames;
+  readingStudies: boolean;
   previousRun: LabRun | undefined;
   compare?: LabRun;
   remember: (run: LabRun) => void;
@@ -184,7 +186,9 @@ function Experiment({
       ? '仅作前提条件的因子必须使用顺序筛选，且权重为零。'
       : undefined);
   const ready = !!catalog.dataset && s.ready;
-  const accounts = useAccountStrategies(true);
+  // Web has two lab workers. Leave one available for an immediate experiment
+  // while the first page of study metadata is still loading.
+  const accounts = useAccountStrategies(true, readingStudies);
   const { follow } = useStudyLink();
   const choices = (page?: AccountStrategies) =>
     page?.strategies.filter(
@@ -260,12 +264,11 @@ function Experiment({
         }
         await selectLabRun(action, s, confirm.target, signal);
         signal.throwIfAborted();
-        const [snapshot, projection] = await Promise.all([
-          refresh(),
-          accounts.available
-            ? accounts.readCatalog(signal).catch(() => undefined)
-            : undefined,
-        ]);
+        const snapshot = await refresh();
+        signal.throwIfAborted();
+        const projection = accounts.available
+          ? await accounts.readCatalog(signal).catch(() => undefined)
+          : undefined;
         if (signal.aborted) return;
         const stillApproved = choices(projection).some(
           (candidate) => candidate.strategy_digest === confirm.target,
@@ -387,7 +390,11 @@ function Experiment({
             <section aria-label="已选回测与账户绑定" className="lab-activation">
               <div className="lab-heading">
                 <strong>已审核的回测版本</strong>
-                <button type="button" onClick={accounts.refresh}>
+                <button
+                  type="button"
+                  disabled={readingStudies}
+                  onClick={accounts.refresh}
+                >
                   刷新已选版本
                 </button>
               </div>
@@ -934,6 +941,7 @@ function Workspace({
               strategy={selected.item}
               catalog={c}
               names={names}
+              readingStudies={page.busy}
               refreshing={refreshing}
               onWriting={onWriting}
               edited={edited}
@@ -1030,7 +1038,8 @@ export default function StrategyLab() {
   };
   const refresh = async () => {
     showCleared(false);
-    return (await query.refetch()).data;
+    const result = await query.refetch();
+    return result.isSuccess ? result.data : undefined;
   };
   async function reload() {
     if (refreshing || writing) return;

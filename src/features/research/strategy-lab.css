@@ -8,7 +8,18 @@
   --lab-gap: clamp(0.85rem, 1.2vw, 1.25rem);
 }
 .strategy-lab
-  :where(section, article, div, aside, nav, form, fieldset, header, figure) {
+  :where(
+    section,
+    article,
+    div,
+    aside,
+    nav,
+    form,
+    fieldset,
+    header,
+    figure,
+    details
+  ) {
   min-width: 0;
 }
 .strategy-lab :where(button, a, input, select) {

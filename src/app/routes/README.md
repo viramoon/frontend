@@ -2,7 +2,7 @@
 
 [策略实验室](../../features/research/StrategyLab.tsx)使用 `/strategies?library=lab`，在策略、因子、回测的正式子导航中仅对持有研究权限的管理员可见。`object` 存放形如 `factor:vol@2` 的版本引用，重复或未知引用提示重新选择。`view=execution` 查看或停用历史单窗。持有 `portfolio` 权限的用户可从已审核版本进入 `/portfolio?portfolio=subaccounts&tab=bind`。本次登录内的短引用只预填草稿。实验室参数、回测结果、策略摘要、绑定修订号和确认状态不进入 URL。原分钟策略库仍使用 `library=paper`，登记后需通过账户目录审核。
 
-[组合分派](PortfolioRoute.tsx) 先区分 `/portfolio?portfolio=replay` 和正式入口。合成回放只在显式选择后加载，不请求账户接口。正式页面先通过 `portfolio` 产品授权，再加载界面和只读账户数据。[回测分派](BacktestRoute.tsx) 仅在选择历史模式后加载均线工作台，研究作业详情无需等待历史页。切换模式和浏览器后退沿用原有 URL。
+[组合分派](PortfolioRoute.tsx) 先区分 `/portfolio?portfolio=replay` 和正式入口。合成回放只在显式选择后加载，不请求账户接口。正式页面先通过 `portfolio` 产品授权，再加载界面和只读账户数据。显式选择子账户时并行加载[账户工作台](../../features/portfolio/AccountWorkspace.tsx)与[子账户管控](../../features/portfolio/SubaccountControlCenter.tsx)，无需先读取单账户快照。[回测分派](BacktestRoute.tsx) 仅在选择历史模式后加载均线工作台，研究作业详情无需等待历史页。切换模式和浏览器后退沿用原有 URL。
 
 子账户策略草稿、研究卡、计划、报告和因子回查使用[同一会话内的引用](../../hooks/useStudyLink.ts)。切换同一因子的筛选与评价视图保留对应版本。整页重载或会话更换后引用失效，须从当前目录重新定位。研究区的「退出管理员会话」先撤下私有视图，再由 Web 确认退出。失败后保留「重试退出」。
 
