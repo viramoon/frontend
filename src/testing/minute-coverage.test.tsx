@@ -680,3 +680,86 @@ it('does not display an unverified or displaced final session suffix', async () 
   expect(await screen.findByRole('alert')).toBeVisible();
   expect(screen.queryByRole('complementary', { name: '分钟明细' })).toBeNull();
 });
+
+it('keeps the full final trading instant and shows no elapsed minutes before the first minute closes', async () => {
+  const date = '2025-03-21';
+  const q = { symbol: 'ES-20250321', start: date, end: date, detail: date };
+  const cutoff = '2025-03-21T13:30:00.123456789Z';
+  const page = sample(q);
+  page.as_of = '2025-03-20T22:01:01.999999999Z';
+  page.days = [
+    {
+      session_date: date,
+      state: 'pending',
+      start_minute: 0,
+      last_trade_at: cutoff,
+      minutes: 'f'.repeat(930) + 'o'.repeat(450),
+    },
+  ];
+  const { calls, unexpected } = mount(path + '?' + new URLSearchParams(q), () =>
+    Response.json(page),
+  );
+  await grid();
+  expect(detail().getByText(/最后交易时刻.*09:30:00\.123456789/)).toBeVisible();
+  expect(detail().getByText(cutoff)).toHaveAttribute('datetime', cutoff);
+  expect(detail().getByText('所选交易日尚无已收完的分钟。')).toBeVisible();
+  expect(detail().queryByText('已过时段没有发现缺口。')).toBeNull();
+  expect(
+    screen.getByRole('button', { name: /有柱 0，已过 0 分钟/ }),
+  ).toBeVisible();
+  input('定位分钟', '09:29');
+  expect(detail().getByText('尚未收完')).toBeVisible();
+  select('后一分钟');
+  expect(detail().getByText('已过最后交易时刻')).toBeVisible();
+  fireEvent.click(screen.getByText('仅看有缺口日'));
+  expect(screen.getByText('所选区间没有符合条件的缺口。')).toBeVisible();
+  expect(calls).toHaveLength(1);
+  expect(unexpected).toEqual([]);
+});
+
+it('preserves the short winter session receipt and clears the exact cutoff on display denial', async () => {
+  const date = '2025-11-28';
+  const q = { symbol: 'ES-20251128', start: date, end: date, detail: date };
+  const cutoff = '2025-11-28T14:30:00Z';
+  const page = sample(q);
+  page.as_of = '2025-11-28T22:00:02Z';
+  page.days = [
+    {
+      session_date: date,
+      state: 'settled_sparse',
+      start_minute: 0,
+      last_trade_at: cutoff,
+      minutes: 'n'.repeat(930) + 'o'.repeat(210),
+      receipt: {
+        settled_sparse: true,
+        settled_sparse_detail: {
+          expected_minutes: 1140,
+          observed_minutes: 0,
+          confirmations: 2,
+        },
+        archive_replicas_verified: false,
+        research_snapshot_published: false,
+        attempt_count: 2,
+      },
+    },
+  ];
+  let reads = 0;
+  const { calls, unexpected } = mount(
+    path + '?' + new URLSearchParams(q),
+    () =>
+      ++reads === 1 ? Response.json(page) : Response.json({}, { status: 403 }),
+  );
+  await grid();
+  expect(detail().getByText(/原账时段 1140 分钟/)).toBeVisible();
+  expect(
+    detail().getByText(/最后交易时刻.*09:30:00（纽约时间）/),
+  ).toBeVisible();
+  expect(detail().getByText(cutoff)).toHaveAttribute('datetime', cutoff);
+  expect(screen.getByText(/已复核无成交 930 分钟/)).toBeVisible();
+  select('刷新');
+  expect(await screen.findByRole('alert')).toHaveTextContent('已隐藏数据');
+  expect(screen.queryByText(cutoff)).toBeNull();
+  expect(screen.queryByRole('complementary', { name: '分钟明细' })).toBeNull();
+  expect(calls).toHaveLength(2);
+  expect(unexpected).toEqual([]);
+});
