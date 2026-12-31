@@ -92,6 +92,13 @@ const fixtureSources = new Map([
     'src/testing/market-web.test.tsx',
     '// A fixed clock and literals generate each mock WAL row. No provider samples are used.',
   ],
+  ...[
+    'src/testing/market-chart-events.test.tsx',
+    'src/testing/market-chart-events.bench.tsx',
+  ].map((path) => [
+    path,
+    '// Synthetic bars use fixed dates in 2000 and constant prices, with no external data.',
+  ]),
   [
     'src/testing/order-book.test.ts',
     '// Synthetic depth batches use seed 9173 and no provider observations.',

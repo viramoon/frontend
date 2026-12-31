@@ -9,6 +9,14 @@
 
 应用主题色统一在 [tokens.css](../app/tokens.css) 定义，由 [styles.css](../app/styles.css) 加载。图表指标可用 `--chart-line-*` 键传入配色，图表从容器样式读取 Canvas 所需色值，精确读数也使用同一变量。指标仍接受字面 CSS 颜色。
 
+## K 线时间轴事件
+
+[时间轴](MarketChartEvents.tsx)按事件发生时刻排序。点击事件会选中覆盖该时刻的 K 线，包含开盘时刻，排除结束时刻。相邻两根线交界处选中后一根。缺口和图表时段之后的事件只显示文字，保留「待核对」标记。早于首根开盘或时间无效的事件不显示。旧数据缺少结束时刻时，沿用下一根开盘作为边界，末根只匹配开盘时刻。
+
+[定位逻辑](../domain/market/chartTime.ts)将带时区的时间统一到 UTC，保留纳秒精度。纯日期 `YYYY-MM-DD` 按当天 UTC 零时定位。在按开盘时间递增的 K 线上二分查找，同次匹配复用已解析的开盘时刻。终端在完整标的 ID 和日历来源不变时复用筛选结果。K 线或事件列表更新后重新定位，仅移动十字光标时复用匹配结果。
+
+[离线回归](../testing/market-chart-events.test.tsx)检查选择位置、缺口、边界和开盘时间读取次数。运行 `NODE_ENV=production pnpm exec vitest bench --run src/testing/market-chart-events.bench.tsx` 可测量 [12,000 根 K 线与 64 个事件的组件首次渲染](../testing/market-chart-events.bench.tsx)。对比版本时，两边使用同一基准文件。基准通过 React 输出静态 HTML，计时包含定位、排序和渲染，排除输入生成与浏览器绘制。
+
 ## 行情数据类别
 
 - 价格、成交量、综合 L1 或其他非逐笔的行情摘要可用 `<DataClassLabel kind="price-volume" />`。由面板提供历史来源、覆盖和最新读数时间。

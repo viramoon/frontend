@@ -204,6 +204,13 @@ export function MarketTerminal({
     studyRequest,
     published?.history ?? (adjustment === 'raw' ? primaryHistory : undefined),
   );
+  const calendarInstrument =
+    chartActive && history ? chartInstrument?.instrument : undefined;
+  const timelineEvents = useMemo(
+    () =>
+      calendarInstrument ? calendarEvents?.(calendarInstrument) : undefined,
+    [calendarEvents, calendarInstrument],
+  );
   const gexControl = chartActive && !renderPanels;
   const gexInstrument =
     gexControl &&
@@ -981,7 +988,7 @@ export function MarketTerminal({
                         : undefined
                     }
                     markers={backtest.markers}
-                    events={calendarEvents?.(chartInstrument.instrument)}
+                    events={timelineEvents}
                     priceLevels={
                       gex?.status === 'ready' ? gex.levels : undefined
                     }

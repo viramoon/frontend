@@ -199,6 +199,7 @@
   text-align: start;
 }
 
+.market-chart-events [data-time-state='gap'],
 .market-chart-events [data-time-state='outside'] {
   color: var(--muted);
 }

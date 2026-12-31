@@ -29,6 +29,27 @@ function watchlist() {
 }
 
 describe('行情终端', () => {
+  it('reuses the calendar selection until its instrument or event source changes', () => {
+    const calendarEvents = vi.fn(() => []);
+    const props = { adapter: fixtureAdapter, calendarEvents };
+    const view = render(<MarketTerminal {...props} instrument="BTC-USD" />);
+    view.rerender(<MarketTerminal {...props} instrument="BTC-USD" />);
+    expect(calendarEvents).toHaveBeenCalledExactlyOnceWith(
+      'BTC-USD-PERP.HYPERLIQUID',
+    );
+    view.rerender(<MarketTerminal {...props} instrument="ETH-USD" />);
+    expect(calendarEvents).toHaveBeenLastCalledWith('ETH-USD-PERP.HYPERLIQUID');
+    const updated = vi.fn(() => []);
+    view.rerender(
+      <MarketTerminal
+        {...props}
+        instrument="ETH-USD"
+        calendarEvents={updated}
+      />,
+    );
+    expect(updated).toHaveBeenCalledExactlyOnceWith('ETH-USD-PERP.HYPERLIQUID');
+  });
+
   it('renders the versioned synthetic seed on the terminal', () => {
     render(<MarketTerminal adapter={fixtureAdapter} />);
     const terminal = screen.getByRole('region', { name: '行情终端' });
