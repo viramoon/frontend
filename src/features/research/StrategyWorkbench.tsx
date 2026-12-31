@@ -786,6 +786,7 @@ function CompileForm({
 
 function StrategyPipelineDag({ plan }: { plan: CompiledPlan }) {
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [pinnedId, setPinnedId] = useState<string | null>(null);
 
   const nodes =
     plan.pipelineNodes && plan.pipelineNodes.length > 0
@@ -816,36 +817,92 @@ function StrategyPipelineDag({ plan }: { plan: CompiledPlan }) {
   if (nodes.length === 0) return null;
   const factorNodes = nodes.filter((n) => n.stage === 'factor');
   const moduleNodes = nodes.filter((n) => n.stage === 'module');
+  const byId = new Map(nodes.map((n) => [n.localId, n]));
+  const dependedBy = new Map<string, string[]>();
+  for (const n of nodes) {
+    for (const dep of n.dependsOn) {
+      const list = dependedBy.get(dep) ?? [];
+      list.push(n.localId);
+      dependedBy.set(dep, list);
+    }
+  }
 
+  const activeId = hoveredId ?? pinnedId;
   const related = new Set<string>();
-  if (hoveredId) {
-    related.add(hoveredId);
-    for (const n of nodes) {
-      if (n.localId === hoveredId) {
-        n.dependsOn.forEach((dep) => related.add(dep));
+  let inputsActive = false;
+  let outputsActive = false;
+  if (activeId && byId.has(activeId)) {
+    related.add(activeId);
+    const upQueue = [activeId];
+    while (upQueue.length > 0) {
+      const curr = upQueue.pop()!;
+      const currNode = byId.get(curr);
+      if (!currNode) continue;
+      if (currNode.stage === 'factor' || currNode.dependsOn.length === 0) {
+        inputsActive = true;
       }
-      if (n.dependsOn.includes(hoveredId)) {
-        related.add(n.localId);
+      for (const parent of currNode.dependsOn) {
+        if (!related.has(parent) && byId.has(parent)) {
+          related.add(parent);
+          upQueue.push(parent);
+        }
+      }
+    }
+    const downQueue = [activeId];
+    while (downQueue.length > 0) {
+      const curr = downQueue.pop()!;
+      const children = dependedBy.get(curr) ?? [];
+      if (children.length === 0) {
+        outputsActive = true;
+      }
+      for (const child of children) {
+        if (!related.has(child)) {
+          related.add(child);
+          downQueue.push(child);
+        }
       }
     }
   }
+  const hasAnyEdges = nodes.some((n) => n.dependsOn.length > 0);
+  const togglePin = (id: string) =>
+    setPinnedId((prev) => (prev === id ? null : id));
 
   return (
     <section
       className="strategy-pipeline-dag"
       aria-label="策略内部组件依赖流水线"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && pinnedId !== null) {
+          event.preventDefault();
+          setPinnedId(null);
+        }
+      }}
     >
       <div className="strategy-dag-head">
         <h3>策略内部组件依赖与预热流水线</h3>
         <span className="job-note">
           因子/指标 {factorNodes.length} 项 → 信号/风控模块 {moduleNodes.length}{' '}
           项 → 组合配方 {plan.sleeves.length} 项
+          {pinnedId && (
+            <span className="strategy-dag-pin-pill">
+              已锁定 {pinnedId} · Esc 解锁
+            </span>
+          )}
         </span>
       </div>
       <div className="strategy-dag-columns">
         <div className="strategy-dag-col">
           <div className="strategy-dag-col-title">1. 输入源与 PIT 股票池</div>
-          <div className="strategy-dag-card" data-role="input">
+          <div
+            className="strategy-dag-card"
+            data-role="input"
+            data-dag-active={inputsActive ? 'true' : undefined}
+            data-dag-dimmed={
+              activeId !== null && hasAnyEdges && !inputsActive
+                ? 'true'
+                : undefined
+            }
+          >
             <span className="strategy-dag-tag">行情源</span>
             <strong>{plan.inputSpec?.bars.timeframe ?? plan.calendar}</strong>
             <small>
@@ -854,7 +911,16 @@ function StrategyPipelineDag({ plan }: { plan: CompiledPlan }) {
                 : `日历 ${plan.calendar}`}
             </small>
           </div>
-          <div className="strategy-dag-card" data-role="input">
+          <div
+            className="strategy-dag-card"
+            data-role="input"
+            data-dag-active={inputsActive ? 'true' : undefined}
+            data-dag-dimmed={
+              activeId !== null && hasAnyEdges && !inputsActive
+                ? 'true'
+                : undefined
+            }
+          >
             <span className="strategy-dag-tag">
               {plan.inputSpec?.universe.pointInTime
                 ? 'PIT 防幸存者偏差池'
@@ -876,21 +942,17 @@ function StrategyPipelineDag({ plan }: { plan: CompiledPlan }) {
             <p className="job-note">无独立因子节点</p>
           ) : (
             factorNodes.map((node) => {
-              const dimmed =
-                hoveredId !== null &&
-                !related.has(node.localId) &&
-                node.dependsOn.length === 0 &&
-                !nodes.some((n) => n.dependsOn.length > 0);
-              const isRelated = hoveredId !== null && related.has(node.localId);
-              const hasAnyEdges = nodes.some((n) => n.dependsOn.length > 0);
+              const isRelated = activeId !== null && related.has(node.localId);
+              const isPinned = pinnedId === node.localId;
               return (
                 <div
                   key={node.localId}
                   className="strategy-dag-card"
                   data-role="factor"
                   data-dag-active={isRelated ? 'true' : undefined}
+                  data-dag-pinned={isPinned ? 'true' : undefined}
                   data-dag-dimmed={
-                    hoveredId !== null && hasAnyEdges && !isRelated && !dimmed
+                    activeId !== null && hasAnyEdges && !isRelated
                       ? 'true'
                       : undefined
                   }
@@ -899,6 +961,13 @@ function StrategyPipelineDag({ plan }: { plan: CompiledPlan }) {
                   onMouseLeave={() => setHoveredId(null)}
                   onFocus={() => setHoveredId(node.localId)}
                   onBlur={() => setHoveredId(null)}
+                  onClick={() => togglePin(node.localId)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      togglePin(node.localId);
+                    }
+                  }}
                 >
                   <div className="strategy-dag-badges">
                     <span className="strategy-dag-tag">{node.kind}</span>
@@ -927,16 +996,17 @@ function StrategyPipelineDag({ plan }: { plan: CompiledPlan }) {
             <p className="job-note">无模块节点</p>
           ) : (
             moduleNodes.map((node) => {
-              const hasAnyEdges = nodes.some((n) => n.dependsOn.length > 0);
-              const isRelated = hoveredId !== null && related.has(node.localId);
+              const isRelated = activeId !== null && related.has(node.localId);
+              const isPinned = pinnedId === node.localId;
               return (
                 <div
                   key={node.localId}
                   className="strategy-dag-card"
                   data-role="module"
                   data-dag-active={isRelated ? 'true' : undefined}
+                  data-dag-pinned={isPinned ? 'true' : undefined}
                   data-dag-dimmed={
-                    hoveredId !== null && hasAnyEdges && !isRelated
+                    activeId !== null && hasAnyEdges && !isRelated
                       ? 'true'
                       : undefined
                   }
@@ -945,6 +1015,13 @@ function StrategyPipelineDag({ plan }: { plan: CompiledPlan }) {
                   onMouseLeave={() => setHoveredId(null)}
                   onFocus={() => setHoveredId(node.localId)}
                   onBlur={() => setHoveredId(null)}
+                  onClick={() => togglePin(node.localId)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      togglePin(node.localId);
+                    }
+                  }}
                 >
                   <div className="strategy-dag-badges">
                     <span className="strategy-dag-tag">{node.kind}</span>
@@ -980,6 +1057,12 @@ function StrategyPipelineDag({ plan }: { plan: CompiledPlan }) {
               key={sleeve.recipe}
               className="strategy-dag-card"
               data-role="sleeve"
+              data-dag-active={outputsActive ? 'true' : undefined}
+              data-dag-dimmed={
+                activeId !== null && hasAnyEdges && !outputsActive
+                  ? 'true'
+                  : undefined
+              }
             >
               <span className="strategy-dag-tag">
                 优先级 P{sleeve.priority}
@@ -988,7 +1071,16 @@ function StrategyPipelineDag({ plan }: { plan: CompiledPlan }) {
               <small>预算权重 {sleeve.budgetWeight}</small>
             </div>
           ))}
-          <div className="strategy-dag-card" data-role="execution">
+          <div
+            className="strategy-dag-card"
+            data-role="execution"
+            data-dag-active={outputsActive ? 'true' : undefined}
+            data-dag-dimmed={
+              activeId !== null && hasAnyEdges && !outputsActive
+                ? 'true'
+                : undefined
+            }
+          >
             <span className="strategy-dag-tag">模拟成交</span>
             <strong>
               {(plan.executionModel ?? plan.engine).replace('@', ' · v')}

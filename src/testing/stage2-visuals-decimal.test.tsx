@@ -9,17 +9,21 @@ import {
 } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { reviewFill } from '../api/backtestReviewModel';
 import { renderAnalysisChart } from '../components/analysisChartRenderer';
+import { RoundTripTable } from '../components/BacktestTradeReview';
 import { GapSpans } from '../components/GapSpans';
 import {
   canDisplayLineageMetrics,
   verifiedCombinationWeight,
 } from '../components/LineageMetrics';
+import { ResearchLineageView } from '../components/ResearchLineageView';
 import {
   HistogramReadings,
   LossReadings,
 } from '../components/ResearchReadings';
 import { StopOrderNotices } from '../components/StopOrderNotices';
+import { pairReviewFills } from '../domain/backtestReview';
 import {
   formatAxisDecimal,
   formatBps,
@@ -37,10 +41,13 @@ import { PortfolioEquity } from '../features/portfolio/PortfolioEquity';
 import { ActivePlanBindings } from '../features/research/ActivePlanBindings';
 import { FactorCorrelations } from '../features/research/FactorCorrelations';
 import { FactorSeries } from '../features/research/FactorSeries';
+import { EquityCurveReadings } from '../features/research/LabCurves';
 import { LabDiagnostics } from '../features/research/LabDiagnostics';
+import { StudyReader } from '../features/research/LabStudies';
 import { SourceCoverage } from '../features/research/SourceCoverage';
 import { StudyRuntimeReadings } from '../features/research/StudyRuntimeReadings';
 import { TrialReadings } from '../features/research/TrialReadings';
+import { ReviewJournal } from '../features/review/ReviewJournal';
 import { DecisionCalendar } from '../features/calendar/DecisionCalendar';
 import { BenchmarkStrip } from '../features/market/BenchmarkStrip';
 import { OrderBookLadder } from '../features/market/OrderBookLadder';
@@ -1116,6 +1123,553 @@ describe('Stage 2 quantitative visualization layers preserve lossless audit ledg
       ).toContain('第 3 箱');
     } finally {
       document.documentElement.style.fontSize = '';
+    }
+  });
+
+  it('validates Wave 4 lineage micro-metrics gating, backtest MAE/MFE bars, memory-only review journal filters, lab calibration unit-default/pinning/bias, causal round Sharpe deltas, and standalone source coverage', () => {
+    try {
+      localStorage.clear();
+      const rootRef = {
+        kind: 'strategy_template',
+        id: 'alpha/combo',
+        version: '1.0.0',
+        digest: `sha256:${'a'.repeat(64)}`,
+      };
+      const devDepRef = {
+        kind: 'factor_definition',
+        id: 'alpha/mom_20d',
+        version: '1.0.0',
+        digest: `sha256:${'b'.repeat(64)}`,
+      };
+      const holdoutDepRef = {
+        kind: 'factor_definition',
+        id: 'alpha/holdout_guard',
+        version: '1.0.0',
+        digest: `sha256:${'c'.repeat(64)}`,
+      };
+
+      const trades = pairReviewFills([
+        reviewFill({
+          sequence: 1,
+          instrument_id: 'AAA.TEST',
+          execution_session: '2026-01-02',
+          side: 'buy',
+          price: '100.00',
+          quantity: '2',
+          commission: '0.50',
+          decision: { signal_session: '2026-01-01' },
+        }),
+        reviewFill({
+          sequence: 2,
+          instrument_id: 'AAA.TEST',
+          execution_session: '2026-01-05',
+          side: 'sell',
+          price: '106.00',
+          quantity: '2',
+          commission: '0.50',
+          decision: { signal_session: '2026-01-04' },
+        }),
+        reviewFill({
+          sequence: 3,
+          instrument_id: 'BBB.TEST',
+          execution_session: '2026-01-06',
+          side: 'buy',
+          price: '50.00',
+          quantity: '1',
+          commission: '0.20',
+          decision: { signal_session: '2026-01-05' },
+        }),
+        reviewFill({
+          sequence: 4,
+          instrument_id: 'BBB.TEST',
+          execution_session: '2026-01-08',
+          side: 'sell',
+          price: '48.00',
+          quantity: '1',
+          commission: '0.20',
+          decision: { signal_session: '2026-01-07' },
+        }),
+      ]);
+      const excursions = new Map([
+        [trades[0].id, { mae: '-2.50000000', mfe: '7.50000000' }],
+        [trades[1].id, { mae: '-5.00000000', mfe: '1.00000000' }],
+      ]);
+
+      const labConfig = {
+        mode: 'linear' as const,
+        weights: ['0.5'],
+        threshold: '0.1',
+        gates: ['0'],
+        neural: {
+          weights: [['1']],
+          bias: ['0'],
+          output: ['1'],
+          output_bias: '0',
+          activation: 'tanh' as const,
+        },
+        sizing: 'fixed_percent' as const,
+        amount: '1000',
+        percent: '0.1',
+        stop_loss: '0.05',
+        initial_cash: '100000',
+        cost_bps: '5',
+      };
+      const horizonGroups: [
+        { bucket: number; count: number; mean_return: string | null },
+        { bucket: number; count: number; mean_return: string | null },
+        { bucket: number; count: number; mean_return: string | null },
+        { bucket: number; count: number; mean_return: string | null },
+        { bucket: number; count: number; mean_return: string | null },
+      ] = [
+        { bucket: 1, count: 10, mean_return: '-0.002' },
+        { bucket: 2, count: 10, mean_return: '-0.001' },
+        { bucket: 3, count: 10, mean_return: '0' },
+        { bucket: 4, count: 10, mean_return: '0.001' },
+        { bucket: 5, count: 10, mean_return: '0.004' },
+      ];
+      const baseTrial = {
+        label: '基准方案',
+        primary_factor: { id: 'vol', version: '2' },
+        replayable: false,
+        factors: [{ id: 'vol', version: '2' }],
+        horizon_days: 5,
+        horizon_groups: horizonGroups,
+        stops: 0,
+        path_digest: '1'.repeat(64),
+        curve: [
+          { date: '2025-10-01', total_return: '0.01', drawdown: '0' },
+          { date: '2025-10-02', total_return: '0.03', drawdown: '0.005' },
+        ],
+        funnel: { periods: 20, passed_gates: 18, passed_score: 6, funded: 4 },
+        segments: [
+          {
+            start: '2025-10-01',
+            end: '2025-12-31',
+            trades: 4,
+            total_return: '0.03',
+          },
+        ],
+        result: {
+          strategy_id: 'trend',
+          version: '3',
+          run_id: '9'.repeat(64),
+          config: labConfig,
+          training_periods: 120,
+          validation_periods: 40,
+          validation_sharpe: '1.10',
+          metrics: {
+            sharpe: '1.15',
+            annual_return: '0.09',
+            max_drawdown: '0.08',
+            p95_drawdown: '0.04',
+            total_return: '0.06',
+            trades: 12,
+          },
+          validation_metrics: {
+            sharpe: '1.10',
+            annual_return: '0.08',
+            max_drawdown: '0.06',
+            p95_drawdown: '0.03',
+            total_return: '0.03',
+            trades: 4,
+          },
+          factors: [],
+        },
+      };
+      const round1 = {
+        feedback: {
+          framework: {
+            status: 'clear' as const,
+            observation: '正常',
+            impact: '',
+            follow_up: '',
+          },
+          data: {
+            status: 'clear' as const,
+            observation: '正常',
+            impact: '',
+            follow_up: '',
+          },
+        },
+        failure_count: 0,
+        number: 1,
+        digest: '1'.repeat(64),
+        scope: 'dev-scope',
+        parent: null,
+        registered_at: '2026-01-01T00:00:00Z',
+        venue: 'local_worker' as const,
+        hypothesis: '初始假设',
+        expected: '夏普为正',
+        method: '固定窗口',
+        change: '',
+        counterexample: '极端波动',
+        verdict: 'revise' as const,
+        finding: '可继续优化',
+        next_step: '缩紧阈值',
+        data: {
+          clock: 'recorded' as const,
+          domain: '股票',
+          instrument: 'SYNTH',
+          version: '1',
+          frequency: '1d',
+          digest: '2'.repeat(64),
+          fields: ['close'],
+          as_of: '2026-01-01T00:00:00Z',
+          annual_periods: 252,
+          start: '2025-01-01',
+          end: '2025-12-31',
+          validation_start: '2025-10-01',
+        },
+        trials: [baseTrial],
+        models: [],
+        exhibits: [],
+      };
+      const round2 = {
+        ...round1,
+        number: 2,
+        parent: round1.digest,
+        digest: '3'.repeat(64),
+        change: '缩紧止损与入场门槛',
+        verdict: 'retain' as const,
+        trials: [
+          {
+            ...baseTrial,
+            result: {
+              ...baseTrial.result,
+              validation_sharpe: '1.45',
+              validation_metrics: {
+                ...baseTrial.result.validation_metrics,
+                sharpe: '1.45',
+              },
+            },
+          },
+        ],
+      };
+
+      const { container } = render(
+        <MemoryRouter>
+          <ResearchLineageView
+            open
+            onToggle={() => {}}
+            currentPage="strategies"
+            selectedRef={rootRef}
+            onSelectRef={() => {}}
+            catalog={{
+              isPending: false,
+              isError: false,
+              denied: false,
+              retry: () => {},
+            }}
+            lineage={{
+              isPending: false,
+              isError: false,
+              denied: false,
+              notFound: false,
+              retry: () => {},
+              data: {
+                schemaVersion: '1.0',
+                lineageDigest: `sha256:${'f'.repeat(64)}`,
+                root: {
+                  objectRef: rootRef,
+                  category: 'strategy',
+                  canonicalUri: 'fertile://strategy/alpha/combo@1.0.0',
+                  source: 'finance',
+                  createdAtNs: 1704067200000000000,
+                  asOfNs: 1704067200000000000,
+                  windowStartNs: null,
+                  windowEndNs: null,
+                  qualityStatus: 'verified',
+                  reviewState: 'approved',
+                  visibilityPartition: 'dev',
+                  instruments: ['AAPL.XNAS'],
+                  topics: ['momentum'],
+                  license: {
+                    licenseId: 'internal-research',
+                    deriveAllowed: true,
+                    displayAllowed: true,
+                    crossDevice: false,
+                    hostedColab: false,
+                    revoked: false,
+                    revokedReason: null,
+                  },
+                  dependencies: [devDepRef, holdoutDepRef],
+                  outputs: [],
+                  consumers: [],
+                  legacyAliases: [],
+                  metadata: null,
+                },
+                forwardDependencies: [
+                  {
+                    objectRef: devDepRef,
+                    relation: 'depends_on',
+                    distance: 1,
+                    taintedLicense: false,
+                    visibilityPartition: 'dev',
+                    displayAllowed: true,
+                    primaryMetric: 'rank_ic',
+                    validationScore: '0.412509',
+                    deflatedScore: '0.351004',
+                    gapCount: 0,
+                    combinationWeight: '0.65',
+                    category: 'factor',
+                    reviewState: 'approved',
+                    qualityStatus: 'verified',
+                    title: '20 日动量',
+                  },
+                  {
+                    objectRef: holdoutDepRef,
+                    relation: 'depends_on',
+                    distance: 1,
+                    taintedLicense: false,
+                    visibilityPartition: 'holdout',
+                    displayAllowed: true,
+                    primaryMetric: 'rank_ic',
+                    validationScore: '0.999900',
+                    deflatedScore: '0.988800',
+                    gapCount: 2,
+                    combinationWeight: '0.35',
+                    category: 'factor',
+                    reviewState: 'approved',
+                    qualityStatus: 'verified',
+                    title: '留出因子',
+                  },
+                ],
+                reverseConsumers: [],
+                edges: [
+                  { edgeType: 'depends_on', from: rootRef, to: devDepRef },
+                  { edgeType: 'depends_on', from: rootRef, to: holdoutDepRef },
+                ],
+                totalEdges: 2,
+                integrity: {
+                  danglingRefsCount: 0,
+                  hasCycles: false,
+                  holdoutLeakDetected: false,
+                  licenseTainted: false,
+                },
+              },
+            }}
+            marketEntitled={false}
+            overlayRequest={null}
+            onRequestOverlay={() => {}}
+            overlay={{
+              isPending: false,
+              isError: false,
+              denied: false,
+              retry: () => {},
+            }}
+          />
+          <RoundTripTable
+            trades={trades}
+            onSelect={() => {}}
+            excursions={excursions}
+          />
+          <ReviewJournal />
+          <LabDiagnostics
+            model={{
+              inputs: ['f_mom'],
+              validation_loss: '0.1800',
+              outputs: [
+                { name: 'ret_5d', unit: 'bps' },
+                { name: 'vol_20d', unit: '%' },
+              ],
+              feature_importance: [
+                { feature: 'f_mom', importance: '0.031200' },
+              ],
+              calibration_bins: [
+                {
+                  output: 'ret_5d',
+                  count: 120,
+                  predicted: '12.5000',
+                  observed: '14.7500',
+                },
+                {
+                  output: 'vol_20d',
+                  count: 120,
+                  predicted: '0.1800',
+                  observed: '0.1750',
+                },
+              ],
+            }}
+          />
+          <EquityCurveReadings
+            points={[
+              {
+                date: '2025-09-30',
+                total_return: '0.02',
+                drawdown: '0',
+                benchmark_return: '0.015',
+              },
+              {
+                date: '2025-10-01',
+                total_return: '0.045',
+                drawdown: '0.005',
+                benchmark_return: '0.022',
+              },
+            ]}
+            validationStart="2025-10-01"
+            original={120}
+          />
+          <SourceCoverage
+            rows={[
+              {
+                source: 'databento',
+                required: 4,
+                verified: 4,
+                state: 'ready',
+                code: 'verified',
+              },
+              {
+                source: 'thetadata',
+                required: 4,
+                verified: 1,
+                state: 'blocked',
+                code: 'permission',
+              },
+            ]}
+          />
+          <StudyReader
+            ledger={{
+              schema: 'strategy-studies.v1',
+              next_cursor: null,
+              scope: 'dev-scope',
+              models: [],
+              studies: [
+                {
+                  id: 'study-alpha',
+                  title: '多轮动量假设演进',
+                  question: '缩紧阈值能否提升样本外夏普？',
+                  documents: [],
+                  rounds: [round1, round2],
+                },
+              ],
+            }}
+            page={{
+              onAccessChange: () => {},
+              hasNext: false,
+              busy: false,
+              more: () => {},
+            }}
+          />
+        </MemoryRouter>,
+      );
+
+      // 1. ResearchLineageView TopologyNodeMicroMetrics gates holdout vs dev & highlights weighted rail paths
+      const topo = screen.getByRole('region', { name: '有向证据流拓扑图' });
+      expect(topo.textContent).toContain('得分 0.4125');
+      expect(topo.textContent).toContain('折减 0.3510');
+      expect(topo.textContent).toContain('缺口 0');
+      expect(topo.textContent).not.toContain('0.9999');
+      expect(
+        topo.querySelectorAll('.lineage-rail-path[data-weighted="true"]'),
+      ).toHaveLength(1);
+
+      // 2. RoundTripTable PnL polarity & pure-BigInt MAE/MFE micro-bars preserving raw exact decimals
+      const rtTable = screen.getByRole('table', { name: '配对交易' });
+      expect(rtTable.querySelectorAll('[data-pnl-tone="up"]').length).toBe(2);
+      expect(rtTable.querySelectorAll('[data-pnl-tone="down"]').length).toBe(2);
+      expect(
+        rtTable.querySelectorAll('.backtest-excursion-bar > [data-kind="mae"]'),
+      ).toHaveLength(2);
+      expect(
+        rtTable.querySelectorAll('.backtest-excursion-bar > [data-kind="mfe"]'),
+      ).toHaveLength(2);
+      expect(within(rtTable).getByText('-2.50000000%')).toBeVisible();
+      expect(within(rtTable).getByText('7.50000000%')).toBeVisible();
+
+      // 3. ReviewJournal memory-only search & kind filter pills write zero extra localStorage keys
+      const reviewForm = within(screen.getByRole('form', { name: '新增复盘' }));
+      fireEvent.change(reviewForm.getByLabelText('标题'), {
+        target: { value: '行情异动复盘' },
+      });
+      fireEvent.change(reviewForm.getByLabelText('复盘内容'), {
+        target: { value: '记录盘口流动性收缩' },
+      });
+      fireEvent.change(reviewForm.getByLabelText('关联类型'), {
+        target: { value: 'market' },
+      });
+      fireEvent.change(reviewForm.getByLabelText('标的 ID'), {
+        target: { value: 'SYNTH.TEST' },
+      });
+      fireEvent.click(reviewForm.getByRole('button', { name: '保存复盘' }));
+
+      fireEvent.change(reviewForm.getByLabelText('标题'), {
+        target: { value: '回测参数复盘' },
+      });
+      fireEvent.change(reviewForm.getByLabelText('复盘内容'), {
+        target: { value: '核对费后回撤' },
+      });
+      fireEvent.change(reviewForm.getByLabelText('关联类型'), {
+        target: { value: 'run' },
+      });
+      fireEvent.change(reviewForm.getByLabelText('回测 Run ID'), {
+        target: { value: '9007199254740993' },
+      });
+      fireEvent.click(reviewForm.getByRole('button', { name: '保存复盘' }));
+
+      const storageSnapshot = JSON.stringify(Object.entries(localStorage));
+      const kindGroup = screen.getByRole('group', {
+        name: '按引用类型筛选复盘',
+      });
+      fireEvent.click(
+        within(kindGroup).getByRole('button', { name: '回测 Run' }),
+      );
+      expect(screen.queryByText('行情异动复盘')).toBeNull();
+      expect(screen.getByText('回测参数复盘')).toBeVisible();
+      fireEvent.change(screen.getByLabelText('检索已保存复盘'), {
+        target: { value: '不存在的关键字' },
+      });
+      expect(
+        screen.getByText('没有符合当前筛选条件的复盘记录。'),
+      ).toBeVisible();
+      expect(JSON.stringify(Object.entries(localStorage))).toBe(
+        storageSnapshot,
+      );
+
+      // 4. LabDiagnostics permutation ablation subtitle + incompatible-unit auto-default + click-to-pin/bias/Escape
+      expect(container.textContent).toContain('置换均值消融误差变化');
+      const calGroup = screen.getByRole('group', {
+        name: '校准曲线预测目标',
+      });
+      const ret5dBtn = within(calGroup).getByRole('button', { name: 'ret_5d' });
+      const allBtn = within(calGroup).getByRole('button', { name: '全部目标' });
+      expect(ret5dBtn).toHaveAttribute('aria-pressed', 'true');
+      expect(allBtn).toHaveAttribute('aria-pressed', 'false');
+      const calCard = container.querySelector('.diag-cal-card') as HTMLElement;
+      const calCircles = calCard.querySelectorAll('.diag-cal-svg circle');
+      expect(calCircles).toHaveLength(1);
+      fireEvent.click(calCircles[0]);
+      fireEvent.mouseLeave(calCard.querySelector('.diag-cal-svg')!);
+      expect(calCard).toHaveAttribute('data-pinned', 'true');
+      expect(calCard.querySelector('.diag-cal-readout')?.textContent).toContain(
+        '偏差 +2.2500',
+      );
+      fireEvent.keyDown(calCard, { key: 'Escape' });
+      expect(calCard).not.toHaveAttribute('data-pinned');
+
+      // 5. EquityCurveReadings corridor legend & SourceCoverage standalone state pills
+      const curveLegend = container.querySelector('.lab-curve-legend')!;
+      expect(curveLegend.textContent).toContain(
+        '样本外验证走廊（自 2025-10-01 起）',
+      );
+      expect(curveLegend.textContent).toContain('叠加买入持有基准');
+      expect(
+        container.querySelector(
+          '.source-coverage-state-pill[data-source-state="blocked"]',
+        ),
+      ).not.toBeNull();
+
+      // 6. RoundProgressionTrack causal ancestor/descendant linkage & pure-BigInt Sharpe Δ (+0.35)
+      const prog = screen.getByRole('region', { name: '多轮假设演进轨迹' });
+      expect(
+        prog.querySelector('.ledger-progression-delta[data-sign="1"]')
+          ?.textContent,
+      ).toContain('Δ +0.35');
+      const progCards = prog.querySelectorAll('.ledger-progression-card');
+      expect(progCards).toHaveLength(2);
+      fireEvent.mouseEnter(progCards[1]);
+      expect(progCards[0]).toHaveAttribute('data-lineage-linked', 'true');
+    } finally {
+      localStorage.clear();
     }
   });
 });

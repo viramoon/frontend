@@ -1,10 +1,15 @@
-import { LineageMetrics, verifiedCombinationWeight } from './LineageMetrics';
+import {
+  canDisplayLineageMetrics,
+  LineageMetrics,
+  verifiedCombinationWeight,
+} from './LineageMetrics';
 import { GapSpans } from './GapSpans';
 import {
   decimalBarPercent,
   formatStat,
   maxDecimalMagnitude,
 } from '../domain/decimal';
+import { researchDecimal } from '../domain/research/readings';
 import { useViewportTiers } from '../hooks/useViewportTiers';
 import { extractTickerRoot } from '../domain/market/watchlist';
 import { seriesIdentity } from '../domain/market/reference';
@@ -909,6 +914,57 @@ function refKey(ref: ObjectRefView) {
   return `${ref.kind}:${ref.id}@${ref.version}#${ref.digest}`;
 }
 
+function TopologyNodeMicroMetrics({
+  node,
+}: {
+  node: LineageSnapshotView['forwardDependencies'][number];
+}) {
+  if (!canDisplayLineageMetrics(node)) return null;
+  const score =
+    node.validationScore != null && researchDecimal(node.validationScore)
+      ? node.validationScore
+      : null;
+  const deflated =
+    node.deflatedScore != null && researchDecimal(node.deflatedScore)
+      ? node.deflatedScore
+      : null;
+  const gaps =
+    node.gapCount != null &&
+    Number.isSafeInteger(node.gapCount) &&
+    node.gapCount >= 0
+      ? node.gapCount
+      : null;
+  if (score === null && deflated === null && gaps === null) return null;
+  return (
+    <span className="lineage-topo-metrics">
+      {score !== null && (
+        <span
+          className="lineage-topo-metric-pill"
+          title={`验证得分原值 ${score}`}
+        >
+          得分 {formatStat(score, 4)}
+        </span>
+      )}
+      {deflated !== null && (
+        <span
+          className="lineage-topo-metric-pill"
+          title={`多重检验调整得分原值 ${deflated}`}
+        >
+          折减 {formatStat(deflated, 4)}
+        </span>
+      )}
+      {gaps !== null && (
+        <span
+          className="lineage-topo-metric-pill"
+          data-gaps={gaps === 0 ? 'zero' : 'nonzero'}
+        >
+          缺口 {gaps}
+        </span>
+      )}
+    </span>
+  );
+}
+
 function TopologyFlowRail({
   weights,
   maxWeight,
@@ -936,6 +992,7 @@ function TopologyFlowRail({
       <svg viewBox="0 0 44 88" preserveAspectRatio="none">
         {Array.from({ length: count }, (_, idx) => {
           const y = count === 1 ? 44 : 16 + (idx * 56) / (count - 1);
+          const hasWeight = Boolean(weights[idx]);
           const strokeWidth = strokeFor(weights[idx]);
           const path =
             direction === 'converge'
@@ -948,6 +1005,7 @@ function TopologyFlowRail({
                 fill="none"
                 stroke="currentColor"
                 strokeWidth={strokeWidth}
+                data-weighted={hasWeight ? 'true' : undefined}
                 className="lineage-rail-path"
               />
               {direction === 'diverge' && (
@@ -1096,6 +1154,7 @@ function DirectedTopologyGraph({
                       版本 {node.objectRef.version} ·{' '}
                       {relationLabels[node.relation] ?? node.relation}
                     </small>
+                    <TopologyNodeMicroMetrics node={node} />
                   </button>
                 );
               })}
@@ -1204,6 +1263,7 @@ function DirectedTopologyGraph({
                       版本 {node.objectRef.version} ·{' '}
                       {relationLabels[node.relation] ?? node.relation}
                     </small>
+                    <TopologyNodeMicroMetrics node={node} />
                   </button>
                 );
               })}

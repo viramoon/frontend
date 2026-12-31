@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -1240,6 +1241,14 @@ describe('Issue #226 · 因子治理/参数/分位费蚀、有向血缘拓扑、
                 warmup_sessions: 0,
                 available_at: 'session_close',
               },
+              {
+                local_id: 'risk_guard',
+                component: 'risk.vol_cap@1.0.0',
+                kind: 'risk',
+                depends_on: ['top5_alloc'],
+                warmup_sessions: 0,
+                available_at: 'session_close',
+              },
             ],
             sleeves: [{ recipe: 'core_mom', budget_weight: '1', priority: 10 }],
           },
@@ -1282,6 +1291,26 @@ describe('Issue #226 · 因子治理/参数/分位费蚀、有向血缘拓扑、
     });
     expect(within(dag).getByText('PIT 防幸存者偏差池')).toBeVisible();
     expect(within(dag).getByText('← mom20')).toBeVisible();
+    const riskNode = within(dag)
+      .getByText('risk_guard')
+      .closest('.strategy-dag-card') as HTMLElement;
+    fireEvent.click(riskNode);
+    expect(riskNode).toHaveAttribute('data-dag-pinned', 'true');
+    expect(within(dag).getByText(/已锁定 risk_guard/)).toBeVisible();
+    const momNode = within(dag)
+      .getByText('mom20')
+      .closest('.strategy-dag-card') as HTMLElement;
+    const inputNode = within(dag)
+      .getByText('PIT 防幸存者偏差池')
+      .closest('.strategy-dag-card') as HTMLElement;
+    const sleeveNode = within(dag)
+      .getByText(/Sleeve · core_mom/)
+      .closest('.strategy-dag-card') as HTMLElement;
+    expect(momNode).toHaveAttribute('data-dag-active', 'true');
+    expect(inputNode).toHaveAttribute('data-dag-active', 'true');
+    expect(sleeveNode).toHaveAttribute('data-dag-active', 'true');
+    fireEvent.keyDown(dag, { key: 'Escape' });
+    expect(riskNode).not.toHaveAttribute('data-dag-pinned');
 
     // Navigate to StudyPlans via sub-workbench tab
     await user.click(screen.getByRole('link', { name: '研究任务' }));

@@ -23,7 +23,9 @@ import {
   compareDecimals,
   decimalBarPercent,
   decimalSign,
+  formatStat,
   maxDecimalMagnitude,
+  signedDecimalDelta,
 } from '../../domain/decimal';
 import {
   labHref,
@@ -749,6 +751,28 @@ function bestRoundSharpe(round: Round): string | null {
   return best;
 }
 
+function isCausalLineageLinked(
+  byDigest: ReadonlyMap<string, Round>,
+  focusDigest: string | null,
+  candidateDigest: string,
+): boolean {
+  if (!focusDigest || focusDigest === candidateDigest) return false;
+  const reaches = (start: string, target: string) => {
+    const visited = new Set<string>();
+    let cur = byDigest.get(start);
+    while (cur?.parent && !visited.has(cur.parent)) {
+      if (cur.parent === target) return true;
+      visited.add(cur.parent);
+      cur = byDigest.get(cur.parent);
+    }
+    return false;
+  };
+  return (
+    reaches(focusDigest, candidateDigest) ||
+    reaches(candidateDigest, focusDigest)
+  );
+}
+
 function RoundProgressionTrack({
   study,
   rounds,
@@ -759,10 +783,14 @@ function RoundProgressionTrack({
   activeRound?: Round;
 }) {
   const viewport = useViewportTiers();
+  const [hoveredDigest, setHoveredDigest] = useState<string | null>(null);
   if (rounds.length < 2) return null;
   const chronological = [...rounds].sort((a, b) => a.number - b.number);
   const byDigest = new Map(chronological.map((item) => [item.digest, item]));
   const sharpes = chronological.map(bestRoundSharpe);
+  const sharpeByDigest = new Map(
+    chronological.map((item, idx) => [item.digest, sharpes[idx]]),
+  );
   const maxSharpe = maxDecimalMagnitude(sharpes);
 
   return (
@@ -774,14 +802,29 @@ function RoundProgressionTrack({
       <div className="lab-heading">
         <h3>多轮假设演进与验证夏普轨迹</h3>
         <small>
-          中线为零，左负右正。每轮取有成交的最高验证夏普，样本可能重叠。
+          中线为零，左负右正。每轮取有成交的最高验证夏普，样本可能重叠。悬停可追溯父子轮因果链。
         </small>
       </div>
-      <div className="ledger-progression-grid">
+      <div
+        className="ledger-progression-grid"
+        onMouseLeave={() => setHoveredDigest(null)}
+      >
         {chronological.map((item, idx) => {
           const parentRound = item.parent ? byDigest.get(item.parent) : null;
           const sharpe = sharpes[idx];
+          const parentSharpe = parentRound
+            ? (sharpeByDigest.get(parentRound.digest) ?? null)
+            : null;
+          const sharpeDelta =
+            sharpe !== null && parentSharpe !== null
+              ? signedDecimalDelta(sharpe, parentSharpe)
+              : null;
           const selected = activeRound?.digest === item.digest;
+          const lineageLinked = isCausalLineageLinked(
+            byDigest,
+            hoveredDigest,
+            item.digest,
+          );
           return (
             <Link
               key={item.digest}
@@ -789,7 +832,13 @@ function RoundProgressionTrack({
               className="ledger-progression-card"
               aria-current={selected ? 'location' : undefined}
               data-selected={selected ? 'true' : undefined}
+              data-lineage-linked={lineageLinked ? 'true' : undefined}
               data-verdict={item.verdict}
+              onMouseEnter={() => setHoveredDigest(item.digest)}
+              onFocus={() => setHoveredDigest(item.digest)}
+              onBlur={() =>
+                setHoveredDigest((prev) => (prev === item.digest ? null : prev))
+              }
             >
               <div className="ledger-progression-head">
                 <strong>R{item.number}</strong>
@@ -801,9 +850,20 @@ function RoundProgressionTrack({
               </span>
               {sharpe !== null ? (
                 <div className="ledger-progression-metric">
-                  <small>
-                    最高验证夏普 <code>{metricText(sharpe, false)}</code>
-                  </small>
+                  <div className="ledger-progression-metric-row">
+                    <small>
+                      最高验证夏普 <code>{metricText(sharpe, false)}</code>
+                    </small>
+                    {sharpeDelta && parentRound && (
+                      <span
+                        className="ledger-progression-delta"
+                        data-sign={sharpeDelta.sign}
+                        title={`较父轮 R${parentRound.number} 夏普变化 ${sharpeDelta.text}`}
+                      >
+                        Δ {formatStat(sharpeDelta.text, 2, { signed: true })}
+                      </span>
+                    )}
+                  </div>
                   <SignedBar value={sharpe} scale={maxSharpe} />
                 </div>
               ) : (

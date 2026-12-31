@@ -1,0 +1,55 @@
+.lab-curve-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.42rem 0.65rem;
+  margin-bottom: 0.55rem;
+  font-size: 0.78rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.lab-curve-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.16rem 0.58rem;
+  border-radius: 999px;
+  border: 1px solid var(--line-moon);
+  background: var(--surface-recessed);
+  color: var(--muted);
+}
+
+.lab-curve-pill[data-segment='oos'] {
+  border-color: var(--line-gold);
+  background: rgb(214 181 110 / 10%);
+  color: var(--gold-bright);
+}
+
+.lab-curve-pill[data-segment='benchmark'] {
+  border-color: rgb(118 200 229 / 36%);
+  background: rgb(118 200 229 / 8%);
+  color: var(--accent-soft);
+}
+
+.lab-curve-swatch {
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 14%);
+  border: 1px solid var(--line-moon);
+}
+
+.lab-curve-pill[data-segment='oos'] .lab-curve-swatch {
+  background: rgb(214 181 110 / 28%);
+  border-color: var(--gold-primordial);
+}
+
+.lab-curve-pill[data-segment='benchmark'] .lab-curve-swatch {
+  border-radius: 999px;
+  height: 2px;
+  width: 0.75rem;
+  background: var(--accent-soft);
+  border: 0;
+}

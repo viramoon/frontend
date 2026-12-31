@@ -7,7 +7,13 @@ import type {
   ReviewTrade,
   TradeExcursion,
 } from '../domain/backtestReview';
-import { decimalSubtract, fixedDecimal } from '../domain/decimal';
+import {
+  decimalBarPercent,
+  decimalSign,
+  decimalSubtract,
+  fixedDecimal,
+  maxDecimalMagnitude,
+} from '../domain/decimal';
 import type { ChartBar, ChartMarker } from '../domain/market/chart';
 import { MarketChart } from './MarketChart';
 import './backtest-trade-review.css';
@@ -173,6 +179,16 @@ export function RoundTripTable({
     pageIndex,
     Math.max(0, Math.ceil(sorted.length / pageSize) - 1),
   );
+  const maxExcursionMag = useMemo(
+    () =>
+      maxDecimalMagnitude(
+        sorted.flatMap((trade) => {
+          const ex = excursions?.get(trade.id);
+          return [ex?.mae ?? null, ex?.mfe ?? null];
+        }),
+      ),
+    [sorted, excursions],
+  );
 
   function sortHeader(field: TradeField) {
     const current = sort.field === field;
@@ -301,6 +317,9 @@ export function RoundTripTable({
               .map((trade) => {
                 const excursion = excursions?.get(trade.id);
                 const selected = selectedId === trade.id;
+                const pnlSign = decimalSign(trade.pnl);
+                const pnlTone =
+                  pnlSign === 1 ? 'up' : pnlSign === -1 ? 'down' : undefined;
                 return (
                   <tr key={trade.id} data-selected={selected || undefined}>
                     <td>
@@ -326,16 +345,52 @@ export function RoundTripTable({
                     </td>
                     <td>{trade.quantity}</td>
                     <td>{trade.holdingDays}</td>
-                    <td>{exact(trade.pnl)}</td>
-                    <td>{exact(trade.pnlPercent, '%')}</td>
+                    <td data-pnl-tone={pnlTone}>{exact(trade.pnl)}</td>
+                    <td data-pnl-tone={pnlTone}>
+                      {exact(trade.pnlPercent, '%')}
+                    </td>
                     <td>
                       {exact(trade.totalCost)}
                       <small className="backtest-review-cost">
                         手续费 {exact(trade.fee)} · 滑点 {exact(trade.slippage)}
                       </small>
                     </td>
-                    <td>{exact(excursion?.mae, '%')}</td>
-                    <td>{exact(excursion?.mfe, '%')}</td>
+                    <td>
+                      <span className="backtest-excursion-cell">
+                        <span>{exact(excursion?.mae, '%')}</span>
+                        {excursion?.mae != null && (
+                          <span
+                            className="backtest-excursion-bar"
+                            aria-hidden="true"
+                          >
+                            <span
+                              data-kind="mae"
+                              style={{
+                                width: `${decimalBarPercent(excursion.mae, maxExcursionMag)}%`,
+                              }}
+                            />
+                          </span>
+                        )}
+                      </span>
+                    </td>
+                    <td>
+                      <span className="backtest-excursion-cell">
+                        <span>{exact(excursion?.mfe, '%')}</span>
+                        {excursion?.mfe != null && (
+                          <span
+                            className="backtest-excursion-bar"
+                            aria-hidden="true"
+                          >
+                            <span
+                              data-kind="mfe"
+                              style={{
+                                width: `${decimalBarPercent(excursion.mfe, maxExcursionMag)}%`,
+                              }}
+                            />
+                          </span>
+                        )}
+                      </span>
+                    </td>
                   </tr>
                 );
               })}

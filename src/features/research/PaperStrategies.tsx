@@ -224,6 +224,32 @@ function Summary({ view }: { view: View }) {
           </Link>
         )}
       </div>
+      <div className="paper-readiness-strip" aria-hidden="true">
+        <span
+          className="paper-readiness-pill"
+          data-tone={
+            state === 'stored' || state === 'validated'
+              ? 'good'
+              : state === 'conflict'
+                ? 'down'
+                : 'warn'
+          }
+        >
+          1. 语法与登记 · {captions[state]}
+        </span>
+        <span
+          className="paper-readiness-pill"
+          data-tone={r.verifiedAt !== null ? 'good' : 'muted'}
+        >
+          2. 云盘回读 · {r.verifiedAt !== null ? '已读回核验' : '待云盘读回'}
+        </span>
+        <span
+          className="paper-readiness-pill"
+          data-tone={replayOnly ? 'warn' : 'accent'}
+        >
+          3. 运行边界 · {replayOnly ? '含指数仅回放' : '仅预填不自动开启委托'}
+        </span>
+      </div>
       <dl className="paper-facts">
         {facts.map(([label, value]) => (
           <div key={label}>

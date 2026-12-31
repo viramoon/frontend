@@ -6,6 +6,7 @@ import {
   sourceNames,
   type SourceReading,
 } from '../../domain/research/sourceCoverage';
+import './source-coverage.css';
 
 const reasons: Record<string, string> = {
   ...driveReasons,
@@ -41,10 +42,18 @@ export function SourceCoverage({
               >
                 <div className="source-coverage-card-head">
                   <strong>{sourceNames[r.source]}</strong>
-                  <span>
-                    {r.verified}/{r.required}
-                    {pct !== null ? ` (${pct}%)` : ''}
-                  </span>
+                  <div className="source-coverage-card-meta">
+                    <em
+                      className="source-coverage-state-pill"
+                      data-source-state={r.state}
+                    >
+                      {coverageStates[r.state]}
+                    </em>
+                    <span>
+                      {r.verified}/{r.required}
+                      {pct !== null ? ` (${pct}%)` : ''}
+                    </span>
+                  </div>
                 </div>
                 <div className="source-coverage-bar">
                   <span

@@ -32,7 +32,7 @@
 }
 .paper-library :is(textarea, input, select) {
   color: var(--ink);
-  background: var(--paper);
+  background: var(--surface-input);
   border: 1px solid var(--line);
   border-radius: 0.35rem;
   padding: 0.65rem;
@@ -159,7 +159,41 @@
   max-height: 17rem;
   padding: 0.75rem;
   overflow: auto;
-  background: var(--surface-raised);
+  border: 1px solid var(--line);
+  border-radius: 0.38rem;
+  background: var(--surface-recessed);
+}
+.paper-readiness-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.42rem;
+}
+.paper-readiness-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.16rem 0.56rem;
+  border-radius: 999px;
+  border: 1px solid var(--line-moon);
+  background: var(--surface-recessed);
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+.paper-readiness-pill[data-tone='good'] {
+  color: var(--verified-ink);
+  border-color: rgb(95 212 179 / 42%);
+  background: rgb(95 212 179 / 10%);
+}
+.paper-readiness-pill[data-tone='accent'] {
+  color: var(--accent-soft);
+  border-color: rgb(138 212 230 / 38%);
+}
+.paper-readiness-pill[data-tone='warn'] {
+  color: var(--warning);
+  border-color: var(--badge-stale-border);
+}
+.paper-readiness-pill[data-tone='down'] {
+  color: var(--color-down);
+  border-color: rgb(232 125 136 / 48%);
 }
 .paper-legs {
   padding-inline-start: 1.6rem;

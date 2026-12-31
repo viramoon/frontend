@@ -660,6 +660,22 @@ test('private review journal persists a synthetic run note in the mobile layout'
           .getAttribute('href'),
         '/backtests?run=9007199254740993',
       );
+      const storageCountBefore = await page.evaluate(
+        () => localStorage.length + sessionStorage.length,
+      );
+      const filterGroup = page.getByRole('group', {
+        name: '按引用类型筛选复盘',
+      });
+      await filterGroup.getByRole('button', { name: '行情' }).click();
+      await page.getByText('没有符合当前筛选条件的复盘记录。').waitFor();
+      await filterGroup.getByRole('button', { name: '回测 Run' }).click();
+      await page.getByRole('heading', { name: '合成复盘' }).waitFor();
+      await page.getByLabel('检索已保存复盘').fill('9007199254740993');
+      await page.getByRole('heading', { name: '合成复盘' }).waitFor();
+      assert.equal(
+        await page.evaluate(() => localStorage.length + sessionStorage.length),
+        storageCountBefore,
+      );
       assert.ok(
         await page.evaluate(() => {
           const root = globalThis.document.documentElement;
