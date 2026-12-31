@@ -7,6 +7,7 @@ import { useContext, useLayoutEffect, useState, type ReactNode } from 'react';
 import { statusOptions } from '../../api';
 import { guestBoardEnabled } from '../../api/guest';
 import {
+  checkAdminSession,
   observeAdminSession,
   observeLogout,
   observeOperationalEvents,
@@ -87,6 +88,7 @@ export function AdminSession({ children }: { children: ReactNode }) {
         replace([]);
         return;
       }
+      const reopening = signOut === 'closed';
       if (signOut) {
         if (event.kind !== 'login' || signOut !== 'closed') return;
         signOut = undefined;
@@ -102,6 +104,12 @@ export function AdminSession({ children }: { children: ReactNode }) {
         if (event.kind === 'login') {
           replace();
           if (event.confirming) return;
+          if (reopening) {
+            // A lost POST may still have set a cookie. The mounted product
+            // query still sees the closed session until the next render.
+            void checkAdminSession().catch(() => undefined);
+            return;
+          }
         }
         void client.invalidateQueries({ queryKey: accessKey });
       }

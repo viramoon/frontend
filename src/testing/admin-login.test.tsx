@@ -37,10 +37,12 @@ afterEach(() => {
 async function submit(
   target: 'entry' | 'capsule' | 'product',
   confirm: () => Response | Promise<Response>,
-  create = created,
+  create: () => Response | Promise<Response> = created,
+  afterLogout = false,
 ) {
   const requests: Request[] = [];
   let submitted = false;
+  let existing = afterLogout;
   vi.stubGlobal('fetch', async (req: Request) => {
     const path = new URL(req.url).pathname;
     if (path === '/public/board' && req.method === 'GET')
@@ -51,12 +53,18 @@ async function submit(
         events: [],
       });
     requests.push(req);
+    if (path === '/api/v1/admin/session' && req.method === 'DELETE') {
+      existing = false;
+      return new Response(null, { status: 204 });
+    }
     if (path === '/api/v1/admin/session' && req.method === 'POST') {
       submitted = true;
       return create();
     }
     if (path === '/api/v1/me/capabilities' && req.method === 'GET')
-      return submitted ? confirm() : Response.json(anonymous);
+      return submitted
+        ? confirm()
+        : Response.json(existing ? admin : anonymous);
     throw Error('Unexpected route');
   });
   if (target === 'entry') {
@@ -87,6 +95,14 @@ async function submit(
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  if (afterLogout) {
+    await screen.findByText('私有研究记录');
+    await act(async () => {
+      await closeAdminSession();
+    });
+    await screen.findByText('管理员会话已退出。');
+    requests.length = 0;
+  }
   if (target === 'entry')
     fireEvent.click(await screen.findByRole('button', { name: '管理' }));
   if (target === 'capsule') {
@@ -233,3 +249,88 @@ it.each(['logout', 'another login'])(
     expect(await first).toBe('cancelled');
   },
 );
+
+it.each(['entry', 'capsule', 'product'] as const)(
+  'shares the in-flight confirmation when %s checks permissions again',
+  async (target) => {
+    let release!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => {
+      release = resolve;
+    });
+    const different = { ...admin, csrf_token: 'synthetic-other-session' };
+    let checks = 0;
+    const { requests } = await submit(
+      target,
+      () => (++checks === 1 ? pending : Response.json(different)),
+      created,
+      target === 'product',
+    );
+    await waitFor(() => expect(checks).toBe(1));
+    if (target === 'entry') fireEvent.focus(window);
+    if (target === 'capsule') {
+      const toggle = screen.getByRole('button', { name: /会话与权限/ });
+      fireEvent.click(toggle);
+      fireEvent.click(toggle);
+    }
+    await act(async () => {
+      release(Response.json(different));
+    });
+    expect(requests.filter((r) => r.method === 'POST')).toHaveLength(1);
+    expect(checks).toBe(1);
+    expect(await screen.findByText(/暂时无法确认本次登录/)).toBeVisible();
+    expect(screen.queryByText('私有研究记录')).toBeNull();
+  },
+);
+
+it('does not let focus start a second check during a pending exchange', async () => {
+  let release!: (response: Response) => void;
+  const post = new Promise<Response>((resolve) => {
+    release = resolve;
+  });
+  const { requests } = await submit(
+    'entry',
+    () => Response.json(anonymous),
+    () => post,
+  );
+  await waitFor(() => expect(requests).toHaveLength(2));
+  fireEvent.focus(window);
+  expect(requests.map((r) => r.method)).toEqual(['GET', 'POST']);
+  await act(async () => {
+    release(created());
+  });
+  expect(await screen.findByText(/HTTPS.*Cookie/)).toBeVisible();
+  expect(requests.map((r) => r.method)).toEqual(['GET', 'POST', 'GET']);
+});
+
+it('shares the confirmed product grants when signing back in after logout', async () => {
+  const { requests } = await submit(
+    'product',
+    () => Response.json(admin),
+    created,
+    true,
+  );
+  expect(await screen.findByText('私有研究记录')).toBeVisible();
+  expect(requests.map((r) => r.method)).toEqual(['POST', 'GET']);
+});
+
+it('recovers from a lost exchange after logout and allows a fresh attempt', async () => {
+  let retried = false;
+  const { requests } = await submit(
+    'product',
+    () => Response.json(retried ? admin : anonymous),
+    () => {
+      if (!retried) throw new TypeError('offline');
+      return created();
+    },
+    true,
+  );
+  expect(await screen.findByText(/暂时无法确认本次登录/)).toBeVisible();
+  expect(requests.map((r) => r.method)).toEqual(['POST', 'GET']);
+  expect(screen.queryByText('私有研究记录')).toBeNull();
+  retried = true;
+  const field = screen.getByLabelText('管理令牌');
+  fireEvent.change(field, { target: { value: input } });
+  fireEvent.submit(field.closest('form')!);
+  expect(await screen.findByText('私有研究记录')).toBeVisible();
+  expect(requests.map((r) => r.method)).toEqual(['POST', 'GET', 'POST', 'GET']);
+});

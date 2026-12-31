@@ -25,12 +25,15 @@ export function useAdminProduct(product: Product, enabled = true) {
   const session = useAdminSession();
   const query = useQuery({
     queryKey: [...accessKey, product],
-    queryFn: ({ signal }) => hasAdminProduct(product, signal),
-    enabled: enabled && !session?.signOut,
+    // Keep the observer mounted across logout. Re-enabling a stale query
+    // would race (or repeat) the confirmation owned by the login form.
+    queryFn: ({ signal }) =>
+      session?.signOut ? false : hasAdminProduct(product, signal),
+    enabled,
     staleTime: 0,
     gcTime: 0,
     retry: false,
-    refetchInterval: 30_000,
+    refetchInterval: session?.signOut ? false : 30_000,
   });
   const failed = query.isError || !!session?.failed;
   const pending =
@@ -46,7 +49,12 @@ export function useAdminProduct(product: Product, enabled = true) {
     isError: failed,
     error: query.error,
     isSuccess:
-      enabled && query.isSuccess && !failed && !pending && !session?.offline,
+      enabled &&
+      !session?.signOut &&
+      query.isSuccess &&
+      !failed &&
+      !pending &&
+      !session?.offline,
     data: session ? session.products?.includes(product) : query.data,
     refetch: query.refetch,
   };
