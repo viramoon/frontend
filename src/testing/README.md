@@ -43,3 +43,5 @@ U9 在告警与通知规则用例中使用固定合成 UUID、时间和维护原
 第 3 批 W15 用例在模拟 web 已保存的固定自选与焦点上返回转发超时或拒绝，验证 GET 回读、更新后的 revision 及写入只由用户发起。接口文档用例将这两个 PUT 的新增响应码与当前快照及第 2 批响应码对照。W16 用固定 UTC 窗口、虚构合约、空观察快照和以超安全整数结尾的合成游标，验证生成的快照与 SSE 操作在同源请求中无损传递 `Last-Event-ID` 并读取合成状态帧。全部请求由 Fetch mock 返回，数据由用例常量构造。[行情接线](market-web.test.tsx) · [期权契约](options-web.test.tsx)
 
 全域交互与投研深度可视化用例覆盖精确 `BigInt` 差值与量表比例、窄屏导航抽屉四域速筛、全局搜索页面速达、`/system` 按需订阅与线路预算探针、游客看板曲线与热力图交互点选（零敏感词泄露），以及因子治理时间线、跨阶段 Rank IC 叠加、分位费蚀、有向血缘拓扑、策略内部 `depends_on` 流水线与只读研究生命周期步进器。[交互与可视化回归](ux-research-visuals.test.tsx)
+
+阶段二高阶可视化、纯 `BigInt` 人性化数值分级（法币、百分比、比率、基点、统计系数与坐标轴刻度，含非零微额极性保护与超安全整数精度）及 8 类预埋槽位图形层（因子截面直方图、上三角共线性热力矩阵、特征归因条、45° 校准图、早停验证损失锚点、研究耗时甘特条/分片条/审核漏斗、算力插槽、四源就绪矩阵、逐日五桶堆叠图与 `signal_hypothetical` 隔离、出入金锚点与缺口色带）由 [stage2-visuals-decimal.test.tsx](stage2-visuals-decimal.test.tsx) 覆盖；[visual-market.test.mjs](../../scripts/visual-market.test.mjs) 另含显式 `deviceScaleFactor` 的 MacBook Pro 16" Retina XDR（`1728×1117 @ 2x`、`2056×1329 @ 2x`）、标准 4K（`2560×1440 @ 1.5x`、`3840×2160 @ 1x`）对齐、多列展开、字号缩放与 `prefers-reduced-motion: reduce` 校验。

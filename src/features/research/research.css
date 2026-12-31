@@ -615,3 +615,232 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.factor-series-grid {
+  display: grid;
+  gap: 0.9rem;
+  min-width: 0;
+}
+
+.corr-matrix-shell {
+  display: grid;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.corr-block-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.corr-heatmap-panel {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.8rem 0.9rem;
+  border-radius: 0.55rem;
+  border: 1px solid var(--line);
+  background: var(--surface-recessed);
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+}
+
+.corr-heatmap-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  font-size: 0.8rem;
+}
+
+.corr-heatmap-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.7rem;
+  color: var(--muted);
+}
+
+.corr-legend-neg {
+  color: var(--accent-soft);
+}
+
+.corr-legend-pos {
+  color: var(--gold-bright);
+}
+
+.corr-legend-bar {
+  display: inline-block;
+  width: 5.2rem;
+  height: 0.42rem;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    rgb(90 200 226 / 82%) 0%,
+    rgb(16 25 43 / 85%) 50%,
+    rgb(214 181 110 / 78%) 82%,
+    rgb(232 125 136 / 88%) 100%
+  );
+  border: 1px solid var(--line);
+}
+
+.corr-legend-alert {
+  padding: 0.08rem 0.45rem;
+  border-radius: 999px;
+  border: 1px solid rgb(232 125 136 / 55%);
+  color: var(--color-down, #e87d88);
+  font-size: 0.74rem;
+}
+
+.corr-legend-lower {
+  padding: 0.08rem 0.45rem;
+  border-radius: 999px;
+  border: 1px dashed var(--line);
+  font-size: 0.74rem;
+}
+
+.corr-heatmap-inspect {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.45rem;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.78rem;
+}
+
+.corr-heatmap-inspect strong {
+  color: var(--gold-bright);
+}
+
+.corr-heatmap-scroll {
+  overflow-x: auto;
+  max-height: 24rem;
+  overflow-y: auto;
+  border-radius: 0.35rem;
+  border: 1px solid var(--line);
+}
+
+.corr-heatmap-grid {
+  display: grid;
+  gap: 1px;
+  background: var(--line);
+  min-width: fit-content;
+  font-family: var(--mono);
+  font-size: 0.74rem;
+}
+
+.corr-hm-row-contents {
+  display: contents;
+}
+
+.corr-hm-corner,
+.corr-hm-col-head,
+.corr-hm-row-head {
+  padding: 0.32rem 0.4rem;
+  background: var(--surface-raised);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.corr-hm-corner,
+.corr-hm-col-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  text-align: center;
+}
+
+.corr-hm-row-head {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+}
+
+.corr-hm-corner {
+  left: 0;
+  z-index: 3;
+}
+
+.corr-hm-col-head[data-crosshair='true'],
+.corr-hm-row-head[data-crosshair='true'] {
+  background: var(--market-control-highlight);
+  color: var(--gold-bright);
+}
+
+.corr-hm-cell {
+  display: grid;
+  place-items: center;
+  min-height: 1.75rem;
+  padding: 0.16rem 0.2rem;
+  background: var(--surface-record);
+  color: var(--ink);
+  transition:
+    outline-color 120ms ease,
+    filter 120ms ease;
+}
+
+.corr-hm-cell[data-triangle='lower'] {
+  background: repeating-linear-gradient(
+    -45deg,
+    rgb(11 18 30 / 88%) 0,
+    rgb(11 18 30 / 88%) 4px,
+    rgb(24 37 59 / 58%) 4px,
+    rgb(24 37 59 / 58%) 7px
+  );
+}
+
+.corr-hm-cell[data-missing='true'] {
+  color: var(--muted);
+  background: var(--surface-recessed);
+}
+
+.corr-hm-cell[data-collinear='true'] {
+  box-shadow: inset 0 0 0 1px rgb(232 125 136 / 78%);
+}
+
+.corr-hm-cell[data-crosshair='true'] {
+  filter: brightness(1.16);
+}
+
+.corr-hm-cell[data-active='true'] {
+  outline: 2px solid var(--gold-bright);
+  outline-offset: -2px;
+  z-index: 1;
+}
+
+.corr-cell-val {
+  display: inline-block;
+  padding: 0.1rem 0.36rem;
+  border-radius: 0.24rem;
+  font-family: var(--mono);
+  font-size: 0.78rem;
+}
+
+.corr-cell-val[data-collinear='true'] {
+  box-shadow: inset 0 0 0 1px rgb(232 125 136 / 75%);
+}
+
+.corr-cell-val[data-corr-tone='missing'] {
+  color: var(--muted);
+}
+
+@media (width >= 1728px) {
+  .factor-series-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+
+@media (width >= 2440px) {
+  .corr-matrix-shell {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    align-items: start;
+  }
+  .corr-matrix-shell > :is(p, .corr-block-controls) {
+    grid-column: 1 / -1;
+  }
+}

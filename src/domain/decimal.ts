@@ -162,3 +162,240 @@ export function decimalBarPercent(
   const bounded = permille > 1000n ? 1000n : permille < 0n ? 0n : permille;
   return Number(bounded) / 10;
 }
+
+export type HumanDecimalKind =
+  | 'currency'
+  | 'percent'
+  | 'ratio'
+  | 'bps'
+  | 'stat';
+
+export type HumanDecimalOptions = {
+  kind: HumanDecimalKind;
+  places?: number;
+  signed?: boolean;
+  unit?: string;
+  trimZeros?: boolean;
+  scaleBy100?: boolean;
+  thousands?: boolean;
+};
+
+function insertThousands(whole: string): string {
+  return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
+function roundDecimalText(
+  raw: string,
+  places: number,
+  scaleBy100 = false,
+): {
+  negative: boolean;
+  whole: string;
+  fraction: string;
+  zero: boolean;
+  nonZeroInput: boolean;
+} | null {
+  const cleaned = raw.trim().replace(/^\+/, '').replace(/%$/, '');
+  if (!/^-?\d+(?:\.\d+)?$/.test(cleaned)) return null;
+  const negative = cleaned.startsWith('-');
+  const unsigned = negative ? cleaned.slice(1) : cleaned;
+  let [whole, fraction = ''] = unsigned.split('.');
+  whole = whole.replace(/^0+(?=\d)/, '') || '0';
+  const nonZeroInput = /[1-9]/.test(whole) || /[1-9]/.test(fraction);
+  if (scaleBy100) {
+    const padded = fraction.padEnd(2, '0');
+    whole = (whole + padded.slice(0, 2)).replace(/^0+(?=\d)/, '') || '0';
+    fraction = padded.slice(2);
+  }
+  const safePlaces = Math.max(0, Math.floor(places));
+  const targetFraction = fraction.padEnd(safePlaces, '0');
+  const keptFraction = targetFraction.slice(0, safePlaces);
+  const nextDigit = fraction[safePlaces];
+  let units = BigInt(whole + keptFraction);
+  if (nextDigit !== undefined && nextDigit >= '5') {
+    units += 1n;
+  }
+  if (units === 0n) {
+    return {
+      negative,
+      whole: '0',
+      fraction: '0'.repeat(safePlaces),
+      zero: true,
+      nonZeroInput,
+    };
+  }
+  const digits = units.toString().padStart(safePlaces + 1, '0');
+  return {
+    negative,
+    whole: safePlaces === 0 ? digits : digits.slice(0, -safePlaces),
+    fraction: safePlaces === 0 ? '' : digits.slice(-safePlaces),
+    zero: false,
+    nonZeroInput,
+  };
+}
+
+function smallestStep(places: number): string {
+  if (places <= 0) return '1';
+  return `0.${'0'.repeat(places - 1)}1`;
+}
+
+/**
+ * Pure string + BigInt financial display formatter (Round Half Up).
+ * Never converts to floating-point Number; preserves sign direction when
+ * non-zero values round below the display quantum.
+ */
+export function formatHumanDecimal(
+  value: string | null | undefined,
+  options: HumanDecimalOptions,
+): string {
+  if (value == null || value.trim() === '') return '—';
+  const { kind } = options;
+  const places =
+    options.places ?? (kind === 'stat' ? 4 : kind === 'bps' ? 2 : 2);
+  const trimZeros = options.trimZeros ?? kind === 'bps';
+  const thousands = options.thousands ?? kind !== 'stat';
+  const rounded = roundDecimalText(value, places, options.scaleBy100 ?? false);
+  if (!rounded) return value;
+
+  const suffix =
+    kind === 'percent'
+      ? '%'
+      : kind === 'bps'
+        ? ' bp'
+        : options.unit
+          ? ` ${options.unit}`
+          : '';
+
+  if (rounded.zero && rounded.nonZeroInput) {
+    const step = smallestStep(places);
+    if (kind === 'stat') {
+      return `${rounded.negative ? '>−' : '<'}${step}${suffix}`;
+    }
+    return `${rounded.negative ? '> -' : '< '}${step}${suffix}`;
+  }
+
+  const wholeOut =
+    thousands || rounded.whole.length >= 4
+      ? insertThousands(rounded.whole)
+      : rounded.whole;
+  const fracOut = trimZeros
+    ? rounded.fraction.replace(/0+$/, '')
+    : rounded.fraction;
+  const sign = rounded.zero
+    ? ''
+    : rounded.negative
+      ? '-'
+      : options.signed
+        ? '+'
+        : '';
+  return `${sign}${wholeOut}${fracOut ? `.${fracOut}` : ''}${suffix}`;
+}
+
+export function formatCurrency(
+  value: string | null | undefined,
+  currency?: string,
+  options?: { signed?: boolean; places?: number },
+): string {
+  return formatHumanDecimal(value, {
+    kind: 'currency',
+    unit: currency,
+    signed: options?.signed,
+    places: options?.places ?? 2,
+  });
+}
+
+export function formatPercent(
+  value: string | null | undefined,
+  options?: { signed?: boolean; places?: number; scaleBy100?: boolean },
+): string {
+  return formatHumanDecimal(value, {
+    kind: 'percent',
+    signed: options?.signed,
+    places: options?.places ?? 2,
+    scaleBy100: options?.scaleBy100 ?? false,
+  });
+}
+
+export function formatRatio(
+  value: string | null | undefined,
+  options?: { signed?: boolean; places?: number },
+): string {
+  return formatHumanDecimal(value, {
+    kind: 'ratio',
+    signed: options?.signed,
+    places: options?.places ?? 2,
+  });
+}
+
+export function formatBps(
+  value: string | null | undefined,
+  options?: { signed?: boolean; places?: number },
+): string {
+  return formatHumanDecimal(value, {
+    kind: 'bps',
+    signed: options?.signed,
+    places: options?.places ?? 2,
+  });
+}
+
+export function formatStat(
+  value: string | null | undefined,
+  places = 4,
+  options?: { signed?: boolean },
+): string {
+  return formatHumanDecimal(value, {
+    kind: 'stat',
+    places,
+    signed: options?.signed,
+    thousands: false,
+  });
+}
+
+function expandScientific(text: string): string | null {
+  const match = /^(-?)(\d+)(?:\.(\d+))?[eE]([+-]?\d+)$/.exec(text.trim());
+  if (!match) return null;
+  const [, sign, whole, frac = '', expText] = match;
+  const exp = Number.parseInt(expText, 10);
+  if (!Number.isSafeInteger(exp) || Math.abs(exp) > 120) return null;
+  const digits = whole + frac;
+  const point = whole.length + exp;
+  if (point <= 0) {
+    return `${sign}0.${'0'.repeat(-point)}${digits}`;
+  }
+  if (point >= digits.length) {
+    return `${sign}${digits}${'0'.repeat(point - digits.length)}`;
+  }
+  return `${sign}${digits.slice(0, point)}.${digits.slice(point)}`;
+}
+
+/**
+ * Formats an axis tick cleanly using pure string + BigInt rounding.
+ * Accepts ECharts numeric axis values or raw decimal strings.
+ */
+export function formatAxisDecimal(
+  value: number | string,
+  unit?: string,
+): string {
+  const raw =
+    typeof value === 'number'
+      ? Number.isFinite(value)
+        ? Object.is(value, -0) || value === 0
+          ? '0'
+          : (expandScientific(String(value)) ?? String(value))
+        : ''
+      : value;
+  if (!raw) return '';
+  if (raw === '0') return unit === '%' ? '0%' : '0';
+  const kind: HumanDecimalKind =
+    unit === '%' ? 'percent' : unit === 'bp' ? 'bps' : 'stat';
+  const cleaned = raw.replace(/^-/, '');
+  const [whole = '0'] = cleaned.split('.');
+  const places =
+    kind === 'percent' ? 2 : whole.length >= 4 ? 0 : whole !== '0' ? 2 : 4;
+  return formatHumanDecimal(raw, {
+    kind,
+    places,
+    trimZeros: true,
+    thousands: whole.length >= 4,
+  });
+}

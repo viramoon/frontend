@@ -157,3 +157,12 @@
     flex-basis: 100%;
   }
 }
+
+.feedback-transfers .source-coverage-matrix {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+  gap: 0.45rem;
+}
+
+.feedback-transfers .source-coverage-card {
+  padding: 0.48rem 0.6rem;
+}

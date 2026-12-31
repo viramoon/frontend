@@ -18,7 +18,13 @@ const drawerDomainPills = [
   { id: 'operations', short: '运维' },
 ] as const;
 
-export function TerminalNavigation({ actions }: { actions?: ReactNode }) {
+export function TerminalNavigation({
+  actions,
+  wideLayout = false,
+}: {
+  actions?: ReactNode;
+  wideLayout?: boolean;
+}) {
   const location = useLocation();
   const [open, setOpen] = useState<{
     id: string;
@@ -133,7 +139,10 @@ export function TerminalNavigation({ actions }: { actions?: ReactNode }) {
 
   return (
     <header className="masthead">
-      <div className="masthead-inner">
+      <div
+        className="masthead-inner"
+        data-wide-layout={wideLayout || undefined}
+      >
         <Link
           to={terminalHref(routeRegistry.dashboard.path, location.search)}
           className="brand"

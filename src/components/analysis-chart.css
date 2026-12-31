@@ -45,3 +45,217 @@
   font-family: var(--mono);
   font-variant-numeric: tabular-nums;
 }
+
+/* 因子全截面分布紧凑直方图（装饰视觉层） */
+.factor-histogram-visual {
+  display: grid;
+  gap: 0.42rem;
+  margin-bottom: 0.65rem;
+  padding: 0.68rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  background:
+    linear-gradient(180deg, rgb(138 212 230 / 4%), transparent 60%),
+    var(--surface-recessed);
+  font-variant-numeric: tabular-nums;
+}
+
+.factor-histogram-head,
+.factor-histogram-axis {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem 0.75rem;
+  font-size: 0.76rem;
+  font-family: var(--mono);
+}
+
+.factor-histogram-badge {
+  color: var(--gold-bright);
+  font-weight: 600;
+}
+
+.factor-histogram-range,
+.factor-histogram-axis {
+  color: var(--muted);
+}
+
+.factor-histogram-bars {
+  display: flex;
+  align-items: flex-end;
+  height: 4.5rem;
+  gap: 2px;
+  padding-top: 0.2rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.factor-histogram-col {
+  display: flex;
+  align-items: flex-end;
+  flex: 1 1 0;
+  height: 100%;
+  min-width: 2px;
+  background: rgb(255 255 255 / 3%);
+  border-radius: 2px 2px 0 0;
+}
+
+.factor-histogram-bar {
+  display: block;
+  width: 100%;
+  min-height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: linear-gradient(
+    180deg,
+    var(--accent-soft),
+    rgb(138 212 230 / 42%)
+  );
+  transition:
+    height var(--bar-grow-transition),
+    background-color var(--progressive-transition);
+}
+
+.factor-histogram-col[data-peak='true'] .factor-histogram-bar {
+  background: linear-gradient(
+    180deg,
+    var(--gold-bright),
+    rgb(214 181 110 / 55%)
+  );
+}
+
+.factor-histogram-col[data-active='true'] {
+  background: rgb(214 181 110 / 12%);
+  outline: 1px solid rgb(214 181 110 / 55%);
+  outline-offset: -1px;
+}
+
+/* 逐轮损失早停锚点徽章 */
+.loss-readings-wrap {
+  display: grid;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
+.loss-best-anchor {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.75rem;
+  justify-self: start;
+  padding: 0.34rem 0.7rem;
+  border: 1px solid rgb(214 181 110 / 42%);
+  border-radius: 999px;
+  background:
+    linear-gradient(90deg, rgb(214 181 110 / 12%), transparent 75%),
+    var(--surface-recessed);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.loss-best-anchor span {
+  color: var(--muted);
+}
+
+.loss-best-anchor strong {
+  color: var(--gold-bright);
+  font-family: var(--mono);
+  font-weight: 620;
+}
+
+/* 语义缺口时间带 */
+.gap-spans-block {
+  display: grid;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.gap-spans-ribbon {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  background: var(--surface-recessed);
+}
+
+.gap-spans-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.38rem 0.65rem;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.gap-spans-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  padding: 0.14rem 0.48rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-record);
+  color: var(--ink);
+}
+
+.gap-spans-dot {
+  display: inline-block;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.gap-spans-pill[data-gap-reason='market_closed'] .gap-spans-dot,
+.gap-spans-seg[data-gap-reason='market_closed'] {
+  background: #4e6688;
+}
+
+.gap-spans-pill[data-gap-reason='settled_sparse'] .gap-spans-dot,
+.gap-spans-seg[data-gap-reason='settled_sparse'] {
+  background: var(--accent);
+}
+
+.gap-spans-pill[data-gap-reason='pending_backfill'] .gap-spans-dot,
+.gap-spans-seg[data-gap-reason='pending_backfill'] {
+  background: var(--warning);
+}
+
+.gap-spans-pill[data-gap-reason='not_subscribed'] .gap-spans-dot,
+.gap-spans-seg[data-gap-reason='not_subscribed'] {
+  background: var(--color-down);
+}
+
+.gap-spans-track {
+  display: flex;
+  width: 100%;
+  height: 0.62rem;
+  gap: 1px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface-input);
+}
+
+.gap-spans-seg {
+  display: block;
+  min-width: 3px;
+  height: 100%;
+  opacity: 0.88;
+  transition: opacity var(--progressive-transition);
+}
+
+.gap-spans-seg:hover {
+  opacity: 1;
+}
+
+/* 纵向高屏（MBP 16" XDR 与 4K）画布高度阶梯解锁 */
+@media (min-height: 1050px) {
+  .analysis-chart-plot {
+    height: clamp(14rem, 26dvh, 21rem);
+  }
+}
+
+@media (min-height: 1380px) {
+  .analysis-chart-plot {
+    height: clamp(18rem, 28dvh, 28rem);
+  }
+}

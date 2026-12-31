@@ -33,7 +33,37 @@ export function ActivePlanBindings({
   }, [deadline]);
   if (!active.length) return null;
   return (
-    <section aria-label={label} data-binding-count={active.length}>
+    <section
+      aria-label={label}
+      className="capacity-bindings-section"
+      data-binding-count={active.length}
+    >
+      <div className="capacity-slot-grid">
+        {active.map((r, idx) => (
+          <div
+            key={`${r.digest}-${r.tier}-${idx}`}
+            className="capacity-slot-card"
+            data-tier={r.tier}
+          >
+            <div className="capacity-slot-head">
+              <span className="capacity-slot-tier">档位 {r.tier}</span>
+              <span className="capacity-slot-shards">
+                活跃分片 · {r.shards}
+              </span>
+            </div>
+            <Link
+              className="capacity-slot-link"
+              to={planHref(r.digest)}
+              title={r.digest}
+            >
+              计划 {r.digest.slice(0, 12)}…{r.digest.slice(-6)}
+            </Link>
+            <small className="capacity-slot-expiry">
+              租约截至 {utc(r.expires)}
+            </small>
+          </div>
+        ))}
+      </div>
       <ReadingTable
         label={label + '明细'}
         rows={active}

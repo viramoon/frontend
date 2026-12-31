@@ -1,5 +1,10 @@
 import { LineageMetrics } from './LineageMetrics';
 import { GapSpans } from './GapSpans';
+import {
+  decimalBarPercent,
+  formatStat,
+  maxDecimalMagnitude,
+} from '../domain/decimal';
 import { useViewportTiers } from '../hooks/useViewportTiers';
 import { extractTickerRoot } from '../domain/market/watchlist';
 import { seriesIdentity } from '../domain/market/reference';
@@ -904,6 +909,54 @@ function refKey(ref: ObjectRefView) {
   return `${ref.kind}:${ref.id}@${ref.version}#${ref.digest}`;
 }
 
+function TopologyFlowRail({
+  weights,
+  maxWeight,
+  active,
+}: {
+  weights: readonly (string | null | undefined)[];
+  maxWeight: string;
+  active: boolean;
+}) {
+  const count = Math.max(1, Math.min(weights.length, 6));
+  const strokeFor = (weight: string | null | undefined) => {
+    if (!weight || maxWeight === '0') return 1.6;
+    const pct = decimalBarPercent(weight, maxWeight);
+    return Number((1.4 + (pct / 100) * 2.6).toFixed(2));
+  };
+  return (
+    <div
+      className="lineage-topology-rail"
+      data-active={active ? 'true' : undefined}
+      aria-hidden="true"
+    >
+      <svg viewBox="0 0 44 88" preserveAspectRatio="none">
+        {Array.from({ length: count }, (_, idx) => {
+          const y = count === 1 ? 44 : 16 + (idx * 56) / (count - 1);
+          const strokeWidth = strokeFor(weights[idx]);
+          return (
+            <g key={idx}>
+              <path
+                d={`M 2 ${y} C 18 ${y}, 26 44, 40 44`}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={strokeWidth}
+                className="lineage-rail-path"
+              />
+            </g>
+          );
+        })}
+        <path
+          d="M 35 39 L 42 44 L 35 49"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+        />
+      </svg>
+    </div>
+  );
+}
+
 function DirectedTopologyGraph({
   snapshot,
   onSelectRef,
@@ -946,6 +999,19 @@ function DirectedTopologyGraph({
   const downstreamSorted = [...snapshot.reverseConsumers].sort(
     (a, b) => a.distance - b.distance,
   );
+  const weightByKey = new Map<string, string>();
+  for (const node of [...upstreamSorted, ...downstreamSorted]) {
+    if (node.combinationWeight != null) {
+      weightByKey.set(refKey(node.objectRef), node.combinationWeight);
+    }
+  }
+  const maxWeight = maxDecimalMagnitude([...weightByKey.values()]);
+  const upstreamActive =
+    hoveredKey === rootKey ||
+    upstreamSorted.some((n) => connectedKeys.has(refKey(n.objectRef)));
+  const downstreamActive =
+    hoveredKey === rootKey ||
+    downstreamSorted.some((n) => connectedKeys.has(refKey(n.objectRef)));
 
   return (
     <section
@@ -994,6 +1060,14 @@ function DirectedTopologyGraph({
                         {objectKindLabels[node.objectRef.kind] ??
                           node.objectRef.kind}
                       </span>
+                      {node.combinationWeight != null && (
+                        <span
+                          className="lineage-topo-weight"
+                          title={`组合权重原值 ${node.combinationWeight}`}
+                        >
+                          w {formatStat(node.combinationWeight, 2)}
+                        </span>
+                      )}
                       {node.taintedLicense && (
                         <span className="lineage-topo-taint">许可受限</span>
                       )}
@@ -1010,9 +1084,11 @@ function DirectedTopologyGraph({
           )}
         </div>
 
-        <div className="lineage-topology-rail" aria-hidden="true">
-          <span>→</span>
-        </div>
+        <TopologyFlowRail
+          weights={upstreamSorted.map((n) => n.combinationWeight)}
+          maxWeight={maxWeight}
+          active={upstreamActive}
+        />
 
         <div className="lineage-topology-col" data-stage="root">
           <div className="lineage-topology-col-title">当前锚定根对象</div>
@@ -1047,9 +1123,11 @@ function DirectedTopologyGraph({
           </div>
         </div>
 
-        <div className="lineage-topology-rail" aria-hidden="true">
-          <span>→</span>
-        </div>
+        <TopologyFlowRail
+          weights={downstreamSorted.map((n) => n.combinationWeight)}
+          maxWeight={maxWeight}
+          active={downstreamActive}
+        />
 
         <div className="lineage-topology-col" data-stage="downstream">
           <div className="lineage-topology-col-title">下游消费与衍生</div>
@@ -1083,6 +1161,14 @@ function DirectedTopologyGraph({
                         {objectKindLabels[node.objectRef.kind] ??
                           node.objectRef.kind}
                       </span>
+                      {node.combinationWeight != null && (
+                        <span
+                          className="lineage-topo-weight"
+                          title={`组合权重原值 ${node.combinationWeight}`}
+                        >
+                          w {formatStat(node.combinationWeight, 2)}
+                        </span>
+                      )}
                       {node.taintedLicense && (
                         <span className="lineage-topo-taint">许可受限</span>
                       )}
@@ -1104,6 +1190,9 @@ function DirectedTopologyGraph({
         <div className="lineage-edge-strip" aria-label="有向边关系明细">
           {snapshot.edges.slice(0, 12).map((edge, idx) => {
             const highlighted = activeEdges.has(idx);
+            const edgeWeight =
+              weightByKey.get(refKey(edge.from)) ??
+              weightByKey.get(refKey(edge.to));
             return (
               <span
                 key={`${refKey(edge.from)}->${refKey(edge.to)}-${edge.edgeType}-${idx}`}
@@ -1112,7 +1201,8 @@ function DirectedTopologyGraph({
               >
                 <code>{edge.from.id}</code>
                 <small>
-                  —{relationLabels[edge.edgeType] ?? edge.edgeType}→
+                  —{relationLabels[edge.edgeType] ?? edge.edgeType}
+                  {edgeWeight ? ` (${formatStat(edgeWeight, 2)})` : ''}→
                 </small>
                 <code>{edge.to.id}</code>
               </span>

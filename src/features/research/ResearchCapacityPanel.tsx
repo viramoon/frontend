@@ -47,7 +47,7 @@ export function ResearchCapacityPanel() {
   return (
     <section
       {...viewport}
-      className="study-block backtest-panel"
+      className="study-block backtest-panel study-capacity-panel"
       aria-label="Colab 与研究节点算力"
     >
       <div className="study-heading">

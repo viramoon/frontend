@@ -1,0 +1,480 @@
+import '@testing-library/jest-dom/vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { GapSpans } from '../components/GapSpans';
+import {
+  HistogramReadings,
+  LossReadings,
+} from '../components/ResearchReadings';
+import {
+  formatAxisDecimal,
+  formatBps,
+  formatCurrency,
+  formatPercent,
+  formatRatio,
+  formatStat,
+} from '../domain/decimal';
+import type { AttributionDay } from '../domain/dailyAttribution';
+import type { StudyItem } from '../domain/research/studies';
+import type { DomainAttributionBucket } from '../domain/subaccountAttribution';
+import { DailyAttribution } from '../features/portfolio/DailyAttribution';
+import { PortfolioEquity } from '../features/portfolio/PortfolioEquity';
+import { ActivePlanBindings } from '../features/research/ActivePlanBindings';
+import { FactorCorrelations } from '../features/research/FactorCorrelations';
+import { LabDiagnostics } from '../features/research/LabDiagnostics';
+import { SourceCoverage } from '../features/research/SourceCoverage';
+import { StudyRuntimeReadings } from '../features/research/StudyRuntimeReadings';
+
+afterEach(cleanup);
+
+function makeBucket(
+  venue_bucket: DomainAttributionBucket['venue_bucket'],
+  overrides: Partial<DomainAttributionBucket> = {},
+): DomainAttributionBucket {
+  const isSignal = venue_bucket === 'signal_hypothetical';
+  const count = overrides.event_count ?? 0;
+  return {
+    venue_bucket,
+    counts_toward_realized_pnl: !isSignal,
+    event_count: count,
+    filled_event_count: 0,
+    total_filled_shares_abs: 0,
+    known_fees: null,
+    net_realized_pnl: null,
+    completeness_status: isSignal
+      ? 'hypothetical'
+      : count > 0
+        ? 'complete'
+        : 'empty',
+    unknown_reasons: [],
+    ...overrides,
+  };
+}
+
+describe('Stage 2 pure BigInt financial display formatters', () => {
+  it('formats currency with thousands grouping, round-half-up, and non-zero polarity', () => {
+    expect(formatCurrency('199999.995', 'USD')).toBe('200,000.00 USD');
+    expect(formatCurrency('1248.5', 'USD', { signed: true })).toBe(
+      '+1,248.50 USD',
+    );
+    expect(formatCurrency('-42.1', 'USD', { signed: true })).toBe('-42.10 USD');
+    expect(formatCurrency('0.000000000000000001', 'USD')).toBe('< 0.01 USD');
+    expect(formatCurrency('-0.0049', 'USD')).toBe('> -0.01 USD');
+    expect(formatCurrency('0.000000', 'USD')).toBe('0.00 USD');
+    // Beyond Number.MAX_SAFE_INTEGER (9007199254740991) — exact BigInt precision
+    expect(formatCurrency('9007199254740993.456', 'USD')).toBe(
+      '9,007,199,254,740,993.46 USD',
+    );
+  });
+
+  it('formats percent, ratio, bps, stat, and axis ticks without floating-point rounding', () => {
+    expect(formatPercent('12.345000000', { signed: true })).toBe('+12.35%');
+    expect(formatPercent('0.0001')).toBe('< 0.01%');
+    expect(formatPercent('-0.0001')).toBe('> -0.01%');
+    expect(formatRatio('1.83500001')).toBe('1.84');
+    expect(formatBps('12.5000')).toBe('12.5 bp');
+    expect(formatBps('100.00')).toBe('100 bp');
+    expect(formatBps('0.001')).toBe('< 0.01 bp');
+    expect(formatStat('0.812349', 4)).toBe('0.8123');
+    expect(formatStat('0.816', 2)).toBe('0.82');
+    expect(formatStat('0.00001', 4)).toBe('<0.0001');
+    expect(formatStat('-0.00001', 4)).toBe('>−0.0001');
+    expect(formatAxisDecimal(1.5e-7, '')).toBe('<0.0001');
+    expect(formatAxisDecimal(-2.5e-5, '%')).toBe('> -0.01%');
+    expect(formatAxisDecimal(125000.45, '')).toBe('125,000');
+  });
+});
+
+describe('Stage 2 quantitative visualization layers preserve lossless audit ledgers', () => {
+  it('renders factor cross-section histogram visual only for factor source while keeping single table', () => {
+    const bins = [
+      { lower: '-2.0', upper: '-1.0', count: 12 },
+      { lower: '-1.0', upper: '0.0', count: 48 },
+      { lower: '0.0', upper: '1.0', count: 30 },
+    ];
+    const { container, rerender } = render(
+      <HistogramReadings source="factor" label="全截面分布" bins={bins} />,
+    );
+    expect(screen.getAllByRole('table')).toHaveLength(1);
+    const visual = container.querySelector('.factor-histogram-visual');
+    expect(visual).not.toBeNull();
+    expect(visual?.getAttribute('aria-hidden')).toBe('true');
+    expect(visual?.querySelectorAll('.factor-histogram-bar')).toHaveLength(3);
+    expect(visual?.querySelector('[data-peak="true"]')).not.toBeNull();
+
+    rerender(
+      <HistogramReadings source="trial" label="试验得分分布" bins={bins} />,
+    );
+    expect(container.querySelector('.factor-histogram-visual')).toBeNull();
+  });
+
+  it('renders upper-triangle correlation heatmap with collinearity alerts while keeping exact audit table', async () => {
+    const digest = 'sha256:' + 'a'.repeat(64);
+    const reference = {
+      kind: 'factor_corr_matrix',
+      id: 'corr_main',
+      version: 'v1',
+      digest,
+    };
+    const f1 = {
+      kind: 'factor_definition',
+      id: 'mom_20',
+      version: 'v1',
+      digest,
+    };
+    const f2 = {
+      kind: 'factor_definition',
+      id: 'rev_5',
+      version: 'v1',
+      digest,
+    };
+    const f3 = {
+      kind: 'factor_definition',
+      id: 'vol_10',
+      version: 'v1',
+      digest,
+    };
+    const read = vi.fn().mockResolvedValue({
+      reference,
+      factorCount: 3,
+      rowStart: 0,
+      columnStart: 0,
+      rows: [f1, f2, f3],
+      columns: [f1, f2, f3],
+      cells: [
+        { row: 0, column: 0, correlation: '1.000000000000' },
+        { row: 0, column: 1, correlation: '0.842319876543' },
+        { row: 0, column: 2, correlation: '-0.312500000001' },
+        { row: 1, column: 1, correlation: '1.000000000000' },
+        { row: 2, column: 2, correlation: '1.000000000000' },
+      ],
+    });
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const { container } = render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <FactorCorrelations reference={reference} read={read} source="web" />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(read).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '读取相关系数' }));
+    expect(await screen.findByText('0.842319876543')).toBeVisible();
+    const hm = container.querySelector('.corr-heatmap-panel');
+    expect(hm).not.toBeNull();
+    expect(hm?.querySelectorAll('[data-collinear="true"]').length).toBe(1);
+    expect(hm?.querySelectorAll('[data-triangle="lower"]').length).toBe(3);
+    const highCell = hm?.querySelector(
+      '[data-collinear="true"]',
+    ) as HTMLElement;
+    fireEvent.mouseEnter(highCell);
+    expect(hm?.textContent).toContain('r = 0.8423');
+  });
+
+  it('renders feature attribution bars, 45° calibration SVG, and best validation loss anchor', () => {
+    const { container } = render(
+      <LabDiagnostics
+        model={{
+          inputs: ['f_alpha', 'f_noise'],
+          validation_loss: '0.285000',
+          outputs: [{ name: 'ret_5d', unit: 'bps' }],
+          loss_curve: [
+            { epoch: 1, train_loss: '0.420000', validation_loss: '0.390000' },
+            { epoch: 2, train_loss: '0.310000', validation_loss: '0.285000' },
+            { epoch: 3, train_loss: '0.250000', validation_loss: '0.295000' },
+          ],
+          feature_importance: [
+            { feature: 'f_alpha', importance: '0.042100001' },
+            { feature: 'f_noise', importance: '-0.011500002' },
+          ],
+          calibration_bins: [
+            {
+              output: 'ret_5d',
+              count: 120,
+              predicted: '0.0100',
+              observed: '0.0110',
+            },
+            {
+              output: 'ret_5d',
+              count: 240,
+              predicted: '0.0300',
+              observed: '0.0290',
+            },
+          ],
+        }}
+      />,
+    );
+    expect(screen.getAllByRole('figure')).toHaveLength(1);
+    expect(container.querySelector('.loss-best-anchor')?.textContent).toContain(
+      'Epoch #2',
+    );
+    expect(container.querySelectorAll('.diag-importance-row')).toHaveLength(2);
+    const calSvg = container.querySelector('.diag-cal-svg');
+    expect(calSvg).not.toBeNull();
+    expect(calSvg?.querySelectorAll('circle')).toHaveLength(2);
+    expect(screen.getByText('0.042100001')).toBeVisible();
+  });
+
+  it('renders LossReadings standalone with single figure and early-stopping pill', () => {
+    const { container } = render(
+      <LossReadings
+        points={[
+          { epoch: 1, train_loss: '0.5', validation_loss: '0.45' },
+          { epoch: 2, train_loss: '0.4', validation_loss: '0.41' },
+        ]}
+      />,
+    );
+    expect(screen.getAllByRole('figure')).toHaveLength(1);
+    expect(container.querySelector('.loss-best-anchor')?.textContent).toContain(
+      '0.4100',
+    );
+  });
+
+  it('renders study runtime Gantt, luminous shard bar, lease badge, held pills, and review funnel', () => {
+    const now = Date.UTC(2026, 0, 1, 1, 0, 0);
+    const digest = 'b'.repeat(64);
+    const row = {
+      kind: 'history',
+      state: 'active',
+      revision: 1,
+      plan: {
+        digest,
+        spec: {
+          schema: 'research.v4',
+          research_id: 'r1',
+          version: 1,
+          expires_at: Math.floor(now / 1000) + 3600,
+          method: 'matrix',
+          search_space: { trials: 10 },
+          objective: {
+            metric: 'ic',
+            direction: 'maximize',
+            min_accept_threshold: '0.02',
+          },
+        },
+      },
+      progress: {
+        status: 'running',
+        synced_at: Math.floor(now / 1000) - 10,
+        accepted: [],
+        total_shards: 10,
+        completed_shards: 6,
+        failed_shards: 1,
+        active_venue_tier: 'L4',
+        lease_expires_at: Math.floor(now / 1000) + 600,
+      },
+      runtime: {
+        stages: [
+          { stage: 'queued', at: Math.floor(now / 1000) - 300 },
+          { stage: 'leased', at: Math.floor(now / 1000) - 240 },
+          { stage: 'running', at: Math.floor(now / 1000) - 120 },
+        ],
+        held: ['gpu_quota_exhausted'],
+        reviews: [
+          {
+            object_ref: {
+              kind: 'study_run',
+              id: 'run1',
+              version: 'v1',
+              digest,
+            },
+            status: 'pending_review',
+            reviewed_at: Math.floor(now / 1000) - 30,
+          },
+          {
+            object_ref: {
+              kind: 'study_run',
+              id: 'run2',
+              version: 'v1',
+              digest,
+            },
+            status: 'adopted_to_validation',
+            reviewed_at: Math.floor(now / 1000) - 15,
+          },
+        ],
+      },
+    } as unknown as StudyItem;
+
+    const { container } = render(
+      <MemoryRouter>
+        <StudyRuntimeReadings row={row} now={now} />
+      </MemoryRouter>,
+    );
+    expect(container.querySelectorAll('.runtime-gantt-seg')).toHaveLength(2);
+    expect(container.querySelectorAll('.runtime-held-pill')).toHaveLength(1);
+    expect(container.querySelector('.runtime-shard-done')).not.toBeNull();
+    expect(container.querySelector('.runtime-shard-failed')).not.toBeNull();
+    expect(container.querySelector('.runtime-lease-badge')).not.toBeNull();
+    expect(container.querySelectorAll('.runtime-review-seg')).toHaveLength(2);
+    expect(
+      screen.getByRole('progressbar', { name: '已完成分片' }),
+    ).toBeVisible();
+  });
+
+  it('renders capacity slot cards and multi-source readiness matrix with blocked alert', () => {
+    const digest = 'c'.repeat(64);
+    const future = Math.floor(Date.now() / 1000) + 3600;
+    const { container } = render(
+      <MemoryRouter>
+        <ActivePlanBindings
+          label="运行中计划绑定"
+          validUntil={Date.now() + 3600_000}
+          rows={[{ digest, tier: 'A100', shards: 8, expires: future }]}
+        />
+        <SourceCoverage
+          rows={[
+            {
+              source: 'databento',
+              verified: 10,
+              required: 10,
+              state: 'ready',
+            },
+            {
+              source: 'thetadata',
+              verified: 2,
+              required: 10,
+              state: 'blocked',
+              code: 'missing',
+            },
+          ]}
+        />
+      </MemoryRouter>,
+    );
+    expect(container.querySelectorAll('.capacity-slot-card')).toHaveLength(1);
+    expect(
+      container.querySelector('.capacity-slot-card')?.getAttribute('data-tier'),
+    ).toBe('A100');
+    expect(container.querySelectorAll('.source-coverage-card')).toHaveLength(2);
+    expect(
+      container.querySelector(
+        '.source-coverage-card[data-source-state="blocked"]',
+      ),
+    ).not.toBeNull();
+  });
+
+  it('isolates signal_hypothetical from realized stacked bars in DailyAttribution and renders cashflow strip + gap ribbon', () => {
+    const days: AttributionDay[] = [
+      {
+        date: '2026-01-02',
+        sub_account_id: 'sub-a',
+        attribution: {
+          signal_hypothetical: makeBucket('signal_hypothetical', {
+            counts_toward_realized_pnl: false,
+            event_count: 5,
+            filled_event_count: 0,
+            total_filled_shares_abs: 0,
+            completeness_status: 'hypothetical',
+          }),
+          backtest: makeBucket('backtest', {
+            event_count: 1,
+            filled_event_count: 1,
+            total_filled_shares_abs: 4,
+            known_fees: '0.10',
+            net_realized_pnl: '-40.00',
+          }),
+          simulation: makeBucket('simulation'),
+          paper: makeBucket('paper', {
+            event_count: 2,
+            filled_event_count: 2,
+            total_filled_shares_abs: 10,
+            known_fees: '1.25',
+            net_realized_pnl: '125.500001',
+          }),
+          live: makeBucket('live', {
+            event_count: 1,
+            filled_event_count: 1,
+            total_filled_shares_abs: 5,
+            known_fees: null,
+            net_realized_pnl: null,
+            completeness_status: 'unknown',
+            unknown_reasons: ['missing_mark_snapshot'],
+          }),
+        },
+      },
+    ];
+    const { container } = render(
+      <>
+        <DailyAttribution
+          detail={{
+            entity: { account_id: 'acct-1', currency: 'USD' },
+            daily_attribution_series: days,
+          }}
+          target={{
+            entityId: 'acct-1',
+            subAccountId: 'sub-a',
+            strategyVersion: '',
+            symbol: '',
+            fromDate: '',
+            toDate: '',
+          }}
+        />
+        <PortfolioEquity
+          currency="USD"
+          history={[
+            {
+              at: '2026-01-01T00:00:00Z',
+              equity: '100000.00000001',
+              net_cash_flow: '5000.00',
+              twr_return_pct: '0.00',
+            },
+            {
+              at: '2026-01-02T00:00:00Z',
+              equity: '101250.50000002',
+              net_cash_flow: '0.00',
+              twr_return_pct: '1.25',
+            },
+          ]}
+        />
+        <GapSpans
+          spans={[
+            {
+              start: '2026-01-02T14:30:00Z',
+              end: '2026-01-02T15:00:00Z',
+              reason: 'pending_backfill',
+            },
+            {
+              start: '2026-01-02T15:00:00Z',
+              end: '2026-01-02T16:00:00Z',
+              reason: 'not_subscribed',
+            },
+          ]}
+        />
+      </>,
+    );
+    const chart = container.querySelector('.daily-attr-chart');
+    expect(chart).not.toBeNull();
+    // Only paper + backtest realized segments exist; signal_hypothetical NEVER enters .daily-attr-seg
+    expect(chart?.querySelectorAll('.daily-attr-seg')).toHaveLength(2);
+    expect(
+      chart?.querySelector(
+        '.daily-attr-seg[data-bucket="signal_hypothetical"]',
+      ),
+    ).toBeNull();
+    expect(chart?.querySelector('.daily-attr-signal-dot')?.textContent).toBe(
+      '5',
+    );
+    expect(
+      chart?.querySelector('.daily-attr-col[data-unknown="true"]'),
+    ).not.toBeNull();
+    // Exact audit value preserved in ReadingTable
+    const attrRegion = screen.getByRole('region', { name: '逐日归因明细' });
+    expect(within(attrRegion).getByText(/125\.500001/)).toBeVisible();
+    // PortfolioEquity cashflow strip + metric toggle
+    const cashStrip = container.querySelector('.equity-cashflow-strip');
+    expect(cashStrip).not.toBeNull();
+    expect(cashStrip?.textContent).toContain('+5,000.00 USD');
+    expect(container.querySelector('.portfolio-metric-switch')).not.toBeNull();
+    // GapSpans ribbon
+    expect(container.querySelectorAll('.gap-spans-seg')).toHaveLength(2);
+  });
+});

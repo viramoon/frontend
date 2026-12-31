@@ -633,15 +633,27 @@ function TrialView({
               </tr>
             </thead>
             <tbody>
-              {t.horizon_groups.map((q) => (
-                <tr key={q.bucket}>
-                  <th>Q{q.bucket}</th>
-                  <td>{q.count}</td>
-                  <td title={q.mean_return ?? ''}>
-                    {metricText(q.mean_return ?? null)}
-                  </td>
-                </tr>
-              ))}
+              {(() => {
+                const horizonScale = maxDecimalMagnitude(
+                  t.horizon_groups.map((item) => item.mean_return ?? null),
+                );
+                return t.horizon_groups.map((q) => (
+                  <tr key={q.bucket}>
+                    <th>Q{q.bucket}</th>
+                    <td>{q.count}</td>
+                    <td
+                      className="ledger-horizon-cell"
+                      title={q.mean_return ?? ''}
+                    >
+                      <span>{metricText(q.mean_return ?? null)}</span>
+                      <SignedBar
+                        value={q.mean_return ?? null}
+                        scale={horizonScale}
+                      />
+                    </td>
+                  </tr>
+                ));
+              })()}
             </tbody>
           </table>
         </div>

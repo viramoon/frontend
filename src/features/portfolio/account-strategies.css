@@ -33,3 +33,203 @@
 .ac-execution-receipts summary {
   cursor: pointer;
 }
+
+.ac-strategy[data-env='paper'] {
+  border-inline-start: 3px solid var(--accent);
+  background: linear-gradient(
+    90deg,
+    rgb(138 212 230 / 6%) 0%,
+    var(--surface-recessed) 35%
+  );
+}
+
+.ac-strategy[data-env='live'] {
+  border-color: rgb(231 188 116 / 48%);
+  border-inline-start: 3px solid var(--gold-primordial);
+  background: linear-gradient(
+    90deg,
+    rgb(214 181 110 / 9%) 0%,
+    var(--surface-recessed) 40%
+  );
+}
+
+.ac-precheck-card[data-env='live'] {
+  border-color: rgb(231 188 116 / 65%);
+  box-shadow: inset 0 1px 0 rgb(214 181 110 / 32%);
+}
+
+.ac-handoff-stepper {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+.ac-handoff-stepper li {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.36rem 0.58rem;
+  border-radius: 0.42rem;
+  border: 1px solid var(--line);
+  background: var(--surface-record);
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+
+.ac-handoff-stepper li > span {
+  display: inline-grid;
+  place-items: center;
+  width: 1.2rem;
+  height: 1.2rem;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  flex-shrink: 0;
+}
+
+.ac-handoff-stepper li[data-step-state='done'] {
+  border-color: rgb(95 212 179 / 45%);
+  background: rgb(95 212 179 / 10%);
+  color: var(--verified-ink);
+}
+
+.ac-handoff-stepper li[data-step-state='active'] {
+  border-color: rgb(214 181 110 / 68%);
+  background: rgb(214 181 110 / 13%);
+  color: var(--gold-bright);
+  font-weight: 600;
+}
+
+.ac-channel-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 600;
+}
+
+.ac-channel-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.08rem 0.45rem;
+  border-radius: 999px;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  border: 1px solid var(--line);
+}
+
+.ac-channel-tag[data-env='paper'] {
+  color: var(--accent-soft);
+  border-color: rgb(138 212 230 / 48%);
+  background: rgb(138 212 230 / 11%);
+}
+
+.ac-channel-tag[data-env='live'] {
+  color: var(--gold-bright);
+  border-color: rgb(231 188 116 / 58%);
+  background: rgb(214 181 110 / 16%);
+}
+
+.ac-execution-receipts tr[data-env='paper'] th[scope='row'] {
+  box-shadow:
+    inset 3px 0 var(--accent),
+    0.5rem 0 0.7rem -0.65rem var(--table-edge-shadow);
+}
+
+.ac-execution-receipts tr[data-env='live'] th[scope='row'] {
+  box-shadow:
+    inset 3px 0 var(--gold-primordial),
+    0.5rem 0 0.7rem -0.65rem var(--table-edge-shadow);
+}
+
+.ac-receipt-status-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+}
+
+.ac-receipt-fresh-dot {
+  display: inline-block;
+  width: 0.44rem;
+  height: 0.44rem;
+  border-radius: 50%;
+  background: var(--color-up);
+  box-shadow: 0 0 6px rgb(95 212 179 / 55%);
+}
+
+.ac-receipt-fresh-dot[data-state='stale'] {
+  background: var(--warning);
+  box-shadow: none;
+}
+
+.ac-receipt-status[data-status='blocked'],
+.ac-receipt-status[data-status='reconcile_required'] {
+  color: var(--color-down);
+}
+
+.ac-receipt-status[data-status='submitted'],
+.ac-receipt-status[data-status='filled'] {
+  color: var(--color-up);
+}
+
+.ac-receipt-reason {
+  margin-top: 0.2rem;
+  font-size: 0.76rem;
+  color: var(--state-stale-ink);
+}
+
+.ac-position-capsule {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.14rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--line-moon);
+  background: var(--surface-recessed);
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  color: var(--ink);
+}
+
+.ac-stop-price {
+  margin-top: 0.22rem;
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.ac-basis-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.06rem 0.4rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-raised);
+  font-size: 0.71rem;
+  color: var(--muted);
+}
+
+.ac-basis-pill[data-asset='stock'],
+.ac-basis-pill[data-asset='etf'] {
+  color: var(--accent-soft);
+  border-color: rgb(138 212 230 / 36%);
+}
+
+.ac-basis-pill[data-asset='future'] {
+  color: var(--gold-bright);
+  border-color: rgb(214 181 110 / 42%);
+}
+
+.ac-basis-pill[data-asset='option'],
+.ac-basis-pill[data-asset='fop'] {
+  color: var(--warning);
+  border-color: rgb(231 188 116 / 42%);
+}
+
+@media (max-width: 680px) {
+  .ac-handoff-stepper {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -4,9 +4,11 @@ import {
   ColorType,
   LineSeries,
   createChart,
+  type IChartApi,
   type UTCTimestamp,
 } from 'lightweight-charts';
 import type { PortfolioEquityPoint } from '../../api/generated/types.gen';
+import { useViewportTiers } from '../../hooks/useViewportTiers';
 
 export default function PortfolioPlot({
   history,
@@ -16,6 +18,9 @@ export default function PortfolioPlot({
   onHover: (at?: string) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
+  const chartRef = useRef<IChartApi | null>(null);
+  const viewport = useViewportTiers();
+  const dprTier = viewport['data-dpr-tier'];
 
   useEffect(() => {
     const container = host.current;
@@ -50,6 +55,7 @@ export default function PortfolioPlot({
       handleScroll: false,
       handleScale: false,
     });
+    chartRef.current = chart;
     const series = chart.addSeries(LineSeries, {
       color: '#8ad4e6',
       lineWidth: 2,
@@ -67,8 +73,31 @@ export default function PortfolioPlot({
     chart.subscribeCrosshairMove(({ time }) => {
       onHover(typeof time === 'number' ? points.get(time)?.at : undefined);
     });
-    return () => chart.remove();
+    return () => {
+      chartRef.current = null;
+      chart.remove();
+    };
   }, [history, onHover]);
 
-  return <div className="portfolio-chart" ref={host} aria-hidden="true" />;
+  useEffect(() => {
+    const container = host.current;
+    const chart = chartRef.current;
+    if (
+      container &&
+      chart &&
+      container.clientWidth > 0 &&
+      container.clientHeight > 0
+    ) {
+      chart.resize(container.clientWidth, container.clientHeight);
+    }
+  }, [dprTier]);
+
+  return (
+    <div
+      {...viewport}
+      className="portfolio-chart"
+      ref={host}
+      aria-hidden="true"
+    />
+  );
 }

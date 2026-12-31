@@ -481,3 +481,181 @@
   display: grid;
   gap: 0.24rem;
 }
+
+.diag-section-stack {
+  display: grid;
+  gap: 0.7rem;
+  min-width: 0;
+}
+
+.diag-visual-card {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.8rem 0.9rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--line);
+  background: var(--surface-recessed);
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+}
+
+.diag-visual-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem 0.85rem;
+}
+
+.diag-visual-head strong {
+  font-size: 0.9rem;
+  color: var(--ink);
+}
+
+.diag-visual-head span {
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.diag-importance-list {
+  display: grid;
+  gap: 0.42rem;
+}
+
+.diag-importance-row {
+  display: grid;
+  grid-template-columns: minmax(6.5rem, 11rem) minmax(0, 1fr) minmax(5rem, auto);
+  align-items: center;
+  gap: 0.65rem;
+  font-size: 0.8rem;
+}
+
+.diag-importance-name {
+  font-family: var(--mono);
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.diag-diverging-track {
+  position: relative;
+  display: block;
+  height: 0.52rem;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 6%);
+}
+
+.diag-diverging-track::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -0.18rem;
+  bottom: -0.18rem;
+  width: 1px;
+  background: var(--muted);
+}
+
+.diag-diverging-track > span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+  left: 50%;
+  background: var(--color-up, #5fd4b3);
+  transition: width var(--bar-grow-transition, 260ms ease);
+}
+
+.diag-diverging-track[data-sign='-1'] > span {
+  left: auto;
+  right: 50%;
+  background: var(--color-down, #e87d88);
+}
+
+.diag-importance-val {
+  font-family: var(--mono);
+  text-align: right;
+  color: var(--muted);
+}
+
+.diag-importance-val[data-sign='1'] {
+  color: var(--color-up, #5fd4b3);
+}
+
+.diag-importance-val[data-sign='-1'] {
+  color: var(--color-down, #e87d88);
+}
+
+.diag-cal-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.diag-cal-pills button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  padding: 0.22rem 0.58rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-raised);
+  color: var(--muted);
+  font-size: 0.76rem;
+  cursor: pointer;
+}
+
+.diag-cal-pills button[data-active='true'] {
+  border-color: var(--gold-primordial);
+  color: var(--gold-bright);
+  background: rgb(214 181 110 / 12%);
+}
+
+.diag-cal-pills button i {
+  display: inline-block;
+  width: 0.48rem;
+  height: 0.48rem;
+  border-radius: 50%;
+}
+
+.diag-cal-readout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.9rem;
+  padding: 0.35rem 0.6rem;
+  border-radius: 0.35rem;
+  background: var(--surface-raised);
+  border: 1px solid var(--line);
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  color: var(--ink);
+}
+
+.diag-cal-svg {
+  display: block;
+  width: 100%;
+  max-height: 15rem;
+  height: auto;
+}
+
+.diag-cal-axis {
+  fill: var(--muted);
+  font-family: var(--mono);
+  font-size: 8.5px;
+}
+
+.ledger-horizon-cell {
+  display: grid;
+  gap: 0.24rem;
+  min-width: 7.5rem;
+}
+
+@media (max-width: 34rem) {
+  .diag-importance-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .diag-diverging-track {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+}

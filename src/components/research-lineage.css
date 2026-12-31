@@ -438,9 +438,120 @@ button.lineage-topo-node:focus-visible,
   color: var(--accent-cyan, #8ad4e6);
   fill: currentColor;
   font-style: normal;
+  transition: filter var(--progressive-transition);
 }
 .series-plot b,
 .series-plot path {
   color: var(--warning, #d6b56e);
   fill: currentColor;
+  transition: filter var(--progressive-transition);
+}
+.series-plot g[data-active='true'] circle {
+  filter: drop-shadow(0 0 5px rgb(138 212 230 / 85%));
+}
+.series-plot g[data-active='true'] path {
+  filter: drop-shadow(0 0 5px rgb(214 181 110 / 85%));
+}
+.series-hover-readout {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.3rem;
+  padding: 0.16rem 0.5rem;
+  border: 1px solid rgb(138 212 230 / 38%);
+  border-radius: 999px;
+  background: var(--surface-recessed);
+  color: var(--accent-soft);
+  font-family: var(--mono);
+  font-size: 0.74rem;
+}
+
+/* 血缘邻居内联琉璃指标胶囊条 */
+.lineage-metrics-capsules {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.38rem;
+  margin-top: 0.45rem;
+}
+.lineage-metric-capsule {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  padding: 0.28rem 0.54rem;
+  border: 1px solid var(--line-moon);
+  border-radius: 0.38rem;
+  background:
+    linear-gradient(180deg, rgb(138 212 230 / 5%), transparent 60%),
+    var(--surface-recessed);
+}
+.lineage-metric-capsule dt {
+  font-size: 0.69rem;
+  color: var(--muted);
+}
+.lineage-metric-capsule dd {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.32rem;
+  margin: 0;
+  font-size: 0.77rem;
+}
+.lineage-metric-capsule[data-gaps='zero'] {
+  border-color: rgb(95 212 179 / 40%);
+}
+.lineage-metric-capsule[data-gaps='zero'] dd code {
+  color: var(--color-up);
+}
+.lineage-metric-capsule[data-gaps='nonzero'] {
+  border-color: rgb(231 188 116 / 48%);
+}
+.lineage-metric-capsule[data-gaps='nonzero'] dd code {
+  color: var(--warning);
+}
+.lineage-decay-chip {
+  padding: 0.05rem 0.36rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-record);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.7rem;
+}
+.lineage-decay-chip[data-sign='-1'] {
+  border-color: rgb(231 188 116 / 42%);
+  color: var(--warning);
+}
+.lineage-decay-chip[data-sign='1'] {
+  border-color: rgb(95 212 179 / 42%);
+  color: var(--color-up);
+}
+
+/* 有向拓扑权重连线导轨 */
+.lineage-topology-rail svg {
+  width: 2.5rem;
+  height: 100%;
+  min-height: 4.5rem;
+  display: block;
+  overflow: visible;
+}
+.lineage-rail-path {
+  opacity: 0.55;
+  transition:
+    opacity var(--progressive-transition),
+    filter var(--progressive-transition);
+}
+.lineage-topology-rail[data-active='true'] .lineage-rail-path {
+  opacity: 1;
+  color: var(--gold-bright);
+  filter: drop-shadow(0 0 4px rgb(214 181 110 / 65%));
+}
+.lineage-topo-weight {
+  padding: 0.06rem 0.34rem;
+  border-radius: 999px;
+  border: 1px solid rgb(214 181 110 / 35%);
+  background: var(--gold-subtle);
+  color: var(--gold-bright);
+  font-family: var(--mono);
+  font-size: 0.7rem;
 }

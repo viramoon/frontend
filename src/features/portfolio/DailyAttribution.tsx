@@ -9,6 +9,15 @@ import {
   type AttributionDay,
 } from '../../domain/dailyAttribution';
 import {
+  decimalAdd,
+  decimalBarPercent,
+  decimalSign,
+  fixedDecimal,
+  fixedText,
+  formatCurrency,
+  maxDecimalMagnitude,
+} from '../../domain/decimal';
+import {
   BUCKET_LABELS,
   BUCKET_ORDER,
   EXTERNAL_UNASSIGNED_KEY,
@@ -17,6 +26,187 @@ import {
   type ViewingTargetSpec,
 } from '../../domain/subaccountAttribution';
 import { useViewportTiers } from '../../hooks/useViewportTiers';
+
+const REALIZED_BUCKETS = ['backtest', 'simulation', 'paper', 'live'] as const;
+
+type RealizedBucketKey = (typeof REALIZED_BUCKETS)[number];
+
+function DailyAttributionChart({
+  days,
+  currency,
+}: {
+  days: readonly AttributionDay[];
+  currency: string;
+}) {
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+
+  const { bars, maxStack } = useMemo(() => {
+    const computed = days.map((day) => {
+      let posSum = fixedDecimal('0')!;
+      let negSum = fixedDecimal('0')!;
+      let feeSum = fixedDecimal('0')!;
+      let hasUnknown = false;
+      const segments: {
+        key: RealizedBucketKey;
+        pnl: string;
+        sign: -1 | 0 | 1;
+      }[] = [];
+
+      for (const key of REALIZED_BUCKETS) {
+        const bucket = day.attribution[key];
+        if (bucket.completeness_status === 'unknown') hasUnknown = true;
+        if (
+          bucket.counts_toward_realized_pnl &&
+          bucket.net_realized_pnl != null
+        ) {
+          const dec = fixedDecimal(bucket.net_realized_pnl);
+          const sign = decimalSign(bucket.net_realized_pnl);
+          if (dec && sign !== null) {
+            segments.push({ key, pnl: bucket.net_realized_pnl, sign });
+            if (sign > 0) posSum = decimalAdd(posSum, dec);
+            else if (sign < 0)
+              negSum = decimalAdd(negSum, { ...dec, units: -dec.units });
+          }
+        }
+        if (bucket.known_fees != null) {
+          const fee = fixedDecimal(bucket.known_fees);
+          if (fee) feeSum = decimalAdd(feeSum, fee);
+        }
+      }
+
+      const sig = day.attribution.signal_hypothetical;
+      return {
+        day,
+        segments,
+        posText: fixedText(posSum, true),
+        negText: fixedText(negSum, true),
+        feeText: fixedText(feeSum, true),
+        hasFee: feeSum.units !== 0n,
+        hasUnknown,
+        signalCount: sig.event_count,
+      };
+    });
+    const peak = maxDecimalMagnitude(
+      computed.flatMap((b) => [b.posText, b.negText]),
+    );
+    return { bars: computed, maxStack: peak };
+  }, [days]);
+
+  if (!bars.length) return null;
+  const inspected = hoveredIdx !== null ? bars[hoveredIdx] : undefined;
+
+  return (
+    <div className="daily-attr-chart" aria-hidden="true">
+      <div className="daily-attr-head">
+        <div className="daily-attr-legend">
+          <span className="daily-attr-tag" data-bucket="live">
+            实盘 Live
+          </span>
+          <span className="daily-attr-tag" data-bucket="paper">
+            模拟 Paper
+          </span>
+          <span className="daily-attr-tag" data-bucket="simulation">
+            仿真 Sim
+          </span>
+          <span className="daily-attr-tag" data-bucket="backtest">
+            回测 Backtest
+          </span>
+          <span className="daily-attr-tag" data-bucket="signal_hypothetical">
+            虚点：假设信号（不计入已实现）
+          </span>
+          <span className="daily-attr-tag" data-bucket="unknown">
+            虚框：含未知估值
+          </span>
+        </div>
+        <div className="daily-attr-readout">
+          {inspected ? (
+            <>
+              <span>
+                {inspected.day.date.slice(5)}
+                {inspected.day.sub_account_id
+                  ? ` · ${inspected.day.sub_account_id}`
+                  : ''}
+              </span>
+              {inspected.segments.map((seg) => (
+                <span
+                  key={seg.key}
+                  data-bucket={seg.key}
+                  title={`原始已实现 ${seg.pnl} ${currency}`}
+                >
+                  {BUCKET_LABELS[seg.key]}{' '}
+                  {formatCurrency(seg.pnl, currency, { signed: true })}
+                </span>
+              ))}
+              {inspected.hasFee && (
+                <span title={`原始费用 ${inspected.feeText} ${currency}`}>
+                  费用 {formatCurrency(inspected.feeText, currency)}
+                </span>
+              )}
+              {inspected.signalCount > 0 && (
+                <span>假设信号 {inspected.signalCount} 笔</span>
+              )}
+            </>
+          ) : (
+            <span>悬停日期柱查看已实现净损益（{currency}）与假设信号计数</span>
+          )}
+        </div>
+      </div>
+      <div className="daily-attr-plot" onMouseLeave={() => setHoveredIdx(null)}>
+        {bars.map((item, idx) => {
+          const posSegs = item.segments.filter((s) => s.sign > 0);
+          const negSegs = item.segments.filter((s) => s.sign < 0);
+          return (
+            <div
+              key={`${item.day.date}-${item.day.sub_account_id ?? 'all'}-${idx}`}
+              className="daily-attr-col"
+              data-unknown={item.hasUnknown || undefined}
+              data-active={hoveredIdx === idx || undefined}
+              onMouseEnter={() => setHoveredIdx(idx)}
+              title={`${item.day.date} · 币种 ${currency}`}
+            >
+              <div className="daily-attr-signal-lane">
+                {item.signalCount > 0 && (
+                  <span
+                    className="daily-attr-signal-dot"
+                    title={`假设信号 ${item.signalCount} 笔（不计入已实现）`}
+                  >
+                    {item.signalCount}
+                  </span>
+                )}
+              </div>
+              <div className="daily-attr-pos-half">
+                {posSegs.map((seg) => (
+                  <span
+                    key={seg.key}
+                    className="daily-attr-seg"
+                    data-bucket={seg.key}
+                    style={{
+                      height: `${Math.max(6, decimalBarPercent(seg.pnl, maxStack))}%`,
+                    }}
+                  />
+                ))}
+              </div>
+              <div className="daily-attr-zero" />
+              <div className="daily-attr-neg-half">
+                {negSegs.map((seg) => (
+                  <span
+                    key={seg.key}
+                    className="daily-attr-seg"
+                    data-bucket={seg.key}
+                    style={{
+                      height: `${Math.max(6, decimalBarPercent(seg.pnl, maxStack))}%`,
+                    }}
+                  />
+                ))}
+              </div>
+              <span className="daily-attr-date">{item.day.date.slice(5)}</span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 function Bucket({ bucket }: { bucket: DomainAttributionBucket }) {
   const signal = bucket.venue_bucket === 'signal_hypothetical';
@@ -91,6 +281,7 @@ export function DailyAttribution({
     <section
       {...viewport}
       aria-label="逐日五桶归因"
+      className="daily-attr-section"
       data-bucket-count={BUCKET_ORDER.length}
       data-observation-count={visible.length}
     >
@@ -102,6 +293,7 @@ export function DailyAttribution({
       {detail.daily_attribution_next_cursor && (
         <p role="status">当前仅列出已读取的事件，尚有更早记录。</p>
       )}
+      <DailyAttributionChart days={visible} currency={detail.entity.currency} />
       <ReadingTable<AttributionDay>
         key={JSON.stringify([entityId, subAccountId, fromDate, toDate])}
         label="逐日归因明细"

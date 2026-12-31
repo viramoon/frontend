@@ -43,6 +43,7 @@ export const EquityCurveReadings = memo(function EquityCurveReadings({
       <SeriesReadings
         title="全期收益与回撤"
         rows={points}
+        zeroLine
         axis={{
           title: points[0]?.at ? '时间（UTC）' : '交易日',
           read: (p) => p.at ?? p.date,

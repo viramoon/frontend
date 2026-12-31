@@ -254,6 +254,7 @@ export function SystemStatusStrip(
   props: {
     autoFetch?: boolean;
     links?: StatusStripLinks;
+    wideLayout?: boolean;
   } = {},
 ) {
   const client = useContext(QueryClientContext);
@@ -264,9 +265,11 @@ export function SystemStatusStrip(
 function ConnectedSystemStatusStrip({
   autoFetch = true,
   links = defaultStripLinks,
+  wideLayout = false,
 }: {
   autoFetch?: boolean;
   links?: StatusStripLinks;
+  wideLayout?: boolean;
 }) {
   const system = useQuery({ ...statusOptions(), enabled: autoFetch });
   let summary = '正在读取';
@@ -315,7 +318,7 @@ function ConnectedSystemStatusStrip({
   );
 
   return (
-    <div className="system-strip">
+    <div className="system-strip" data-wide-layout={wideLayout || undefined}>
       <span className="system-strip-label">系统状态</span>
       <span className="system-strip-summary" aria-live="polite">
         {summary}

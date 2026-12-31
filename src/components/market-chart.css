@@ -60,6 +60,18 @@
   background: var(--chart-canvas-surface);
 }
 
+@media (min-height: 1050px) {
+  .market-chart-canvas {
+    height: clamp(23rem, 48dvh, 34rem);
+  }
+}
+
+@media (min-height: 1380px) {
+  .market-chart-canvas {
+    height: clamp(28rem, 52dvh, 44rem);
+  }
+}
+
 .market-chart-fallback {
   color: var(--chart-muted-ink);
   font-size: 0.82rem;

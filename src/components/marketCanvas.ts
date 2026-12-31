@@ -436,6 +436,11 @@ export function createMarketCanvas(
         selected = index;
         position(index);
       },
+      resize() {
+        if (container.clientWidth > 0 && container.clientHeight > 0) {
+          chart.resize(container.clientWidth, container.clientHeight);
+        }
+      },
       remove() {
         container.removeEventListener('wheel', releaseSelection, true);
         container.removeEventListener('pointerdown', releaseSelection, true);

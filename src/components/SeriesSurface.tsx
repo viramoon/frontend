@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useViewportTiers } from '../hooks/useViewportTiers';
 import { OptionSurface } from './OptionSurface';
 import {
@@ -5,6 +6,7 @@ import {
   decimalDivide,
   decimalSubtract,
   fixedDecimal,
+  formatStat,
 } from '../domain/decimal';
 import type {
   OptionOverlayView,
@@ -33,6 +35,7 @@ function position(text: string, low: string, high: string) {
 
 function Projection({ marks, term }: Plot) {
   const viewport = useViewportTiers();
+  const [hoveredKey, setHoveredKey] = useState<string | null>(null);
   if (!marks.length) return null;
   const iv = span(marks.map((m) => m.iv));
   const strike = span(marks.map((m) => m.strike));
@@ -51,6 +54,13 @@ function Projection({ marks, term }: Plot) {
   const single = term
     ? minDate === maxDate
     : compareDecimals(strike.lo, strike.hi) === 0;
+  const hovered = hoveredKey
+    ? marks.find((m) => seriesKey(m) === hoveredKey)
+    : undefined;
+  const hoveredPx = hovered ? 4 + (x(hovered) * 92) / coordinateScale : null;
+  const hoveredPy = hovered
+    ? 90 - (position(hovered.iv, iv.lo, iv.hi) * 80) / coordinateScale
+    : null;
   return (
     <section
       {...viewport}
@@ -61,16 +71,43 @@ function Projection({ marks, term }: Plot) {
     >
       <div className="series-legend">
         <strong>{label}</strong>
-        <span>
+        <span className="series-legend-keys">
           <i aria-hidden="true">●</i> Call <b aria-hidden="true">◆</b> Put
         </span>
       </div>
+      {hovered && (
+        <div className="series-hover-readout" aria-hidden="true">
+          <span>{hovered.right === 'C' ? 'Call' : 'Put'}</span>
+          <span>
+            {term ? hovered.expiry : `K ${formatStat(hovered.strike, 2)}`}
+          </span>
+          <span title={`原始 IV ${hovered.iv}`}>
+            IV {formatStat(hovered.iv, 4)}
+          </span>
+        </div>
+      )}
       <div className="series-axes">
         <div className="series-iv">
-          <span title={'IV ' + iv.hi}>IV {iv.hi}</span>
-          {!flat && <span title={'IV ' + iv.lo}>IV {iv.lo}</span>}
+          <span title={'IV ' + iv.hi}>IV {formatStat(iv.hi, 4)}</span>
+          {!flat && (
+            <span title={'IV ' + iv.lo}>IV {formatStat(iv.lo, 4)}</span>
+          )}
         </div>
-        <svg role="img" aria-label={label + '，实际观测点详见表格'}>
+        <svg
+          role="img"
+          aria-label={label + '，实际观测点详见表格'}
+          onMouseLeave={() => setHoveredKey(null)}
+        >
+          <rect
+            x="4%"
+            y="10%"
+            width="92%"
+            height="80%"
+            fill="none"
+            stroke="currentColor"
+            opacity=".16"
+            rx="3"
+          />
           {[10, 50, 90].map((y) => (
             <line
               key={y}
@@ -83,30 +120,72 @@ function Projection({ marks, term }: Plot) {
               opacity=".28"
             />
           ))}
+          {hoveredPx !== null && hoveredPy !== null && (
+            <>
+              <line
+                className="series-crosshair"
+                pointerEvents="none"
+                x1={hoveredPx + '%'}
+                x2={hoveredPx + '%'}
+                y1="10%"
+                y2="90%"
+                stroke="var(--accent)"
+                strokeDasharray="2 3"
+                opacity=".65"
+              />
+              <line
+                className="series-crosshair"
+                pointerEvents="none"
+                x1="4%"
+                x2="96%"
+                y1={hoveredPy + '%'}
+                y2={hoveredPy + '%'}
+                stroke="var(--accent)"
+                strokeDasharray="2 3"
+                opacity=".65"
+              />
+            </>
+          )}
           {marks.map((m) => {
             // Coordinates are ratios of the plot only. Text and markers
             // retain their physical size even on the narrowest layout.
+            const key = seriesKey(m);
             const px = 4 + (x(m) * 92) / coordinateScale;
             const py =
               90 - (position(m.iv, iv.lo, iv.hi) * 80) / coordinateScale;
+            const active = key === hoveredKey;
             return (
               <g
-                key={seriesKey(m)}
+                key={key}
+                data-active={active || undefined}
+                onMouseEnter={() => setHoveredKey(key)}
                 style={{ transform: 'translate(' + px + '%, ' + py + '%)' }}
               >
                 <title>{m.contractId + ' · IV ' + m.iv}</title>
                 {m.right === 'C' ? (
-                  <circle r="4" />
+                  <circle r={active ? '5.5' : '4'} />
                 ) : (
-                  <path d="M0 -5 5 0 0 5 -5 0Z" />
+                  <path
+                    d={
+                      active
+                        ? 'M0 -6.5 6.5 0 0 6.5 -6.5 0Z'
+                        : 'M0 -5 5 0 0 5 -5 0Z'
+                    }
+                  />
                 )}
               </g>
             );
           })}
         </svg>
         <div className="series-domain">
-          <span>{term ? minDate : strike.lo}</span>
-          {!single && <span>{term ? maxDate : strike.hi}</span>}
+          <span title={term ? minDate : strike.lo}>
+            {term ? minDate : formatStat(strike.lo, 2)}
+          </span>
+          {!single && (
+            <span title={term ? maxDate : strike.hi}>
+              {term ? maxDate : formatStat(strike.hi, 2)}
+            </span>
+          )}
         </div>
       </div>
     </section>
