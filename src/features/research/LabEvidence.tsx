@@ -251,6 +251,51 @@ function EvidenceTable({
     </>
   );
 }
+function EvidenceNote({
+  title,
+  description,
+}: Pick<Exhibit, 'title' | 'description'>) {
+  const id = useId();
+  const [expanded, setExpanded] = useState(false);
+  const [lines, setLines] = useState(0);
+  const measure = useCallback((text: HTMLParagraphElement | null) => {
+    if (!text || typeof ResizeObserver !== 'function') return;
+    // Measure the complete paragraph, never its clipped parent. Font and
+    // viewport changes can wrap the same description into more or fewer lines.
+    const observer = new ResizeObserver(() => {
+      const line = Number.parseFloat(getComputedStyle(text).lineHeight);
+      if (line > 0) setLines(Math.round(text.clientHeight / line));
+    });
+    observer.observe(text);
+    return () => observer.disconnect();
+  }, []);
+  const long = lines > 8;
+  const action = expanded
+    ? '收起说明 · 共 ' + lines + ' 行'
+    : '展开完整说明 · 预览 8 / ' + lines + ' 行';
+  return (
+    <div className="ledger-note">
+      {long && (
+        <button
+          type="button"
+          aria-controls={id}
+          aria-expanded={expanded}
+          aria-label={action + '，' + title}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {action}
+        </button>
+      )}
+      <div
+        id={id}
+        className={long && !expanded ? 'ledger-note-preview' : undefined}
+      >
+        <p ref={measure}>{description}</p>
+      </div>
+    </div>
+  );
+}
+
 export function Evidence({
   block: e,
   index,
@@ -273,7 +318,13 @@ export function Evidence({
           {e.rows.length} 行 · {e.columns.length} 列
         </small>
       </div>
-      {e.description && <p>{e.description}</p>}
+      {e.description && (
+        <EvidenceNote
+          key={e.description}
+          title={e.title}
+          description={e.description}
+        />
+      )}
       {e.rows.some((row) => row.includes('')) && (
         <small>长横线表示缺失，0 表示实际读数为零。</small>
       )}
