@@ -1,0 +1,48 @@
+.stop-notice-card {
+  display: grid;
+  gap: 0.55rem;
+  border-inline-start: 3px solid var(--warning);
+}
+
+.stop-notice-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem 0.75rem;
+}
+
+.stop-notice-step-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.54rem;
+  border-radius: 999px;
+  border: 1px solid rgb(231 188 116 / 48%);
+  background: rgb(231 188 116 / 12%);
+  color: var(--warning);
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.stop-notice-card[data-stop-state='verified'] .stop-notice-step-pill {
+  border-color: rgb(95 212 179 / 45%);
+  background: rgb(95 212 179 / 12%);
+  color: var(--verified-ink);
+}
+
+.stop-notice-key {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.stop-notice-key code {
+  font-family: var(--mono);
+  user-select: all;
+}
+
+.stop-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}

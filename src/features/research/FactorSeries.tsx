@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useId, useMemo } from 'react';
 import { SeriesReadings } from '../../components/ResearchReadings';
 import type { FactorReport } from '../../domain/research/adapter';
 import { factorSeries } from '../../domain/research/factorSeries';
@@ -10,10 +10,11 @@ export function FactorSeries({
   window: FactorReport['windows'][number];
   label: string;
 }) {
+  const groupId = useId();
   const series = useMemo(() => factorSeries(window), [window]);
   if (series === undefined) return null;
   if (series === null) return <p role="alert">无法核验该阶段的因子序列。</p>;
-  const linkGroup = `factor-series-${label}`;
+  const linkGroup = `factor-series-${groupId}`;
   return (
     <section
       aria-label={label + '因子序列'}

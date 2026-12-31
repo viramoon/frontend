@@ -4,7 +4,7 @@ import {
   formatObjectRefShort,
   objectRefHref,
 } from '../../domain/research/lineage';
-import { elapsedSeconds, meterPercent } from '../../domain/research/readings';
+import { elapsedSeconds } from '../../domain/research/readings';
 import { utc, type StudyItem } from '../../domain/research/studies';
 import {
   heldLabels,
@@ -101,12 +101,6 @@ export function StudyRuntimeReadings({
     0,
     totalShards - completedShards - failedShards,
   );
-  const completedPct =
-    totalShards > 0
-      ? Number(meterPercent(completedShards, totalShards) ?? 0n)
-      : 0;
-  const failedPct =
-    totalShards > 0 ? Number(meterPercent(failedShards, totalShards) ?? 0n) : 0;
 
   return (
     <section
@@ -202,20 +196,21 @@ export function StudyRuntimeReadings({
             {completedShards > 0 && (
               <span
                 className="runtime-shard-done"
-                style={{ width: `${completedPct}%` }}
+                style={{ flexGrow: completedShards }}
                 title={`已完成 ${completedShards} 片`}
               />
             )}
             {failedShards > 0 && (
               <span
                 className="runtime-shard-failed"
-                style={{ width: `${Math.min(100 - completedPct, failedPct)}%` }}
+                style={{ flexGrow: failedShards }}
                 title={`失败 ${failedShards} 片`}
               />
             )}
             {pendingShards > 0 && (
               <span
                 className="runtime-shard-pending"
+                style={{ flexGrow: pendingShards }}
                 title={`待执行 ${pendingShards} 片`}
               />
             )}

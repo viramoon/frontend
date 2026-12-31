@@ -1,4 +1,5 @@
 import type { useStopOrders } from '../hooks/useStopOrders';
+import './stop-order-notices.css';
 
 export function StopOrderNotices({
   control: { entries, error, verify, retry },

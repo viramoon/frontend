@@ -1,4 +1,4 @@
-import { LineageMetrics } from './LineageMetrics';
+import { LineageMetrics, verifiedCombinationWeight } from './LineageMetrics';
 import { GapSpans } from './GapSpans';
 import {
   decimalBarPercent,
@@ -913,45 +913,62 @@ function TopologyFlowRail({
   weights,
   maxWeight,
   active,
+  direction = 'converge',
 }: {
   weights: readonly (string | null | undefined)[];
   maxWeight: string;
   active: boolean;
+  direction?: 'converge' | 'diverge';
 }) {
   const count = Math.max(1, Math.min(weights.length, 6));
   const strokeFor = (weight: string | null | undefined) => {
     if (!weight || maxWeight === '0') return 1.6;
     const pct = decimalBarPercent(weight, maxWeight);
-    return Number((1.4 + (pct / 100) * 2.6).toFixed(2));
+    return Math.round((1.4 + (pct / 100) * 2.6) * 100) / 100;
   };
   return (
     <div
       className="lineage-topology-rail"
       data-active={active ? 'true' : undefined}
+      data-direction={direction}
       aria-hidden="true"
     >
       <svg viewBox="0 0 44 88" preserveAspectRatio="none">
         {Array.from({ length: count }, (_, idx) => {
           const y = count === 1 ? 44 : 16 + (idx * 56) / (count - 1);
           const strokeWidth = strokeFor(weights[idx]);
+          const path =
+            direction === 'converge'
+              ? `M 2 ${y} C 18 ${y}, 26 44, 40 44`
+              : `M 2 44 C 16 44, 24 ${y}, 40 ${y}`;
           return (
             <g key={idx}>
               <path
-                d={`M 2 ${y} C 18 ${y}, 26 44, 40 44`}
+                d={path}
                 fill="none"
                 stroke="currentColor"
                 strokeWidth={strokeWidth}
                 className="lineage-rail-path"
               />
+              {direction === 'diverge' && (
+                <path
+                  d={`M 35 ${y - 4} L 42 ${y} L 35 ${y + 4}`}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                />
+              )}
             </g>
           );
         })}
-        <path
-          d="M 35 39 L 42 44 L 35 49"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.6"
-        />
+        {direction === 'converge' && (
+          <path
+            d="M 35 39 L 42 44 L 35 49"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+          />
+        )}
       </svg>
     </div>
   );
@@ -1001,8 +1018,9 @@ function DirectedTopologyGraph({
   );
   const weightByKey = new Map<string, string>();
   for (const node of [...upstreamSorted, ...downstreamSorted]) {
-    if (node.combinationWeight != null) {
-      weightByKey.set(refKey(node.objectRef), node.combinationWeight);
+    const allowedWeight = verifiedCombinationWeight(node);
+    if (allowedWeight !== null) {
+      weightByKey.set(refKey(node.objectRef), allowedWeight);
     }
   }
   const maxWeight = maxDecimalMagnitude([...weightByKey.values()]);
@@ -1037,6 +1055,7 @@ function DirectedTopologyGraph({
               {upstreamSorted.map((node) => {
                 const key = refKey(node.objectRef);
                 const dimmed = hoveredKey !== null && !connectedKeys.has(key);
+                const verifiedWeight = weightByKey.get(key);
                 return (
                   <button
                     key={key}
@@ -1060,12 +1079,12 @@ function DirectedTopologyGraph({
                         {objectKindLabels[node.objectRef.kind] ??
                           node.objectRef.kind}
                       </span>
-                      {node.combinationWeight != null && (
+                      {verifiedWeight !== undefined && (
                         <span
                           className="lineage-topo-weight"
-                          title={`组合权重原值 ${node.combinationWeight}`}
+                          title={`组合权重原值 ${verifiedWeight}`}
                         >
-                          w {formatStat(node.combinationWeight, 2)}
+                          w {formatStat(verifiedWeight, 2)}
                         </span>
                       )}
                       {node.taintedLicense && (
@@ -1085,9 +1104,12 @@ function DirectedTopologyGraph({
         </div>
 
         <TopologyFlowRail
-          weights={upstreamSorted.map((n) => n.combinationWeight)}
+          weights={upstreamSorted.map((n) =>
+            weightByKey.get(refKey(n.objectRef)),
+          )}
           maxWeight={maxWeight}
           active={upstreamActive}
+          direction="converge"
         />
 
         <div className="lineage-topology-col" data-stage="root">
@@ -1124,9 +1146,12 @@ function DirectedTopologyGraph({
         </div>
 
         <TopologyFlowRail
-          weights={downstreamSorted.map((n) => n.combinationWeight)}
+          weights={downstreamSorted.map((n) =>
+            weightByKey.get(refKey(n.objectRef)),
+          )}
           maxWeight={maxWeight}
           active={downstreamActive}
+          direction="diverge"
         />
 
         <div className="lineage-topology-col" data-stage="downstream">
@@ -1138,6 +1163,7 @@ function DirectedTopologyGraph({
               {downstreamSorted.map((node) => {
                 const key = refKey(node.objectRef);
                 const dimmed = hoveredKey !== null && !connectedKeys.has(key);
+                const verifiedWeight = weightByKey.get(key);
                 return (
                   <button
                     key={key}
@@ -1161,12 +1187,12 @@ function DirectedTopologyGraph({
                         {objectKindLabels[node.objectRef.kind] ??
                           node.objectRef.kind}
                       </span>
-                      {node.combinationWeight != null && (
+                      {verifiedWeight !== undefined && (
                         <span
                           className="lineage-topo-weight"
-                          title={`组合权重原值 ${node.combinationWeight}`}
+                          title={`组合权重原值 ${verifiedWeight}`}
                         >
-                          w {formatStat(node.combinationWeight, 2)}
+                          w {formatStat(verifiedWeight, 2)}
                         </span>
                       )}
                       {node.taintedLicense && (
@@ -1190,12 +1216,20 @@ function DirectedTopologyGraph({
         <div className="lineage-edge-strip" aria-label="有向边关系明细">
           {snapshot.edges.slice(0, 12).map((edge, idx) => {
             const highlighted = activeEdges.has(idx);
-            const edgeWeight =
-              weightByKey.get(refKey(edge.from)) ??
-              weightByKey.get(refKey(edge.to));
+            const fromKey = refKey(edge.from);
+            const toKey = refKey(edge.to);
+            const weightEligible =
+              edge.edgeType === 'depends_on' || edge.edgeType === 'consumed_by';
+            const edgeWeight = !weightEligible
+              ? undefined
+              : fromKey === rootKey
+                ? weightByKey.get(toKey)
+                : toKey === rootKey
+                  ? weightByKey.get(fromKey)
+                  : undefined;
             return (
               <span
-                key={`${refKey(edge.from)}->${refKey(edge.to)}-${edge.edgeType}-${idx}`}
+                key={`${fromKey}->${toKey}-${edge.edgeType}-${idx}`}
                 className="lineage-edge-pill"
                 data-highlighted={highlighted ? 'true' : undefined}
               >

@@ -979,7 +979,7 @@
   height: 100%;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  overflow: hidden;
 }
 
 .daily-attr-pos-half {
@@ -988,6 +988,17 @@
 
 .daily-attr-neg-half {
   justify-content: flex-start;
+}
+
+.daily-attr-stack {
+  width: 100%;
+  min-height: 3px;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  overflow: hidden;
+  border-radius: 2px;
 }
 
 .daily-attr-zero {
@@ -999,8 +1010,9 @@
 .daily-attr-seg {
   display: block;
   width: 100%;
-  min-height: 3px;
-  border-radius: 2px;
+  min-height: 2px;
+  flex-basis: 0;
+  border-radius: 1px;
   background: var(--accent);
 }
 
@@ -1025,37 +1037,6 @@
   font-family: var(--mono);
   font-size: 0.69rem;
   color: var(--muted);
-}
-
-.stop-notice-card {
-  display: grid;
-  gap: 0.55rem;
-  border-inline-start: 3px solid var(--warning);
-}
-
-.stop-notice-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.45rem 0.75rem;
-}
-
-.stop-notice-step {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.12rem 0.52rem;
-  border-radius: 999px;
-  border: 1px solid rgb(231 188 116 / 48%);
-  background: rgb(231 188 116 / 12%);
-  color: var(--warning);
-  font-size: 0.74rem;
-}
-
-.stop-notice-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem;
 }
 
 @media (min-height: 1050px) {

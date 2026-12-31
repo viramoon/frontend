@@ -97,7 +97,7 @@ function CorrelationHeatmap({
         <div
           className="corr-heatmap-grid"
           style={{
-            gridTemplateColumns: `minmax(5.5rem, 9rem) repeat(${columns.length}, minmax(2.3rem, 1fr))`,
+            gridTemplateColumns: `minmax(5.5rem, 9rem) repeat(${columns.length}, minmax(2.65rem, 1fr))`,
           }}
         >
           <span className="corr-hm-corner">因子对</span>

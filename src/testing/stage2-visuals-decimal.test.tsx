@@ -11,13 +11,19 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GapSpans } from '../components/GapSpans';
 import {
+  canDisplayLineageMetrics,
+  verifiedCombinationWeight,
+} from '../components/LineageMetrics';
+import {
   HistogramReadings,
   LossReadings,
 } from '../components/ResearchReadings';
+import { StopOrderNotices } from '../components/StopOrderNotices';
 import {
   formatAxisDecimal,
   formatBps,
   formatCurrency,
+  formatHumanDecimal,
   formatPercent,
   formatRatio,
   formatStat,
@@ -87,8 +93,21 @@ describe('Stage 2 pure BigInt financial display formatters', () => {
     expect(formatStat('0.816', 2)).toBe('0.82');
     expect(formatStat('0.00001', 4)).toBe('<0.0001');
     expect(formatStat('-0.00001', 4)).toBe('>−0.0001');
-    expect(formatAxisDecimal(1.5e-7, '')).toBe('<0.0001');
-    expect(formatAxisDecimal(-2.5e-5, '%')).toBe('> -0.01%');
+    expect(formatStat('1200.1234', 4)).toBe('1200.1234');
+    expect(
+      formatHumanDecimal('1200.1234', { kind: 'currency', thousands: false }),
+    ).toBe('1200.12');
+    expect(formatHumanDecimal('1.25e-5', { kind: 'stat', places: 4 })).toBe(
+      '<0.0001',
+    );
+    // Axis ticks strip IEEE-754 zero/step noise and never emit inequalities
+    expect(formatAxisDecimal(2.7755575615628914e-17, '')).toBe('0');
+    expect(formatAxisDecimal(-5.551115123125783e-17, '%')).toBe('0%');
+    expect(formatAxisDecimal(0, 'bp')).toBe('0 bp');
+    expect(formatAxisDecimal(0.1 + 0.2, '')).toBe('0.3');
+    expect(formatAxisDecimal(1.5e-7, '')).toBe('0.00000015');
+    expect(formatAxisDecimal('1.5e-5', '')).toBe('0.000015');
+    expect(formatAxisDecimal(-2.5e-5, '%')).toBe('0%');
     expect(formatAxisDecimal(125000.45, '')).toBe('125,000');
   });
 });
@@ -476,5 +495,214 @@ describe('Stage 2 quantitative visualization layers preserve lossless audit ledg
     expect(container.querySelector('.portfolio-metric-switch')).not.toBeNull();
     // GapSpans ribbon
     expect(container.querySelectorAll('.gap-spans-seg')).toHaveLength(2);
+  });
+
+  it('enforces dev/license/review guards on verifiedCombinationWeight and exposes accessible calibration target pills', () => {
+    const baseNeighbor = {
+      objectRef: {
+        kind: 'factor_definition',
+        id: 'mom_20',
+        version: 'v1',
+        digest: 'sha256:' + 'd'.repeat(64),
+      },
+      relation: 'depends_on',
+      distance: 1,
+      visibilityPartition: 'dev',
+      displayAllowed: true,
+      taintedLicense: false,
+      reviewState: 'approved',
+      qualityStatus: 'verified',
+      combinationWeight: '0.3500',
+    } as Parameters<typeof verifiedCombinationWeight>[0];
+
+    expect(canDisplayLineageMetrics(baseNeighbor)).toBe(true);
+    expect(verifiedCombinationWeight(baseNeighbor)).toBe('0.3500');
+    expect(
+      verifiedCombinationWeight({
+        ...baseNeighbor,
+        visibilityPartition: 'holdout',
+      }),
+    ).toBeNull();
+    expect(
+      verifiedCombinationWeight({ ...baseNeighbor, displayAllowed: false }),
+    ).toBeNull();
+    expect(
+      verifiedCombinationWeight({ ...baseNeighbor, taintedLicense: true }),
+    ).toBeNull();
+    expect(
+      verifiedCombinationWeight({ ...baseNeighbor, reviewState: 'revoked' }),
+    ).toBeNull();
+    expect(
+      verifiedCombinationWeight({ ...baseNeighbor, relation: 'supersedes' }),
+    ).toBeNull();
+
+    // Multi-output calibration curve exposes accessible button group outside aria-hidden
+    render(
+      <LabDiagnostics
+        model={{
+          inputs: ['f_a'],
+          validation_loss: '0.20',
+          outputs: [
+            { name: 'ret_1d', unit: 'bps' },
+            { name: 'ret_5d', unit: 'bps' },
+          ],
+          calibration_bins: [
+            {
+              output: 'ret_1d',
+              count: 100,
+              predicted: '0.01',
+              observed: '0.012',
+            },
+            {
+              output: 'ret_5d',
+              count: 150,
+              predicted: '0.02',
+              observed: '0.019',
+            },
+          ],
+        }}
+      />,
+    );
+    const group = screen.getByRole('group', { name: '校准曲线预测目标' });
+    const btn1d = within(group).getByRole('button', { name: 'ret_1d' });
+    expect(btn1d).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(btn1d);
+    expect(btn1d).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('bounds 4-bucket DailyAttribution stacks to <= 100%, preserves tiny failed shards, and renders StopOrderNotices step pills', () => {
+    const days: AttributionDay[] = [
+      {
+        date: '2026-01-03',
+        sub_account_id: 'sub-a',
+        attribution: {
+          signal_hypothetical: makeBucket('signal_hypothetical'),
+          backtest: makeBucket('backtest', {
+            event_count: 1,
+            filled_event_count: 1,
+            total_filled_shares_abs: 1,
+            known_fees: '0.01',
+            net_realized_pnl: '0.25',
+          }),
+          simulation: makeBucket('simulation', {
+            event_count: 1,
+            filled_event_count: 1,
+            total_filled_shares_abs: 1,
+            known_fees: '0.01',
+            net_realized_pnl: '0.25',
+          }),
+          paper: makeBucket('paper', {
+            event_count: 1,
+            filled_event_count: 1,
+            total_filled_shares_abs: 1,
+            known_fees: '0.01',
+            net_realized_pnl: '0.50',
+          }),
+          live: makeBucket('live', {
+            event_count: 1,
+            filled_event_count: 1,
+            total_filled_shares_abs: 10,
+            known_fees: '1.00',
+            net_realized_pnl: '999.00',
+          }),
+        },
+      },
+    ];
+    const now = Date.UTC(2026, 0, 1, 1, 0, 0);
+    const runtimeRow = {
+      kind: 'history',
+      state: 'active',
+      revision: 1,
+      plan: {
+        digest: 'e'.repeat(64),
+        spec: {
+          schema: 'research.v4',
+          research_id: 'r2',
+          version: 1,
+          expires_at: Math.floor(now / 1000) + 3600,
+          method: 'matrix',
+          search_space: { trials: 500 },
+          objective: {
+            metric: 'ic',
+            direction: 'maximize',
+            min_accept_threshold: '0.02',
+          },
+        },
+      },
+      progress: {
+        status: 'running',
+        synced_at: Math.floor(now / 1000) - 5,
+        accepted: [],
+        total_shards: 500,
+        completed_shards: 499,
+        failed_shards: 1,
+      },
+    } as unknown as StudyItem;
+
+    const { container } = render(
+      <MemoryRouter>
+        <DailyAttribution
+          detail={{
+            entity: { account_id: 'acct-1', currency: 'USD' },
+            daily_attribution_series: days,
+          }}
+          target={{
+            entityId: 'acct-1',
+            subAccountId: 'sub-a',
+            strategyVersion: '',
+            symbol: '',
+            fromDate: '',
+            toDate: '',
+          }}
+        />
+        <StudyRuntimeReadings row={runtimeRow} now={now} />
+        <StopOrderNotices
+          className="tr-exec-alert"
+          control={{
+            receipt: null,
+            error: '',
+            blocked: () => false,
+            fire: vi.fn(),
+            verify: vi.fn(),
+            retry: vi.fn(),
+            entries: [
+              {
+                key: 'idem-key-001',
+                state: 'unknown',
+                message: '请求超时，请先回读核实状态',
+                body: {
+                  action: 'trigger',
+                  scope: 'entity',
+                  operator: 'admin',
+                  account_id: 'DU123456',
+                  allow_close_only: true,
+                  reason: '风控演练',
+                },
+              },
+            ],
+          }}
+        />
+      </MemoryRouter>,
+    );
+
+    const posStack = container.querySelector(
+      '.daily-attr-pos-half .daily-attr-stack',
+    ) as HTMLElement | null;
+    expect(posStack).not.toBeNull();
+    expect(Number.parseFloat(posStack!.style.height)).toBeLessThanOrEqual(100);
+    expect(posStack?.querySelectorAll('.daily-attr-seg')).toHaveLength(4);
+
+    const failedSeg = container.querySelector(
+      '.runtime-shard-failed',
+    ) as HTMLElement | null;
+    expect(failedSeg).not.toBeNull();
+    expect(failedSeg?.style.flexGrow).toBe('1');
+
+    expect(
+      container.querySelector('.stop-notice-step-pill')?.textContent,
+    ).toContain('步骤 1/2');
+    expect(container.querySelector('.stop-notice-key')?.textContent).toContain(
+      'idem-key-001',
+    );
   });
 });

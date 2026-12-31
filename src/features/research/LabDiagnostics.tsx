@@ -97,11 +97,9 @@ function CalibrationCurveVisual({
   const xAt = (v: string) => 34 + ratioCoord(v, lo, hi) * 244;
   const yAt = (v: string) => 152 - ratioCoord(v, lo, hi) * 134;
   const radiusFor = (count: number) =>
-    Number(
-      (3.2 + (Math.log10(count + 1) / Math.log10(maxCount + 1)) * 5.2).toFixed(
-        2,
-      ),
-    );
+    Math.round(
+      (3.2 + (Math.log10(count + 1) / Math.log10(maxCount + 1)) * 5.2) * 100,
+    ) / 100;
   const byOutput = new Map<string, CalibrationPoint[]>();
   for (const b of shown) {
     const list = byOutput.get(b.output) ?? [];
@@ -110,16 +108,20 @@ function CalibrationCurveVisual({
   }
   const hovered = hoveredIdx !== null ? shown[hoveredIdx] : undefined;
   return (
-    <div className="diag-visual-card" aria-hidden="true">
-      <div className="diag-visual-head">
+    <div className="diag-visual-card">
+      <div className="diag-visual-head" aria-hidden="true">
         <strong>45° 校准曲线（预测均值 vs 观测均值）</strong>
         <span>虚线为理想校准 y = x · 点径映射样本数</span>
       </div>
       {outputs.length > 1 && (
-        <div className="diag-cal-pills">
+        <div
+          className="diag-cal-pills"
+          role="group"
+          aria-label="校准曲线预测目标"
+        >
           <button
             type="button"
-            tabIndex={-1}
+            aria-pressed={activeOutput === '__all__'}
             data-active={activeOutput === '__all__' || undefined}
             onClick={() => {
               setHoveredIdx(null);
@@ -132,7 +134,7 @@ function CalibrationCurveVisual({
             <button
               key={out}
               type="button"
-              tabIndex={-1}
+              aria-pressed={activeOutput === out}
               data-active={activeOutput === out || undefined}
               onClick={() => {
                 setHoveredIdx(null);
@@ -140,6 +142,7 @@ function CalibrationCurveVisual({
               }}
             >
               <i
+                aria-hidden="true"
                 style={{ background: outputColors[idx % outputColors.length] }}
               />
               {out}
@@ -148,7 +151,7 @@ function CalibrationCurveVisual({
         </div>
       )}
       {hovered && (
-        <div className="diag-cal-readout">
+        <div className="diag-cal-readout" aria-hidden="true">
           <span>{hovered.output}</span>
           <span>样本 {hovered.count}</span>
           <span title={hovered.predicted}>
@@ -162,6 +165,7 @@ function CalibrationCurveVisual({
       <svg
         className="diag-cal-svg"
         viewBox="0 0 300 180"
+        aria-hidden="true"
         onMouseLeave={() => setHoveredIdx(null)}
       >
         <rect
@@ -192,7 +196,7 @@ function CalibrationCurveVisual({
           const pts = ordered
             .map(
               (b) =>
-                `${xAt(b.predicted).toFixed(1)},${yAt(b.observed).toFixed(1)}`,
+                `${Math.round(xAt(b.predicted) * 10) / 10},${Math.round(yAt(b.observed) * 10) / 10}`,
             )
             .join(' ');
           return (
