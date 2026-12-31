@@ -172,6 +172,10 @@ export function ReviewJournal() {
   );
   const [asOfDraft, setAsOfDraft] = useState(() => initialPrefill.asOf);
   const [message, setMessage] = useState('');
+  const [entryQuery, setEntryQuery] = useState('');
+  const [kindFilter, setKindFilter] = useState<
+    'all' | Reference['kind'] | 'none'
+  >('all');
 
   useEffect(() => {
     function onStorage(event: StorageEvent) {
@@ -230,6 +234,20 @@ export function ReviewJournal() {
     setAsOfDraft('');
     setMessage('已保存复盘。');
   }
+
+  const normalizedQuery = entryQuery.trim().toLowerCase();
+  const filteredEntries = state.entries.filter((entry) => {
+    if (kindFilter === 'none') {
+      if (entry.reference) return false;
+    } else if (kindFilter !== 'all') {
+      if (entry.reference?.kind !== kindFilter) return false;
+    }
+    if (!normalizedQuery) return true;
+    const haystack = [entry.title, entry.note, entry.reference?.value ?? '']
+      .join(' ')
+      .toLowerCase();
+    return haystack.includes(normalizedQuery);
+  });
 
   return (
     <section className="review-journal" aria-labelledby="review-title">
@@ -319,9 +337,57 @@ export function ReviewJournal() {
         className="review-entries"
         aria-labelledby="review-entries-title"
       >
-        <h2 id="review-entries-title">已保存的复盘</h2>
+        <div className="review-entries-head">
+          <h2 id="review-entries-title">已保存的复盘</h2>
+          {state.entries.length > 0 && (
+            <span className="review-entries-count">
+              {filteredEntries.length} / {state.entries.length} 条
+            </span>
+          )}
+        </div>
+        {state.entries.length > 0 && (
+          <div className="review-filter-bar">
+            <input
+              type="search"
+              className="review-filter-search"
+              aria-label="检索已保存复盘"
+              placeholder="检索标题、正文或关联引用"
+              value={entryQuery}
+              onChange={(event) => setEntryQuery(event.currentTarget.value)}
+            />
+            <div
+              className="review-filter-pills"
+              role="group"
+              aria-label="按引用类型筛选复盘"
+            >
+              {(
+                [
+                  ['all', '全部'],
+                  ['market', '行情'],
+                  ['run', '回测 Run'],
+                  ['job', '历史作业'],
+                  ['object', '研究对象'],
+                  ['fill', '模拟成交'],
+                  ['none', '无关联'],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={kindFilter === value}
+                  onClick={() => setKindFilter(value)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {state.entries.length === 0 && !state.error && <p>暂无复盘记录。</p>}
-        {state.entries.map((entry) => (
+        {state.entries.length > 0 && filteredEntries.length === 0 && (
+          <p className="job-note">没有符合当前筛选条件的复盘记录。</p>
+        )}
+        {filteredEntries.map((entry) => (
           <article key={entry.id} className="review-entry">
             <header>
               <h3>{entry.title}</h3>

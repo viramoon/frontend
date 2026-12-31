@@ -13,12 +13,19 @@
   color: var(--muted);
 }
 
-.review-form,
-.review-entry {
-  padding: 0.9rem;
+.review-form {
+  padding: 0.95rem;
   border: 1px solid var(--line);
   border-radius: 0.5rem;
   background: var(--paper);
+}
+
+.review-entry {
+  padding: 0.95rem 1.05rem;
+  border: 1px solid var(--line-moon);
+  border-radius: 0.5rem;
+  background: var(--surface-record);
+  overflow-wrap: anywhere;
 }
 
 .review-form label {
@@ -27,14 +34,15 @@
   min-width: 0;
 }
 
-.review-form :is(input, textarea, select) {
+.review-form :is(input, textarea, select),
+.review-filter-search {
   width: 100%;
   min-width: 0;
   min-height: 44px;
-  padding: 0.45rem;
+  padding: 0.45rem 0.6rem;
   border: 1px solid var(--line);
-  border-radius: 0.25rem;
-  background: var(--surface-raised);
+  border-radius: 0.35rem;
+  background: var(--surface-input);
   color: var(--ink);
   font: inherit;
 }
@@ -50,6 +58,54 @@
   min-height: 44px;
 }
 
+.review-entries-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.review-entries-count {
+  font-family: var(--mono);
+  font-size: 0.84rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.review-filter-bar {
+  display: grid;
+  gap: 0.55rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--surface-recessed);
+}
+
+.review-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.38rem;
+}
+
+.review-filter-pills button {
+  min-height: 2.35rem;
+  padding: 0.24rem 0.68rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-raised);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.review-filter-pills button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--market-control-highlight);
+  color: var(--accent-soft);
+}
+
 .review-entry header {
   display: flex;
   flex-wrap: wrap;
@@ -62,12 +118,11 @@
 .review-reference {
   font-family: var(--mono);
   font-size: 0.83rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .review-note {
   white-space: pre-wrap;
-}
-
-.review-entry {
-  overflow-wrap: anywhere;
+  max-width: 76ch;
+  line-height: 1.72;
 }

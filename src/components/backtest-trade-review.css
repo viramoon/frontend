@@ -12,7 +12,8 @@
   max-width: 100%;
   overflow: auto;
   border: 1px solid var(--line);
-  border-radius: 0.4rem;
+  border-radius: 0.45rem;
+  background: var(--surface-recessed);
 }
 
 .backtest-review-table {
@@ -20,6 +21,14 @@
   border-collapse: collapse;
   font-size: 0.85rem;
   text-align: start;
+}
+
+.backtest-review-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface-raised);
+  color: var(--muted);
 }
 
 .backtest-review-table :is(td, th) {
@@ -34,6 +43,45 @@
   font-variant-numeric: tabular-nums;
 }
 
+.backtest-review-table td[data-pnl-tone='up'] {
+  color: var(--color-up);
+}
+
+.backtest-review-table td[data-pnl-tone='down'] {
+  color: var(--color-down);
+}
+
+.backtest-excursion-cell {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 4.5rem;
+}
+
+.backtest-excursion-bar {
+  display: block;
+  width: 100%;
+  max-width: 5rem;
+  height: 0.26rem;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 7%);
+  overflow: hidden;
+}
+
+.backtest-excursion-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  transition: width var(--bar-grow-transition);
+}
+
+.backtest-excursion-bar > span[data-kind='mae'] {
+  background: var(--color-down);
+}
+
+.backtest-excursion-bar > span[data-kind='mfe'] {
+  background: var(--color-up);
+}
+
 .backtest-review-table tbody tr:last-child td {
   border-bottom: 0;
 }
@@ -43,7 +91,7 @@
 }
 
 .backtest-review-table tr[data-selected] td:first-child {
-  box-shadow: inset 3px 0 var(--accent);
+  box-shadow: inset 3px 0 var(--gold-primordial);
 }
 
 .backtest-review-table button {
@@ -80,7 +128,7 @@
   padding: 0.25rem 0.4rem;
   border: 1px solid var(--line);
   border-radius: 0.3rem;
-  background: var(--paper);
+  background: var(--surface-input);
   color: inherit;
   font: inherit;
 }
@@ -97,6 +145,7 @@
   padding: 0.65rem;
   border: 1px solid var(--line);
   border-radius: 0.4rem;
+  background: var(--surface-recessed);
 }
 
 .backtest-review-readings dt {

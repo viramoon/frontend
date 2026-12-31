@@ -1,0 +1,126 @@
+.source-coverage-section {
+  display: grid;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.source-coverage-matrix {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr));
+  gap: 0.55rem;
+}
+
+.source-coverage-card {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.6rem 0.72rem;
+  border-radius: 0.45rem;
+  border: 1px solid var(--line);
+  background: var(--surface-recessed);
+  min-width: 0;
+}
+
+.source-coverage-card[data-source-state='blocked'] {
+  border-color: rgb(232 125 136 / 55%);
+  background: rgb(232 125 136 / 8%);
+}
+
+.source-coverage-card[data-source-state='ready'] {
+  border-color: rgb(95 212 179 / 35%);
+}
+
+.source-coverage-card[data-source-state='syncing'] {
+  border-color: rgb(214 181 110 / 40%);
+}
+
+.source-coverage-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3rem 0.45rem;
+  font-size: 0.78rem;
+}
+
+.source-coverage-card-head strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.source-coverage-card-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.source-coverage-card-head span {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  font-size: 0.74rem;
+}
+
+.source-coverage-state-pill {
+  font-style: normal;
+  font-size: 0.7rem;
+  padding: 0.06rem 0.4rem;
+  border-radius: 999px;
+  border: 1px solid var(--line-moon);
+  background: var(--surface-raised);
+  color: var(--muted);
+}
+
+.source-coverage-state-pill[data-source-state='ready'] {
+  color: var(--verified-ink);
+  border-color: rgb(95 212 179 / 42%);
+  background: rgb(95 212 179 / 10%);
+}
+
+.source-coverage-state-pill[data-source-state='syncing'] {
+  color: var(--gold-bright);
+  border-color: var(--line-gold);
+  background: rgb(214 181 110 / 12%);
+}
+
+.source-coverage-state-pill[data-source-state='blocked'] {
+  color: var(--color-down);
+  border-color: rgb(232 125 136 / 48%);
+  background: rgb(232 125 136 / 12%);
+}
+
+.source-coverage-bar {
+  height: 0.36rem;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 8%);
+  overflow: hidden;
+}
+
+.source-coverage-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width var(--bar-grow-transition, 260ms ease);
+}
+
+.source-coverage-bar > span[data-source='thetadata'] {
+  background: var(--gold-primordial);
+}
+
+.source-coverage-bar > span[data-source='ibkr_reference'] {
+  background: #8fb6ff;
+}
+
+.source-coverage-bar > span[data-source='drive_macro'] {
+  background: var(--color-up);
+}
+
+.source-coverage-bar > span[data-source-state='blocked'] {
+  background: var(--color-down);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .source-coverage-bar > span {
+    transition: none;
+  }
+}

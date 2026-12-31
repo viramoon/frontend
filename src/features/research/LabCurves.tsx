@@ -13,6 +13,7 @@ import { OperationError } from '../../domain/operations';
 import { originalPoints } from '../../domain/research/labCurves';
 import type { LabPoint } from '../../domain/research/strategyLab';
 import { useAdminSession } from '../../hooks/useAdminProduct';
+import './lab-curves.css';
 
 export const EquityCurveReadings = memo(function EquityCurveReadings({
   points,
@@ -23,6 +24,7 @@ export const EquityCurveReadings = memo(function EquityCurveReadings({
   validationStart: string;
   original: number | null;
 }) {
+  const hasBenchmark = points.some((p) => p.benchmark_return !== undefined);
   const series: {
     title: string;
     read: (point: LabPoint) => string | undefined;
@@ -30,7 +32,7 @@ export const EquityCurveReadings = memo(function EquityCurveReadings({
     { title: '累计收益', read: (p: LabPoint) => p.total_return },
     { title: '回撤深度', read: (p: LabPoint) => p.drawdown },
   ];
-  if (points.some((p) => p.benchmark_return !== undefined)) {
+  if (hasBenchmark) {
     series.push({ title: '买入持有基准', read: (p) => p.benchmark_return });
   }
   return (
@@ -40,6 +42,23 @@ export const EquityCurveReadings = memo(function EquityCurveReadings({
         收益与回撤按小数显示。{original !== null && <>原始 {original} 点，</>}
         当前展示 {points.length} 点。
       </p>
+      <div className="lab-curve-legend" aria-hidden="true">
+        <span className="lab-curve-pill" data-segment="train">
+          <i className="lab-curve-swatch" />
+          训练期（样本内分界前）
+        </span>
+        <span className="lab-curve-pill" data-segment="oos">
+          <i className="lab-curve-swatch" />
+          样本外验证走廊（自 {validationStart} 起）
+        </span>
+        <span
+          className="lab-curve-pill"
+          data-segment={hasBenchmark ? 'benchmark' : 'strategy-only'}
+        >
+          {hasBenchmark && <i className="lab-curve-swatch" />}
+          {hasBenchmark ? '叠加买入持有基准' : '仅策略净值与回撤'}
+        </span>
+      </div>
       <SeriesReadings
         title="全期收益与回撤"
         rows={points}

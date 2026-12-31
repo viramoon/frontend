@@ -10,12 +10,15 @@ import {
   fixedDecimal,
   formatStat,
   maxDecimalMagnitude,
+  signedDecimalDelta,
+  type FixedDecimal,
 } from '../../domain/decimal';
 import type { ModelEvidence } from '../../domain/research/labDiagnostics';
 import { useViewportTiers } from '../../hooks/useViewportTiers';
 
 type FeaturePoint = NonNullable<ModelEvidence['feature_importance']>[number];
 type CalibrationPoint = NonNullable<ModelEvidence['calibration_bins']>[number];
+type OutputSpec = ModelEvidence['outputs'][number];
 
 const outputColors = ['#8ad4e6', '#d6b56e', '#5fd4b3', '#e87d88', '#a9b8f0'];
 
@@ -30,7 +33,10 @@ function FeatureAttributionVisual({
     <div className="diag-visual-card" aria-hidden="true">
       <div className="diag-visual-head">
         <strong>特征归因方向与幅度</strong>
-        <span>左负（降低误差）· 零轴居中 · 右正（增加误差）</span>
+        <span>
+          置换均值消融误差变化 · 右正（置换后误差上升＝有效贡献）·
+          左负（噪声拖累）
+        </span>
       </div>
       <div className="diag-importance-list">
         {features.map((point) => {
@@ -72,14 +78,65 @@ function ratioCoord(value: string, lo: string, hi: string): number {
   return r ? Number(r.units) / 1_000_000 : 0.5;
 }
 
+function defaultCalibrationOutput(
+  bins: readonly CalibrationPoint[],
+  outputSpecs: readonly OutputSpec[],
+): string {
+  const outputs = [...new Set(bins.map((b) => b.output))];
+  if (outputs.length <= 1) return '__all__';
+  const nonEmptyUnits = [
+    ...new Set(
+      outputs
+        .map(
+          (out) => outputSpecs.find((o) => o.name === out)?.unit?.trim() ?? '',
+        )
+        .filter(Boolean),
+    ),
+  ];
+  if (nonEmptyUnits.length > 1) return outputs[0];
+
+  const positiveSpans: FixedDecimal[] = [];
+  for (const out of outputs) {
+    const coords = bins
+      .filter((b) => b.output === out)
+      .flatMap((b) => [b.predicted, b.observed])
+      .sort((a, b) => compareDecimals(a, b) ?? 0);
+    if (coords.length < 2) continue;
+    const lo = fixedDecimal(coords[0]);
+    const hi = fixedDecimal(coords.at(-1)!);
+    if (!lo || !hi) continue;
+    const span = decimalSubtract(hi, lo);
+    if (span.units > 0n) positiveSpans.push(span);
+  }
+  if (positiveSpans.length >= 2) {
+    let minSpan = positiveSpans[0];
+    let maxSpan = positiveSpans[0];
+    for (const span of positiveSpans.slice(1)) {
+      if (decimalSubtract(span, minSpan).units < 0n) minSpan = span;
+      if (decimalSubtract(span, maxSpan).units > 0n) maxSpan = span;
+    }
+    const tenMin: FixedDecimal = {
+      units: minSpan.units * 10n,
+      places: minSpan.places,
+    };
+    if (decimalSubtract(maxSpan, tenMin).units >= 0n) return outputs[0];
+  }
+  return '__all__';
+}
+
 function CalibrationCurveVisual({
   bins,
+  outputSpecs,
 }: {
   bins: readonly CalibrationPoint[];
+  outputSpecs: readonly OutputSpec[];
 }) {
   const outputs = [...new Set(bins.map((b) => b.output))];
-  const [selectedOutput, setSelectedOutput] = useState<string>('__all__');
+  const [selectedOutput, setSelectedOutput] = useState<string>(() =>
+    defaultCalibrationOutput(bins, outputSpecs),
+  );
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [pinnedIdx, setPinnedIdx] = useState<number | null>(null);
   if (!bins.length) return null;
   const activeOutput =
     selectedOutput === '__all__' || outputs.includes(selectedOutput)
@@ -106,12 +163,31 @@ function CalibrationCurveVisual({
     list.push(b);
     byOutput.set(b.output, list);
   }
-  const hovered = hoveredIdx !== null ? shown[hoveredIdx] : undefined;
+  const activeIdx =
+    pinnedIdx !== null && pinnedIdx < shown.length ? pinnedIdx : hoveredIdx;
+  const activePoint = activeIdx !== null ? shown[activeIdx] : undefined;
+  const activeUnit = activePoint
+    ? outputSpecs.find((o) => o.name === activePoint.output)?.unit?.trim() || ''
+    : '';
+  const activeBias = activePoint
+    ? signedDecimalDelta(activePoint.observed, activePoint.predicted)
+    : null;
   return (
-    <div className="diag-visual-card">
+    <div
+      className="diag-visual-card diag-cal-card"
+      tabIndex={-1}
+      data-pinned={pinnedIdx !== null ? 'true' : undefined}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && (pinnedIdx !== null || hoveredIdx !== null)) {
+          e.stopPropagation();
+          setPinnedIdx(null);
+          setHoveredIdx(null);
+        }
+      }}
+    >
       <div className="diag-visual-head" aria-hidden="true">
         <strong>45° 校准曲线（预测均值 vs 观测均值）</strong>
-        <span>虚线为理想校准 y = x · 点径映射样本数</span>
+        <span>虚线为理想校准 y = x · 点径映射样本数 · 点击散点可锁定读数</span>
       </div>
       {outputs.length > 1 && (
         <div
@@ -124,44 +200,77 @@ function CalibrationCurveVisual({
             aria-pressed={activeOutput === '__all__'}
             data-active={activeOutput === '__all__' || undefined}
             onClick={() => {
+              setPinnedIdx(null);
               setHoveredIdx(null);
               setSelectedOutput('__all__');
             }}
           >
             全部目标
           </button>
-          {outputs.map((out, idx) => (
-            <button
-              key={out}
-              type="button"
-              aria-pressed={activeOutput === out}
-              data-active={activeOutput === out || undefined}
-              onClick={() => {
-                setHoveredIdx(null);
-                setSelectedOutput(out);
-              }}
-            >
-              <i
-                aria-hidden="true"
-                style={{ background: outputColors[idx % outputColors.length] }}
-              />
-              {out}
-            </button>
-          ))}
+          {outputs.map((out, idx) => {
+            const unit = outputSpecs.find((o) => o.name === out)?.unit?.trim();
+            return (
+              <button
+                key={out}
+                type="button"
+                aria-pressed={activeOutput === out}
+                data-active={activeOutput === out || undefined}
+                title={unit ? `${out} (${unit})` : out}
+                onClick={() => {
+                  setPinnedIdx(null);
+                  setHoveredIdx(null);
+                  setSelectedOutput(out);
+                }}
+              >
+                <i
+                  aria-hidden="true"
+                  style={{
+                    background: outputColors[idx % outputColors.length],
+                  }}
+                />
+                {out}
+              </button>
+            );
+          })}
         </div>
       )}
-      {hovered && (
-        <div className="diag-cal-readout" aria-hidden="true">
-          <span>{hovered.output}</span>
-          <span>样本 {hovered.count}</span>
-          <span title={hovered.predicted}>
-            预测 {formatStat(hovered.predicted, 4)}
+      <div
+        className="diag-cal-readout"
+        aria-hidden="true"
+        data-active={activePoint ? 'true' : undefined}
+      >
+        {activePoint ? (
+          <>
+            <span>
+              {activePoint.output}
+              {activeUnit ? ` (${activeUnit})` : ''}
+            </span>
+            <span>样本 {activePoint.count}</span>
+            <span title={activePoint.predicted}>
+              预测 {formatStat(activePoint.predicted, 4)}
+            </span>
+            <span title={activePoint.observed}>
+              观测 {formatStat(activePoint.observed, 4)}
+            </span>
+            {activeBias && (
+              <span
+                className="diag-cal-bias"
+                data-bias-sign={activeBias.sign}
+                title={`观测 − 预测 = ${activeBias.text}`}
+              >
+                偏差 {formatStat(activeBias.text, 4, { signed: true })}
+              </span>
+            )}
+            {pinnedIdx !== null && (
+              <span className="diag-cal-pin-tag">已锁定 · Esc 解锁</span>
+            )}
+          </>
+        ) : (
+          <span className="diag-cal-idle">
+            共 {shown.length} 个分桶 · 悬停或点击散点核对校准偏差（观测 − 预测）
           </span>
-          <span title={hovered.observed}>
-            观测 {formatStat(hovered.observed, 4)}
-          </span>
-        </div>
-      )}
+        )}
+      </div>
       <svg
         className="diag-cal-svg"
         viewBox="0 0 300 180"
@@ -213,6 +322,7 @@ function CalibrationCurveVisual({
         {shown.map((b, idx) => {
           const color =
             outputColors[outputs.indexOf(b.output) % outputColors.length];
+          const highlighted = activeIdx === idx;
           return (
             <circle
               key={`${b.output}-${idx}`}
@@ -220,10 +330,25 @@ function CalibrationCurveVisual({
               cy={yAt(b.observed)}
               r={radiusFor(b.count)}
               fill={color}
-              fillOpacity={hoveredIdx === idx ? 1 : 0.72}
-              stroke={hoveredIdx === idx ? '#eaf1fb' : color}
-              strokeWidth={hoveredIdx === idx ? 1.6 : 1}
+              fillOpacity={highlighted ? 1 : 0.72}
+              stroke={
+                pinnedIdx === idx
+                  ? 'var(--gold-bright)'
+                  : highlighted
+                    ? '#eaf1fb'
+                    : color
+              }
+              strokeWidth={highlighted ? 1.8 : 1}
+              data-pinned={pinnedIdx === idx ? 'true' : undefined}
+              style={{ cursor: 'pointer' }}
               onMouseEnter={() => setHoveredIdx(idx)}
+              onClick={(e) => {
+                setPinnedIdx((prev) => (prev === idx ? null : idx));
+                setHoveredIdx(idx);
+                e.currentTarget
+                  .closest<HTMLElement>('.diag-cal-card')
+                  ?.focus({ preventScroll: true });
+              }}
             />
           );
         })}
@@ -278,7 +403,7 @@ export function LabDiagnostics({ model }: { model: ModelEvidence }) {
       )}
       {bins && (
         <div className="diag-section-stack">
-          <CalibrationCurveVisual bins={bins} />
+          <CalibrationCurveVisual bins={bins} outputSpecs={model.outputs} />
           <ReadingTable
             label="模型校准分桶"
             rows={bins}

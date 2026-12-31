@@ -5,7 +5,7 @@
 - `MarketChart` 绘制 K 线和成交量。移动十字光标或用键盘操作历史选择控件，可查看选中时间的开、高、低、收和成交量原始十进制字符串。用日期滑块、时间轴事件或成交定位选中 K 线后，图表重排会按该日期校准十字光标，必要时平移可见范围。移动指针、滚轮缩放、拖动或触控跟踪可接管选择。追加数据时，历史选择保留原日期，末柱选择跟随最新柱或复盘指定日期。更换数据区间后重新定位。Canvas 不可用时，仍可键盘查看精确读数。[图表组件](MarketChart.tsx)
 - `TerminalStates` 提供加载、陈旧、无权、空态及来源、新鲜度、回放、延迟、fixture 标记。状态采用可辨识的文字，空态可使用原创简笔元素。`SourceDetails` 仅在调用方确认实时、数据新鲜且无回放或延迟标记时为状态圆点添加呼吸效果。系统减少动态效果设置会关闭过渡和动画。[状态组件](TerminalStates.tsx)
 - `BacktestSeriesCharts` 使用共享 `AnalysisChart` 显示联动净值与回撤、可选基准和逐会话精确读数。`AnalysisChart` 支持折线或柱状（`chartType`）、零轴参考虚线（`zeroLine`）及多序列叠加，悬停读数始终展示原始十进制字符串。[回测序列](BacktestSeriesCharts.tsx) · [分析图](AnalysisChart.tsx)
-- `BacktestTradeReview` 提供带成交箭头的复盘日线、配对交易、成交账本、受阻订单和决策快照。`BacktestReviewNotice` 展示回测复盘的离线、无权限、旧作业和读取失败状态。[成交复盘](BacktestTradeReview.tsx) · [读取状态](BacktestReviewNotice.tsx)
+- `BacktestTradeReview` 提供带成交箭头的复盘日线、配对交易（保留原始十进制读数并附盈亏正负极性着色与纯 `BigInt` 比例 MAE/MFE 偏离微条、深色凹陷吸顶表头）、成交账本、受阻订单和决策快照。`BacktestReviewNotice` 展示回测复盘的离线、无权限、旧作业和读取失败状态。[成交复盘](BacktestTradeReview.tsx) · [读取状态](BacktestReviewNotice.tsx)
 
 应用主题色统一在 [tokens.css](../app/tokens.css) 定义，由 [styles.css](../app/styles.css) 加载。图表指标可用 `--chart-line-*` 键传入配色，图表从容器样式读取 Canvas 所需色值，精确读数也使用同一变量。指标仍接受字面 CSS 颜色。
 
@@ -28,7 +28,7 @@
 
 - `SymbolBadge` 同时兼容完整 `InstrumentId`（如 `AAPL.XNAS`）与裸代号/期权根（如 `SPY`、`NVDA`），支持 `ArrowUp`/`ArrowDown`/`Home`/`End`/`Escape` 键盘导航，并在渐进浮层中提供默认自选与 10 项跨模块直达动作（`K 线主面板`、`交易盯盘`、`市场雷达`、`分钟空洞图`、`期权流水`、`GEX 敞口`、`期权热力图`、`0DTE 持仓对比`、`配置策略回测 (?view=strategy)`、`写入复盘日志`）。[标的组件](SymbolBadge.tsx)
 - `EntityPopover` 提供无 `src/api` 与 `src/features` 依赖的通用 `EntityCapsule`、`ObjectRefCapsule`（版本化投研对象胶囊）、`StrategyRefCapsule`（策略/Paper 版本核验与子账户准备绑定胶囊）及 `BacktestRunActions`（回测运行一键 K 线叠加与带参复盘预填）。[实体胶囊](EntityPopover.tsx)
-- `CausalLineageBar` 与 `ResearchLineageView` 以紧凑三段式脉络条（`上游输入 / 来源` → `当前聚焦对象` → `下游消费 / 去向`）串联投研证据链、资金风控与五桶归因链、数据采集供给链，默认不挤压首屏工作台；展开后渲染交互式「有向证据流拓扑图」（按跳数分组上游、锚定根与下游节点，悬停高亮相连有向边并标注受限许可传染）、支持按类型/标的/主题/可见分区（`dev`/`holdout`）/质量/审核状态执行服务端目录筛选，以及受限行情授权下的点时 K 线与期权叠加。[因果脉络条](CausalLineageBar.tsx) · [投研全血缘](ResearchLineageView.tsx)
+- `CausalLineageBar` 与 `ResearchLineageView` 以紧凑三段式脉络条（`上游输入 / 来源` → `当前聚焦对象` → `下游消费 / 去向`）串联投研证据链、资金风控与五桶归因链、数据采集供给链，默认不挤压首屏工作台；展开后渲染交互式「有向证据流拓扑图」（按跳数分组上游、锚定根与下游节点，节点在 `canDisplayLineageMetrics` 许可门禁通过时内联展示得分/折减/缺口微指标胶囊，悬停高亮相连有向边、为带权导轨路径叠加始源金流光并标注受限许可传染）、支持按类型/标的/主题/可见分区（`dev`/`holdout`）/质量/审核状态执行服务端目录筛选，以及受限行情授权下的点时 K 线与期权叠加。[因果脉络条](CausalLineageBar.tsx) · [投研全血缘](ResearchLineageView.tsx)
 
 ## 长序列与精确读数
 
@@ -38,4 +38,4 @@
 
 [SeriesReadings、LossReadings 与 HistogramReadings](ResearchReadings.tsx) 接受已经过校验的序列、损失和分箱。分界由调用方传入与横轴同精度的 `validationStart`。各线以原始标签对齐，缺失用断点和「不可用」表达。末箱含上界。`HistogramReadings` 在 `source="factor"` 且多箱时于表格上方渲染带峰值高亮、零轴跨界虚线标记与点击分箱锁定的紧凑分布柱条（`aria-hidden="true"`，内不含按钮）；`LossReadings` 标注最低 `validation_loss` 早停锚点轮次。试验分箱与损失以 `source="trial"` 选择试验精度。原值、数量和截断提示与图形坐标分开，便于检查全部记录。见[合成长序列检查](../testing/research-readings.test.tsx)与[阶段二视觉与格式化回归](../testing/stage2-visuals-decimal.test.tsx)。
 
-[缺口区间](GapSpans.tsx) 自带独立样式表，在原始明细表上方展示按 UTC 跨度着色的四类原因（休市、稀疏、待补、未订）时长构成标题、分段色带、超出 120 段时的溢出提示与常驻零抖动（`CLS = 0`）悬停/点选检视槽。[点时期权波动率](OptionSurface.tsx) 与 [SeriesSurface](SeriesSurface.tsx) 在当前已授权结果内切换期限结构和逐履约价读数（提供 Call 圆点 / Put 菱形散点画布、常驻零抖动读数槽、点击锁定与方向键 `←/→/Home/End/Escape` 逐点检视，严守不插值连线），切换到期日不请求新数据。隐含波动率与行权价保留源精度。缺失的看涨或看跌权利金显示为未知，零金额保留原值。[关联对象指标](LineageMetrics.tsx) 以紧凑琉璃胶囊展示验证得分、多重检验调整衰减对比、缺口数与组合权重，并与 [ResearchLineageView](ResearchLineageView.tsx) 共享 `verifiedCombinationWeight` 分区与许可门禁（仅 `dev`、允许展示、无受限许可且未撤销的验证/合成对象才在拓扑节点与汇聚/发散导轨边上呈现权重），未提供的值不补零。[停单回读通知](StopOrderNotices.tsx) 自带跨路由独立样式表，以两步核对警示卡展示超时回读与原幂等键对账操作。
+[缺口区间](GapSpans.tsx) 自带独立样式表，在原始明细表上方展示按 UTC 跨度着色的四类原因（休市、稀疏、待补、未订）时长构成标题、分段色带、超出 120 段时的溢出提示与常驻零抖动（`CLS = 0`）悬停/点选检视槽。[点时期权波动率](OptionSurface.tsx) 与 [SeriesSurface](SeriesSurface.tsx) 在当前已授权结果内切换期限结构和逐履约价读数（提供 Call 圆点 / Put 菱形散点画布、常驻零抖动读数槽、点击锁定与方向键 `←/→/Home/End/Escape` 逐点检视，严守不插值连线），切换到期日不请求新数据。隐含波动率与行权价保留源精度。缺失的看涨或看跌权利金显示为未知，零金额保留原值。[关联对象指标](LineageMetrics.tsx) 以紧凑琉璃胶囊展示验证得分、多重检验调整衰减对比、缺口数与组合权重，并与 [ResearchLineageView](ResearchLineageView.tsx) 共享 `canDisplayLineageMetrics` 与 `verifiedCombinationWeight` 分区和许可门禁（`holdout`、留出污染、缺展示许可或已撤销节点绝不泄露得分与权重，仅 `dev`、允许展示、无受限许可且未撤销的验证/合成对象才在拓扑节点与汇聚/发散导轨边上呈现权重与始源金流光），未提供的值不补零。[停单回读通知](StopOrderNotices.tsx) 自带跨路由独立样式表，以两步核对警示卡展示超时回读与原幂等键对账操作。
