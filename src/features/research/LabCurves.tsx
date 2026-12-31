@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { requestStatus } from '../../api/adminWeb';
 import {
@@ -14,7 +14,7 @@ import { originalPoints } from '../../domain/research/labCurves';
 import type { LabPoint } from '../../domain/research/strategyLab';
 import { useAdminSession } from '../../hooks/useAdminProduct';
 
-export function EquityCurveReadings({
+export const EquityCurveReadings = memo(function EquityCurveReadings({
   points,
   validationStart,
   original,
@@ -53,7 +53,7 @@ export function EquityCurveReadings({
       />
     </>
   );
-}
+});
 
 type CurveProps = {
   selection: CurveSelection;
@@ -115,7 +115,12 @@ function SelectedCurve({
     status === 401 ||
     status === 403 ||
     (query.error instanceof OperationError && query.error.code === 'forbidden');
-  const changed = query.error instanceof CurvePermissionChanged;
+  // A stale round or a withdrawn input can invalidate a visible benchmark
+  // before the next ledger read. Discard it while checking the projection.
+  const changed =
+    query.error instanceof CurvePermissionChanged ||
+    ((status === 409 || status === 422) &&
+      preview.curve.some((p) => p.benchmark_return !== undefined));
   useEffect(() => {
     if (expired || changed) onAccessChange(expired);
   }, [expired, changed, onAccessChange]);

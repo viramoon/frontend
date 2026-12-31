@@ -40,7 +40,7 @@ export const v4Fields = {
   version: '版本',
   request_id: '请求代号',
   task_type: '矩阵任务类型',
-  execution_venue: '执行场所',
+  execution_venue: '申报执行场所',
   as_of_ns: '截止时点（UTC 纳秒）',
   compute: '计算要求',
   cpu_fallback: '允许经验证的 CPU 回退',
@@ -102,7 +102,7 @@ export const v4TaskTypes = {
 } as const;
 
 export const v4ExecutionVenues = {
-  hosted_colab: '托管 Colab GPU',
+  hosted_colab: '托管 Colab',
   research_node: '24h 在线研究节点',
   local_worker: '本地离线工作进程',
 } as const;
@@ -506,6 +506,14 @@ export function specTrials(spec: AnyStudySpec): number {
   return spec.schema === 'research.v4' ? spec.search_space.trials : spec.trials;
 }
 
+export function unscoredReceipt({ plan, progress }: StudyRow): boolean {
+  return (
+    plan.spec.schema === 'research.v4' &&
+    progress?.status === 'review' &&
+    progress.reason === 'no_score'
+  );
+}
+
 export function specBatchSize(spec: AnyStudySpec): number {
   return spec.schema === 'research.v4'
     ? spec.search_space.batch_size
@@ -590,9 +598,9 @@ export function fieldText(
       case 'constraints':
         return `${spec.constraints.long_only ? '仅做多' : '多空'} · 最大换手 ${spec.constraints.max_turnover} · 最大相关性 ${spec.constraints.max_pairwise_corr}`;
       case 'objective':
-        return `${spec.objective.primary_metric} (${spec.objective.direction === 'maximize' ? '最大化' : '最小化'} ≥ ${spec.objective.min_accept_threshold})`;
+        return `${spec.objective.primary_metric} (${spec.objective.direction === 'maximize' ? '最大化 ≥' : '最小化 ≤'} ${spec.objective.min_accept_threshold})`;
       case 'budget':
-        return `上限 ${spec.budget.max_compute_units} CU · ${spec.budget.max_wall_seconds}s · 最多 ${spec.budget.max_attempts} 次尝试 · 到期 ${utc(spec.budget.expires_at)}`;
+        return `上限 ${spec.budget.max_compute_units} CU · ${spec.budget.max_wall_seconds}s · 声明尝试上限 ${spec.budget.max_attempts} · 到期 ${utc(spec.budget.expires_at)}`;
       case 'matrix_mode':
         return `${v4MatrixLayouts[spec.matrix_mode.layout]} · 张量 [${spec.matrix_mode.tensor_shape.join('×')}] · 分块 [${spec.matrix_mode.block_shape.join('×')}] · 至多 ${spec.matrix_mode.max_parallel_shards} 分片 · ${spec.matrix_mode.compute_dtype}`;
       case 'gpu_policy':

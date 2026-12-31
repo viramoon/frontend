@@ -1078,22 +1078,30 @@ it('shows full history and validation separately and counts empty groups without
   expect(screen.getByText('空档')).toBeVisible();
   expect(screen.getByText(/样本不足以判断/)).toBeVisible();
 });
-it('warns when there are training trades but no validation trades', async () => {
-  const r = splitRun();
-  r.validation_sharpe = null;
-  r.validation_metrics = {
-    sharpe: null,
-    annual_return: '0',
-    max_drawdown: '0',
-    p95_drawdown: '0',
-    total_return: '0',
-    trades: 0,
-  };
-  mount({ outcome: r });
-  fireEvent.click(await screen.findByText('运行回测'));
-  expect(await screen.findByText(/验证段没有交易/)).toBeVisible();
-  expect(screen.queryByText('启用本地信号')).toBeNull();
-});
+it.each([null, '0'])(
+  'warns when there are training trades but no validation trades (raw Sharpe %s)',
+  async (sharpe) => {
+    const r = splitRun();
+    r.validation_sharpe = null;
+    r.validation_metrics = {
+      sharpe,
+      annual_return: '0',
+      max_drawdown: '0',
+      p95_drawdown: '0',
+      total_return: '0',
+      trades: 0,
+    };
+    mount({ outcome: r });
+    fireEvent.click(await screen.findByText('运行回测'));
+    expect(await screen.findByText(/验证段没有交易/)).toBeVisible();
+    const results = within(
+      screen.getByRole('region', { name: '全期与验证段回测指标' }),
+    );
+    const scores = results.getByRole('row', { name: /Sharpe/ });
+    expect(within(scores).getAllByRole('cell')[1]).toHaveTextContent('—');
+    expect(screen.queryByText('启用本地信号')).toBeNull();
+  },
+);
 it('rejects inconsistent validation sample and trade counts', async () => {
   const r = splitRun();
   r.validation_metrics!.trades = 61;
@@ -1564,6 +1572,48 @@ it('distinguishes holding periods from forecast horizons even with identical str
   expect(await screen.findByText('持有期 2 → 5')).toBeVisible();
 });
 
+it('compares the time windows across factor versions without pairing their weights', async () => {
+  const ledger = published();
+  const round = ledger.studies[0].rounds[0];
+  const one = round.trials[0];
+  const two = structuredClone(one);
+  round.trials[1] = two;
+  Object.assign(one, { holding_bars: 3, replayable: false });
+  Object.assign(two, { label: '不同版本', holding_bars: 1, replayable: false });
+  two.factors[0].version = two.primary_factor.version = '3';
+  two.result.config.weights = ['0.8'];
+  two.horizon_days += 1;
+  two.horizon_groups[0].count -= 1;
+  mount({
+    path: studyPath,
+    catalogFailure: 503,
+    studies: () => Response.json(ledger),
+  });
+  fireEvent.click(await screen.findByText(/回看第 1 轮/));
+  expect(await screen.findByText('持有期 1 → 3')).toBeVisible();
+  expect(screen.getByText('因子前瞻期 5 → 4')).toBeVisible();
+  expect(screen.getByText('前瞻分组主因子 vol · v3 → vol · v2')).toBeVisible();
+  expect(screen.getByText(/输入因子或顺序不同/)).toBeVisible();
+  expect(screen.queryByText(/权重 0.8 →/)).toBeNull();
+  expect(screen.getByText(/2 期未新开仓/)).toHaveTextContent('可能已持仓');
+  expect(screen.getByText(/用训练段的可用因子值确定分界/)).toBeVisible();
+});
+
+it('does not describe retrospective observations as tradable at the event time', async () => {
+  const ledger = published();
+  Object.assign(ledger.studies[0].rounds[1].data, {
+    clock: 'recorded',
+    observations_only: true,
+  });
+  mount({
+    path: studyPath,
+    catalogFailure: 503,
+    studies: () => Response.json(ledger),
+  });
+  expect(await screen.findByText(/事后补录或修订/)).toBeVisible();
+  expect(screen.queryByText(/仅使用当时已入库/)).toBeNull();
+});
+
 it('uses one signed scale, keeps exact values and distinguishes zero from absent coverage', async () => {
   const ledger = published();
   const study = ledger.studies[0];
@@ -1596,6 +1646,9 @@ it('uses one signed scale, keeps exact values and distinguishes zero from absent
   expect(links[3]).toHaveTextContent('验证收益 —');
   expect(links[0]).toHaveTextContent('信号覆盖 48 / 48');
   expect(links[1]).toHaveTextContent('信号覆盖 —');
+  expect(links[0]).toHaveAccessibleName(/合成方案1.*信号覆盖 48 \/ 48/);
+  expect(links[2]).toHaveAccessibleName(/验证收益 0.00%/);
+  expect(links[3]).toHaveAccessibleName(/验证收益 无读数.*信号覆盖 未记录/);
   expect(screen.getByText(/-0.02000000000000000002 \/ /)).toBeInTheDocument();
   expect(
     screen.getByRole('region', { name: '因子前瞻分组明细' }),
@@ -1814,6 +1867,35 @@ it('distinguishes a pending review, zero and no observation and identifies model
   expect(screen.getByRole('button', { name: /原始 0.00%/ })).toBeVisible();
   expect(screen.getByRole('button', { name: /加费 —/ })).toBeVisible();
 });
+it('mounts a large evidence table on demand and retains its display on reopening', async () => {
+  const ledger = published();
+  const e = ledger.studies[0].rounds[1].exhibits[0];
+  e.kind = 'table';
+  e.rows = Array.from({ length: 120 }, (_, i) => [
+    '组合 ' + (i + 1),
+    '0.01234567890123456789',
+    '',
+  ]);
+  mount({
+    path: studyPath,
+    catalogFailure: 503,
+    studies: () => Response.json(ledger),
+  });
+  const disclosure = await screen.findByText('查看明细与原值 · 120 行');
+  expect(screen.queryByText('组合 120')).toBeNull();
+  fireEvent.click(disclosure);
+  const region = await screen.findByRole('region', { name: '窗口压力明细' });
+  expect(region).toHaveAttribute('tabindex', '0');
+  expect(within(region).getByText('组合 120')).toBeVisible();
+  const precision = screen.getByRole('checkbox', { name: '窗口压力显示原值' });
+  fireEvent.click(precision);
+  fireEvent.click(disclosure);
+  expect(region).not.toBeVisible();
+  fireEvent.click(disclosure);
+  expect(precision).toBeChecked();
+  expect(within(region).getAllByText(e.rows[0][1])).toHaveLength(120);
+});
+
 it('keeps evidence readable without losing exact values, zero or missingness', async () => {
   const ledger = published();
   const e = ledger.studies[0].rounds[1].exhibits[0];

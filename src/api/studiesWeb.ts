@@ -141,6 +141,11 @@ function decodeV4(v: MatrixStudy, canonical: string): MatrixStudy {
       count(v.version, 1000000, 1) &&
       nanos(v.as_of_ns) &&
       choice(v4ExecutionVenues, v.execution_venue) &&
+      v.objective &&
+      typeof v.objective.primary_metric === 'string' &&
+      /^[a-z][a-z0-9_]{0,63}$/.test(v.objective.primary_metric) &&
+      (v.objective.direction === 'maximize' ||
+        v.objective.direction === 'minimize') &&
       validObjectRef(v.universe_ref) &&
       Array.isArray(v.dataset_refs) &&
       v.dataset_refs.every(validObjectRef) &&
@@ -189,6 +194,7 @@ function decodeV4(v: MatrixStudy, canonical: string): MatrixStudy {
       Array.isArray(v.gpu_policy.min_block_shape) &&
       v.gpu_policy.min_block_shape.length === 2,
   );
+  exact(v.objective.min_accept_threshold);
   return v;
 }
 

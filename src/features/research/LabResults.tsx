@@ -35,7 +35,10 @@ export function LabResults({
   showCurve?: boolean;
 }) {
   const m = run.metrics;
-  const v = run.validation_metrics;
+  const v = run.validation_metrics && {
+    ...run.validation_metrics,
+    sharpe: run.validation_sharpe,
+  };
   return (
     <>
       <div className="lab-heading">
@@ -190,8 +193,7 @@ export function FactorGuide() {
     <>
       <h3>因子五段收益</h3>
       <p className="lab-muted">
-        前 70%
-        样本确定分界。验证段按当期因子值分组，统计标的次期开盘到收盘的原始收益，未计入门槛、仓位、止损或成本。
+        用训练段的可用因子值确定分界。验证段按当期因子值分组，统计标的次期开盘到收盘的原始收益，未计入门槛、仓位、止损或成本。
         P95 指仅在 Q5 持有、其余时段空仓时，回撤深度的第 95 百分位。
       </p>
     </>

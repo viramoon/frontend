@@ -210,37 +210,48 @@ function TrialOverview({
       </div>
       {round.trials.map((t, i) => {
         const m = t.result.validation_metrics;
+        const name = `${i + 1}. ${t.label}`;
+        const mode = labModes[t.result.config.mode];
+        const holding =
+          t.holding_bars === undefined ? null : `${t.holding_bars} ${unit}`;
+        const horizon = `${t.horizon_days} ${unit}`;
+        const gain = metricText(m.total_return);
+        const drawdown = metricText(m.max_drawdown);
         const coverage =
           t.missing_signals === undefined
-            ? '—'
+            ? null
             : t.funnel.periods - t.missing_signals + ' / ' + t.funnel.periods;
         return (
           <Link
             key={i}
             to={studiesHref(study, round, i)}
             aria-current={i === selected ? 'page' : undefined}
+            aria-label={[
+              name,
+              mode,
+              `最多持有 ${holding ?? '未记录'}`,
+              `前瞻 ${horizon}`,
+              `验证收益 ${m.total_return === null ? '无读数' : gain}`,
+              `最大回撤 ${m.max_drawdown === null ? '无读数' : drawdown}`,
+              `成交 ${m.trades}`,
+              `信号覆盖 ${coverage ?? '未记录'}`,
+            ].join('，')}
           >
             <span>
-              <strong>
-                {i + 1}. {t.label}
-              </strong>
+              <strong>{name}</strong>
               <small>
-                {labModes[t.result.config.mode]} · 持有{' '}
-                {t.holding_bars === undefined
-                  ? '—'
-                  : t.holding_bars + ' ' + unit}{' '}
-                · 前瞻 {t.horizon_days} {unit}
+                {mode} · 最多持有 {holding ?? '—'} · 前瞻 {horizon}
               </small>
             </span>
             <span>
-              <strong>验证收益 {metricText(m.total_return)}</strong>
+              <strong>验证收益 {gain}</strong>
               <SignedBar value={m.total_return} scale={scale} />
             </span>
             <span>
               <span>
-                最大回撤 {metricText(m.max_drawdown)} · 成交 {m.trades}
+                最大回撤 {drawdown} · 成交 {m.trades}
               </span>
-              <small>信号覆盖 {coverage}</small>
+              <small>信号覆盖 {coverage ?? '—'}</small>
             </span>
           </Link>
         );
@@ -268,13 +279,14 @@ function TrialCompare({
     b &&
     b.factors.length === t.factors.length &&
     t.factors.every((f, i) => same(f, b.factors[i]));
-  const changes = aligned
-    ? parameterChanges(b.result.config, conf, factorNames)
+  const changes = b
+    ? parameterChanges(b.result.config, conf, aligned ? factorNames : [])
     : [];
-  if (aligned) {
+  if (b) {
     for (const [name, before, after] of [
       ['持有期', b.holding_bars, t.holding_bars],
       ['因子前瞻期', b.horizon_days, t.horizon_days],
+      ['前瞻分组主因子', ident(b.primary_factor), ident(t.primary_factor)],
     ] as const) {
       if (before !== after)
         changes.push({
@@ -384,23 +396,26 @@ function TrialCompare({
                     ['成交笔数', 'trades', 'int', false],
                   ] as const
                 ).map(([title, key, kind, lowerIsBetter]) => {
+                  const value = (run: Trial['result']) =>
+                    key === 'sharpe'
+                      ? run.validation_sharpe
+                      : run.validation_metrics[key];
+                  const before = value(b.result);
+                  const after = value(a);
                   const delta = labMetricDelta(
-                    b.result.validation_metrics[key],
-                    a.validation_metrics[key],
+                    before,
+                    after,
                     kind,
                     lowerIsBetter,
                   );
                   return (
                     <tr key={key}>
                       <th scope="row">{title}</th>
-                      {[b.result, a].map((v, i) => (
+                      {[before, after].map((v, i) => (
                         <td key={i}>
-                          {key === 'trades'
-                            ? v.validation_metrics.trades
-                            : metricText(
-                                v.validation_metrics[key],
-                                key !== 'sharpe',
-                              )}
+                          {typeof v === 'number'
+                            ? v
+                            : metricText(v, key !== 'sharpe')}
                         </td>
                       ))}
                       <td data-delta-tone={delta?.tone}>
@@ -412,25 +427,24 @@ function TrialCompare({
               </tbody>
             </table>
           </div>
-          {aligned ? (
-            changes.length ? (
-              <details open={changes.length <= 5}>
-                <summary>参数变化 · {changes.length} 项</summary>
-                {changes.map((d, i) => (
-                  <p key={i}>
-                    {d.name} {d.before} → {d.after}
-                  </p>
-                ))}
-              </details>
-            ) : (
-              <p>两组的已记录参数相同。</p>
-            )
-          ) : (
+          {!aligned && (
             <p>
-              输入因子或顺序不同，不逐项比较权重。对照输入为{' '}
+              输入因子或顺序不同，不逐项比较因子权重与门槛。对照输入为{' '}
               {b.factors.map(ident).join('、')}。
             </p>
           )}
+          {changes.length ? (
+            <details open={changes.length <= 5}>
+              <summary>参数变化 · {changes.length} 项</summary>
+              {changes.map((d, i) => (
+                <p key={i}>
+                  {d.name} {d.before} → {d.after}
+                </p>
+              ))}
+            </details>
+          ) : aligned ? (
+            <p>两组的已记录参数相同。</p>
+          ) : null}
         </>
       ) : (
         <p className="lab-muted">本轮只有一组试验，暂无同样本对照。</p>
@@ -490,7 +504,7 @@ function TrialView({
         <dl className="ledger-kpis">
           {[
             ['验证期收益', metricText(m.total_return)],
-            ['验证期夏普', metricText(m.sharpe, false)],
+            ['验证期夏普', metricText(run.validation_sharpe, false)],
             ['最大回撤', metricText(m.max_drawdown)],
             ['成交 / 止损', m.trades + ' / ' + t.stops],
           ].map(([l, v]) => (
@@ -537,7 +551,8 @@ function TrialView({
         <h3>验证期筛选过程</h3>
         {holding_bars !== undefined && (
           <p>
-            持有 {holding_bars} {minute ? '根分钟线' : '期'}
+            最多持有 {holding_bars} {minute ? '根分钟线' : '期'}
+            ，触发止损时可提前退出。
           </p>
         )}
         {missing_signals !== undefined && <p>缺失信号 {missing_signals} 期</p>}
@@ -567,9 +582,14 @@ function TrialView({
                 ? '没有观测满足评分条件。'
                 : f.funded === 0
                   ? '有符合条件的信号，未形成有效仓位。'
-                  : '通过评分后有 ' +
-                    (f.passed_score - f.funded) +
-                    ' 期未建仓。'}
+                  : f.passed_score === f.funded
+                    ? '通过评分的时点均已新开仓。'
+                    : '通过评分后有 ' +
+                      (f.passed_score - f.funded) +
+                      ' 期未新开仓。' +
+                      (holding_bars && holding_bars > 1
+                        ? '可能已持仓或剩余窗口不足，还需核对逐期记录。'
+                        : '')}
           止损触发 {t.stops} 次。
         </p>
       </section>
@@ -741,6 +761,7 @@ function RoundProgressionTrack({
               key={item.digest}
               to={studiesHref(study, item)}
               className="ledger-progression-card"
+              aria-current={selected ? 'location' : undefined}
               data-selected={selected ? 'true' : undefined}
               data-verdict={item.verdict}
             >
@@ -967,6 +988,19 @@ export function StudyReader({
                   ))}
                 </nav>
               )}
+              {!!links?.plan_digests?.length && (
+                <details className="lab-muted">
+                  <summary>核对计划摘要 · 计划需单独发布</summary>
+                  <p>
+                    本机模拟或只接收轮次时，计划列表可能没有对应记录。链接按完整摘要查找，不会发起计算。
+                  </p>
+                  {links.plan_digests.map((digest) => (
+                    <p key={digest}>
+                      <code>{digest}</code>
+                    </p>
+                  ))}
+                </details>
+              )}
               <div className="lab-panel">
                 <div className="lab-heading">
                   <h3>第 {r.number} 轮 · 预注册与检验</h3>
@@ -1073,9 +1107,11 @@ export function StudyReader({
                   期
                 </p>
                 <p className="lab-muted">
-                  {r.data.clock === 'public'
-                    ? '按公开时间回放，可能采用假设的可见时点，不能证明当时已入库。'
-                    : '按实际记录时间回放，仅使用当时已入库的信息。'}
+                  {sample?.observationsOnly
+                    ? '本轮按事件时间对齐，可能包含事后补录或修订的信息。仅供观察，不能据此判断当时可交易。'
+                    : r.data.clock === 'public'
+                      ? '按公开时间回放，可能采用假设的可见时点，不能证明当时已入库。'
+                      : '按实际记录时间回放，仅使用当时已入库的信息。'}
                 </p>
                 <small>输入字段 {r.data.fields.join('、') || '未提供'}</small>
                 {s.documents.map((d) => {

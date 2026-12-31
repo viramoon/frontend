@@ -33,6 +33,7 @@ import {
   v4DegradationReasons,
   specBatchSize,
   specTrials,
+  unscoredReceipt,
   trendNames,
   utc,
   verdictNames,
@@ -59,9 +60,21 @@ function MatrixObjects({
   refs: MatrixReference[];
   input?: boolean;
 }) {
+  // A single partition can serve as both universe and dataset. Keep the
+  // separate roles in the declaration but show one link per exact identity.
+  const objects = input
+    ? Array.from(
+        new Map(
+          refs.map((r) => [
+            JSON.stringify([r.kind, r.id, r.version, r.digest]),
+            r,
+          ]),
+        ).values(),
+      )
+    : refs;
   return (
     <div className="study-buttons">
-      {refs.map((ref, i) => {
+      {objects.map((ref, i) => {
         const key = `${ref.kind}:${ref.id}@${ref.version}#${i}`;
         const prefix = input ? '输入 · ' : '';
         if (pinnedObject(ref))
@@ -303,7 +316,11 @@ export function Evidence({ row }: { row: StudyRow }) {
   const p = row.progress;
   const spec = row.plan.spec;
   const cancelled = row.state === 'cancelled';
-  const attempts = p?.attempts;
+  const matrix = spec.schema === 'research.v4';
+  const receiptOnly = unscoredReceipt(row);
+  const reason = receiptOnly
+    ? '计算回执未提供验收评分。仅凭回执无法判断样本是否充足。'
+    : p && reasons[p.reason];
   const completed = new Set(p?.accepted);
   const scheduled = new Set(p?.pending);
   const trials = specTrials(spec);
@@ -333,7 +350,14 @@ export function Evidence({ row }: { row: StudyRow }) {
       )}
       {spec.schema === 'research.v4' && (
         <section className="study-block" aria-label="矩阵与 GPU 策略配置">
-          <h4>矩阵与 GPU 配置 · {v4TaskTypes[spec.task_type]}</h4>
+          <h4>矩阵与计算配置 · {v4TaskTypes[spec.task_type]}</h4>
+          <p className="study-small">
+            申报执行场所 · {fieldText(spec, 'execution_venue')} ·{' '}
+            {fieldText(spec, 'compute')}。实际执行与验收以回执为准。
+          </p>
+          <p>
+            验收门槛 · <code>{fieldText(spec, 'objective')}</code>
+          </p>
           {v4StageIdx >= 0 && (
             <ol className="study-pipeline" aria-label="矩阵研究生命周期">
               {v4PipelineOrder.map((step, idx) => {
@@ -369,16 +393,18 @@ export function Evidence({ row }: { row: StudyRow }) {
                 {spec.matrix_mode.compute_dtype}
               </dd>
             </div>
-            <div>
-              <dt>GPU 显存与首选规格</dt>
-              <dd>
-                预估 {spec.gpu_policy.estimated_vram_mb} MiB · [
-                {spec.gpu_policy.preferred_tiers.join(', ')}] ·{' '}
-                {spec.gpu_policy.allow_chunk_downsize
-                  ? `允许缩块至 [${spec.gpu_policy.min_block_shape.join('×')}]`
-                  : '禁止缩块'}
-              </dd>
-            </div>
+            {spec.compute !== 'cpu' && spec.compute !== 'data_local' && (
+              <div>
+                <dt>GPU 显存与首选规格</dt>
+                <dd>
+                  预估 {spec.gpu_policy.estimated_vram_mb} MiB · [
+                  {spec.gpu_policy.preferred_tiers.join(', ')}] ·{' '}
+                  {spec.gpu_policy.allow_chunk_downsize
+                    ? `允许缩块至 [${spec.gpu_policy.min_block_shape.join('×')}]`
+                    : '禁止缩块'}
+                </dd>
+              </div>
+            )}
             <div>
               <dt>数值等价核验</dt>
               <dd>
@@ -408,7 +434,7 @@ export function Evidence({ row }: { row: StudyRow }) {
         {cancelled ? (
           p ? (
             <p>
-              最近同步 {utc(p.synced_at)} · {reasons[p.reason]}
+              最近同步 {utc(p.synced_at)} · {reason}
             </p>
           ) : (
             <p>已登记取消，等待本次修订的停止回执。</p>
@@ -418,37 +444,61 @@ export function Evidence({ row }: { row: StudyRow }) {
             <p className="study-small">
               最近同步 {utc(p.synced_at)} · {permissions[p.permission]}
             </p>
-            <progress
-              value={p.accepted.length}
-              max={trials}
-              aria-label="已验收候选"
-            />
-            <p>
-              已验收 {p.accepted.length} / {trials} 个候选 · 计划{' '}
-              {row.plan.rounds} 轮，每轮至多 {batchSize} 个
-            </p>
-            <div className="study-lags">
-              {slots.map((n) => (
-                <span key={n} data-ready={completed.has(n) || undefined}>
-                  {spec.schema === 'research.v4'
-                    ? `候选 #${n}`
-                    : `${n} ${spec.schema === 'research.v3' ? '个有效配对' : '日'}`}{' '}
-                  ·{' '}
-                  {completed.has(n)
-                    ? '已验收'
-                    : scheduled.has(n)
-                      ? '待验收'
-                      : '未列入本轮'}
-                </span>
-              ))}
-            </div>
-            <dl className="study-values">
-              <div>
-                <dt>累计尝试 / 当前上限</dt>
-                <dd>
-                  {attempts} / {row.attempt_limit}
-                </dd>
-              </div>
+            {receiptOnly && !p.accepted.length && !p.pending.length ? (
+              <p>本次回执未列出候选验收结果。计划搜索预算为 {trials} 项。</p>
+            ) : (
+              <>
+                <progress
+                  value={p.accepted.length}
+                  max={trials}
+                  aria-label="已验收候选"
+                />
+                <p>
+                  已验收 {p.accepted.length} / {trials} 个候选 · 计划{' '}
+                  {row.plan.rounds} 轮，每轮至多 {batchSize} 个
+                </p>
+                <div className="study-lags">
+                  {slots.map((n) => (
+                    <span key={n} data-ready={completed.has(n) || undefined}>
+                      {spec.schema === 'research.v4'
+                        ? `候选 #${n}`
+                        : `${n} ${spec.schema === 'research.v3' ? '个有效配对' : '日'}`}{' '}
+                      ·{' '}
+                      {completed.has(n)
+                        ? '已验收'
+                        : scheduled.has(n)
+                          ? '待验收'
+                          : '未列入本轮'}
+                    </span>
+                  ))}
+                </div>
+              </>
+            )}
+            <dl className="study-values study-attempts">
+              {matrix && p.observed_trials !== undefined ? (
+                <div>
+                  <dt>已观测试验</dt>
+                  <dd>{p.observed_trials}</dd>
+                </div>
+              ) : matrix && p.total_shards !== undefined ? (
+                <>
+                  <div>
+                    <dt>累计尝试</dt>
+                    <dd>{p.attempts}</dd>
+                  </div>
+                  <div>
+                    <dt>每分片尝试上限</dt>
+                    <dd>{row.attempt_limit}</dd>
+                  </div>
+                </>
+              ) : (
+                <div>
+                  <dt>累计尝试 / 当前上限</dt>
+                  <dd>
+                    {p.attempts} / {row.attempt_limit}
+                  </dd>
+                </div>
+              )}
               <div>
                 <dt>失败</dt>
                 <dd>{p.failures}</dd>
@@ -463,13 +513,17 @@ export function Evidence({ row }: { row: StudyRow }) {
               </div>
             </dl>
             <p className="study-small">
-              尝试包含重试和最终复算，重复计算只计一次有效结果。
+              {matrix && p.observed_trials !== undefined
+                ? '已观测试验按报告中的候选计数，无法据此推算执行重试次数。'
+                : matrix && p.total_shards !== undefined
+                  ? '累计尝试汇总全部分片。单个分片的尝试上限分别生效。'
+                  : '尝试包含重试和最终复算，重复计算只计一次有效结果。'}
             </p>
             <p
               className="study-callout"
               data-warn={p.reason !== 'none' || undefined}
             >
-              待办 · {reasons[p.reason]}
+              待办 · {reason}
             </p>
           </>
         ) : (

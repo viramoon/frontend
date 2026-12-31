@@ -265,6 +265,13 @@
 .study-values {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
 }
+.study-attempts {
+  display: flex;
+  flex-wrap: wrap;
+}
+.study-attempts > div {
+  flex: 1 1 8.75rem;
+}
 .drive-values {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
