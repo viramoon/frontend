@@ -1,5 +1,8 @@
 import { isJobId, readBacktestJob } from './backtestsWeb';
 import { decimal, wireTime } from './marketWebModel';
+import { normalizeMarkerTime } from '../domain/market/chartTime';
+
+export { normalizeMarkerTime };
 
 export type MarketChartMarker = {
   id: string;
@@ -9,22 +12,6 @@ export type MarketChartMarker = {
   price: string;
   quantity: string;
 };
-
-export function normalizeMarkerTime(value: string) {
-  const match = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?Z$/.exec(
-    value,
-  );
-  if (!match) return;
-  const [, seconds, fraction = ''] = match;
-  const timestamp = Date.parse(seconds + 'Z');
-  if (
-    Number.isNaN(timestamp) ||
-    new Date(timestamp).toISOString().slice(0, 19) !== seconds
-  )
-    return;
-  if (fraction.length === 9) return value;
-  return `${seconds}.${fraction.padEnd(9, '0')}Z`;
-}
 
 function fillTime(value: unknown) {
   if (typeof value !== 'string') return;
