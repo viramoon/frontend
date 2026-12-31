@@ -224,6 +224,11 @@ export function AppRoutes({
     marketReplay ||
     search.get('market') === 'replay' ||
     (researchPage && (replayResearch || research?.source === 'fixture'));
+  const wideLayout =
+    researchPage ||
+    /^\/(?:dashboard|trading|workspace|portfolio|research-library|market\/(?:radar|coverage)|options|alerts|system)(?:\/|$)/i.test(
+      pathname,
+    );
   return (
     <SessionProviders>
       <SymbolSession replay={actionReplay}>
@@ -231,6 +236,7 @@ export function AppRoutes({
           跳至主要内容
         </a>
         <TerminalNavigation
+          wideLayout={wideLayout}
           actions={
             <>
               {!publicBlog && <InstrumentSearch replay={actionReplay} />}
@@ -246,6 +252,7 @@ export function AppRoutes({
         />
         {!publicBlog && (
           <SystemStatusStrip
+            wideLayout={wideLayout}
             autoFetch={showsSystemStatus(pathname)}
             links={{
               systemHref: terminalHref(routeRegistry.system.path, query),
@@ -254,14 +261,7 @@ export function AppRoutes({
             }}
           />
         )}
-        <Workspace
-          expanded={
-            researchPage ||
-            /^\/(?:portfolio|research-library|market\/coverage)(?:\/|$)/i.test(
-              pathname,
-            )
-          }
-        >
+        <Workspace expanded={wideLayout}>
           <ContextSubBar
             researchReplay={replayResearch || research?.source === 'fixture'}
           />

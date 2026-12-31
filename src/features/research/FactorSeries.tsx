@@ -13,36 +13,42 @@ export function FactorSeries({
   const series = useMemo(() => factorSeries(window), [window]);
   if (series === undefined) return null;
   if (series === null) return <p role="alert">无法核验该阶段的因子序列。</p>;
+  const linkGroup = `factor-series-${label}`;
   return (
     <section
       aria-label={label + '因子序列'}
       data-series-truncated={window.seriesTruncated}
+      className="factor-series-section"
     >
       {window.seriesTruncated && (
         <p role="status">
           本阶段至少一条序列有截断。每个期限或分组仅保留最近 1500 个有效观测。
         </p>
       )}
-      {(['ic', 'equity'] as const).map((kind) => {
-        const { rows, axes } = series[kind];
-        if (!rows.length) return null;
-        return (
-          <SeriesReadings<(typeof rows)[number]>
-            key={kind}
-            title={label + (kind === 'ic' ? '滚动 IC' : '分组净值')}
-            rows={rows}
-            axis={{ title: '日期', read: (row) => row.date }}
-            series={axes.map(([axis, count]) => ({
-              title:
-                (kind === 'ic' ? axis + ' 会话' : 'Q' + axis) +
-                ' · ' +
-                count +
-                ' 个观测',
-              read: (row) => row.values[axis],
-            }))}
-          />
-        );
-      })}
+      <div className="factor-series-grid">
+        {(['ic', 'equity'] as const).map((kind) => {
+          const { rows, axes } = series[kind];
+          if (!rows.length) return null;
+          return (
+            <SeriesReadings<(typeof rows)[number]>
+              key={kind}
+              title={label + (kind === 'ic' ? '滚动 IC' : '分组净值')}
+              rows={rows}
+              linkGroup={linkGroup}
+              zeroLine={kind === 'ic'}
+              axis={{ title: '日期', read: (row) => row.date }}
+              series={axes.map(([axis, count]) => ({
+                title:
+                  (kind === 'ic' ? axis + ' 会话' : 'Q' + axis) +
+                  ' · ' +
+                  count +
+                  ' 个观测',
+                read: (row) => row.values[axis],
+              }))}
+            />
+          );
+        })}
+      </div>
     </section>
   );
 }

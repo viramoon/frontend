@@ -124,7 +124,9 @@ export function SubaccountHoldings({
                 </td>
                 <td>
                   <Amount value={h.mark_amount} exact />{' '}
-                  <small>{amountBasis(h.asset)}</small>
+                  <small className="ac-basis-pill" data-asset={h.asset}>
+                    {amountBasis(h.asset)}
+                  </small>
                 </td>
                 <td>
                   <Amount

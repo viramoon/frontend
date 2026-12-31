@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { ReadingTable } from '../../components/ReadingTable';
-import { compareDecimals } from '../../domain/decimal';
+import { compareDecimals, formatStat } from '../../domain/decimal';
 import {
+  histogramBin,
   meterPercent,
   type HistogramBin,
 } from '../../domain/research/readings';
@@ -17,13 +18,25 @@ import {
 
 // Plotted by bin order, not by interpolated floating-point score. Keep empty
 // bins and the original endpoints, including the closed upper edge of the last.
-function TrialDistribution({ bins }: { bins: readonly HistogramBin[] }) {
+function TrialDistribution({
+  bins,
+  threshold,
+  maximize,
+  bestScore,
+}: {
+  bins: readonly HistogramBin[];
+  threshold: string;
+  maximize: boolean;
+  bestScore?: string;
+}) {
   const [selected, select] = useState<number>();
   const peak = Math.max(...bins.map((b) => b.count));
   const i = Math.min(
     selected ?? bins.findIndex((b) => b.count === peak),
     bins.length - 1,
   );
+  const thresholdIndex = histogramBin(bins, threshold);
+  const bestIndex = bestScore ? histogramBin(bins, bestScore) : -1;
   const bin = bins[i];
   const range = `[${bin.lower}, ${bin.upper}${i === bins.length - 1 ? ']' : ')'}`;
   const readout = `第 ${i + 1} 箱 · ${bin.count} 个样本`;
@@ -31,21 +44,43 @@ function TrialDistribution({ bins }: { bins: readonly HistogramBin[] }) {
     <figure className="trial-distribution">
       <figcaption>
         <strong>试验得分分布</strong>
-        <span>
+        <span className="trial-dist-meta">
           {bins.filter((b) => b.count > 0).length} / {bins.length} 个区间有样本
+          <span
+            className="trial-threshold-pill"
+            title={`原始得分门槛 ${maximize ? '≥ ' : '≤ '}${threshold}`}
+          >
+            门槛 {maximize ? '≥' : '≤'} {formatStat(threshold, 4)}
+          </span>
         </span>
       </figcaption>
       <div className="trial-bars" aria-hidden="true">
-        {bins.map((b, k) => (
-          <span key={k} data-selected={i === k || undefined}>
-            {b.count > 0 && (
-              <span style={{ height: `${meterPercent(b.count, peak)}%` }} />
-            )}
-          </span>
-        ))}
+        {bins.map((b, k) => {
+          const passes = maximize
+            ? (compareDecimals(b.upper, threshold) ?? -1) >= 0
+            : (compareDecimals(b.lower, threshold) ?? 1) <= 0;
+          return (
+            <span
+              key={k}
+              data-selected={i === k || undefined}
+              data-threshold={thresholdIndex === k || undefined}
+              data-best={bestIndex === k || undefined}
+              data-passes={passes || undefined}
+            >
+              {b.count > 0 && (
+                <span style={{ height: `${meterPercent(b.count, peak)}%` }} />
+              )}
+            </span>
+          );
+        })}
       </div>
       <small>
-        按得分从低到高排列，每列对应一个区间。最高柱为 {peak} 个样本。
+        按得分从低到高排列，每列对应一个区间。最高柱为 {peak} 个样本
+        {bestIndex >= 0 ? ` · 最佳候选位于第 ${bestIndex + 1} 箱` : ''}
+        {thresholdIndex >= 0
+          ? ` · 门槛切线位于第 ${thresholdIndex + 1} 箱`
+          : ''}
+        。
       </small>
       <input
         type="range"
@@ -128,14 +163,33 @@ export function TrialReadings({
               { title: '得分', read: (trial) => trial.score },
               {
                 title: '得分门槛',
-                read: (trial) => thresholdResult(trial.score),
+                read: (trial) => {
+                  const res = thresholdResult(trial.score);
+                  return res ? (
+                    <span
+                      className="trial-pass-pill"
+                      data-pass={res === '达到' ? 'yes' : 'no'}
+                    >
+                      {res}
+                    </span>
+                  ) : null;
+                },
               },
               {
                 title: '实际参数',
-                read: (trial) =>
-                  Object.entries(trial.parameters)
-                    .map(([key, value]) => key + ' = ' + value)
-                    .join('，') || null,
+                read: (trial) => {
+                  const entries = Object.entries(trial.parameters);
+                  if (!entries.length) return null;
+                  return (
+                    <span className="trial-param-chips">
+                      {entries.map(([key, value]) => (
+                        <span key={key} className="trial-param-chip">
+                          {key} = {value}
+                        </span>
+                      ))}
+                    </span>
+                  );
+                },
               },
             ]}
           />
@@ -143,7 +197,14 @@ export function TrialReadings({
       )}
       {!!bins?.length && (
         <div className="trial-histogram">
-          {bins.length > 1 && <TrialDistribution bins={bins} />}
+          {bins.length > 1 && (
+            <TrialDistribution
+              bins={bins}
+              threshold={threshold}
+              maximize={maximize}
+              bestScore={top?.[0]?.score}
+            />
+          )}
           <HistogramReadings source="trial" label="试验得分分布" bins={bins} />
         </div>
       )}

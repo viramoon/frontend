@@ -877,13 +877,39 @@ a.context-item[aria-current='page'] code {
   padding-block: clamp(6px, 0.9vw, 12px) 64px;
   scroll-margin-top: 56px;
 }
-@media (width >= 2440px) {
-  .workspace[data-wide-layout] {
+@media (1728px <= width < 2440px) {
+  :is(.masthead-inner, .system-strip, .workspace)[data-wide-layout] {
+    width: min(1980px, calc(100% - clamp(48px, 4vw, 88px)));
+  }
+}
+@media (2440px <= width < 3200px) {
+  :is(.masthead-inner, .system-strip, .workspace)[data-wide-layout] {
+    width: min(2960px, calc(100% - 88px));
+  }
+}
+@media (width >= 3200px) {
+  :is(.masthead-inner, .system-strip, .workspace)[data-wide-layout] {
     width: min(3560px, calc(100% - 88px));
   }
+}
+@media (width >= 1728px) {
   .workspace[data-wide-layout] :where(p) {
     max-inline-size: 82ch;
   }
+}
+@media (width >= 3200px) and (max-resolution: 1.25dppx) {
+  :root {
+    font-size: 18px;
+  }
+}
+[data-dpr-tier='scaled'] {
+  --line: #2a3e60;
+  --line-moon: rgb(184 210 236 / 24%);
+  --market-panel-border: #2a3e60;
+}
+:where(.blog-article, .blog-post, .blog-body, .library-article)
+  :where(p, blockquote) {
+  max-inline-size: 74ch;
 }
 .workspace:focus {
   outline: none;
@@ -1467,9 +1493,42 @@ dd {
   gap: 0.5rem;
   align-items: center;
   margin-block: 0.5rem;
+  font-size: 0.8rem;
+  color: var(--muted);
 }
 .reading-table :is(td, th) {
   white-space: nowrap;
+}
+.reading-table .result-table-wrap {
+  --table-scroll-surface: var(--surface-recessed);
+  border: 1px solid var(--line);
+  border-radius: 0.42rem;
+  background-color: var(--surface-recessed);
+  max-height: min(30rem, 62vh);
+  overflow: auto;
+}
+.reading-table .result-table {
+  font-family: var(--mono);
+  font-size: 0.78rem;
+}
+.reading-table .result-table caption {
+  padding: 0.4rem 0.65rem;
+  font-family: var(--font-sans, inherit);
+  font-size: 0.76rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-recessed);
+}
+.reading-table .result-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface-raised);
+  color: var(--muted);
+  font-family: var(--font-sans, inherit);
+  font-size: 0.74rem;
+}
+.reading-table .result-table tbody tr:hover > :is(th, td) {
+  background: rgb(138 212 230 / 4%);
 }
 .result-table-wrap {
   min-width: 0;

@@ -7,10 +7,12 @@ import {
 import {
   GridComponent,
   LegendComponent,
+  MarkAreaComponent,
   MarkLineComponent,
   TooltipComponent,
   type GridComponentOption,
   type LegendComponentOption,
+  type MarkAreaComponentOption,
   type MarkLineComponentOption,
   type TooltipComponentOption,
 } from 'echarts/components';
@@ -22,6 +24,11 @@ import {
   type ComposeOption,
 } from 'echarts/core';
 import { SVGRenderer } from 'echarts/renderers';
+import {
+  formatAxisDecimal,
+  formatHumanDecimal,
+  type HumanDecimalKind,
+} from '../domain/decimal';
 import type {
   AnalysisPoint,
   AnalysisSeries,
@@ -33,6 +40,7 @@ use([
   BarChart,
   GridComponent,
   LegendComponent,
+  MarkAreaComponent,
   MarkLineComponent,
   TooltipComponent,
   SVGRenderer,
@@ -52,10 +60,44 @@ type AnalysisOption = ComposeOption<
   | BarSeriesOption
   | GridComponentOption
   | LegendComponentOption
+  | MarkAreaComponentOption
   | MarkLineComponentOption
   | TooltipComponentOption
 >;
 const linkedCharts = new Map<string, number>();
+
+function inferKind(unit?: string): HumanDecimalKind {
+  if (!unit) return 'stat';
+  if (unit === '%') return 'percent';
+  if (unit === 'bp' || unit === 'bps') return 'bps';
+  if (/^[A-Z]{3}$/.test(unit.trim())) return 'currency';
+  return 'stat';
+}
+
+function tooltipValue(raw: string, unit?: string): string {
+  const kind = inferKind(unit);
+  const formatted = formatHumanDecimal(raw, {
+    kind,
+    places: kind === 'stat' ? 4 : 2,
+    unit: kind === 'currency' ? unit : undefined,
+  });
+  const plainRaw = [raw, unit].filter(Boolean).join(' ');
+  return formatted !== plainRaw && formatted !== raw
+    ? `${formatted}  (原值 ${raw})`
+    : formatted;
+}
+
+function quantileStyle(name?: string) {
+  if (!name) return undefined;
+  const match = /^Q(\d+)\b/.exec(name);
+  if (!match) return undefined;
+  const bucket = Number(match[1]);
+  if (bucket === 5) return { color: '#5fd4b3', width: 2.4 };
+  if (bucket === 1) return { color: '#e87d88', width: 2.2 };
+  if (bucket === 4) return { color: '#8ad4e6', width: 1.7 };
+  if (bucket === 3) return { color: '#d6b56e', width: 1.5 };
+  return { color: '#8da2c6', width: 1.5 };
+}
 
 function link(chart: ReturnType<typeof init>, group: string) {
   chart.group = group;
@@ -116,12 +158,32 @@ export function renderAnalysisChart(
       values: labels.map((label) => values.get(label) ?? null),
     });
   }
+  const hasValidation =
+    !numericHorizon &&
+    Boolean(validationStart) &&
+    labels.includes(validationStart!);
   const tickLabel = { color: muted, fontFamily: mono, hideOverlap: true };
   const axisLine = { lineStyle: { color: line } };
   const marks = [
-    ...(zeroLine ? [{ yAxis: 0 }] : []),
-    ...(!numericHorizon && validationStart && labels.includes(validationStart)
-      ? [{ xAxis: validationStart }]
+    ...(zeroLine
+      ? [
+          {
+            yAxis: 0,
+            lineStyle: { color: '#4c6185', type: 'dashed' as const, width: 1 },
+          },
+        ]
+      : []),
+    ...(hasValidation
+      ? [
+          {
+            xAxis: validationStart!,
+            lineStyle: {
+              color: '#d6b56e',
+              type: 'dashed' as const,
+              width: 1.5,
+            },
+          },
+        ]
       : []),
   ];
   const referenceLines = marks.length
@@ -131,6 +193,15 @@ export function renderAnalysisChart(
         label: { show: false },
         lineStyle: { color: '#4c6185', type: 'dashed' as const, width: 1 },
         data: marks,
+      }
+    : undefined;
+  const validationCorridor: MarkAreaComponentOption | undefined = hasValidation
+    ? {
+        silent: true,
+        itemStyle: {
+          color: 'rgba(214, 181, 110, 0.065)',
+        },
+        data: [[{ xAxis: validationStart! }, { xAxis: labels.at(-1)! }]],
       }
     : undefined;
   const options: AnalysisOption = {
@@ -171,7 +242,10 @@ export function renderAnalysisChart(
       type: 'value',
       scale: !zeroLine,
       splitNumber: 4,
-      axisLabel: tickLabel,
+      axisLabel: {
+        ...tickLabel,
+        formatter: (value: number) => formatAxisDecimal(value, unit),
+      },
       splitLine: { lineStyle: { color: line } },
     },
     tooltip: {
@@ -186,8 +260,7 @@ export function renderAnalysisChart(
         if (index === undefined || labels[index] === undefined) return '';
         const readings = series.map(({ name, values }) => {
           const value = values[index];
-          const reading =
-            value === null ? '不可用' : [value, unit].filter(Boolean).join(' ');
+          const reading = value === null ? '不可用' : tooltipValue(value, unit);
           return name ? `${name}  ${reading}` : reading;
         });
         return [labels[index], ...readings].join('\n');
@@ -207,8 +280,10 @@ export function renderAnalysisChart(
           barMaxWidth: 28,
           data: coordinates,
           markLine: index === 0 ? referenceLines : undefined,
+          markArea: index === 0 ? validationCorridor : undefined,
         };
       }
+      const qStyle = quantileStyle(name);
       return {
         name,
         type: 'line',
@@ -218,12 +293,15 @@ export function renderAnalysisChart(
         showSymbol: coordinates.filter((value) => value !== null).length <= 12,
         connectNulls: false,
         symbolSize: 6,
+        itemStyle: qStyle ? { color: qStyle.color } : undefined,
         lineStyle: {
-          width: 2,
+          width: qStyle ? qStyle.width : 2,
+          color: qStyle?.color,
           type: index > overlayColors.length ? 'dashed' : 'solid',
         },
         areaStyle: area ? { opacity: 0.18 } : undefined,
         markLine: index === 0 ? referenceLines : undefined,
+        markArea: index === 0 ? validationCorridor : undefined,
       };
     }),
   };

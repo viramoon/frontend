@@ -285,12 +285,30 @@ function HandoffForm({
     });
   }
 
+  const handoffStep: 1 | 2 | 3 = !switching ? 1 : canComplete ? 3 : 2;
+
   return (
     <div
       className="ac-admin-box ac-strategy"
       role="region"
       aria-label="安全策略切换向导"
+      data-env={entity.environment}
     >
+      <ol className="ac-handoff-stepper" aria-hidden="true">
+        <li data-step-state={handoffStep > 1 ? 'done' : 'active'}>
+          <span>1</span> 稳态选定新版本
+        </li>
+        <li
+          data-step-state={
+            handoffStep > 2 ? 'done' : handoffStep === 2 ? 'active' : 'pending'
+          }
+        >
+          <span>2</span> 暂停新单核对仓位
+        </li>
+        <li data-step-state={handoffStep === 3 ? 'active' : 'pending'}>
+          <span>3</span> 确认持仓交接切入仅信号
+        </li>
+      </ol>
       <p className="ac-muted">
         先暂停旧绑定的新单，核对在途订单和残余持仓。交接保留当日风控占用，完成后仅运行信号。
       </p>

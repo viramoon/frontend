@@ -69,10 +69,17 @@ async function withOfflinePage(
   viewport,
   path,
   exercise,
-  { search = '?market=replay', api = new Map() } = {},
+  {
+    search = '?market=replay',
+    api = new Map(),
+    deviceScaleFactor = 1,
+    reducedMotion = 'no-preference',
+  } = {},
 ) {
   const context = await browser.newContext({
     viewport,
+    deviceScaleFactor,
+    reducedMotion,
     locale: 'zh-CN',
     timezoneId: 'UTC',
     serviceWorkers: 'block',
@@ -3020,5 +3027,144 @@ test('PIT keeps all 8192 native quotes through local view, expiry and viewport c
       );
     },
     offline,
+  );
+});
+
+test('MBP 16" Retina XDR and 4K HiDPI tiers align chrome, expand workspace columns, scale 4K text, and respect reduced motion', async () => {
+  const cases = [
+    {
+      name: 'MBP 16" default 2x',
+      viewport: { width: 1728, height: 1117 },
+      deviceScaleFactor: 2,
+      expectedDpr: 'high',
+      expectedCols: 3,
+      expectedMinFont: 16,
+    },
+    {
+      name: 'MBP 16" more space 2x',
+      viewport: { width: 2056, height: 1329 },
+      deviceScaleFactor: 2,
+      expectedDpr: 'high',
+      expectedCols: 3,
+      expectedMinFont: 16,
+    },
+    {
+      name: '4K 150% scaled 1.5x',
+      viewport: { width: 2560, height: 1440 },
+      deviceScaleFactor: 1.5,
+      expectedDpr: 'scaled',
+      expectedCols: 4,
+      expectedMinFont: 16,
+    },
+    {
+      name: '4K native 100% 1x',
+      viewport: { width: 3840, height: 2160 },
+      deviceScaleFactor: 1,
+      expectedDpr: 'standard',
+      expectedCols: 4,
+      expectedMinFont: 18,
+    },
+  ];
+
+  for (const c of cases) {
+    await withOfflinePage(
+      c.viewport,
+      '/workspace',
+      async (page) => {
+        await page.locator('.market-workspace-layout').waitFor();
+        const geom = await page.evaluate(() => {
+          const doc = globalThis.document;
+          const masthead = doc.querySelector('.masthead-inner');
+          const strip = doc.querySelector('.system-strip');
+          const workspace = doc.querySelector('.workspace');
+          const header = doc.querySelector('header.masthead');
+          const layout = doc.querySelector('.market-workspace-layout');
+          const cols = layout
+            ? globalThis
+                .getComputedStyle(layout)
+                .gridTemplateColumns.trim()
+                .split(/\s+/)
+                .filter(Boolean).length
+            : 0;
+          const mBox = masthead?.getBoundingClientRect();
+          const sBox = strip?.getBoundingClientRect();
+          const wBox = workspace?.getBoundingClientRect();
+          return {
+            overflow: doc.documentElement.scrollWidth - globalThis.innerWidth,
+            headerHeight: header?.getBoundingClientRect().height ?? 0,
+            dprTier: workspace?.getAttribute('data-dpr-tier'),
+            viewportTier: workspace?.getAttribute('data-viewport-tier'),
+            wideLayout: [
+              masthead?.hasAttribute('data-wide-layout'),
+              strip?.hasAttribute('data-wide-layout'),
+              workspace?.hasAttribute('data-wide-layout'),
+            ],
+            mastheadLeftDelta:
+              mBox && wBox ? Math.abs(mBox.left - wBox.left) : 999,
+            mastheadWidthDelta:
+              mBox && wBox ? Math.abs(mBox.width - wBox.width) : 999,
+            stripWidthDelta:
+              sBox && wBox ? Math.abs(sBox.width - wBox.width) : 999,
+            workspaceWidth: Math.round(wBox?.width ?? 0),
+            cols,
+            rootFontSize: parseFloat(
+              globalThis.getComputedStyle(doc.documentElement).fontSize,
+            ),
+          };
+        });
+        assert.ok(
+          geom.overflow <= 1,
+          `${c.name}: horizontal overflow ${geom.overflow}`,
+        );
+        assert.ok(
+          geom.headerHeight <= 56.5,
+          `${c.name}: header height ${geom.headerHeight}`,
+        );
+        assert.equal(geom.dprTier, c.expectedDpr, `${c.name}: dpr tier`);
+        assert.deepEqual(
+          geom.wideLayout,
+          [true, true, true],
+          `${c.name}: wide layout flags`,
+        );
+        assert.ok(
+          geom.mastheadLeftDelta <= 1.5 &&
+            geom.mastheadWidthDelta <= 1.5 &&
+            geom.stripWidthDelta <= 1.5,
+          `${c.name}: chrome alignment deltas ${JSON.stringify(geom)}`,
+        );
+        assert.equal(geom.cols, c.expectedCols, `${c.name}: workspace columns`);
+        assert.ok(
+          geom.rootFontSize >= c.expectedMinFont,
+          `${c.name}: rootFontSize ${geom.rootFontSize}`,
+        );
+      },
+      {
+        search: '?market=replay',
+        deviceScaleFactor: c.deviceScaleFactor,
+      },
+    );
+  }
+
+  await withOfflinePage(
+    { width: 1728, height: 1117 },
+    '/dashboard',
+    async (page) => {
+      await page.locator('.workspace').waitFor();
+      const motion = await page.evaluate(() => {
+        const btn = globalThis.document.querySelector('button');
+        const cs = btn ? globalThis.getComputedStyle(btn) : null;
+        return {
+          transitionDuration: cs?.transitionDuration ?? '0s',
+          animationName: cs?.animationName ?? 'none',
+        };
+      });
+      assert.equal(motion.animationName, 'none');
+      assert.equal(motion.transitionDuration, '0s');
+    },
+    {
+      search: '?market=replay',
+      deviceScaleFactor: 2,
+      reducedMotion: 'reduce',
+    },
   );
 });

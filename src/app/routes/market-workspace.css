@@ -116,6 +116,18 @@
   }
 }
 
+@media (width >= 1728px) {
+  .market-workspace-layout {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (width >= 2440px) {
+  .market-workspace-layout {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
 @container workspace-panel (max-width: 46rem) {
   .option-flow-table {
     --flow-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.15fr);

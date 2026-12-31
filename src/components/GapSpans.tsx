@@ -5,6 +5,31 @@ import {
 } from '../domain/gapSpans';
 import { ReadingTable } from './ReadingTable';
 
+type GapReason = keyof typeof gapReasonLabels;
+
+const reasonOrder: readonly GapReason[] = [
+  'market_closed',
+  'settled_sparse',
+  'pending_backfill',
+  'not_subscribed',
+];
+
+const shortLegend: Record<GapReason, string> = {
+  market_closed: '休市',
+  settled_sparse: '稀疏',
+  pending_backfill: '待补',
+  not_subscribed: '未订',
+};
+
+function spanWeight(span: GapSpan): number {
+  const start = Date.parse(span.start);
+  const end = Date.parse(span.end);
+  if (Number.isFinite(start) && Number.isFinite(end) && end > start) {
+    return end - start;
+  }
+  return 1;
+}
+
 export function GapSpans({
   spans,
   limit = 4096,
@@ -17,29 +42,71 @@ export function GapSpans({
   if (!spans?.length) return null;
   if (!validGapSpans(spans, limit, asOf))
     return <p role="alert">无法核验缺口区间或原因。</p>;
+  const counts: Record<GapReason, number> = {
+    market_closed: 0,
+    settled_sparse: 0,
+    pending_backfill: 0,
+    not_subscribed: 0,
+  };
+  const weights = spans.map((span) => {
+    counts[span.reason] += 1;
+    return spanWeight(span);
+  });
+  const totalWeight = weights.reduce((acc, w) => acc + w, 0) || spans.length;
+  const visibleSpans = spans.slice(0, 120);
   return (
-    <ReadingTable
-      label="缺口区间"
-      caption="缺口区间按 UTC 计，含起点、不含终点"
-      rows={spans}
-      columns={[
-        {
-          title: '起点',
-          read: (row) => <time dateTime={row.start}>{row.start}</time>,
-        },
-        {
-          title: '终点',
-          read: (row) => <time dateTime={row.end}>{row.end}</time>,
-        },
-        {
-          title: '原因',
-          read: (row) => (
-            <span data-gap-reason={row.reason}>
-              {gapReasonLabels[row.reason]}
-            </span>
-          ),
-        },
-      ]}
-    />
+    <div className="gap-spans-block">
+      <div className="gap-spans-ribbon" aria-hidden="true">
+        <div className="gap-spans-legend">
+          {reasonOrder.map((reason) =>
+            counts[reason] > 0 ? (
+              <span
+                key={reason}
+                className="gap-spans-pill"
+                data-gap-reason={reason}
+                title={gapReasonLabels[reason]}
+              >
+                <i className="gap-spans-dot" />
+                {shortLegend[reason]} · {counts[reason]} 段
+              </span>
+            ) : null,
+          )}
+        </div>
+        <div className="gap-spans-track">
+          {visibleSpans.map((span, idx) => (
+            <span
+              key={`${span.start}-${idx}`}
+              className="gap-spans-seg"
+              data-gap-reason={span.reason}
+              style={{ flexGrow: Math.max(1, weights[idx]) / totalWeight }}
+              title={`${span.start} → ${span.end} · ${gapReasonLabels[span.reason]}`}
+            />
+          ))}
+        </div>
+      </div>
+      <ReadingTable
+        label="缺口区间"
+        caption="缺口区间按 UTC 计，含起点、不含终点"
+        rows={spans}
+        columns={[
+          {
+            title: '起点',
+            read: (row) => <time dateTime={row.start}>{row.start}</time>,
+          },
+          {
+            title: '终点',
+            read: (row) => <time dateTime={row.end}>{row.end}</time>,
+          },
+          {
+            title: '原因',
+            read: (row) => (
+              <span data-gap-reason={row.reason}>
+                {gapReasonLabels[row.reason]}
+              </span>
+            ),
+          },
+        ]}
+      />
+    </div>
   );
 }

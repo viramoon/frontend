@@ -70,7 +70,11 @@ function Bilateral({ active, metric }: { active: Tile; metric: Metric }) {
       </thead>
       <tbody>
         {bilateral.map((m) => (
-          <tr key={m} className={m === metric ? 'is-current' : ''}>
+          <tr
+            key={m}
+            data-metric={m}
+            className={m === metric ? 'is-current' : ''}
+          >
             <th scope="row">{metrics[m][0]}</th>
             {(['C', 'P'] as const).map((side) => (
               <td

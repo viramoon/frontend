@@ -240,6 +240,11 @@ export function MarketChart({
 
   useEffect(() => removeView, []);
 
+  const dprTier = viewport['data-dpr-tier'];
+  useEffect(() => {
+    active.current?.view.resize();
+  }, [dprTier]);
+
   useEffect(() => {
     const container = host.current;
     if (!container) {

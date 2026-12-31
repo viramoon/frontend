@@ -1,5 +1,6 @@
 import { ReadingTable } from '../../components/ReadingTable';
 import { driveReasons } from '../../domain/research/driveTasks';
+import { meterPercent } from '../../domain/research/readings';
 import {
   coverageStates,
   sourceNames,
@@ -22,7 +23,41 @@ export function SourceCoverage({
 }) {
   const label = ticketReasons ? '行情来源进度' : '分源分区进度';
   return (
-    <section aria-label={label} data-source-count={rows.length}>
+    <section
+      aria-label={label}
+      className="source-coverage-section"
+      data-source-count={rows.length}
+    >
+      {rows.length > 0 && (
+        <div className="source-coverage-matrix" aria-hidden="true">
+          {rows.map((r) => {
+            const pct = meterPercent(r.verified, r.required);
+            return (
+              <div
+                key={r.source}
+                className="source-coverage-card"
+                data-source={r.source}
+                data-source-state={r.state}
+              >
+                <div className="source-coverage-card-head">
+                  <strong>{sourceNames[r.source]}</strong>
+                  <span>
+                    {r.verified}/{r.required}
+                    {pct !== null ? ` (${pct}%)` : ''}
+                  </span>
+                </div>
+                <div className="source-coverage-bar">
+                  <span
+                    data-source={r.source}
+                    data-source-state={r.state}
+                    style={{ width: `${pct ?? 0n}%` }}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
       <ReadingTable
         label={label + '明细'}
         rows={rows}

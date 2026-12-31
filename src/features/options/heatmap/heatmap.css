@@ -763,3 +763,46 @@
   color: var(--accent);
   border-color: var(--accent);
 }
+
+.hm-coverage-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.45rem;
+  padding: 0.28rem 0.62rem;
+  border-radius: 999px;
+  border: 1px solid var(--market-panel-border);
+  background: var(--surface-recessed);
+}
+
+.hm-coverage-strip[data-coverage='partial'] {
+  border-color: rgb(231 188 116 / 48%);
+  background: rgb(231 188 116 / 9%);
+}
+
+.hm-coverage-strip[data-coverage='full'] {
+  border-color: rgb(95 212 179 / 35%);
+}
+
+.hm-coverage-dot {
+  display: inline-block;
+  width: 0.42rem;
+  height: 0.42rem;
+  border-radius: 50%;
+  background: var(--color-up);
+  flex-shrink: 0;
+}
+
+.hm-coverage-strip[data-coverage='partial'] .hm-coverage-dot {
+  background: var(--warning);
+}
+
+.hm-compare tr[data-metric='volume'] th,
+.hm-compare tr[data-metric='eod_volume'] th {
+  padding-inline-start: 0.55rem;
+  border-inline-start: 2px solid var(--accent-soft);
+}
+
+.hm-compare tr[data-metric='eod_volume'] th {
+  border-inline-start-color: var(--gold-primordial);
+}

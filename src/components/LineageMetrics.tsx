@@ -1,3 +1,4 @@
+import { formatStat, signedDecimalDelta } from '../domain/decimal';
 import type { LineageNeighborView } from '../domain/research/lineage';
 import { researchDecimal } from '../domain/research/readings';
 
@@ -37,24 +38,45 @@ export function LineageMetrics({ item }: { item: LineageNeighborView }) {
       !['depends_on', 'consumed_by'].includes(item.relation))
   )
     return null;
+  const decay =
+    validationScore != null && deflatedScore != null
+      ? signedDecimalDelta(deflatedScore, validationScore)
+      : null;
+  const entries = [
+    ['主指标', primaryMetric, 'metric'],
+    ['验证得分', validationScore, 'score'],
+    ['多重检验调整得分', deflatedScore, 'deflated'],
+    ['缺口数', gapCount, 'gaps'],
+    ['组合权重', combinationWeight, 'weight'],
+  ] as const;
   return (
     <dl
-      className="lineage-dl"
+      className="lineage-dl lineage-metrics-capsules"
       aria-label="关联对象指标"
       data-neighbor-relation={item.relation}
     >
-      {[
-        ['主指标', primaryMetric],
-        ['验证得分', validationScore],
-        ['多重检验调整得分', deflatedScore],
-        ['缺口数', gapCount],
-        ['组合权重', combinationWeight],
-      ].map(([label, value]) =>
+      {entries.map(([label, value, kind]) =>
         value == null ? null : (
-          <div key={label}>
+          <div
+            key={label}
+            className="lineage-metric-capsule"
+            data-metric-kind={kind}
+            data-gaps={
+              kind === 'gaps' ? (value === 0 ? 'zero' : 'nonzero') : undefined
+            }
+          >
             <dt>{label}</dt>
             <dd>
               <code>{value}</code>
+              {kind === 'deflated' && decay && (
+                <span
+                  className="lineage-decay-chip"
+                  data-sign={decay.sign}
+                  title={`多重检验衰减原值 ${decay.text}`}
+                >
+                  Δ {formatStat(decay.text, 4, { signed: true })}
+                </span>
+              )}
             </dd>
           </div>
         ),

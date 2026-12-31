@@ -49,17 +49,26 @@ function Receipt({
   const reason = item.reason;
   return (
     <>
-      <td>
-        <strong>{statusNames[item.status]}</strong>
+      <td data-freshness={stale ? 'stale' : 'live'}>
+        <div className="ac-receipt-status-line">
+          <span
+            className="ac-receipt-fresh-dot"
+            data-state={stale ? 'stale' : 'live'}
+            aria-hidden="true"
+          />
+          <strong className="ac-receipt-status" data-status={item.status}>
+            {statusNames[item.status]}
+          </strong>
+        </div>
         {reason && (
-          <div>
+          <div className="ac-receipt-reason">
             {executionReason(reason)} · <code>{reason}</code>
           </div>
         )}
         {!reason &&
           (item.status === 'blocked' ||
             item.status === 'reconcile_required') && (
-            <div>原因未知，请核对主机记录。</div>
+            <div className="ac-receipt-reason">原因未知，请核对主机记录。</div>
           )}
         <div>
           <Time ns={item.at_ns} />
@@ -85,8 +94,10 @@ function Receipt({
         )}
       </td>
       <td className="ac-amount">
-        {item.held ?? '—'} / {item.target ?? '—'} 股
-        <div>止损 {item.stop_price ?? '—'}</div>
+        <span className="ac-position-capsule">
+          {item.held ?? '—'} / {item.target ?? '—'} 股
+        </span>
+        <div className="ac-stop-price">止损 {item.stop_price ?? '—'}</div>
       </td>
       <td>
         <Order order={item.last_order} />
@@ -123,10 +134,15 @@ export function AccountStrategyReceipts({
           key={[entity.environment, entity.account_id, sub.sub_account_id].join(
             '/',
           )}
+          data-env={entity.environment}
         >
-          <th scope="row">
-            {entity.environment === 'live' ? 'Live' : 'Paper'} ·{' '}
-            {entity.account_id} / {sub.sub_account_id}
+          <th scope="row" data-env={entity.environment}>
+            <span className="ac-channel-head">
+              <span className="ac-channel-tag" data-env={entity.environment}>
+                {entity.environment === 'live' ? 'Live' : 'Paper'}
+              </span>{' '}
+              · {entity.account_id} / {sub.sub_account_id}
+            </span>
             <div className="ac-muted" title={sub.strategy_digest}>
               {sub.strategy_version_ref} · rev {sub.binding_revision} ·{' '}
               {sub.strategy_digest.slice(0, 12)}

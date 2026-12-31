@@ -1,6 +1,8 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import { compareDecimals, formatStat } from '../domain/decimal';
 import {
   histogramCount,
+  meterPercent,
   validLossCurve,
   type EpochLoss,
   type HistogramBin,
@@ -8,6 +10,63 @@ import {
 import { useViewportTiers } from '../hooks/useViewportTiers';
 import { AnalysisChart, AnalysisChartCredits } from './AnalysisChart';
 import { ReadingTable } from './ReadingTable';
+
+function FactorHistogramVisual({ bins }: { bins: readonly HistogramBin[] }) {
+  const peak = Math.max(...bins.map((b) => b.count));
+  const peakIndex = bins.findIndex((b) => b.count === peak);
+  const [hovered, setHovered] = useState<number | null>(null);
+  const activeIndex = hovered ?? peakIndex;
+  const active = bins[activeIndex];
+  if (!active || peak <= 0) return null;
+  const closed = activeIndex === bins.length - 1 ? ']' : ')';
+  return (
+    <div className="factor-histogram-visual" aria-hidden="true">
+      <div className="factor-histogram-head">
+        <span className="factor-histogram-badge">
+          {hovered === null ? '峰值箱' : '悬停分箱'} #{activeIndex + 1} ·{' '}
+          {active.count} 样本
+        </span>
+        <span
+          className="factor-histogram-range"
+          title={`[${active.lower}, ${active.upper}${closed}`}
+        >
+          [{formatStat(active.lower, 4)}, {formatStat(active.upper, 4)}
+          {closed}
+        </span>
+      </div>
+      <div
+        className="factor-histogram-bars"
+        onMouseLeave={() => setHovered(null)}
+      >
+        {bins.map((bin, idx) => {
+          const pct = meterPercent(bin.count, peak) ?? 0n;
+          const endBracket = idx === bins.length - 1 ? ']' : ')';
+          return (
+            <span
+              key={idx}
+              className="factor-histogram-col"
+              data-peak={idx === peakIndex || undefined}
+              data-active={idx === activeIndex || undefined}
+              onMouseEnter={() => setHovered(idx)}
+              title={`#${idx + 1} [${bin.lower}, ${bin.upper}${endBracket} · ${bin.count} 样本`}
+            >
+              {bin.count > 0 && (
+                <span
+                  className="factor-histogram-bar"
+                  style={{ height: `${pct}%` }}
+                />
+              )}
+            </span>
+          );
+        })}
+      </div>
+      <div className="factor-histogram-axis">
+        <span>{formatStat(bins[0].lower, 4)}</span>
+        <span>{formatStat(bins[bins.length - 1].upper, 4)}</span>
+      </div>
+    </div>
+  );
+}
 
 export function HistogramReadings({
   label,
@@ -32,19 +91,24 @@ export function HistogramReadings({
       ) : total === null ? (
         <p role="alert">无法核验分箱边界或计数。</p>
       ) : (
-        <ReadingTable
-          label={label + '分箱明细'}
-          rows={bins}
-          caption={`${label} · ${total} 个样本，${bins.length} 箱。末箱包含上界。`}
-          columns={[
-            {
-              title: '区间',
-              read: (bin, i) =>
-                `[${bin.lower}, ${bin.upper}${i === bins.length - 1 ? ']' : ')'}`,
-            },
-            { title: '样本数', read: (bin) => bin.count },
-          ]}
-        />
+        <>
+          {source === 'factor' && bins.length > 1 && (
+            <FactorHistogramVisual bins={bins} />
+          )}
+          <ReadingTable
+            label={label + '分箱明细'}
+            rows={bins}
+            caption={`${label} · ${total} 个样本，${bins.length} 箱。末箱包含上界。`}
+            columns={[
+              {
+                title: '区间',
+                read: (bin, i) =>
+                  `[${bin.lower}, ${bin.upper}${i === bins.length - 1 ? ']' : ')'}`,
+              },
+              { title: '样本数', read: (bin) => bin.count },
+            ]}
+          />
+        </>
       )}
     </section>
   );
@@ -59,6 +123,9 @@ export function SeriesReadings<T>({
   series,
   validationStart,
   truncated,
+  linkGroup,
+  zeroLine = false,
+  unit,
 }: {
   title: string;
   rows: readonly T[];
@@ -69,6 +136,9 @@ export function SeriesReadings<T>({
   }[];
   validationStart?: string;
   truncated?: boolean;
+  linkGroup?: string;
+  zeroLine?: boolean;
+  unit?: string;
 }) {
   const viewport = useViewportTiers();
   const lines = useMemo(
@@ -111,6 +181,9 @@ export function SeriesReadings<T>({
         seriesName={lines[0].name}
         overlays={overlays}
         validationStart={validationStart}
+        linkGroup={linkGroup}
+        zeroLine={zeroLine}
+        unit={unit}
       />
       <AnalysisChartCredits />
       <ReadingTable
@@ -142,15 +215,36 @@ export function LossReadings({
 }) {
   if (!validLossCurve(points, source))
     return <p role="alert">无法核验损失序列。</p>;
+  let best: { epoch: number; loss: string } | null = null;
+  for (const point of points) {
+    if (point.validation_loss == null) continue;
+    if (!best || compareDecimals(point.validation_loss, best.loss) === -1) {
+      best = { epoch: point.epoch, loss: point.validation_loss };
+    }
+  }
   return (
-    <SeriesReadings
-      title="逐轮损失"
-      rows={points}
-      axis={{ title: '训练轮次', read: (p) => String(p.epoch) }}
-      series={[
-        { title: '训练损失', read: (p) => p.train_loss },
-        { title: '验证损失', read: (p) => p.validation_loss },
-      ]}
-    />
+    <div className="loss-readings-wrap">
+      {best && (
+        <div
+          className="loss-best-anchor"
+          data-best-epoch={best.epoch}
+          title={`最低验证损失原值 ${best.loss}`}
+        >
+          <span>最佳验证轮次（早停锚点）</span>
+          <strong>
+            Epoch #{best.epoch} · 验证损失 {formatStat(best.loss, 4)}
+          </strong>
+        </div>
+      )}
+      <SeriesReadings
+        title="逐轮损失"
+        rows={points}
+        axis={{ title: '训练轮次', read: (p) => String(p.epoch) }}
+        series={[
+          { title: '训练损失', read: (p) => p.train_loss },
+          { title: '验证损失', read: (p) => p.validation_loss },
+        ]}
+      />
+    </div>
   );
 }

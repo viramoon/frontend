@@ -145,15 +145,21 @@ export function Overview({
           )}
         </small>
       </div>
-      <small className={s.unpriced_contracts ? 'hm-caution' : 'hm-muted'}>
-        {priceCoverage(
-          s.priced_contracts?.toString(),
-          s.unpriced_contracts?.toString(),
-          null,
-          'unknown_multiplier',
-        )}{' '}
-        · Greeks 估值不代表底层实时报价
-      </small>
+      <div
+        className="hm-coverage-strip"
+        data-coverage={s.unpriced_contracts ? 'partial' : 'full'}
+      >
+        <span className="hm-coverage-dot" aria-hidden="true" />
+        <small className={s.unpriced_contracts ? 'hm-caution' : 'hm-muted'}>
+          {priceCoverage(
+            s.priced_contracts?.toString(),
+            s.unpriced_contracts?.toString(),
+            null,
+            'unknown_multiplier',
+          )}{' '}
+          · Greeks 估值不代表底层实时报价
+        </small>
+      </div>
       <div className="hm-stats">
         <div>
           <small>Greeks 估值参考价</small>

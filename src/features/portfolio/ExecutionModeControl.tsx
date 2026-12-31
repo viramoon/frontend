@@ -183,6 +183,7 @@ function ModeForm({
       className="ac-admin-box ac-strategy"
       role="region"
       aria-label="配置、信号与委托三分离控制"
+      data-env={entity.environment}
     >
       <p className="ac-muted">
         开启委托只改变所选目标。实体和子账户的开关须分别确认。Live
@@ -212,6 +213,7 @@ function ModeForm({
           className="ac-precheck-card ac-strategy"
           role="region"
           aria-label="开启委托预检确认摘要卡"
+          data-env={entity.environment}
         >
           <h4>开启委托前预检摘要确认卡</h4>
           <dl className="ac-detail-grid">

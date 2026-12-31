@@ -488,13 +488,27 @@ export function Coverage({
         ' · ',
       )
     : q.symbol;
+  const productKey = replay
+    ? 'replay'
+    : mini
+      ? 'mini'
+      : q.expiry
+        ? 'options'
+        : 'ibkr';
   return (
-    <section {...viewport} className="mc" aria-labelledby="mc-title">
+    <section
+      {...viewport}
+      className="mc"
+      data-product={productKey}
+      aria-labelledby="mc-title"
+    >
       <header className="mc-header">
         <div>
           <div className="mc-subhead">
             <h1 id="mc-title">分钟覆盖</h1>
-            <span className="mc-badge">{replay ? '合成回放' : source}</span>
+            <span className="mc-badge" data-product={productKey}>
+              {replay ? '合成回放' : source}
+            </span>
           </div>
           <p className="mc-selected">
             <strong>{name}</strong>{' '}
