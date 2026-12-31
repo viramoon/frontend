@@ -31,9 +31,11 @@ import {
   v4MatrixLayouts,
   v4VerificationModes,
   v4DegradationReasons,
+  v4GpuTiers,
   specBatchSize,
   specTrials,
   unscoredReceipt,
+  candidateLabel,
   trendNames,
   utc,
   verdictNames,
@@ -134,16 +136,22 @@ function MatrixResult({
   const vramPeakPct = meterPercent(mf.peak_vram_mb, vramCap);
   const vramExceeded =
     mf.estimated_vram_mb > 0 && mf.peak_vram_mb > mf.estimated_vram_mb;
+  const title =
+    mf.allocated_tier === 'CPU'
+      ? '矩阵与 CPU'
+      : v4GpuTiers.some((tier) => tier === mf.allocated_tier)
+        ? '矩阵与 GPU'
+        : '矩阵计算';
 
   return (
     <section
       {...viewport}
       className="study-block"
-      aria-label="矩阵与 GPU 验收报告"
+      aria-label={title + ' 验收报告'}
     >
       <div className="study-heading">
         <h4>
-          矩阵与 GPU 验收回执 ·{' '}
+          {title} 验收回执 ·{' '}
           {v4TaskTypes[mf.task_type as keyof typeof v4TaskTypes] ??
             mf.task_type}
         </h4>
@@ -318,6 +326,8 @@ export function Evidence({ row }: { row: StudyRow }) {
   const cancelled = row.state === 'cancelled';
   const matrix = spec.schema === 'research.v4';
   const receiptOnly = unscoredReceipt(row);
+  const candidate = candidateLabel(row);
+  const observed = matrix && p?.observed_trials !== undefined;
   const reason = receiptOnly
     ? '计算回执未提供验收评分。仅凭回执无法判断样本是否充足。'
     : p && reasons[p.reason];
@@ -349,7 +359,7 @@ export function Evidence({ row }: { row: StudyRow }) {
         </p>
       )}
       {spec.schema === 'research.v4' && (
-        <section className="study-block" aria-label="矩阵与 GPU 策略配置">
+        <section className="study-block" aria-label="矩阵与计算配置">
           <h4>矩阵与计算配置 · {v4TaskTypes[spec.task_type]}</h4>
           <p className="study-small">
             申报执行场所 · {fieldText(spec, 'execution_venue')} ·{' '}
@@ -451,10 +461,10 @@ export function Evidence({ row }: { row: StudyRow }) {
                 <progress
                   value={p.accepted.length}
                   max={trials}
-                  aria-label="已验收候选"
+                  aria-label={candidate + '候选'}
                 />
                 <p>
-                  已验收 {p.accepted.length} / {trials} 个候选 · 计划{' '}
+                  {candidate} {p.accepted.length} / {trials} 个候选 · 计划{' '}
                   {row.plan.rounds} 轮，每轮至多 {batchSize} 个
                 </p>
                 <div className="study-lags">
@@ -465,17 +475,19 @@ export function Evidence({ row }: { row: StudyRow }) {
                         : `${n} ${spec.schema === 'research.v3' ? '个有效配对' : '日'}`}{' '}
                       ·{' '}
                       {completed.has(n)
-                        ? '已验收'
-                        : scheduled.has(n)
-                          ? '待验收'
-                          : '未列入本轮'}
+                        ? candidate
+                        : observed
+                          ? '无观测记录'
+                          : scheduled.has(n)
+                            ? '待验收'
+                            : '未列入本轮'}
                     </span>
                   ))}
                 </div>
               </>
             )}
             <dl className="study-values study-attempts">
-              {matrix && p.observed_trials !== undefined ? (
+              {observed ? (
                 <div>
                   <dt>已观测试验</dt>
                   <dd>{p.observed_trials}</dd>
@@ -513,8 +525,8 @@ export function Evidence({ row }: { row: StudyRow }) {
               </div>
             </dl>
             <p className="study-small">
-              {matrix && p.observed_trials !== undefined
-                ? '已观测试验按报告中的候选计数，无法据此推算执行重试次数。'
+              {observed
+                ? '已观测只表示报告中有对应试验记录。是否达到门槛须核对得分，观测次数也无法用来推算重试次数。'
                 : matrix && p.total_shards !== undefined
                   ? '累计尝试汇总全部分片。单个分片的尝试上限分别生效。'
                   : '尝试包含重试和最终复算，重复计算只计一次有效结果。'}

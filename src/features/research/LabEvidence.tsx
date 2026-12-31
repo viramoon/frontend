@@ -233,7 +233,7 @@ function EvidenceTable({
                         title={v}
                         value={v}
                         className={
-                          u !== 'text' && shown.length <= 14
+                          u !== 'text' && shown.length <= 20
                             ? 'ledger-number'
                             : undefined
                         }

@@ -514,6 +514,13 @@ export function unscoredReceipt({ plan, progress }: StudyRow): boolean {
   );
 }
 
+export function candidateLabel({ plan, progress }: StudyRow) {
+  return plan.spec.schema === 'research.v4' &&
+    progress?.observed_trials !== undefined
+    ? '已观测'
+    : '已验收';
+}
+
 export function specBatchSize(spec: AnyStudySpec): number {
   return spec.schema === 'research.v4'
     ? spec.search_space.batch_size

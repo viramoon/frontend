@@ -399,6 +399,90 @@
   font-weight: 600;
 }
 
+.trial-observations {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+.trial-observations .result-table caption {
+  max-width: min(100%, calc(100vw - 5rem));
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.trial-distribution {
+  margin: 0 0 0.75rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+  padding: 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  background: var(--surface-recessed);
+  font-variant-numeric: tabular-nums;
+}
+.trial-distribution figcaption,
+.trial-bin-reading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+}
+.trial-distribution small,
+.trial-distribution figcaption span {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.trial-bin-reading code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.trial-bars {
+  display: flex;
+  height: 5.25rem;
+  gap: 1px;
+  border-bottom: 1px solid var(--line);
+}
+.trial-bars > span {
+  display: flex;
+  align-items: end;
+  flex: 1;
+  background: var(--surface-raised);
+}
+.trial-bars > span > span {
+  width: 100%;
+  min-height: 1px;
+  background: var(--accent-soft);
+}
+.trial-bars > [data-selected] {
+  outline: 2px solid var(--gold-bright);
+  outline-offset: -1px;
+}
+.trial-bars > [data-selected] > span {
+  background: var(--gold-bright);
+}
+.trial-distribution input {
+  width: 100%;
+  min-width: 0;
+  height: 1.8rem;
+  margin: 0;
+  accent-color: var(--gold-bright);
+}
+.trial-histogram .result-table-wrap {
+  max-height: 13rem;
+  overflow: auto;
+}
+.trial-histogram thead {
+  position: sticky;
+  top: 0;
+  background: var(--surface-raised);
+}
+.trial-observations .trial-leaders :is(td, th) {
+  padding-inline: 0.4rem;
+}
+
 .study-visual-meters {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));

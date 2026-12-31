@@ -436,6 +436,7 @@ function checkV4Progress(
         view.permission !== 'unknown' &&
         mf.schema === 'research-v4-result.v1' &&
         mf.task_type === spec.task_type &&
+        mf.primary_metric_name === spec.objective.primary_metric &&
         mf.request_digest === expectedDigest &&
         count(mf.total_shards, spec.matrix_mode.max_parallel_shards, 1) &&
         mf.completed_shards === mf.total_shards &&

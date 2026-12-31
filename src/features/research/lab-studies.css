@@ -363,12 +363,12 @@
 }
 
 @media (max-width: 480px) {
-  .ledger-evidence-table:not(.ledger-exact) :is(th, td) {
+  .ledger .ledger-evidence-table :is(th, td) {
     min-width: 2.75rem;
     padding-inline: 0.26rem;
     font-size: 0.8125rem;
   }
-  .ledger-evidence-table:not(.ledger-exact) :is(th, td):first-child {
+  .ledger .ledger-evidence-table :is(th, td):first-child {
     min-width: 3.75rem;
   }
   .ledger-flow {

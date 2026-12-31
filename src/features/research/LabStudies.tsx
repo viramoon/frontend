@@ -481,11 +481,13 @@ function TrialView({
     m = run.validation_metrics;
   const msg = !t.replayable
     ? '定制研究或未获准复跑。仅保留本轮证据。'
-    : !scope || scope !== r.scope || scope !== c?.scope
-      ? '当前样本与登记范围不一致。历史结果可读，请勿跨样本复跑。'
-      : !strategy
-        ? '目录缺少对应策略或精确因子版本，仅展示历史记录。'
-        : '当前开发样本或策略尚未就绪。';
+    : !scope || !c?.scope
+      ? '当前目录或样本绑定不可用，仅展示历史记录。'
+      : scope !== r.scope || scope !== c.scope
+        ? '当前样本与登记范围不一致。历史结果可读，请勿跨样本复跑。'
+        : !strategy
+          ? '目录缺少对应策略或精确因子版本，仅展示历史记录。'
+          : '当前开发样本或策略尚未就绪。';
   return (
     <>
       <section className="lab-panel ledger-summary">
@@ -636,7 +638,11 @@ function TrialView({
           </table>
         </div>
         {t.horizon_groups.every((q) => !q.count) && (
-          <p>没有完整的前瞻窗口，方向未知。</p>
+          <p>
+            {missing_labels
+              ? '已到期的窗口均缺少可配对信号，方向未知。'
+              : '没有完整的前瞻窗口，方向未知。'}
+          </p>
         )}
       </section>
       <section className="lab-panel">

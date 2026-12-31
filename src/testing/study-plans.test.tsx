@@ -1711,6 +1711,7 @@ it.each([
   'count',
   'identity',
   'metric',
+  'metric name',
   'shards',
   'legacy',
   'lease',
@@ -1729,6 +1730,8 @@ it.each([
         digest: 'sha256:' + 'b'.repeat(64),
       };
     if (mode === 'metric') p.matrix_finding.primary_metric_value = '0.095';
+    if (mode === 'metric name')
+      p.matrix_finding.primary_metric_name = 'validation_huber_loss';
     if (mode === 'shards') p.failed_shards = 1;
     if (mode === 'legacy') Reflect.deleteProperty(p, 'observed_trials');
     if (mode === 'lease')
@@ -1871,6 +1874,11 @@ it('preserves the maximizing threshold and treats observed reports independently
       : denied(404),
   );
   expect(await screen.findByText('已观测试验')).toBeVisible();
+  expect(screen.getByRole('progressbar', { name: '已观测候选' })).toHaveValue(
+    2,
+  );
+  expect(screen.getByText(/已观测只表示报告/)).toBeVisible();
+  expect(screen.queryByText(/已验收/)).toBeNull();
   expect(
     screen.getByText(/最大化 ≥ 0.0200/, { selector: 'code' }),
   ).toBeVisible();

@@ -24,6 +24,7 @@ import {
   specMethod,
   specTrials,
   unscoredReceipt,
+  candidateLabel,
   phaseNames,
   planHref,
   studyStates,
@@ -139,7 +140,8 @@ function describe(row: StudyItem, now: number) {
             ? row.progress.accepted.length +
               ' / ' +
               specTrials(row.plan.spec) +
-              ' 个已验收'
+              ' 个' +
+              candidateLabel(row)
             : '无同步记录');
   return {
     row,

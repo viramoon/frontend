@@ -1519,6 +1519,8 @@ it('reads the independent archive without a catalog and hides it on access loss'
   expect(screen.getByText(/版本目录暂不可用/)).toBeVisible();
   fireEvent.click(screen.getByText(/回看第 1 轮/));
   expect(await screen.findByText('高成本不稳定')).toBeVisible();
+  expect(screen.getByText(/当前目录或样本绑定不可用/)).toBeVisible();
+  expect(screen.queryByText(/当前样本与登记范围不一致/)).toBeNull();
   expect(screen.queryByText('载入参数并调试')).toBeNull();
   expect(screen.queryByText('运行回测')).toBeNull();
   expect(screen.queryByText('discard')).toBeNull();
@@ -1612,6 +1614,45 @@ it('does not describe retrospective observations as tradable at the event time',
   });
   expect(await screen.findByText(/事后补录或修订/)).toBeVisible();
   expect(screen.queryByText(/仅使用当时已入库/)).toBeNull();
+});
+
+it('distinguishes missing signals from short horizons and leaves zero trades unranked', async () => {
+  const ledger = published();
+  const study = ledger.studies[0];
+  study.rounds.pop();
+  const t = structuredClone(study.rounds[0].trials[0]);
+  const empty = t.horizon_groups.map(({ bucket }) => ({
+    bucket,
+    count: 0,
+    mean_return: null,
+  }));
+  Object.assign(t, {
+    replayable: false,
+    missing_signals: 48,
+    missing_labels: 45,
+    stops: 0,
+    horizon_groups: empty,
+    funnel: { periods: 48, passed_gates: 0, passed_score: 0, funded: 0 },
+  });
+  t.result.factors[0].quintiles = empty;
+  Object.assign(t.result, { validation_sharpe: null });
+  Object.assign(t.result.validation_metrics, {
+    sharpe: '0',
+    trades: 0,
+    total_return: '0',
+  });
+  Object.assign(t.segments[0], { trades: 0, total_return: '0' });
+  t.curve.forEach((point) =>
+    Object.assign(point, { total_return: '0', drawdown: '0' }),
+  );
+  study.rounds[0].trials = [t];
+  mount({ path: studyPath, studies: () => Response.json(ledger) });
+  expect(await screen.findByText(/已到期的窗口均缺少可配对信号/)).toBeVisible();
+  expect(screen.getByText(/验证期全部缺失信号/)).toBeVisible();
+  expect(screen.queryByText(/没有完整的前瞻窗口/)).toBeNull();
+  expect(
+    screen.getByText('验证期夏普', { selector: 'dt' }).nextElementSibling,
+  ).toHaveTextContent('—');
 });
 
 it('uses one signed scale, keeps exact values and distinguishes zero from absent coverage', async () => {
@@ -2528,6 +2569,7 @@ it('shows only the linked source coverage ticket with exact scope and partial ve
   );
   expect(table.getByText('Databento')).toBeVisible();
   expect(table.getByText('部分核验')).toBeVisible();
+  expect(screen.getByText(/按原请求编号复验，避免重复申请/)).toBeVisible();
   expect(
     screen.getByText(/分钟线 · 2026-01-05 至 2026-01-07 · 1 个标的/),
   ).toBeVisible();
