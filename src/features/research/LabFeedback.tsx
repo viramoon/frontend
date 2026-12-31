@@ -305,6 +305,11 @@ function Results({ data, observed }: { data: Feedback; observed: number }) {
           <h2 id="feedback-market-title">
             行情补采 <small>{data.transfer_count} 项</small>
           </h2>
+          {transfers.some((t) => t.state === 'pending') && (
+            <p className="lab-muted">
+              这里显示上次同步的进度。反馈暂停时，数据仍可能已交付。请按原请求编号复验，避免重复申请。
+            </p>
+          )}
           {data.transfers.length < data.transfer_count && (
             <p className="lab-muted">仅展示最近的 100 项，未就绪请求优先。</p>
           )}

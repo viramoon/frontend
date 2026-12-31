@@ -1711,6 +1711,7 @@ it.each([
   'count',
   'identity',
   'metric',
+  'metric name',
   'shards',
   'legacy',
   'lease',
@@ -1729,6 +1730,8 @@ it.each([
         digest: 'sha256:' + 'b'.repeat(64),
       };
     if (mode === 'metric') p.matrix_finding.primary_metric_value = '0.095';
+    if (mode === 'metric name')
+      p.matrix_finding.primary_metric_name = 'validation_huber_loss';
     if (mode === 'shards') p.failed_shards = 1;
     if (mode === 'legacy') Reflect.deleteProperty(p, 'observed_trials');
     if (mode === 'lease')
@@ -1794,6 +1797,117 @@ function publishedPlan(id: string) {
     round_number: 2,
   };
 }
+
+// A dispatcher can publish one machine receipt for several independent
+// shards before any score is approved for display.
+function cpuReceipt(direction: string = 'minimize', threshold = precise) {
+  const row = pinnedPlan('cpu-receipt');
+  const spec = JSON.parse(row.plan.canonical);
+  spec.compute = 'cpu';
+  spec.cpu_fallback = false;
+  spec.gpu_policy.estimated_vram_mb = 0;
+  spec.gpu_policy.preferred_tiers = [];
+  spec.budget.max_attempts = 1;
+  spec.objective = {
+    primary_metric: 'validation_huber_loss',
+    direction,
+    min_accept_threshold: threshold,
+    weights: { validation_huber_loss: '1' },
+  };
+  const canonical = canonicalJson(spec);
+  const digest = createHash('sha256').update(canonical).digest('hex');
+  return {
+    ...row,
+    attempt_limit: 1,
+    object_ref: { ...row.object_ref, digest: 'sha256:' + digest },
+    plan: { ...row.plan, canonical, digest, max_attempts: 1 },
+    progress: {
+      revision: 0,
+      synced_at: Math.floor(Date.now() / 1000),
+      status: 'review',
+      reason: 'no_score',
+      report: '',
+      attempts: 4,
+      completed_shards: 4,
+      total_shards: 4,
+      failed_shards: 0,
+      accepted: [],
+      pending: [],
+      failures: 0,
+      duplicates: 0,
+      conflicts: 0,
+      coverage: 'unknown',
+      paper: 'unknown',
+      resource_trend: 'unknown',
+      permission: 'unknown',
+      verdict: 'unknown',
+      sessions: [],
+    },
+  };
+}
+
+it('separates the CPU request, shard attempts and loss ceiling from an approved score', async () => {
+  const item = cpuReceipt();
+  mount((req) =>
+    new URL(req.url).pathname === path
+      ? Response.json({ items: [item] })
+      : denied(404),
+  );
+  const detail = await screen.findByRole('article', { name: '计划详情' });
+  expect(detail).toHaveTextContent('托管 Colab · CPU');
+  expect(detail).not.toHaveTextContent('托管 Colab GPU');
+  expect(detail).toHaveTextContent('最小化 ≤ ' + precise);
+  expect(screen.getByText(/待核对评分/)).toBeVisible();
+  const progress = within(detail).getByRole('region', { name: '研究进度' });
+  expect(progress).toHaveTextContent('累计尝试4');
+  expect(progress).toHaveTextContent('每分片尝试上限1');
+  expect(progress).toHaveTextContent('计算回执未提供验收评分');
+  expect(progress).not.toHaveTextContent(/有效样本不足|4 \/ 1|未列入本轮/);
+  expectReadOnly();
+});
+
+it('preserves the maximizing threshold and treats observed reports independently of retries', async () => {
+  const item = measuredPlan();
+  mount((req) =>
+    new URL(req.url).pathname === path
+      ? Response.json({ items: [item] })
+      : denied(404),
+  );
+  expect(await screen.findByText('已观测试验')).toBeVisible();
+  expect(screen.getByRole('progressbar', { name: '已观测候选' })).toHaveValue(
+    2,
+  );
+  expect(screen.getByText(/已观测只表示报告/)).toBeVisible();
+  expect(screen.queryByText(/已验收/)).toBeNull();
+  expect(
+    screen.getByText(/最大化 ≥ 0.0200/, { selector: 'code' }),
+  ).toBeVisible();
+  expect(screen.queryByText(/累计尝试/)).toBeNull();
+  expectReadOnly();
+});
+
+it('refuses invalid directions and thresholds before labeling an objective', async () => {
+  for (const item of [
+    cpuReceipt('unknown'),
+    cpuReceipt('minimize', 'not-a-number'),
+  ])
+    await expect(readIndex([item])).rejects.toThrow();
+});
+
+it('explains the independent publication of a linked plan when only the round exists', async () => {
+  const digest = '3'.repeat(64);
+  mount(
+    (req) =>
+      new URL(req.url).pathname === path
+        ? Response.json({ items: [publishedPlan('unrelated')] })
+        : denied(404),
+    true,
+    route + '&plan_digest=' + digest,
+  );
+  expect(await screen.findByText(/计划需单独发布/)).toBeVisible();
+  expect(screen.queryByRole('article')).toBeNull();
+  expectReadOnly();
+});
 
 it('filters by outer state, schema and study, retaining the selected request when the two-page list refreshes', async () => {
   const first = publishedPlan('first');

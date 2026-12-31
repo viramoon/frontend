@@ -1,5 +1,11 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
 import { TrialReadings } from '../features/research/TrialReadings';
 import { selectedScore, validTrialEvidence } from '../domain/research/trials';
@@ -48,7 +54,36 @@ it('uses four observed scores and exact chosen parameters for a budget of eight,
     '4',
   );
   expect(screen.queryByText('逐轮损失')).toBeNull();
+  const slider = screen.getByRole('slider', { name: '选择试验得分区间' });
+  expect(slider).toHaveAttribute(
+    'aria-valuetext',
+    `第 17 箱 · 2 个样本 [${bins[16].lower}, ${bins[16].upper})`,
+  );
+  fireEvent.change(slider, { target: { value: '32' } });
+  expect(slider).toHaveAttribute(
+    'aria-valuetext',
+    `第 32 箱 · 0 个样本 [${bins[31].lower}, ${bins[31].upper}]`,
+  );
+  expect(screen.getByText('第 32 箱 · 0 个样本')).toBeVisible();
 });
+
+it.each(['maximize', 'minimize'] as const)(
+  'checks exact scores at the inclusive %s boundary',
+  (direction) => {
+    const data = observations();
+    data.spec.objective.direction = direction;
+    const top = data.finding.top_trials;
+    if (direction === 'minimize') top.push(...top.splice(0, 2));
+    data.spec.objective.min_accept_threshold = top[0].score;
+    render(<TrialReadings {...data} />);
+    const readings = within(screen.getByRole('region', { name: '领先试验' }));
+    expect(readings.getAllByText('达到')).toHaveLength(2);
+    expect(readings.getAllByText('未达到')).toHaveLength(2);
+    expect(readings.getByRole('table')).toHaveTextContent(
+      (direction === 'maximize' ? '≥ ' : '≤ ') + top[0].score,
+    );
+  },
+);
 
 it('rejects wrong counts, duplicate indices, out-of-order ties, imprecise scores, unsupported parameters and missing mass', () => {
   const { spec, progress, finding } = observations();

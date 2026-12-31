@@ -335,7 +335,7 @@ it('cancels an obsolete detail read when switching study', async () => {
   expect(read).toHaveBeenCalledTimes(1);
 });
 
-it.each([401, 403, 404, 409, 503])(
+it.each([401, 403, 404, 409, 422, 503])(
   'handles curve read status %i without disclosing error bodies',
   async (status) => {
     const { selection } = fixture();
@@ -343,8 +343,12 @@ it.each([401, 403, 404, 409, 503])(
       throw new WebRequestError(status, 'private reason');
     });
     expand();
-    if (status === 401 || status === 403) {
-      await waitFor(() => expect(onAccessChange).toHaveBeenCalledWith(true));
+    if ([401, 403, 409, 422].includes(status)) {
+      await waitFor(() =>
+        expect(onAccessChange).toHaveBeenCalledWith(
+          status === 401 || status === 403,
+        ),
+      );
       expect(screen.queryByText('买入持有基准')).toBeNull();
       expect(
         screen.queryByRole('region', { name: '全期收益与回撤原值' }),
@@ -355,6 +359,21 @@ it.each([401, 403, 404, 409, 503])(
       expect(onAccessChange).not.toHaveBeenCalled();
     }
     expect(screen.queryByText('private reason')).toBeNull();
+  },
+);
+
+it.each([409, 422])(
+  'keeps an already restricted preview on %i without requesting an identical projection',
+  async (status) => {
+    const { selection } = fixture(true);
+    const { onAccessChange } = mount(selection, async () => {
+      throw new WebRequestError(status, 'private reason');
+    });
+    expand();
+    expect(await screen.findByText(/保留已核对的预览/)).toBeVisible();
+    expect(screen.queryByText('买入持有基准')).toBeNull();
+    expect(screen.queryByText('private reason')).toBeNull();
+    expect(onAccessChange).not.toHaveBeenCalled();
   },
 );
 

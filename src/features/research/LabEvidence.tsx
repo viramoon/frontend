@@ -7,7 +7,7 @@ import {
 } from '../../api/labCurveEvidence';
 import { LabDiagnostics } from './LabDiagnostics';
 import { useViewportTiers } from '../../hooks/useViewportTiers';
-import { useState } from 'react';
+import { useCallback, useId, useState } from 'react';
 import type { Exhibit, Model, Trial } from '../../api/labStudiesWeb';
 import {
   basisPointsText,
@@ -145,6 +145,21 @@ function EvidenceTable({
 }: Pick<Exhibit, 'columns' | 'rows' | 'title'>) {
   const [exact, setExact] = useState(false);
   const [unit, setUnit] = useState('percent');
+  const [overflow, setOverflow] = useState(false);
+  const hint = useId();
+  const observe = useCallback((region: HTMLDivElement | null) => {
+    if (!region || typeof ResizeObserver !== 'function') return;
+    const observer = new ResizeObserver(() =>
+      setOverflow(
+        region.clientWidth > 0 && region.scrollWidth > region.clientWidth + 1,
+      ),
+    );
+    // The table may grow without its container changing size, e.g. on
+    // switching to original precision or opening a collapsed exhibit.
+    observer.observe(region);
+    if (region.firstElementChild) observer.observe(region.firstElementChild);
+    return () => observer.disconnect();
+  }, []);
   const hasRatio = columns.some((c) => c.unit === 'percent');
   const canExpand = rows.some((row) =>
     row.some((v, j) => v && reading(v, columns[j].unit) !== v),
@@ -183,13 +198,18 @@ function EvidenceTable({
           </label>
         </div>
       )}
+      {overflow && (
+        <small id={hint}>左右滑动查看其余列，或聚焦表格后按左右方向键。</small>
+      )}
       <div
+        ref={observe}
         className={
           'ledger-table ledger-evidence-table' + (exact ? ' ledger-exact' : '')
         }
         tabIndex={0}
         role="region"
         aria-label={title + '明细'}
+        aria-describedby={overflow ? hint : undefined}
       >
         <table>
           <thead>
@@ -213,7 +233,7 @@ function EvidenceTable({
                         title={v}
                         value={v}
                         className={
-                          u !== 'text' && shown.length <= 14
+                          u !== 'text' && shown.length <= 20
                             ? 'ledger-number'
                             : undefined
                         }
@@ -239,6 +259,8 @@ export function Evidence({
   index: number;
 }) {
   const chart = e.kind === 'line' || e.kind === 'bar';
+  const expanded = e.kind === 'table' && e.rows.length <= 10;
+  const [opened, setOpened] = useState(expanded);
   return (
     <section
       className="lab-panel ledger-evidence"
@@ -266,9 +288,14 @@ export function Evidence({
         </dl>
       )}
       {chart && <Series block={e} />}
-      <details open={e.kind === 'table' && e.rows.length <= 10}>
+      <details
+        open={expanded}
+        onToggle={(event) => {
+          if (event.currentTarget.open) setOpened(true);
+        }}
+      >
         <summary>查看明细与原值 · {e.rows.length} 行</summary>
-        <EvidenceTable {...e} />
+        {(expanded || opened) && <EvidenceTable {...e} />}
       </details>
     </section>
   );

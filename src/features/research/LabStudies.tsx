@@ -127,11 +127,11 @@ export function RelatedStudies({
   );
 }
 
-function resolve(c: LabCatalog, t: Trial) {
+function resolve(c: LabCatalog | undefined, t: Trial) {
   const key = strategyRef(t);
-  const strategy = c.strategies.find((s) => labRef('strategy', s) === key);
   const names: FactorNames = new Map();
-  if (!t.replayable) return { names };
+  if (!c || !t.replayable) return { names };
+  const strategy = c.strategies.find((s) => labRef('strategy', s) === key);
   for (const f of t.factors) {
     const item = c.factors.find((v) => same(f, v));
     if (!item) continue;
@@ -167,6 +167,99 @@ type LoadTrial = (
   back: string,
 ) => void;
 
+function SignedBar({ value, scale }: { value: string | null; scale: string }) {
+  const sign = decimalSign(value);
+  return (
+    <span
+      aria-hidden="true"
+      className="ledger-zero"
+      data-sign={sign ?? 'missing'}
+    >
+      {sign !== null && sign !== 0 && (
+        <span style={{ width: `${decimalBarPercent(value, scale) / 2}%` }} />
+      )}
+    </span>
+  );
+}
+
+function TrialOverview({
+  study,
+  round,
+  selected,
+}: {
+  study: Study;
+  round: Round;
+  selected: number;
+}) {
+  const scale = maxDecimalMagnitude(
+    round.trials.map((t) => t.result.validation_metrics.total_return),
+  );
+  const unit = round.data.frequency === '1m' ? '根分钟线' : '期';
+  return (
+    <nav
+      id="lab-trials"
+      tabIndex={-1}
+      aria-label="试验组合"
+      className="ledger-nav ledger-trials"
+    >
+      <div className="lab-heading">
+        <h3>同轮验证期对照</h3>
+        <small>
+          收益以中线为零，左负右正，条长按本轮最大绝对收益缩放。选择方案核对明细。
+        </small>
+      </div>
+      {round.trials.map((t, i) => {
+        const m = t.result.validation_metrics;
+        const name = `${i + 1}. ${t.label}`;
+        const mode = labModes[t.result.config.mode];
+        const holding =
+          t.holding_bars === undefined ? null : `${t.holding_bars} ${unit}`;
+        const horizon = `${t.horizon_days} ${unit}`;
+        const gain = metricText(m.total_return);
+        const drawdown = metricText(m.max_drawdown);
+        const coverage =
+          t.missing_signals === undefined
+            ? null
+            : t.funnel.periods - t.missing_signals + ' / ' + t.funnel.periods;
+        return (
+          <Link
+            key={i}
+            to={studiesHref(study, round, i)}
+            aria-current={i === selected ? 'page' : undefined}
+            aria-label={[
+              name,
+              mode,
+              `最多持有 ${holding ?? '未记录'}`,
+              `前瞻 ${horizon}`,
+              `验证收益 ${m.total_return === null ? '无读数' : gain}`,
+              `最大回撤 ${m.max_drawdown === null ? '无读数' : drawdown}`,
+              `成交 ${m.trades}`,
+              `信号覆盖 ${coverage ?? '未记录'}`,
+            ].join('，')}
+          >
+            <span>
+              <strong>{name}</strong>
+              <small>
+                {mode} · 最多持有 {holding ?? '—'} · 前瞻 {horizon}
+              </small>
+            </span>
+            <span>
+              <strong>验证收益 {gain}</strong>
+              <SignedBar value={m.total_return} scale={scale} />
+            </span>
+            <span>
+              <span>
+                最大回撤 {drawdown} · 成交 {m.trades}
+              </span>
+              <small>信号覆盖 {coverage ?? '—'}</small>
+            </span>
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
 function TrialCompare({
   round: r,
   index,
@@ -174,7 +267,7 @@ function TrialCompare({
 }: {
   round: Round;
   index: number;
-  catalog: LabCatalog;
+  catalog?: LabCatalog;
 }) {
   const [base, setBase] = useState(index === 0 ? 1 : 0);
   const t = r.trials[index],
@@ -186,9 +279,23 @@ function TrialCompare({
     b &&
     b.factors.length === t.factors.length &&
     t.factors.every((f, i) => same(f, b.factors[i]));
-  const changes = aligned
-    ? parameterChanges(b.result.config, conf, factorNames)
+  const changes = b
+    ? parameterChanges(b.result.config, conf, aligned ? factorNames : [])
     : [];
+  if (b) {
+    for (const [name, before, after] of [
+      ['持有期', b.holding_bars, t.holding_bars],
+      ['因子前瞻期', b.horizon_days, t.horizon_days],
+      ['前瞻分组主因子', ident(b.primary_factor), ident(t.primary_factor)],
+    ] as const) {
+      if (before !== after)
+        changes.push({
+          name,
+          before: String(before ?? '未记录'),
+          after: String(after ?? '未记录'),
+        });
+    }
+  }
   const label = (trial: Trial) =>
     trial.label + ' · ' + labModes[trial.result.config.mode];
   return (
@@ -230,7 +337,7 @@ function TrialCompare({
           </thead>
           <tbody>
             {t.factors.map((f, i) => {
-              const found = t.replayable && c.factors.find((v) => same(v, f));
+              const found = t.replayable && c?.factors.find((v) => same(v, f));
               return (
                 <tr key={i}>
                   <th scope="row">
@@ -289,23 +396,26 @@ function TrialCompare({
                     ['成交笔数', 'trades', 'int', false],
                   ] as const
                 ).map(([title, key, kind, lowerIsBetter]) => {
+                  const value = (run: Trial['result']) =>
+                    key === 'sharpe'
+                      ? run.validation_sharpe
+                      : run.validation_metrics[key];
+                  const before = value(b.result);
+                  const after = value(a);
                   const delta = labMetricDelta(
-                    b.result.validation_metrics[key],
-                    a.validation_metrics[key],
+                    before,
+                    after,
                     kind,
                     lowerIsBetter,
                   );
                   return (
                     <tr key={key}>
                       <th scope="row">{title}</th>
-                      {[b.result, a].map((v, i) => (
+                      {[before, after].map((v, i) => (
                         <td key={i}>
-                          {key === 'trades'
-                            ? v.validation_metrics.trades
-                            : metricText(
-                                v.validation_metrics[key],
-                                key !== 'sharpe',
-                              )}
+                          {typeof v === 'number'
+                            ? v
+                            : metricText(v, key !== 'sharpe')}
                         </td>
                       ))}
                       <td data-delta-tone={delta?.tone}>
@@ -317,25 +427,24 @@ function TrialCompare({
               </tbody>
             </table>
           </div>
-          {aligned ? (
-            changes.length ? (
-              <details open={changes.length <= 5}>
-                <summary>参数变化 · {changes.length} 项</summary>
-                {changes.map((d, i) => (
-                  <p key={i}>
-                    {d.name} {d.before} → {d.after}
-                  </p>
-                ))}
-              </details>
-            ) : (
-              <p>两组的已记录参数相同。</p>
-            )
-          ) : (
+          {!aligned && (
             <p>
-              输入因子或顺序不同，不逐项比较权重。对照输入为{' '}
+              输入因子或顺序不同，不逐项比较因子权重与门槛。对照输入为{' '}
               {b.factors.map(ident).join('、')}。
             </p>
           )}
+          {changes.length ? (
+            <details open={changes.length <= 5}>
+              <summary>参数变化 · {changes.length} 项</summary>
+              {changes.map((d, i) => (
+                <p key={i}>
+                  {d.name} {d.before} → {d.after}
+                </p>
+              ))}
+            </details>
+          ) : aligned ? (
+            <p>两组的已记录参数相同。</p>
+          ) : null}
         </>
       ) : (
         <p className="lab-muted">本轮只有一组试验，暂无同样本对照。</p>
@@ -357,26 +466,28 @@ function TrialView({
   round: Round;
   study: Study;
   index: number;
-  catalog: LabCatalog;
+  catalog?: LabCatalog;
   scope: Ledger['scope'];
-  load: LoadTrial;
+  load?: LoadTrial;
 }) {
   const t = r.trials[index];
   const { holding_bars, missing_signals, missing_labels }: CurveTrial = t;
   const minute = r.data.frequency === '1m';
   const { names, strategy } = resolve(c, t);
   const ready =
-    strategy?.ready && c.dataset && scope === r.scope && scope === c.scope;
+    strategy?.ready && c?.dataset && scope === r.scope && scope === c.scope;
   const f = t.funnel,
     run = t.result,
     m = run.validation_metrics;
   const msg = !t.replayable
     ? '定制研究或未获准复跑。仅保留本轮证据。'
-    : !scope || scope !== r.scope || scope !== c.scope
-      ? '当前样本与登记范围不一致。历史结果可读，请勿跨样本复跑。'
-      : !strategy
-        ? '目录缺少对应策略或精确因子版本，仅展示历史记录。'
-        : '当前开发样本或策略尚未就绪。';
+    : !scope || !c?.scope
+      ? '当前目录或样本绑定不可用，仅展示历史记录。'
+      : scope !== r.scope || scope !== c.scope
+        ? '当前样本与登记范围不一致。历史结果可读，请勿跨样本复跑。'
+        : !strategy
+          ? '目录缺少对应策略或精确因子版本，仅展示历史记录。'
+          : '当前开发样本或策略尚未就绪。';
   return (
     <>
       <section className="lab-panel ledger-summary">
@@ -395,7 +506,7 @@ function TrialView({
         <dl className="ledger-kpis">
           {[
             ['验证期收益', metricText(m.total_return)],
-            ['验证期夏普', metricText(m.sharpe, false)],
+            ['验证期夏普', metricText(run.validation_sharpe, false)],
             ['最大回撤', metricText(m.max_drawdown)],
             ['成交 / 止损', m.trades + ' / ' + t.stops],
           ].map(([l, v]) => (
@@ -405,7 +516,7 @@ function TrialView({
             </div>
           ))}
         </dl>
-        {ready && strategy ? (
+        {ready && strategy && load ? (
           <div className="lab-heading">
             <button
               className="lab-primary"
@@ -421,6 +532,10 @@ function TrialView({
         )}
         <details>
           <summary>核对运行与样本摘要</summary>
+          <small>验证期收益 / 最大回撤（原始比率）</small>
+          <code>
+            {m.total_return ?? '—'} / {m.max_drawdown ?? '—'}
+          </code>
           <small>运行</small>
           <code>{run.run_id}</code>
           <small>样本绑定</small>
@@ -438,7 +553,8 @@ function TrialView({
         <h3>验证期筛选过程</h3>
         {holding_bars !== undefined && (
           <p>
-            持有 {holding_bars} {minute ? '根分钟线' : '期'}
+            最多持有 {holding_bars} {minute ? '根分钟线' : '期'}
+            ，触发止损时可提前退出。
           </p>
         )}
         {missing_signals !== undefined && <p>缺失信号 {missing_signals} 期</p>}
@@ -448,7 +564,7 @@ function TrialView({
         </p>
         <ol className="ledger-flow">
           {[
-            ['可用期数', f.periods],
+            ['验证总期数', f.periods],
             ['通过前提', f.passed_gates],
             ['通过评分', f.passed_score],
             ['实际建仓', f.funded],
@@ -460,13 +576,22 @@ function TrialView({
           ))}
         </ol>
         <p className="lab-muted">
-          {f.passed_gates === 0
-            ? '所有观测均被前提条件排除。'
-            : f.passed_score === 0
-              ? '没有观测满足评分条件。'
-              : f.funded === 0
-                ? '有符合条件的信号，未形成有效仓位。'
-                : '通过评分后有 ' + (f.passed_score - f.funded) + ' 期未建仓。'}
+          {missing_signals === f.periods && f.periods > 0
+            ? '验证期全部缺失信号。'
+            : f.passed_gates === 0
+              ? '所有观测均被前提条件排除。'
+              : f.passed_score === 0
+                ? '没有观测满足评分条件。'
+                : f.funded === 0
+                  ? '有符合条件的信号，未形成有效仓位。'
+                  : f.passed_score === f.funded
+                    ? '通过评分的时点均已新开仓。'
+                    : '通过评分后有 ' +
+                      (f.passed_score - f.funded) +
+                      ' 期未新开仓。' +
+                      (holding_bars && holding_bars > 1
+                        ? '可能已持仓或剩余窗口不足，还需核对逐期记录。'
+                        : '')}
           止损触发 {t.stops} 次。
         </p>
       </section>
@@ -485,28 +610,39 @@ function TrialView({
           的标的原始收益。窗口可重叠，只用于描述信号，不能视为策略收益。没有完整窗口时不计入。
         </p>
         {missing_labels !== undefined && <p>缺失标签 {missing_labels} 期</p>}
-        <table className="lab-periods">
-          <thead>
-            <tr>
-              <th>分组</th>
-              <th>有效窗口</th>
-              <th>平均收益</th>
-            </tr>
-          </thead>
-          <tbody>
-            {t.horizon_groups.map((q) => (
-              <tr key={q.bucket}>
-                <th>Q{q.bucket}</th>
-                <td>{q.count}</td>
-                <td title={q.mean_return ?? ''}>
-                  {metricText(q.mean_return ?? null)}
-                </td>
+        <div
+          className="lab-table-scroll"
+          tabIndex={0}
+          role="region"
+          aria-label="因子前瞻分组明细"
+        >
+          <table className="lab-periods">
+            <thead>
+              <tr>
+                <th>分组</th>
+                <th>有效窗口</th>
+                <th>平均收益</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {t.horizon_groups.map((q) => (
+                <tr key={q.bucket}>
+                  <th>Q{q.bucket}</th>
+                  <td>{q.count}</td>
+                  <td title={q.mean_return ?? ''}>
+                    {metricText(q.mean_return ?? null)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
         {t.horizon_groups.every((q) => !q.count) && (
-          <p>没有完整的前瞻窗口，方向未知。</p>
+          <p>
+            {missing_labels
+              ? '已到期的窗口均缺少可配对信号，方向未知。'
+              : '没有完整的前瞻窗口，方向未知。'}
+          </p>
         )}
       </section>
       <section className="lab-panel">
@@ -584,7 +720,7 @@ function Review({ round: r }: { round: Round }) {
 function bestRoundSharpe(round: Round): string | null {
   let best: string | null = null;
   for (const trial of round.trials) {
-    const sharpe = trial.result.validation_metrics.sharpe;
+    const sharpe = trial.result.validation_sharpe ?? null;
     if (sharpe === null) continue;
     if (best === null || (compareDecimals(sharpe, best) ?? 0) > 0) {
       best = sharpe;
@@ -617,19 +753,21 @@ function RoundProgressionTrack({
     >
       <div className="lab-heading">
         <h3>多轮假设演进与验证夏普轨迹</h3>
-        <small>按轮次时序核对假设继承关系与样本外最佳夏普变化</small>
+        <small>
+          中线为零，左负右正。每轮取有成交的最高验证夏普，样本可能重叠。
+        </small>
       </div>
       <div className="ledger-progression-grid">
         {chronological.map((item, idx) => {
           const parentRound = item.parent ? byDigest.get(item.parent) : null;
           const sharpe = sharpes[idx];
-          const sign = decimalSign(sharpe);
           const selected = activeRound?.digest === item.digest;
           return (
             <Link
               key={item.digest}
               to={studiesHref(study, item)}
               className="ledger-progression-card"
+              aria-current={selected ? 'location' : undefined}
               data-selected={selected ? 'true' : undefined}
               data-verdict={item.verdict}
             >
@@ -639,24 +777,14 @@ function RoundProgressionTrack({
               </div>
               <span className="ledger-progression-status">
                 {verdict[item.verdict]}
+                {item.trials.length > 0 && ` · ${item.trials.length} 组`}
               </span>
               {sharpe !== null ? (
                 <div className="ledger-progression-metric">
                   <small>
-                    最佳验证夏普 <code>{metricText(sharpe, false)}</code>
+                    最高验证夏普 <code>{metricText(sharpe, false)}</code>
                   </small>
-                  {maxSharpe !== '0' && (
-                    <div className="ledger-progression-bar" aria-hidden="true">
-                      <span
-                        data-sign={
-                          sign === 1 ? 'up' : sign === -1 ? 'down' : 'flat'
-                        }
-                        style={{
-                          width: `${decimalBarPercent(sharpe, maxSharpe)}%`,
-                        }}
-                      />
-                    </div>
-                  )}
+                  <SignedBar value={sharpe} scale={maxSharpe} />
                 </div>
               ) : (
                 <small className="lab-muted">无策略夏普读数</small>
@@ -692,8 +820,8 @@ export function StudyReader({
 }: {
   ledger: Ledger;
   pageError?: string;
-  catalog: LabCatalog;
-  load: LoadTrial;
+  catalog?: LabCatalog;
+  load?: LoadTrial;
   page: StudyPage;
 }) {
   const [p] = useSearchParams();
@@ -866,6 +994,19 @@ export function StudyReader({
                   ))}
                 </nav>
               )}
+              {!!links?.plan_digests?.length && (
+                <details className="lab-muted">
+                  <summary>核对计划摘要 · 计划需单独发布</summary>
+                  <p>
+                    本机模拟或只接收轮次时，计划列表可能没有对应记录。链接按完整摘要查找，不会发起计算。
+                  </p>
+                  {links.plan_digests.map((digest) => (
+                    <p key={digest}>
+                      <code>{digest}</code>
+                    </p>
+                  ))}
+                </details>
+              )}
               <div className="lab-panel">
                 <div className="lab-heading">
                   <h3>第 {r.number} 轮 · 预注册与检验</h3>
@@ -972,13 +1113,15 @@ export function StudyReader({
                   期
                 </p>
                 <p className="lab-muted">
-                  {r.data.clock === 'public'
-                    ? '按公开时间回放，可能采用假设的可见时点，不能证明当时已入库。'
-                    : '按实际记录时间回放，仅使用当时已入库的信息。'}
+                  {sample?.observationsOnly
+                    ? '本轮按事件时间对齐，可能包含事后补录或修订的信息。仅供观察，不能据此判断当时可交易。'
+                    : r.data.clock === 'public'
+                      ? '按公开时间回放，可能采用假设的可见时点，不能证明当时已入库。'
+                      : '按实际记录时间回放，仅使用当时已入库的信息。'}
                 </p>
                 <small>输入字段 {r.data.fields.join('、') || '未提供'}</small>
                 {s.documents.map((d) => {
-                  const doc = catalog.documents.find((v) => same(v, d));
+                  const doc = catalog?.documents.find((v) => same(v, d));
                   return doc ? (
                     <Link key={ident(d)} to={labHref(labRef('document', doc))}>
                       研究依据 · {doc.title} v{doc.version} ↗
@@ -1027,26 +1170,7 @@ export function StudyReader({
               ))}
               {r.trials.length ? (
                 <>
-                  <nav
-                    className="ledger-nav ledger-trials"
-                    id="lab-trials"
-                    tabIndex={-1}
-                    aria-label="试验组合"
-                  >
-                    {r.trials.map((t, i) => (
-                      <Link
-                        key={i}
-                        to={studiesHref(s, r, i)}
-                        aria-current={i === pos ? 'page' : undefined}
-                      >
-                        {i + 1}. {t.label}
-                        <small>
-                          {labModes[t.result.config.mode]} · 验证{' '}
-                          {metricText(t.result.validation_metrics.total_return)}
-                        </small>
-                      </Link>
-                    ))}
-                  </nav>
+                  <TrialOverview study={s} round={r} selected={pos} />
                   <TrialView
                     key={pos}
                     round={r}

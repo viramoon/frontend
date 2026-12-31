@@ -649,7 +649,7 @@ function Workspace({
   refresh,
   revoke,
 }: {
-  catalog: LabCatalog;
+  catalog?: LabCatalog;
   ledger?: Ledger;
   studyError?: string;
   page: StudyPage;
@@ -667,23 +667,35 @@ function Workspace({
     if (studyError && !ledger) return <p role="alert">{studyError}</p>;
     if (!ledger) return <p role="status">正在核对研究记录与版本…</p>;
     return (
-      <StudyReader
-        page={page}
-        pageError={studyError}
-        ledger={ledger}
-        catalog={c}
-        load={(s, t, names, back) => {
-          setLatest(undefined);
-          saveEdit({
-            key: draftKey(c, s, names),
-            draft: t.result.config,
-            back,
-          });
-          void navigate(labHref(labRef('strategy', s), s.object_ref));
-        }}
-      />
+      <>
+        {!c && (
+          <p role="status" className="lab-muted">
+            版本目录暂不可用。可只读核对研究记录，恢复目录后再载入参数。
+          </p>
+        )}
+        <StudyReader
+          page={page}
+          pageError={studyError}
+          ledger={ledger}
+          catalog={c}
+          load={
+            c
+              ? (s, t, names, back) => {
+                  setLatest(undefined);
+                  saveEdit({
+                    key: draftKey(c, s, names),
+                    draft: t.result.config,
+                    back,
+                  });
+                  void navigate(labHref(labRef('strategy', s), s.object_ref));
+                }
+              : undefined
+          }
+        />
+      </>
     );
   }
+  if (!c) return null;
   const list = [
     ...entries('strategy', c.strategies),
     ...entries('factor', c.factors),
@@ -997,18 +1009,23 @@ export default function StrategyLab() {
     refetchOnWindowFocus: false,
   });
   const research = params.get('view') === 'research';
+  // A received archive has its own access check and may have no local catalog.
+  // Never reuse a cached catalog or its scope after a failed refresh.
+  const c = query.isSuccess ? query.data : undefined;
+  const archiveOnly =
+    research &&
+    ((query.isError && !denied(query.error)) ||
+      (refreshing && query.isPending));
   const shouldRead =
     !feedback &&
-    !!query.data &&
-    !query.isError &&
     !locked &&
     params.get('view') !== 'execution' &&
-    (query.data.scope !== undefined || research);
+    (archiveOnly || (!!c && (c.scope !== undefined || research)));
   const studyKey = [
     ...queryKey,
     'studies',
     session?.generation,
-    query.data?.scope,
+    archiveOnly ? 'archive' : c?.scope,
   ];
   const studies = useInfiniteQuery({
     queryKey: studyKey,
@@ -1025,11 +1042,14 @@ export default function StrategyLab() {
   const staleCursor = requestStatus(studies.error) === 409;
   const restartStudies =
     staleCursor || studies.error instanceof InvalidStudyLedger;
+  const accessLost = deniedStudies || denied(query.error);
   useEffect(() => {
-    if (!deniedStudies) return;
+    if (!accessLost || locked) return;
+    lock(true);
+    saveEdit(undefined);
     client.removeQueries({ queryKey });
     recheckAdminSession();
-  }, [client, deniedStudies]);
+  }, [client, accessLost, locked]);
   const revoke = () => {
     lock(true);
     saveEdit(undefined);
@@ -1048,8 +1068,8 @@ export default function StrategyLab() {
       const result = await query.refetch();
       if (
         shouldRead &&
-        result.isSuccess &&
-        result.data.scope === query.data?.scope
+        ((result.isSuccess && !!c && result.data.scope === c.scope) ||
+          (archiveOnly && result.isError && !denied(result.error)))
       ) {
         if (restartStudies)
           await client.resetQueries({ queryKey: studyKey, exact: true });
@@ -1061,7 +1081,6 @@ export default function StrategyLab() {
       setRefreshing(false);
     }
   }
-  const c = query.data;
   return (
     <section {...viewport} className="strategy-lab" aria-label="策略实验室">
       <header className="lab-top">
@@ -1144,11 +1163,11 @@ export default function StrategyLab() {
             已刷新目录并清除上次试算与比较。同一策略及因子版本的编辑参数仍保留，请重新回测。
           </p>
         )}
-      {locked || deniedStudies ? (
+      {locked || accessLost ? (
         <p role="alert">当前会话已失效，请重新登录后再打开。</p>
       ) : feedback ? (
         <LabFeedback revoke={revoke} />
-      ) : query.isError ? (
+      ) : query.isError && !archiveOnly ? (
         <>
           <p role="alert">{explain(query.error)}</p>
           {params.get('view') === 'execution' && !denied(query.error) && (
@@ -1159,24 +1178,24 @@ export default function StrategyLab() {
             />
           )}
         </>
-      ) : !c ? (
+      ) : !c && !archiveOnly ? (
         <p role="status">正在读取策略、因子与文档…</p>
       ) : (
         <Workspace
           key={JSON.stringify([
             generation,
-            c.scope,
-            c.dataset,
-            c.can_activate,
-            c.strategies.map((s) => [
+            c?.scope,
+            c?.dataset,
+            c?.can_activate,
+            c?.strategies.map((s) => [
               s.id,
               s.version,
               s.ready,
               s.factor_ids,
               s.config,
             ]),
-            c.links,
-            c.factors.map((f) => [f.id, f.version, f.gate_only]),
+            c?.links,
+            c?.factors.map((f) => [f.id, f.version, f.gate_only]),
           ])}
           catalog={c}
           ledger={

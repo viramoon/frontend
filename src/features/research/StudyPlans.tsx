@@ -23,6 +23,8 @@ import {
   specExpiresAt,
   specMethod,
   specTrials,
+  unscoredReceipt,
+  candidateLabel,
   phaseNames,
   planHref,
   studyStates,
@@ -132,12 +134,15 @@ function describe(row: StudyItem, now: number) {
       ' · ' +
       (row.state === 'cancelled'
         ? '控制修订 ' + row.revision
-        : row.progress
-          ? row.progress.accepted.length +
-            ' / ' +
-            specTrials(row.plan.spec) +
-            ' 个已验收'
-          : '无同步记录');
+        : unscoredReceipt(row)
+          ? '待核对评分'
+          : row.progress
+            ? row.progress.accepted.length +
+              ' / ' +
+              specTrials(row.plan.spec) +
+              ' 个' +
+              candidateLabel(row)
+            : '无同步记录');
   return {
     row,
     title,
@@ -670,7 +675,11 @@ function PrivateStudies({
                               ? '此研究卡尚无同版计划或报告。'
                               : '未找到同一修订的获准日线报告。'
                       : linkedPlan
-                        ? '未找到与链接相符的历史计划。请核对代号、版本和摘要。'
+                        ? digests.length === 1 &&
+                          /^[0-9a-f]{64}$/.test(digests[0]) &&
+                          urlRef === undefined
+                          ? '未找到与链接相符的历史计划。计划需单独发布，本机模拟可能只交付研究轮次。可返回原轮次核对计算场所和证据。'
+                          : '未找到与链接相符的历史计划。请核对代号、版本和摘要。'
                         : selected
                           ? '请重新选择要核对的任务。'
                           : rows.length

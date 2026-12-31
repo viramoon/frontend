@@ -318,11 +318,13 @@ export function mergeStudies({ pages }: { pages: Ledger[] }): Ledger {
     s.rounds.sort((a, b) => a.number - b.number);
     // A page can start in the middle of the history. Verify each parent
     // when the preceding round becomes available, including across pages.
-    for (let i = 1; i < s.rounds.length; i++) {
+    const numbers = new Map(s.rounds.map((r) => [r.digest, r.number]));
+    for (const [i, current] of s.rounds.entries()) {
       const previous = s.rounds[i - 1];
-      const current = s.rounds[i];
-      if (current.number === previous.number + 1)
+      if (previous && current.number === previous.number + 1)
         check(current.parent === previous.digest);
+      if (current.parent && numbers.has(current.parent))
+        check(numbers.get(current.parent) === current.number - 1);
     }
   }
   return {
