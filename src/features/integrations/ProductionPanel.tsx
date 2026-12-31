@@ -3,6 +3,7 @@ import type { useProductionStatus } from '../../hooks/useProductionStatus';
 import { Link } from 'react-router-dom';
 import type {
   ProductionComponent,
+  ProductionCoverage,
   ProductionDetail,
   ProductionProduct,
   ProductionServiceState,
@@ -58,6 +59,40 @@ const backlogCauseLabels: Record<string, string> = {
   unreported: '待源端发布',
   contract: '合约待确认',
 };
+
+const equityCauses: Record<string, string> = {
+  pending: '待核对',
+  missing: '零回执，成交情况未知',
+  incomplete: '未收齐',
+  partial: '代码映射不完整',
+  not_found: '未找到代码映射',
+  unavailable: '请求未完成',
+  not_entitled: '行情权限不足',
+  payment_required: '需付费，已停止下载',
+  rate_limited: '供应商限速',
+  split_required: '需拆分请求',
+  unreported: '待源端发布',
+};
+
+function backlogLabel(product: ProductionProduct, cause: string) {
+  const match = /^(mini|daily)_(.+)$/.exec(cause);
+  if (product === 'databento' && match) {
+    const feed = match[1] === 'mini' ? 'MINI 分钟' : 'SUMMARY 日线';
+    return feed + ' · ' + (equityCauses[match[2]] ?? '原因未知');
+  }
+  return backlogCauseLabels[cause] ?? cause;
+}
+
+function missingReceipt(row: ProductionCoverage) {
+  return (
+    row.product === 'databento' &&
+    !row.first_day &&
+    !row.last_day &&
+    [row.completed, row.pending, row.gaps, row.blocked, row.archived].every(
+      (n) => n === 0,
+    )
+  );
+}
 
 const count = new Intl.NumberFormat('zh-CN');
 const size = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 });
@@ -179,6 +214,13 @@ function Snapshot({
               </thead>
               <tbody>
                 {coverage.map((row) => {
+                  if (missingReceipt(row))
+                    return (
+                      <tr key={row.product}>
+                        <th scope="row">{products[row.product]}</th>
+                        <td colSpan={6}>暂无历史分区回执，覆盖未知</td>
+                      </tr>
+                    );
                   const firstGapSymbol =
                     row.product === 'ibkr' && row.gaps > 0
                       ? gapSamples(row.sample_gap_symbols, true)[0]
@@ -230,6 +272,10 @@ function Snapshot({
                 ([, n]) => n > 0,
               );
               const ib = row.product === 'ibkr';
+              const unresolved =
+                missingReceipt(row) ||
+                (row.product === 'databento' &&
+                  (row.gaps > 0 || row.pending > 0 || row.blocked > 0));
               const gapSymbols = gapSamples(row.sample_gap_symbols, ib);
               return (
                 <article
@@ -274,6 +320,8 @@ function Snapshot({
                       <dd>
                         {row.next_retry_at ? (
                           <UtcTime value={row.next_retry_at} />
+                        ) : unresolved ? (
+                          '未记录'
                         ) : (
                           '无待重试'
                         )}
@@ -286,10 +334,12 @@ function Snapshot({
                           ? causes
                               .map(
                                 ([cause, n]) =>
-                                  `${backlogCauseLabels[cause] ?? cause} ${count.format(n)}`,
+                                  `${backlogLabel(row.product, cause)} ${count.format(n)}`,
                               )
                               .join(' · ')
-                          : '无积压'}
+                          : unresolved
+                            ? '原因未记录'
+                            : '无积压'}
                       </dd>
                     </div>
                     <div>

@@ -763,3 +763,76 @@ it('preserves the short winter session receipt and clears the exact cutoff on di
   expect(calls).toHaveLength(2);
   expect(unexpected).toEqual([]);
 });
+
+it('binds MINI to its own ledger, visible retry receipt and query scope', async () => {
+  const day = '2025-07-03';
+  const query = { ...base, start: day, end: day, detail: day };
+  const mini = sample({ ...query, product: 'mini' });
+  mini.days[0] = {
+    session_date: day,
+    state: 'retry',
+    start_minute: 570,
+    reason: 'empty',
+    minutes: 'n'.repeat(210),
+    receipt: {
+      attempt_count: 0,
+      archive_replicas_verified: false,
+      research_snapshot_published: false,
+      due_ms: Date.parse('2025-07-03T18:00:00Z'),
+      failure_cause: 'empty',
+      settled_sparse: false,
+    },
+  };
+  mini.bars = [];
+  const { calls, unexpected } = mount(
+    path + '?' + new URLSearchParams(query),
+    (url) =>
+      Response.json(
+        url.searchParams.get('symbol') === 'EQUS.MINI:SPY'
+          ? mini
+          : sample(query),
+      ),
+  );
+  await grid();
+  input('底层来源', 'mini');
+  select('查询覆盖');
+  await grid();
+  expect(locationParams().get('product')).toBe('mini');
+  expect(Object.fromEntries(calls.at(-1)!.searchParams)).toEqual({
+    ...query,
+    symbol: 'EQUS.MINI:SPY',
+  });
+  expect(detail().getByText('待重试缺口')).toBeVisible();
+  expect(detail().getByText('2025-07-03 18:00:00 UTC')).toBeVisible();
+  expect(
+    detail().getByRole('button', { name: /09:30–13:00\s*已查未返回\s*210 分/ }),
+  ).toBeVisible();
+  expect(screen.queryByText('核对水位与分区回执')).toBeNull();
+  expect(screen.queryByText('研究快照未发布')).toBeNull();
+  expect(screen.queryByText(/已尝试 0 次/)).toBeNull();
+  input('底层来源', 'ib');
+  select('查询覆盖');
+  await grid();
+  expect(locationParams().has('product')).toBe(false);
+  expect(calls.at(-1)!.searchParams.get('symbol')).toBe('SPY');
+  expect(screen.getByText('核对水位与分区回执')).toBeVisible();
+  expect(unexpected).toEqual([]);
+});
+
+it('rejects unsupported MINI combinations and mismatched legacy replies', async () => {
+  for (const params of [
+    'product=mini&symbol=SPX',
+    'product=mini&symbol=ES-20261218',
+    'product=summary',
+    'product=mini&product=mini',
+    'product=mini&expiry=2026-11-20&strike=425&right=P',
+  ])
+    expect(selection(new URLSearchParams(params), replayDay)).toBeUndefined();
+  mount(path + '?' + new URLSearchParams({ ...base, product: 'mini' }), () =>
+    Response.json(sample(base)),
+  );
+  expect(
+    await screen.findByText(/返回的标的或日期与所选条件不一致/),
+  ).toBeVisible();
+  expect(screen.queryByRole('region', { name: '交易日分钟空洞图' })).toBeNull();
+});

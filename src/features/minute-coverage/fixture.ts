@@ -89,7 +89,7 @@ export function sample(q: Query): MinuteCoverage {
     if (current) {
       codes.fill('n', 29, 35);
       codes.fill('r', 116, 123);
-      codes.fill('w', 246, 257);
+      codes.fill(q.product === 'mini' ? 'r' : 'w', 246, 257);
       codes.fill('f', asset === 'future' ? 1247 : 257);
       day.state = 'retry';
       day.reason = 'pacing';
@@ -113,6 +113,16 @@ export function sample(q: Query): MinuteCoverage {
           codes[m] = current ? 'q' : 'z';
       }
     }
+    if (q.product === 'mini' && day.state !== 'unplanned') {
+      day.receipt = {
+        attempt_count: 0,
+        archive_replicas_verified: false,
+        research_snapshot_published: false,
+        due_ms: current ? Date.parse(replayDay + 'T19:00:00Z') : null,
+        failure_cause: day.reason ?? null,
+        settled_sparse: false,
+      };
+    }
     day.minutes = codes.join('');
     if (q.detail === d)
       codes.forEach((c, i) => {
@@ -122,8 +132,16 @@ export function sample(q: Query): MinuteCoverage {
   }
   return {
     access: {
-      source: q.expiry ? 'thetadata' : 'ibkr',
-      product: q.expiry ? 'options' : 'underlying',
+      source: q.expiry
+        ? 'thetadata'
+        : q.product === 'mini'
+          ? 'databento'
+          : 'ibkr',
+      product: q.expiry
+        ? 'options'
+        : q.product === 'mini'
+          ? 'equs.mini'
+          : 'underlying',
       license: 'synthetic',
       display_live: true,
       derive_non_display: true,

@@ -29,6 +29,7 @@ import {
 import { SymbolBadge } from '../../components/SymbolBadge';
 import {
   asOf,
+  coverageRequest,
   lastSession,
   type DateLimits,
   formatDueMs,
@@ -70,7 +71,13 @@ function message(status?: number) {
   }
 }
 function same(a: MinuteCoverage, q: Query) {
+  const mini = q.product === 'mini';
   return (
+    a.access?.source ===
+      (mini ? 'databento' : q.expiry ? 'thetadata' : 'ibkr') &&
+    a.access.product ===
+      (mini ? 'equs.mini' : q.expiry ? 'options' : 'underlying') &&
+    (!mini || (a.asset === 'equity' && !a.watermarks)) &&
     a.symbol === q.symbol &&
     (a.expiry ?? undefined) === q.expiry &&
     (a.strike ?? undefined) === q.strike &&
@@ -356,6 +363,7 @@ export function Coverage({
   const [auto, setAuto] = useState(true);
   const viewport = useViewportTiers();
   const [watermarksRequested, setWatermarksRequested] = useState(false);
+  const mini = q.product === 'mini';
   const until = lastSession(limits, q.symbol);
   const realtime = q.end === until && !replay;
   const read = useQuery<MinuteCoverage, unknown>({
@@ -364,7 +372,7 @@ export function Coverage({
       if (replay) return (await import('./fixture')).sample(q);
       const { data } = await marketMinuteCoverage({
         ...privateOptions,
-        query: q,
+        query: coverageRequest(q),
         signal: marketReadSignal(signal),
       });
       if (
@@ -406,7 +414,7 @@ export function Coverage({
       q.symbol,
       q.start,
       q.end,
-      q.expiry ? 'options' : 'ib',
+      mini ? 'mini' : q.expiry ? 'options' : 'ib',
     ],
     queryFn: async ({ signal }) =>
       (
@@ -422,7 +430,7 @@ export function Coverage({
           signal: marketReadSignal(signal),
         })
       ).data,
-    enabled: !replay && watermarksRequested,
+    enabled: !mini && !replay && watermarksRequested,
     gcTime: 0,
     retry: false,
   });
@@ -434,8 +442,13 @@ export function Coverage({
       ? read.data
       : undefined;
   const status = requestStatus(read.error);
-  const source = q.expiry ? 'ThetaData · 期权' : 'IBKR · 底层';
+  const source = mini
+    ? 'Databento · EQUS.MINI'
+    : q.expiry
+      ? 'ThetaData · 期权'
+      : 'IBKR · 底层';
   const scope = [
+    q.product,
     q.symbol,
     q.start,
     q.end,
@@ -501,7 +514,7 @@ export function Coverage({
         upstream={{
           stageLabel: '上游输入 / 来源',
           title: replay ? '合成回放样本源' : source,
-          detail: '外部源与三级水位',
+          detail: mini ? '本地分钟账本与归档回执' : '外部源与三级水位',
           to: '/settings/integrations',
         }}
         focus={{
@@ -542,18 +555,20 @@ export function Coverage({
                 每分钟刷新
               </label>
             )}
-            <button
-              type="button"
-              disabled={watermarksQuery.isFetching}
-              onClick={() => {
-                if (watermarksRequested) void watermarksQuery.refetch();
-                else setWatermarksRequested(true);
-              }}
-            >
-              {watermarksQuery.isFetching
-                ? '核对水位中…'
-                : '核对水位与分区回执'}
-            </button>
+            {!mini && (
+              <button
+                type="button"
+                disabled={watermarksQuery.isFetching}
+                onClick={() => {
+                  if (watermarksRequested) void watermarksQuery.refetch();
+                  else setWatermarksRequested(true);
+                }}
+              >
+                {watermarksQuery.isFetching
+                  ? '核对水位中…'
+                  : '核对水位与分区回执'}
+              </button>
+            )}
             <button
               disabled={read.isFetching}
               onClick={() => void read.refetch()}
@@ -594,7 +609,7 @@ export function Coverage({
           loading={read.isPending}
           partitions={partitions}
           onInspectReceipt={
-            replay
+            replay || mini
               ? undefined
               : () => {
                   if (watermarksRequested) void watermarksQuery.refetch();
@@ -615,9 +630,11 @@ export function Coverage({
       <p className="mc-note">
         {q.expiry
           ? '按确切合约核对一分钟 OHLCV。未平仓量按日发布，逐笔和 Greeks 不参与本页覆盖统计。'
-          : futureExpiry(q.symbol)
-            ? '按实际定月合约和纽约交易日核对。代码日期是经核准的最后交易日。扩展时段从前日 18:00 起算，旧版 VX 常规时段仍从 09:30 起算。'
-            : '股票按美股现金交易时段核对。指数不提供股票成交量。期货请填品种代码和经核准的最后交易日，如 ES-YYYYMMDD。'}
+          : mini
+            ? '按正常交易时段核对 EQUS.MINI 股票和 ETF 分钟线。成交量仅含覆盖场所的观测量。缺报不能推断为零成交。'
+            : futureExpiry(q.symbol)
+              ? '按实际定月合约和纽约交易日核对。代码日期是经核准的最后交易日。扩展时段从前日 18:00 起算，旧版 VX 常规时段仍从 09:30 起算。'
+              : '股票按美股现金交易时段核对。指数不提供股票成交量。期货请填品种代码和经核准的最后交易日，如 ES-YYYYMMDD。'}
       </p>
     </section>
   );

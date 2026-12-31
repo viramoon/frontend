@@ -47,7 +47,9 @@ export function Controls({
             strike: value('strike'),
             right: value('right'),
           }
-        : {}),
+        : value('product') === 'mini'
+          ? { product: 'mini' }
+          : {}),
     };
     const message = validate(candidate, lastSession(limits, candidate.symbol));
     setIssue(message);
@@ -82,6 +84,15 @@ export function Controls({
             期权
           </button>
         </div>
+        {!option && (
+          <label>
+            底层来源
+            <select name="product" defaultValue={q.product ?? 'ib'}>
+              <option value="ib">IBKR</option>
+              <option value="mini">EQUS.MINI</option>
+            </select>
+          </label>
+        )}
         <label>
           {option ? '期权根' : '标的代码'}
           <input

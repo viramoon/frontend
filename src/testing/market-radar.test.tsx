@@ -367,6 +367,29 @@ it('prevents private reads in the disabled source, even on the tape view', async
   expect(unexpected).toHaveLength(0);
 });
 
+it('opens each condition separately when the remaining trade keys coincide', async () => {
+  const page = replayAlerts({ session_date: today });
+  const block = page.rows[0];
+  mount('?view=tape', (url) =>
+    Response.json(
+      url.pathname === api
+        ? replayRadar({})
+        : {
+            ...page,
+            rows: [block, { ...block, condition: 95, kind: 'sweep' }],
+            next_cursor: null,
+          },
+    ),
+  );
+  const rows = await tape();
+  const toggles = rows.querySelectorAll('button.rd-expand');
+  expect(toggles).toHaveLength(2);
+  fireEvent.click(toggles[1]);
+  expect(toggles[0]).toHaveAttribute('aria-expanded', 'false');
+  expect(toggles[1]).toHaveAttribute('aria-expanded', 'true');
+  expect(rows).toHaveTextContent('条件 95');
+});
+
 it('retains the applied ledger date, settlement root, pagination and pause when returning from OI or retrying a snapshot', async () => {
   let down = false;
   const { urls, unexpected } = mount('?view=tape', (url) => {

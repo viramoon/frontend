@@ -40,7 +40,12 @@ export const metrics = {
     '张',
     '连续两次公布的同一合约之差，任意一日缺报就不计算。',
   ],
-  volume: ['成交量', '张', '优先采用日终量，未公布时显示已采集的逐笔数量。'],
+  volume: [
+    '成交量',
+    '张',
+    '只统计去重后的逐笔成交。缺少逐笔时留空，日终量单独查看。',
+  ],
+  eod_volume: ['日终量', '张', '供应商公布的日终成交量，未公布时留空。'],
   premium: [
     '成交权利金',
     '美元',
@@ -309,6 +314,8 @@ export function single(c: OptionCell | undefined, metric: Metric): Value {
   )
     return null;
   switch (metric) {
+    case 'volume':
+      return c.tape_volume;
     case 'pressure':
       return c.dealer == null ? null : delta(c.buy, c.sell);
     case 'flow':
