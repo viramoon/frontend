@@ -2,15 +2,28 @@ import { formatStat, signedDecimalDelta } from '../domain/decimal';
 import type { LineageNeighborView } from '../domain/research/lineage';
 import { researchDecimal } from '../domain/research/readings';
 
+export function canDisplayLineageMetrics(item: LineageNeighborView): boolean {
+  return (
+    item.visibilityPartition === 'dev' &&
+    item.displayAllowed === true &&
+    !item.taintedLicense &&
+    item.reviewState !== 'revoked' &&
+    (item.qualityStatus === 'verified' || item.qualityStatus === 'synthetic')
+  );
+}
+
+export function verifiedCombinationWeight(
+  item: LineageNeighborView,
+): string | null {
+  if (!canDisplayLineageMetrics(item)) return null;
+  if (item.combinationWeight == null) return null;
+  if (!['depends_on', 'consumed_by'].includes(item.relation)) return null;
+  if (!researchDecimal(item.combinationWeight)) return null;
+  return item.combinationWeight;
+}
+
 export function LineageMetrics({ item }: { item: LineageNeighborView }) {
-  if (
-    item.visibilityPartition !== 'dev' ||
-    item.displayAllowed !== true ||
-    item.taintedLicense ||
-    item.reviewState === 'revoked' ||
-    (item.qualityStatus !== 'verified' && item.qualityStatus !== 'synthetic')
-  )
-    return null;
+  if (!canDisplayLineageMetrics(item)) return null;
   const {
     primaryMetric,
     validationScore,

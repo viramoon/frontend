@@ -178,10 +178,28 @@ export type HumanDecimalOptions = {
   trimZeros?: boolean;
   scaleBy100?: boolean;
   thousands?: boolean;
+  underflow?: boolean;
 };
 
 function insertThousands(whole: string): string {
   return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
+function expandScientific(text: string): string | null {
+  const match = /^(-?)(\d+)(?:\.(\d+))?[eE]([+-]?\d+)$/.exec(text.trim());
+  if (!match) return null;
+  const [, sign, whole, frac = '', expText] = match;
+  const exp = Number.parseInt(expText, 10);
+  if (!Number.isSafeInteger(exp) || Math.abs(exp) > 120) return null;
+  const digits = whole + frac;
+  const point = whole.length + exp;
+  if (point <= 0) {
+    return `${sign}0.${'0'.repeat(-point)}${digits}`;
+  }
+  if (point >= digits.length) {
+    return `${sign}${digits}${'0'.repeat(point - digits.length)}`;
+  }
+  return `${sign}${digits.slice(0, point)}.${digits.slice(point)}`;
 }
 
 function roundDecimalText(
@@ -195,7 +213,8 @@ function roundDecimalText(
   zero: boolean;
   nonZeroInput: boolean;
 } | null {
-  const cleaned = raw.trim().replace(/^\+/, '').replace(/%$/, '');
+  const trimmed = raw.trim().replace(/^\+/, '').replace(/%$/, '');
+  const cleaned = expandScientific(trimmed) ?? trimmed;
   if (!/^-?\d+(?:\.\d+)?$/.test(cleaned)) return null;
   const negative = cleaned.startsWith('-');
   const unsigned = negative ? cleaned.slice(1) : cleaned;
@@ -253,9 +272,11 @@ export function formatHumanDecimal(
   const places =
     options.places ?? (kind === 'stat' ? 4 : kind === 'bps' ? 2 : 2);
   const trimZeros = options.trimZeros ?? kind === 'bps';
-  const thousands = options.thousands ?? kind !== 'stat';
+  const underflow = options.underflow ?? true;
   const rounded = roundDecimalText(value, places, options.scaleBy100 ?? false);
   if (!rounded) return value;
+  const thousands =
+    options.thousands ?? (kind !== 'stat' || rounded.whole.length >= 4);
 
   const suffix =
     kind === 'percent'
@@ -266,7 +287,7 @@ export function formatHumanDecimal(
           ? ` ${options.unit}`
           : '';
 
-  if (rounded.zero && rounded.nonZeroInput) {
+  if (underflow && rounded.zero && rounded.nonZeroInput) {
     const step = smallestStep(places);
     if (kind === 'stat') {
       return `${rounded.negative ? '>−' : '<'}${step}${suffix}`;
@@ -274,10 +295,7 @@ export function formatHumanDecimal(
     return `${rounded.negative ? '> -' : '< '}${step}${suffix}`;
   }
 
-  const wholeOut =
-    thousands || rounded.whole.length >= 4
-      ? insertThousands(rounded.whole)
-      : rounded.whole;
+  const wholeOut = thousands ? insertThousands(rounded.whole) : rounded.whole;
   const fracOut = trimZeros
     ? rounded.fraction.replace(/0+$/, '')
     : rounded.fraction;
@@ -351,26 +369,19 @@ export function formatStat(
   });
 }
 
-function expandScientific(text: string): string | null {
-  const match = /^(-?)(\d+)(?:\.(\d+))?[eE]([+-]?\d+)$/.exec(text.trim());
-  if (!match) return null;
-  const [, sign, whole, frac = '', expText] = match;
-  const exp = Number.parseInt(expText, 10);
-  if (!Number.isSafeInteger(exp) || Math.abs(exp) > 120) return null;
-  const digits = whole + frac;
-  const point = whole.length + exp;
-  if (point <= 0) {
-    return `${sign}0.${'0'.repeat(-point)}${digits}`;
-  }
-  if (point >= digits.length) {
-    return `${sign}${digits}${'0'.repeat(point - digits.length)}`;
-  }
-  return `${sign}${digits.slice(0, point)}.${digits.slice(point)}`;
+function normalizeAxisNumber(value: number): string {
+  if (!Number.isFinite(value)) return '';
+  if (Object.is(value, -0) || Math.abs(value) < 1e-12) return '0';
+  const precise = value.toPrecision(12);
+  const expanded = expandScientific(precise) ?? precise;
+  if (!expanded.includes('.')) return expanded;
+  return expanded.replace(/\.?0+$/, '') || '0';
 }
 
 /**
  * Formats an axis tick cleanly using pure string + BigInt rounding.
- * Accepts ECharts numeric axis values or raw decimal strings.
+ * Accepts ECharts numeric axis values or raw decimal strings, stripping
+ * IEEE-754 step noise and never emitting inequality markers on coordinate axes.
  */
 export function formatAxisDecimal(
   value: number | string,
@@ -378,24 +389,34 @@ export function formatAxisDecimal(
 ): string {
   const raw =
     typeof value === 'number'
-      ? Number.isFinite(value)
-        ? Object.is(value, -0) || value === 0
-          ? '0'
-          : (expandScientific(String(value)) ?? String(value))
-        : ''
-      : value;
+      ? normalizeAxisNumber(value)
+      : (() => {
+          const trimmed = value.trim();
+          return expandScientific(trimmed) ?? trimmed;
+        })();
   if (!raw) return '';
-  if (raw === '0') return unit === '%' ? '0%' : '0';
   const kind: HumanDecimalKind =
-    unit === '%' ? 'percent' : unit === 'bp' ? 'bps' : 'stat';
-  const cleaned = raw.replace(/^-/, '');
-  const [whole = '0'] = cleaned.split('.');
+    unit === '%' ? 'percent' : unit === 'bp' || unit === 'bps' ? 'bps' : 'stat';
+  const zeroSuffix = kind === 'percent' ? '%' : kind === 'bps' ? ' bp' : '';
+  if (raw === '0' || raw === '-0') return `0${zeroSuffix}`;
+  const cleaned = raw.replace(/^[+-]/, '');
+  const [whole = '0', frac = ''] = cleaned.split('.');
+  const leadingZeros = /^0*/.exec(frac)?.[0].length ?? 0;
   const places =
-    kind === 'percent' ? 2 : whole.length >= 4 ? 0 : whole !== '0' ? 2 : 4;
+    kind === 'percent'
+      ? 2
+      : whole.length >= 4
+        ? 0
+        : whole !== '0'
+          ? 2
+          : leadingZeros >= 3
+            ? Math.min(10, leadingZeros + 2)
+            : 4;
   return formatHumanDecimal(raw, {
     kind,
     places,
     trimZeros: true,
     thousands: whole.length >= 4,
+    underflow: false,
   });
 }

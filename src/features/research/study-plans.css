@@ -738,17 +738,21 @@
 
 .runtime-shard-done {
   height: 100%;
+  min-width: 4px;
+  flex-basis: 0;
   background: linear-gradient(90deg, var(--accent) 0%, var(--color-up) 100%);
-  transition: width var(--bar-grow-transition, 260ms ease);
 }
 
 .runtime-shard-failed {
   height: 100%;
+  min-width: 4px;
+  flex-basis: 0;
   background: var(--color-down);
 }
 
 .runtime-shard-pending {
-  flex: 1 1 0;
+  height: 100%;
+  flex-basis: 0;
   background: transparent;
 }
 
@@ -1056,20 +1060,22 @@
   .study-layout {
     grid-template-columns: minmax(22rem, 1fr) minmax(0, 3.25fr);
   }
-  .studies:has(> .study-capacity-panel) {
+  .studies:has(> .study-capacity-panel):has(> .study-layout) {
     grid-template-columns: minmax(0, 1fr) minmax(24rem, 30rem);
     align-items: start;
   }
-  .studies:has(> .study-capacity-panel)
+  .studies:has(> .study-capacity-panel):has(> .study-layout)
     > :not(.study-layout, .study-capacity-panel) {
     grid-column: 1 / -1;
   }
-  .studies:has(> .study-capacity-panel) > .study-layout {
+  .studies:has(> .study-capacity-panel):has(> .study-layout) > .study-layout {
     grid-column: 1;
+    order: 10;
   }
-  .studies:has(> .study-capacity-panel) > .study-capacity-panel {
+  .studies:has(> .study-capacity-panel):has(> .study-layout)
+    > .study-capacity-panel {
     grid-column: 2;
-    grid-row: 4 / span 4;
+    order: 11;
     position: sticky;
     top: 4.25rem;
   }

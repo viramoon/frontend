@@ -4,6 +4,7 @@ import {
   type GapSpan,
 } from '../domain/gapSpans';
 import { ReadingTable } from './ReadingTable';
+import './gap-spans.css';
 
 type GapReason = keyof typeof gapReasonLabels;
 

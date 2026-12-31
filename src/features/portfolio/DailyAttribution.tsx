@@ -155,6 +155,8 @@ function DailyAttributionChart({
         {bars.map((item, idx) => {
           const posSegs = item.segments.filter((s) => s.sign > 0);
           const negSegs = item.segments.filter((s) => s.sign < 0);
+          const posStackPct = decimalBarPercent(item.posText, maxStack);
+          const negStackPct = decimalBarPercent(item.negText, maxStack);
           return (
             <div
               key={`${item.day.date}-${item.day.sub_account_id ?? 'all'}-${idx}`}
@@ -175,29 +177,53 @@ function DailyAttributionChart({
                 )}
               </div>
               <div className="daily-attr-pos-half">
-                {posSegs.map((seg) => (
-                  <span
-                    key={seg.key}
-                    className="daily-attr-seg"
-                    data-bucket={seg.key}
-                    style={{
-                      height: `${Math.max(6, decimalBarPercent(seg.pnl, maxStack))}%`,
-                    }}
-                  />
-                ))}
+                {posSegs.length > 0 && (
+                  <div
+                    className="daily-attr-stack"
+                    style={{ height: `${posStackPct}%` }}
+                  >
+                    {posSegs.map((seg) => (
+                      <span
+                        key={seg.key}
+                        className="daily-attr-seg"
+                        data-bucket={seg.key}
+                        style={{
+                          flexGrow: Math.max(
+                            1,
+                            Math.round(
+                              decimalBarPercent(seg.pnl, item.posText) * 10,
+                            ),
+                          ),
+                        }}
+                      />
+                    ))}
+                  </div>
+                )}
               </div>
               <div className="daily-attr-zero" />
               <div className="daily-attr-neg-half">
-                {negSegs.map((seg) => (
-                  <span
-                    key={seg.key}
-                    className="daily-attr-seg"
-                    data-bucket={seg.key}
-                    style={{
-                      height: `${Math.max(6, decimalBarPercent(seg.pnl, maxStack))}%`,
-                    }}
-                  />
-                ))}
+                {negSegs.length > 0 && (
+                  <div
+                    className="daily-attr-stack"
+                    style={{ height: `${negStackPct}%` }}
+                  >
+                    {negSegs.map((seg) => (
+                      <span
+                        key={seg.key}
+                        className="daily-attr-seg"
+                        data-bucket={seg.key}
+                        style={{
+                          flexGrow: Math.max(
+                            1,
+                            Math.round(
+                              decimalBarPercent(seg.pnl, item.negText) * 10,
+                            ),
+                          ),
+                        }}
+                      />
+                    ))}
+                  </div>
+                )}
               </div>
               <span className="daily-attr-date">{item.day.date.slice(5)}</span>
             </div>

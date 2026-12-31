@@ -87,16 +87,34 @@ function tooltipValue(raw: string, unit?: string): string {
     : formatted;
 }
 
-function quantileStyle(name?: string) {
-  if (!name) return undefined;
+const intermediateQuantileColors = [
+  '#8da2c6',
+  '#d6b56e',
+  '#8ad4e6',
+  '#a9b8f0',
+  '#7cc7b8',
+];
+
+function parseQuantileBucket(name?: string): number | null {
+  if (!name) return null;
   const match = /^Q(\d+)\b/.exec(name);
-  if (!match) return undefined;
-  const bucket = Number(match[1]);
-  if (bucket === 5) return { color: '#5fd4b3', width: 2.4 };
-  if (bucket === 1) return { color: '#e87d88', width: 2.2 };
-  if (bucket === 4) return { color: '#8ad4e6', width: 1.7 };
-  if (bucket === 3) return { color: '#d6b56e', width: 1.5 };
-  return { color: '#8da2c6', width: 1.5 };
+  return match ? Number(match[1]) : null;
+}
+
+function quantileStyle(name: string | undefined, maxBucket: number) {
+  const bucket = parseQuantileBucket(name);
+  if (bucket === null || bucket < 1) return undefined;
+  if (maxBucket >= 2 && bucket === maxBucket) {
+    return { color: '#5fd4b3', width: 2.4 };
+  }
+  if (bucket === 1) {
+    return { color: '#e87d88', width: 2.2 };
+  }
+  const paletteIdx = (bucket - 2) % intermediateQuantileColors.length;
+  return {
+    color: intermediateQuantileColors[paletteIdx],
+    width: bucket === maxBucket - 1 ? 1.7 : 1.5,
+  };
 }
 
 function link(chart: ReturnType<typeof init>, group: string) {
@@ -158,6 +176,10 @@ export function renderAnalysisChart(
       values: labels.map((label) => values.get(label) ?? null),
     });
   }
+  const maxQuantile = Math.max(
+    0,
+    ...series.map(({ name }) => parseQuantileBucket(name) ?? 0),
+  );
   const hasValidation =
     !numericHorizon &&
     Boolean(validationStart) &&
@@ -283,7 +305,7 @@ export function renderAnalysisChart(
           markArea: index === 0 ? validationCorridor : undefined,
         };
       }
-      const qStyle = quantileStyle(name);
+      const qStyle = quantileStyle(name, maxQuantile);
       return {
         name,
         type: 'line',
