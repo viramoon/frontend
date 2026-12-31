@@ -1497,6 +1497,111 @@ function published() {
     studies: [study],
   };
 }
+it('reads the independent archive without a catalog and hides it on access loss', async () => {
+  let allowed = true;
+  const { requests, writes } = mount({
+    path: studyPath,
+    catalogFailure: 503,
+    studies: () =>
+      allowed
+        ? Response.json(published())
+        : Response.json({ error: { code: 'forbidden' } }, { status: 403 }),
+  });
+  expect(await screen.findByText('收益是否稳健？')).toBeVisible();
+  expect(screen.getByText(/版本目录暂不可用/)).toBeVisible();
+  fireEvent.click(screen.getByText(/回看第 1 轮/));
+  expect(await screen.findByText('高成本不稳定')).toBeVisible();
+  expect(screen.queryByText('载入参数并调试')).toBeNull();
+  expect(screen.queryByText('运行回测')).toBeNull();
+  expect(screen.queryByText('discard')).toBeNull();
+  allowed = false;
+  fireEvent.click(screen.getByText('刷新目录'));
+  await waitFor(() => expect(screen.queryByText('高成本不稳定')).toBeNull());
+  expect(
+    requests.filter((r) => new URL(r.url).pathname === root + '/studies'),
+  ).toHaveLength(2);
+  expect(writes).toHaveLength(0);
+});
+
+it.each([401, 403])(
+  'does not open the archive on a catalog access denial (%s)',
+  async (catalogFailure) => {
+    const { requests } = mount({
+      path: studyPath,
+      catalogFailure,
+      studies: () => Response.json(published()),
+    });
+    expect(await screen.findByRole('alert')).toBeVisible();
+    expect(screen.queryByText('收益是否稳健？')).toBeNull();
+    expect(
+      requests.every((r) => new URL(r.url).pathname !== root + '/studies'),
+    ).toBe(true);
+  },
+);
+
+it('distinguishes holding periods from forecast horizons even with identical strategy config', async () => {
+  const ledger = published();
+  const [one, two] = ledger.studies[0].rounds[0].trials;
+  Object.assign(one, { holding_bars: 2, replayable: false });
+  Object.assign(two, {
+    holding_bars: 5,
+    replayable: false,
+    result: structuredClone(one.result),
+  });
+  mount({ path: studyPath, studies: () => Response.json(ledger) });
+  fireEvent.click(await screen.findByText(/回看第 1 轮/));
+  expect(await screen.findByText('持有期 5 → 2')).toBeVisible();
+  expect(screen.queryByText(/两组的已记录参数相同/)).toBeNull();
+  const group = within(screen.getByRole('navigation', { name: '试验组合' }));
+  const selected = group.getByRole('link', { name: /1. 单条件检验/ });
+  expect(selected).toHaveTextContent('持有 2 期');
+  expect(selected).toHaveTextContent('前瞻 4 期');
+  expect(selected).toHaveTextContent('−3.42%');
+  expect(selected).toHaveTextContent('最大回撤');
+  expect(selected).toHaveTextContent('成交 2');
+  expect(selected).toHaveAttribute('aria-current', 'page');
+  fireEvent.click(group.getByRole('link', { name: /2. 对照组合/ }));
+  expect(await screen.findByText('持有期 2 → 5')).toBeVisible();
+});
+
+it('uses one signed scale, keeps exact values and distinguishes zero from absent coverage', async () => {
+  const ledger = published();
+  const study = ledger.studies[0];
+  study.rounds.pop();
+  const round = study.rounds[0];
+  const values = [
+    '-0.02000000000000000002',
+    '0.01000000000000000001',
+    '0',
+    null,
+  ];
+  round.trials = values.map((total_return, i) => {
+    const t = structuredClone(round.trials[0]);
+    t.label = '合成方案' + (i + 1);
+    Object.assign(t.result.validation_metrics, { total_return });
+    if (i === 0) Object.assign(t, { missing_signals: 0 });
+    return t;
+  });
+  mount({ path: studyPath, studies: () => Response.json(ledger) });
+  const nav = await screen.findByRole('navigation', { name: '试验组合' });
+  const links = within(nav).getAllByRole('link');
+  expect(links).toHaveLength(4);
+  expect(links[0].querySelector('[data-sign="-1"] > span')).toHaveStyle({
+    width: '50%',
+  });
+  expect(links[1].querySelector('[data-sign="1"] > span')).toHaveStyle({
+    width: '25%',
+  });
+  expect(links[2]).toHaveTextContent('验证收益 0.00%');
+  expect(links[3]).toHaveTextContent('验证收益 —');
+  expect(links[0]).toHaveTextContent('信号覆盖 48 / 48');
+  expect(links[1]).toHaveTextContent('信号覆盖 —');
+  expect(screen.getByText(/-0.02000000000000000002 \/ /)).toBeInTheDocument();
+  expect(
+    screen.getByRole('region', { name: '因子前瞻分组明细' }),
+  ).toHaveAttribute('tabindex', '0');
+});
+
 it('opens historical rounds in both directions and requires an explicit scoped rerun', async () => {
   const ledger = published();
   const { writes } = mount({
@@ -2119,6 +2224,20 @@ it('resolves a digest and trial on the older page without falling back to the ne
   ).toHaveAttribute('aria-current', 'page');
   expect(document.getElementById('lab-feedback')).toHaveFocus();
   expect(screen.getByText(/跟进第 2 轮/)).toBeVisible();
+});
+
+it('refuses a visible parent at the wrong number across a page gap', async () => {
+  const { latest, prior } = splitHistory();
+  latest.studies[0].rounds[0].number = 3;
+  mount({
+    path: studyPath,
+    studies: (url) => Response.json(url.search ? prior : latest),
+  });
+  fireEvent.click(await screen.findByText('加载更早的研究轮次'));
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    '当前仅显示已核对的轮次',
+  );
+  expect(screen.queryByText(/回看第 1 轮/)).toBeNull();
 });
 
 it.each(['parent', 'expired'])(

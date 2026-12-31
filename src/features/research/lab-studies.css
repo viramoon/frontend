@@ -269,8 +269,72 @@
   display: grid;
   gap: 0.7rem;
 }
+.ledger-trials {
+  display: grid;
+  container-type: inline-size;
+  gap: 0.45rem;
+  font-variant-numeric: tabular-nums;
+}
 .ledger-trials a {
-  flex: 1 1 13rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: 0.8rem;
+  align-items: center;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+  padding: 0.7rem 0.85rem;
+}
+.ledger-trials a > span {
+  display: grid;
+  gap: 0.3rem;
+}
+.ledger-trials small {
+  color: var(--muted);
+}
+.ledger-trials a:hover {
+  border-color: var(--accent);
+}
+.ledger-zero {
+  position: relative;
+  height: 0.42rem;
+  background: var(--line);
+  border-radius: 0.2rem;
+}
+.ledger-zero::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -0.16rem;
+  bottom: -0.16rem;
+  border-left: 1px solid var(--muted);
+}
+.ledger-zero > span {
+  position: absolute;
+  height: 100%;
+  min-width: 1px;
+  left: 50%;
+  background: var(--color-up, var(--accent));
+}
+.ledger-zero[data-sign='-1'] > span {
+  left: auto;
+  right: 50%;
+  background: var(--color-down, var(--alert-ink));
+}
+.ledger-zero[data-sign='missing'] {
+  visibility: hidden;
+}
+@container (max-width: 39rem) {
+  .ledger-trials a {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+  .ledger-trials a > span:last-child {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.2rem 0.6rem;
+  }
 }
 @media (max-width: 900px) {
   .ledger-kpis,
@@ -376,28 +440,4 @@
 .ledger-progression-metric {
   display: grid;
   gap: 0.24rem;
-}
-
-.ledger-progression-bar {
-  width: 100%;
-  height: 0.3rem;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-  overflow: hidden;
-}
-
-.ledger-progression-bar > span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--accent);
-  transition: width var(--bar-grow-transition, 260ms ease);
-}
-
-.ledger-progression-bar > span[data-sign='up'] {
-  background: var(--color-up, #5fd4b3);
-}
-
-.ledger-progression-bar > span[data-sign='down'] {
-  background: var(--color-down, #e87d88);
 }
