@@ -2828,3 +2828,34 @@ it('selects the highest round number on one ascending projected page and follows
   expect(curve).toHaveBeenCalledTimes(1);
   expect(writes).toEqual([]);
 });
+
+it('keeps the complete chosen comparison beside the keyboard-accessible validation table', async () => {
+  const ledger = published();
+  const trials = ledger.studies[0].rounds[0].trials;
+  const prefix = '同一说明'.repeat(23);
+  trials[1].label = prefix + '甲';
+  const third = structuredClone(trials[1]);
+  third.label = prefix + '乙';
+  third.result.validation_sharpe = '-0.45';
+  third.result.validation_metrics.sharpe = '-0.45';
+  trials.push(third);
+  const { writes } = mount({
+    path: studyPath,
+    studies: () => Response.json(ledger),
+  });
+  fireEvent.click(await screen.findByText(/回看第 1 轮/));
+  const menu = await screen.findByRole('combobox', { name: '选择对照' });
+  const table = screen.getByRole('region', { name: '验证期对照明细' });
+  expect(table).toHaveAttribute('tabindex', '0');
+  expect(
+    screen.getByText('变化 = 当前第 1 组 − 对照第 2 组「' + prefix + '甲」'),
+  ).toBeVisible();
+  fireEvent.change(menu, { target: { value: '2' } });
+  expect(
+    screen.getByText('变化 = 当前第 1 组 − 对照第 3 组「' + prefix + '乙」'),
+  ).toBeVisible();
+  expect(within(table).getByRole('row', { name: /夏普/ })).toHaveTextContent(
+    /0\.45.*0\.7.*0\.25/,
+  );
+  expect(writes).toEqual([]);
+});

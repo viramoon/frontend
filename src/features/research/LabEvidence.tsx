@@ -7,7 +7,7 @@ import {
 } from '../../api/labCurveEvidence';
 import { LabDiagnostics } from './LabDiagnostics';
 import { useViewportTiers } from '../../hooks/useViewportTiers';
-import { useCallback, useId, useState } from 'react';
+import { type ReactNode, useCallback, useId, useState } from 'react';
 import type { Exhibit, Model, Trial } from '../../api/labStudiesWeb';
 import {
   basisPointsText,
@@ -138,13 +138,15 @@ function Trace({
   );
 }
 
-function EvidenceTable({
-  columns,
-  rows,
-  title,
-}: Pick<Exhibit, 'columns' | 'rows' | 'title'>) {
-  const [exact, setExact] = useState(false);
-  const [unit, setUnit] = useState('percent');
+export function LedgerTableScroll({
+  name,
+  className,
+  children,
+}: {
+  name: string;
+  className: string;
+  children: ReactNode;
+}) {
   const [overflow, setOverflow] = useState(false);
   const hint = useId();
   const observe = useCallback((region: HTMLDivElement | null) => {
@@ -160,6 +162,32 @@ function EvidenceTable({
     if (region.firstElementChild) observer.observe(region.firstElementChild);
     return () => observer.disconnect();
   }, []);
+  return (
+    <>
+      {overflow && (
+        <small id={hint}>左右滑动查看其余列，或聚焦表格后按左右方向键。</small>
+      )}
+      <div
+        ref={observe}
+        className={className}
+        tabIndex={0}
+        role="region"
+        aria-label={name}
+        aria-describedby={overflow ? hint : undefined}
+      >
+        {children}
+      </div>
+    </>
+  );
+}
+
+function EvidenceTable({
+  columns,
+  rows,
+  title,
+}: Pick<Exhibit, 'columns' | 'rows' | 'title'>) {
+  const [exact, setExact] = useState(false);
+  const [unit, setUnit] = useState('percent');
   const hasRatio = columns.some((c) => c.unit === 'percent');
   const canExpand = rows.some((row) =>
     row.some((v, j) => v && reading(v, columns[j].unit) !== v),
@@ -198,18 +226,11 @@ function EvidenceTable({
           </label>
         </div>
       )}
-      {overflow && (
-        <small id={hint}>左右滑动查看其余列，或聚焦表格后按左右方向键。</small>
-      )}
-      <div
-        ref={observe}
+      <LedgerTableScroll
+        name={title + '明细'}
         className={
           'ledger-table ledger-evidence-table' + (exact ? ' ledger-exact' : '')
         }
-        tabIndex={0}
-        role="region"
-        aria-label={title + '明细'}
-        aria-describedby={overflow ? hint : undefined}
       >
         <table>
           <thead>
@@ -247,10 +268,55 @@ function EvidenceTable({
             ))}
           </tbody>
         </table>
-      </div>
+      </LedgerTableScroll>
     </>
   );
 }
+function EvidenceNote({
+  title,
+  description,
+}: Pick<Exhibit, 'title' | 'description'>) {
+  const id = useId();
+  const [expanded, setExpanded] = useState(false);
+  const [lines, setLines] = useState(0);
+  const measure = useCallback((text: HTMLParagraphElement | null) => {
+    if (!text || typeof ResizeObserver !== 'function') return;
+    // Measure the complete paragraph, never its clipped parent. Font and
+    // viewport changes can wrap the same description into more or fewer lines.
+    const observer = new ResizeObserver(() => {
+      const line = Number.parseFloat(getComputedStyle(text).lineHeight);
+      if (line > 0) setLines(Math.round(text.clientHeight / line));
+    });
+    observer.observe(text);
+    return () => observer.disconnect();
+  }, []);
+  const long = lines > 8;
+  const action = expanded
+    ? '收起说明 · 共 ' + lines + ' 行'
+    : '展开完整说明 · 预览 8 / ' + lines + ' 行';
+  return (
+    <div className="ledger-note">
+      {long && (
+        <button
+          type="button"
+          aria-controls={id}
+          aria-expanded={expanded}
+          aria-label={action + '，' + title}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {action}
+        </button>
+      )}
+      <div
+        id={id}
+        className={long && !expanded ? 'ledger-note-preview' : undefined}
+      >
+        <p ref={measure}>{description}</p>
+      </div>
+    </div>
+  );
+}
+
 export function Evidence({
   block: e,
   index,
@@ -273,7 +339,13 @@ export function Evidence({
           {e.rows.length} 行 · {e.columns.length} 列
         </small>
       </div>
-      {e.description && <p>{e.description}</p>}
+      {e.description && (
+        <EvidenceNote
+          key={e.description}
+          title={e.title}
+          description={e.description}
+        />
+      )}
       {e.rows.some((row) => row.includes('')) && (
         <small>长横线表示缺失，0 表示实际读数为零。</small>
       )}

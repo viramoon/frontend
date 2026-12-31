@@ -41,6 +41,29 @@
   white-space: pre-wrap;
   max-width: 82ch;
 }
+.ledger-note {
+  min-width: 0;
+  line-height: 1.85;
+}
+.ledger-note p {
+  margin: 0;
+}
+.ledger .ledger-note button {
+  font-size: 0.84rem;
+  color: var(--accent-soft);
+  margin-bottom: 0.45rem;
+}
+@media screen {
+  .ledger-note-preview {
+    max-block-size: 8lh;
+    overflow: clip;
+  }
+}
+@media print {
+  .ledger-note button {
+    display: none;
+  }
+}
 .ledger .lab-panel a,
 .ledger details summary {
   color: var(--accent-soft);
@@ -158,6 +181,15 @@
 .ledger :is(details, summary, select, label) {
   min-width: 0;
   max-width: 100%;
+}
+.ledger-compare select {
+  /* A native WebKit menu can extend page scroll beyond its own border. */
+  contain: paint;
+  text-overflow: ellipsis;
+}
+.ledger-compare + small {
+  /* Let the grid shrink even when the trial name has no word boundaries. */
+  min-width: 0;
 }
 .ledger-table {
   max-height: 25rem;
