@@ -99,7 +99,10 @@ export function AdminSession({ children }: { children: ReactNode }) {
           event.loginScope,
         );
       } else {
-        if (event.kind === 'login') replace();
+        if (event.kind === 'login') {
+          replace();
+          if (event.confirming) return;
+        }
         void client.invalidateQueries({ queryKey: accessKey });
       }
     };

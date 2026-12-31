@@ -1,11 +1,11 @@
 import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, Route, Routes, useLocation } from 'react-router-dom';
+import { useAdminLogin } from './useAdminLogin';
 import { RouteErrorBoundary } from '../../components/RouteErrorBoundary';
 import {
   closeAdminSession,
   type SignOut,
-  openAdminSession,
   requestStatus,
 } from '../../api/adminWeb';
 import {
@@ -317,33 +317,19 @@ function Overview() {
 }
 export function GuestBoard({ logout }: { logout?: SignOut }) {
   const location = useLocation();
-  const [pending, setPending] = useState(false);
   const [open, setOpen] = useState(false);
-  const [message, setMessage] = useState('');
-  async function login(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (pending || logout === 'pending' || logout === 'failed') return;
-    const token = String(
-      new FormData(event.currentTarget).get('token') ?? '',
-    ).trim();
-    event.currentTarget.reset();
-    setPending(true);
-    setMessage('正在核对…');
-    try {
-      await openAdminSession(token);
-      window.location.replace('/dashboard');
-    } catch {
-      setPending(false);
-      setMessage('管理会话未建立，请核对密钥或稍后重试。');
-    }
-  }
+  const { pending, error, login } = useAdminLogin(
+    'entry',
+    logout === 'pending' || logout === 'failed',
+  );
   return (
     <main className="guest">
       <header>
         <Link to="/">Fertile</Link>
         <Link to="/blog">博客</Link>
         <button
-          disabled={logout === 'pending' || logout === 'failed'}
+          disabled={pending || logout === 'pending' || logout === 'failed'}
+          aria-expanded={open && logout !== 'pending' && logout !== 'failed'}
           onClick={() => setOpen(!open)}
         >
           管理
@@ -353,17 +339,22 @@ export function GuestBoard({ logout }: { logout?: SignOut }) {
       {logout === 'failed' && (
         <button onClick={() => void closeAdminSession()}>重试安全退出</button>
       )}
-      {open && !pending && logout !== 'failed' && logout !== 'pending' && (
-        <form autoComplete="off" onSubmit={login}>
+      {open && logout !== 'failed' && logout !== 'pending' && (
+        <form className="guest-login" autoComplete="off" onSubmit={login}>
           <label>
             生产机管理密钥
-            <input type="password" autoComplete="off" name="token" required />
+            <input
+              type="password"
+              autoComplete="off"
+              name="token"
+              required
+              disabled={pending}
+            />
           </label>
-          <button>登录</button>
-          <p role="status">{message}</p>
+          <button disabled={pending}>登录</button>
+          <p role="status">{pending ? '正在核对…' : error}</p>
         </form>
       )}
-      {pending && <p role="status">正在核对…</p>}
       <RouteErrorBoundary resetKey={location.key}>
         <Suspense fallback={<p role="status">正在读取文章…</p>}>
           <Routes>

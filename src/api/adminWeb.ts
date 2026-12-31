@@ -4,7 +4,11 @@ import {
   createSession,
   deleteSession,
 } from './generated/sdk.gen';
-import type { Capabilities, Product } from './generated/types.gen';
+import type {
+  Capabilities,
+  Product,
+  SessionCreated,
+} from './generated/types.gen';
 import { OperationError } from '../domain/operations';
 
 const sameOrigin = {
@@ -15,7 +19,7 @@ const sameOrigin = {
 
 export type SignOut = 'pending' | 'failed' | 'closed';
 type SessionChange =
-  | { kind: 'login' }
+  | { kind: 'login'; confirming: boolean }
   | { kind: 'recheck' }
   | { kind: 'logout'; status: SignOut };
 export type SessionEvent =
@@ -33,6 +37,7 @@ type AccessEvent =
 type Observer = (order: number, event: AccessEvent) => void;
 const observers = new Set<Observer>();
 let sequence = 0;
+let loginAttempt = 0;
 let pendingWrites = new AbortController();
 
 export function adminWriteSignal() {
@@ -172,17 +177,28 @@ export async function privateRequest<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
+async function fetchCapabilities(signal?: AbortSignal) {
+  const { data } = await capabilities({
+    ...sameOrigin,
+    signal: signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(10_000)])
+      : AbortSignal.timeout(10_000),
+  });
+  signal?.throwIfAborted();
+  if (
+    !Array.isArray(data.products) ||
+    data.products.some(
+      (product) => typeof product !== 'string' || !product.trim(),
+    )
+  )
+    throw new OperationError('unavailable');
+  return data;
+}
+
 async function readCapabilities(signal?: AbortSignal, product?: Product) {
   const order = ++sequence;
   try {
-    const { data } = await capabilities({
-      ...sameOrigin,
-      signal: signal
-        ? AbortSignal.any([signal, AbortSignal.timeout(10_000)])
-        : AbortSignal.timeout(10_000),
-    });
-    signal?.throwIfAborted();
-    if (!Array.isArray(data.products)) throw new OperationError('unavailable');
+    const data = await fetchCapabilities(signal);
     announce(order, { kind: 'check', data, product });
     return data;
   } catch (error) {
@@ -207,10 +223,20 @@ export async function checkAdminSession(signal?: AbortSignal) {
   });
 }
 
-export async function openAdminSession(token: string) {
+export type LoginTarget = 'entry' | 'capsule' | Product;
+
+export async function openAdminSession(
+  token: string,
+  target: LoginTarget,
+  signal: AbortSignal,
+) {
   const order = ++sequence;
+  const attempt = ++loginAttempt;
+  const stale = () => signal.aborted || attempt !== loginAttempt;
+  let confirming = false;
+  let created: SessionCreated;
   try {
-    await privateRequest(() =>
+    const { data } = await privateRequest(() =>
       createSession({
         ...sameOrigin,
         auth: bearerAuth(token),
@@ -218,9 +244,51 @@ export async function openAdminSession(token: string) {
         signal: AbortSignal.timeout(10_000),
       }),
     );
+    created = data;
+    confirming = !stale();
+  } catch (cause) {
+    if (stale()) return 'cancelled';
+    return cause instanceof OperationError && cause.code === 'forbidden'
+      ? 'refused'
+      : 'unconfirmed';
   } finally {
-    // A lost response may still have replaced the browser's cookie.
-    announce(order, { kind: 'login' });
+    // Even a lost response may have replaced the cookie. Clear the old view
+    // immediately. A successful exchange owns the single follow-up check.
+    announce(order, { kind: 'login', confirming });
+  }
+  if (stale()) return 'cancelled';
+  const check = ++sequence;
+  let verified: Capabilities | undefined;
+  try {
+    const current = await fetchCapabilities(signal);
+    if (stale()) return 'cancelled';
+    if (current.subject === 'anonymous') {
+      verified = current;
+      return 'notKept';
+    }
+    if (
+      current.subject !== 'admin' ||
+      typeof created?.csrf_token !== 'string' ||
+      !created.csrf_token.trim() ||
+      current.csrf_token !== created.csrf_token
+    )
+      return 'unconfirmed';
+    verified = current;
+    return current.products.length &&
+      (target === 'entry' ||
+        target === 'capsule' ||
+        current.products.includes(target))
+      ? 'confirmed'
+      : 'denied';
+  } catch {
+    return stale() ? 'cancelled' : 'unconfirmed';
+  } finally {
+    // The managed entry navigates only once. Publishing its probe would
+    // also mount the private workspace at the previous guest URL.
+    if (target !== 'entry' && attempt === loginAttempt) {
+      if (signal.aborted) recheckAdminSession();
+      else announce(check, { kind: 'check', data: verified });
+    }
   }
 }
 
@@ -240,6 +308,7 @@ const logoutTimeout = 10_000;
 let logoutChannel: BroadcastChannel | undefined;
 let activeLogout: string | undefined;
 function locked(status: SignOut) {
+  ++loginAttempt;
   try {
     if (status === 'closed') sessionStorage.removeItem(interrupted);
     else sessionStorage.setItem(interrupted, '1');

@@ -1,13 +1,10 @@
 import { useQuery, useQueryClient, useIsFetching } from '@tanstack/react-query';
-import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { useAdminLogin } from './useAdminLogin';
 import { statusOptions } from '../../api';
-import { closeAdminSession, openAdminSession } from '../../api/adminWeb';
-import {
-  OperationsReadState,
-  useOperation,
-} from '../../components/OperationsStates';
-import { OperationError } from '../../domain/operations';
+import { closeAdminSession } from '../../api/adminWeb';
+import { OperationsReadState } from '../../components/OperationsStates';
 import {
   financeCircuitSummary,
   StatusTimestamp,
@@ -81,20 +78,7 @@ function ProgressiveUnlockCard({
   replayHref: string;
 }) {
   const [formOpen, setFormOpen] = useState(true);
-  const { pending, error, message, run } = useOperation();
-
-  function login(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const input = event.currentTarget.elements.namedItem(
-      'token',
-    ) as HTMLInputElement;
-    const token = input.value.trim();
-    input.value = '';
-    void run(async () => {
-      if (!token) throw new OperationError('invalid');
-      await openAdminSession(token);
-    }, '会话请求已完成，请核对权限。');
-  }
+  const { pending, error, login } = useAdminLogin('restricted_market_data');
 
   return (
     <div
@@ -146,10 +130,13 @@ function ProgressiveUnlockCard({
       ) : access.offline ? (
         <p role="status">网络离线，恢复连接后将重新核对管理员会话。</p>
       ) : !access.signOut && (access.isPending || access.isError) ? (
-        <OperationsReadState
-          failed={access.isError}
-          retry={() => void access.refetch()}
-        />
+        <>
+          {access.isError && error && <p role="alert">{error}</p>}
+          <OperationsReadState
+            failed={access.isError}
+            retry={() => void access.refetch()}
+          />
+        </>
       ) : (
         <div className="deck-unlock-body">
           {access.signOut === 'closed' && (
@@ -182,9 +169,7 @@ function ProgressiveUnlockCard({
               {error}
             </p>
           )}
-          {(pending || message) && (
-            <div role="status">{pending ? '正在建立会话…' : message}</div>
-          )}
+          {pending && <div role="status">正在建立会话…</div>}
         </div>
       )}
     </div>
