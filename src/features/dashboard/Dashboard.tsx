@@ -167,37 +167,37 @@ function Services({
                     className="circuit-phase-pill"
                     data-phase={circuits.research.phase}
                   >
-                    {circuits.research.phase}
-                  </span>{' '}
-                  · 连续失败 {safeCount(circuits.research.consecutive_failures)}
+                    {circuits.research.phase} · 连续失败{' '}
+                    {safeCount(circuits.research.consecutive_failures)}
+                  </span>
                 </Row>
                 <Row label="行情回路 (market)">
                   <span
                     className="circuit-phase-pill"
                     data-phase={circuits.market.phase}
                   >
-                    {circuits.market.phase}
-                  </span>{' '}
-                  · 连续失败 {safeCount(circuits.market.consecutive_failures)}
+                    {circuits.market.phase} · 连续失败{' '}
+                    {safeCount(circuits.market.consecutive_failures)}
+                  </span>
                 </Row>
                 <Row label="账户回路 (accounts)">
                   <span
                     className="circuit-phase-pill"
                     data-phase={circuits.accounts.phase}
                   >
-                    {circuits.accounts.phase}
-                  </span>{' '}
-                  · 连续失败 {safeCount(circuits.accounts.consecutive_failures)}
+                    {circuits.accounts.phase} · 连续失败{' '}
+                    {safeCount(circuits.accounts.consecutive_failures)}
+                  </span>
                 </Row>
                 <Row label="雷达回路 (radar)">
                   <span
                     className="circuit-phase-pill"
                     data-phase={circuits.radar.phase}
                   >
-                    {circuits.radar.phase}
-                  </span>{' '}
-                  · {circuits.radar.independent ? '独立套接字' : '共享行情回路'}{' '}
-                  · 连续失败 {safeCount(circuits.radar.consecutive_failures)}
+                    {circuits.radar.phase} ·{' '}
+                    {circuits.radar.independent ? '独立套接字' : '共享行情回路'}{' '}
+                    · 连续失败 {safeCount(circuits.radar.consecutive_failures)}
+                  </span>
                 </Row>
               </dl>
             </details>
