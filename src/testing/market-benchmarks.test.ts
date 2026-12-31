@@ -137,6 +137,58 @@ it('orders same-nanosecond trades by their exact sequence and applies correction
   ).toMatchObject({
     sample: { price: '105', change: '-6' },
   });
+  // The tape must agree with the benchmark, even when a correction arrives
+  // later than both trades or the original is outside the page.
+  for (const records of [
+    corrected.window.records,
+    [last, correction, before],
+  ]) {
+    expect(tradeRows(records, corrected).map(({ price }) => price)).toEqual([
+      '105',
+      '111',
+      '100',
+    ]);
+  }
+});
+
+it('sorts by exact nanoseconds, then numeric epoch and sequence, across second boundaries', () => {
+  const record = (epoch: string, seq: string, time: string) => {
+    const row = trade(seq, '1', '1770000000');
+    row.event.epoch = epoch;
+    row.event.exchange_ts = time;
+    return row;
+  };
+  const earlier = '1770000000999999999';
+  const at = '1770000001000000000';
+  const records = [
+    record('9', '99', at),
+    record('9', '100', at),
+    record('10', '1', at),
+    record('10', '2', earlier),
+    record('10', '3', '1770000001000000001'),
+  ];
+  const track: Track = {
+    kind: 'trade',
+    partition,
+    window: {
+      policy,
+      records,
+      durable: '5',
+      observedAt: '2026-02-02T02:40:02Z',
+    },
+  };
+  const expected = [
+    ['10/3', '2026-02-02T02:40:01.000000001Z'],
+    ['10/1', '2026-02-02T02:40:01.000000000Z'],
+    ['9/100', '2026-02-02T02:40:01.000000000Z'],
+    ['9/99', '2026-02-02T02:40:01.000000000Z'],
+    ['10/2', '2026-02-02T02:40:00.999999999Z'],
+  ];
+  for (const page of [records, [...records].reverse()]) {
+    expect(tradeRows(page, track).map(({ id, time }) => [id, time])).toEqual(
+      expected,
+    );
+  }
 });
 
 it('keeps the highest trade revision and its clock across page boundaries and WAL redelivery', () => {

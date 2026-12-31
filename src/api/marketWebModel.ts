@@ -50,15 +50,19 @@ export function wireTime(value: string) {
   return formatNanos(u64(value));
 }
 
-function formatNanos(nanos: bigint) {
+function formatNanos(
+  nanos: bigint,
+  cache?: { second: bigint; prefix: string },
+) {
   const second = nanos / 1_000_000_000n;
   const fraction = (nanos % 1_000_000_000n).toString().padStart(9, '0');
-  return (
-    new Date(Number(second) * 1000).toISOString().slice(0, 19) +
-    '.' +
-    fraction +
-    'Z'
-  );
+  if (cache?.second === second) return cache.prefix + fraction + 'Z';
+  const prefix = new Date(Number(second) * 1000).toISOString().slice(0, 20);
+  if (cache) {
+    cache.second = second;
+    cache.prefix = prefix;
+  }
+  return prefix + fraction + 'Z';
 }
 
 export function decimal(value: unknown) {
@@ -396,22 +400,39 @@ export function barRows(
   }));
 }
 
-export function tradeTime(event: Pick<Event, 'exchange_ts' | 'receive_ts'>) {
-  return wireTime(event.exchange_ts ?? event.receive_ts);
+// A correction retains its target's epoch/sequence, not the envelope position.
+export function newestTradeFirst(left: string, right: string) {
+  const leftSlash = left.indexOf('/');
+  const rightSlash = right.indexOf('/');
+  const leftEpoch = u64(left.slice(0, leftSlash));
+  const rightEpoch = u64(right.slice(0, rightSlash));
+  const leftSequence = u64(left.slice(leftSlash + 1));
+  const rightSequence = u64(right.slice(rightSlash + 1));
+  if (leftEpoch !== rightEpoch) return leftEpoch > rightEpoch ? -1 : 1;
+  return leftSequence === rightSequence
+    ? 0
+    : leftSequence > rightSequence
+      ? -1
+      : 1;
 }
 
 export function tradeRows(records: readonly WalRecord[], track: Track) {
   const trades: Trade[] = [];
+  // Reuse just the UTC second prefix within this read, including on busy tapes.
+  const cache = { second: -1n, prefix: '' };
   for (const [id, event] of historyRows(records, track, 'trade')) {
     if (event.kind !== 'trade') continue;
     trades.push({
       id,
-      time: tradeTime(event),
+      time: formatNanos(u64(event.exchange_ts ?? event.receive_ts), cache),
       price: decimal(event.payload.price),
       quantity: decimal(event.payload.quantity),
     });
   }
-  return trades.sort((a, b) => b.time.localeCompare(a.time));
+  // Fixed-width UTC timestamps already sort by their exact nanoseconds.
+  return trades.sort((a, b) =>
+    a.time === b.time ? newestTradeFirst(a.id, b.id) : a.time > b.time ? -1 : 1,
+  );
 }
 
 export function bookState(

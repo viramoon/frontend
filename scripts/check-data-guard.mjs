@@ -92,6 +92,10 @@ const fixtureSources = new Map([
     'src/testing/market-web.test.tsx',
     '// A fixed clock and literals generate each mock WAL row. No provider samples are used.',
   ],
+  [
+    'src/testing/market-trades.bench.ts',
+    '// Synthetic WAL ticks use a fixed clock, constant price and no external data.',
+  ],
   ...[
     'src/testing/market-chart-events.test.tsx',
     'src/testing/market-chart-events.bench.tsx',
