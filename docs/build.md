@@ -14,6 +14,8 @@ pnpm build
 pnpm test:visual
 ```
 
+在 Linux 上运行 `pnpm test:visual` 前，用 `fc-list ':lang=zh-cn' family | grep -Fx 'Noto Sans CJK SC'` 确认 Chrome 有中文字体。Debian 和 Ubuntu 可安装 `fonts-noto-cjk`。完整 CI 在启动浏览器前检查，缺少时安装并复核。缺字会改变中文列宽，导致手机视口的分源分区明细无法验证横向键盘滚动。
+
 更新依赖时先运行 `pnpm audit --prod` 检查浏览器依赖，再用 `pnpm audit` 检查包含构建与测试工具的完整锁文件。更新后从冻结锁文件重装，执行上面的生成比对和页面检查。开发服务器只在受信任的本地环境使用，部署时由 Web 提供静态文件。
 
 React Router DOM 7.18.8、Vite 7.3.8 和 Vitest 4.1.12 与当前路由分包及回放用例一起验证。typescript-eslint 8.76.0 引入修复后的文件匹配依赖。Hey API 生成器保持 0.99.0。`pnpm-workspace.yaml` 仅对指定的解析器与共享库版本覆盖其固定的 js-yaml、cross-spawn 和 semver 依赖，js-yaml 沿用仓库补丁。升级生成器时应先检查上游约束，移除不再需要的覆盖后重新生成锁文件并执行 `pnpm check:client`。
