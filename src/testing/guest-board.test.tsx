@@ -248,3 +248,101 @@ it('binds a publication draft to its original revision and rejects conflicts wit
     screen.getByRole('button', { name: '重新核对公开范围' }),
   ).toBeEnabled();
 });
+
+it('supports 4-tier pure-BigInt heatmap intensity, roving keyboard navigation, SVG curve keyboard inspection, and human equity badge without forbidden terms', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (arg: Request) => {
+      const endpoint = new URL(arg.url).pathname;
+      if (endpoint === '/api/v1/me/capabilities')
+        return Response.json({ subject: 'anonymous', products: [] });
+      if (endpoint === '/public/board')
+        return Response.json({
+          accounts: [
+            {
+              currency: 'USD',
+              valued_at: '2026-12-28T09:55:00Z',
+              equity: '125430.55',
+              days: [
+                { day: '2026-12-20', percent: '0.35', pnl: '40.00' },
+                { day: '2026-12-21', percent: '1.20', pnl: '140.00' },
+                { day: '2026-12-22', percent: '2.40', pnl: '280.00' },
+                { day: '2026-12-23', percent: '3.65', pnl: '430.00' },
+                { day: '2026-12-24', percent: '-0.25', pnl: '-30.00' },
+                { day: '2026-12-25', percent: '-2.10', pnl: '-240.00' },
+                { day: '2026-12-26', percent: '0', pnl: '0' },
+                { day: '2026-12-27', percent: null, pnl: null },
+                { day: '2026-12-28', percent: '0.90', pnl: '105.00' },
+              ],
+            },
+          ],
+          strategies: [
+            [
+              { opened: '2026-12-10', closed: '2026-12-15', percent: '2.12' },
+              { opened: '2026-12-16', closed: '2026-12-20', percent: '-0.65' },
+            ],
+          ],
+          kol: ['公开研究摘要一'],
+          events: [['2026-12-30T13:30:00Z', '宏观利率决议']],
+        });
+      throw new Error('Private request');
+    }),
+  );
+  mount('/');
+  expect(await screen.findByText('125430.55')).toBeVisible();
+  expect(screen.getByText('125,430.55 USD')).toBeInTheDocument();
+  expect(screen.getByText('2026-12-28 09:55 UTC')).toBeVisible();
+  expect(screen.getByText('盈利 5 日')).toBeVisible();
+  expect(screen.getByText('亏损 2 日')).toBeVisible();
+  expect(screen.getByText('平盘 1 日')).toBeVisible();
+  expect(screen.getByText('缺失 1 日')).toBeVisible();
+  expect(screen.getByText('盈利 1 笔')).toBeVisible();
+  expect(screen.getByText('2026-12-30 13:30 UTC')).toBeVisible();
+
+  const tier1 = screen.getByTitle('2026-12-20 · 0.35%');
+  const tier2 = screen.getByTitle('2026-12-21 · 1.20%');
+  const tier3 = screen.getByTitle('2026-12-22 · 2.40%');
+  const tier4 = screen.getByTitle('2026-12-23 · 3.65%');
+  const missingCell = screen.getByTitle('2026-12-27 · 无数据');
+  expect(tier1).toHaveAttribute('data-intensity', '1');
+  expect(tier2).toHaveAttribute('data-intensity', '2');
+  expect(tier3).toHaveAttribute('data-intensity', '3');
+  expect(tier4).toHaveAttribute('data-intensity', '4');
+  expect(missingCell).toHaveAttribute('data-tone', 'missing');
+
+  // Roving tabindex: only 1 cell per heatmap has tabIndex=0
+  const allCells = document.querySelectorAll('[data-heat-cell="true"]');
+  const tabbableCells = [...allCells].filter(
+    (el) => el.getAttribute('tabindex') === '0',
+  );
+  expect(tabbableCells).toHaveLength(1);
+
+  tier1.focus();
+  fireEvent.keyDown(tier1, { key: 'ArrowRight' });
+  expect(tier2).toHaveFocus();
+  expect(
+    screen.getByText('检视日期：2026-12-21（日收益 1.20%）'),
+  ).toBeVisible();
+
+  fireEvent.keyDown(tier2, { key: 'ArrowDown' });
+  const day28 = screen.getByTitle('2026-12-28 · 0.90%');
+  expect(day28).toHaveFocus();
+  expect(
+    screen.getByText('检视日期：2026-12-28（日收益 0.90%）'),
+  ).toBeVisible();
+
+  fireEvent.keyDown(day28, { key: 'Escape' });
+  expect(screen.queryByText(/检视日期：/)).toBeNull();
+
+  // SVG curve keyboard navigation
+  const dailyCurve = screen.getByRole('img', { name: '每日收益率' });
+  dailyCurve.focus();
+  fireEvent.keyDown(dailyCurve, { key: 'ArrowRight' });
+  expect(
+    screen.getByText('检视节点：2026-12-20（收益率 0.35%）'),
+  ).toBeVisible();
+  fireEvent.keyDown(dailyCurve, { key: 'Escape' });
+  expect(screen.queryByText(/检视节点：/)).toBeNull();
+
+  expect(document.body.textContent).not.toMatch(/行情|自选|回放|选股/);
+});

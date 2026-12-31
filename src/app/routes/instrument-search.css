@@ -207,10 +207,15 @@
 }
 
 .instrument-route-chip:hover,
-.instrument-route-chip:focus-visible {
-  border-color: rgb(138 212 230 / 48%);
+.instrument-route-chip:focus-visible,
+.instrument-route-chip[data-route-active='true'] {
+  border-color: rgb(138 212 230 / 58%);
   background: var(--accent-glow);
   transform: translateY(-1px);
+}
+
+.instrument-route-chip[data-route-active='true'] strong {
+  color: var(--accent-soft);
 }
 
 .instrument-route-chip strong {

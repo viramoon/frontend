@@ -163,21 +163,41 @@ function Services({
               </summary>
               <dl className="card-details finance-circuits-list">
                 <Row label="研究回路 (research)">
-                  {circuits.research.phase} · 连续失败{' '}
-                  {safeCount(circuits.research.consecutive_failures)}
+                  <span
+                    className="circuit-phase-pill"
+                    data-phase={circuits.research.phase}
+                  >
+                    {circuits.research.phase}
+                  </span>{' '}
+                  · 连续失败 {safeCount(circuits.research.consecutive_failures)}
                 </Row>
                 <Row label="行情回路 (market)">
-                  {circuits.market.phase} · 连续失败{' '}
-                  {safeCount(circuits.market.consecutive_failures)}
+                  <span
+                    className="circuit-phase-pill"
+                    data-phase={circuits.market.phase}
+                  >
+                    {circuits.market.phase}
+                  </span>{' '}
+                  · 连续失败 {safeCount(circuits.market.consecutive_failures)}
                 </Row>
                 <Row label="账户回路 (accounts)">
-                  {circuits.accounts.phase} · 连续失败{' '}
-                  {safeCount(circuits.accounts.consecutive_failures)}
+                  <span
+                    className="circuit-phase-pill"
+                    data-phase={circuits.accounts.phase}
+                  >
+                    {circuits.accounts.phase}
+                  </span>{' '}
+                  · 连续失败 {safeCount(circuits.accounts.consecutive_failures)}
                 </Row>
                 <Row label="雷达回路 (radar)">
-                  {circuits.radar.phase} ·{' '}
-                  {circuits.radar.independent ? '独立套接字' : '共享行情回路'} ·
-                  连续失败 {safeCount(circuits.radar.consecutive_failures)}
+                  <span
+                    className="circuit-phase-pill"
+                    data-phase={circuits.radar.phase}
+                  >
+                    {circuits.radar.phase}
+                  </span>{' '}
+                  · {circuits.radar.independent ? '独立套接字' : '共享行情回路'}{' '}
+                  · 连续失败 {safeCount(circuits.radar.consecutive_failures)}
                 </Row>
               </dl>
             </details>
@@ -185,7 +205,11 @@ function Services({
         }
       >
         <Row label="响应时间">{finance.latency_ms} ms</Row>
-        <Row label="熔断状态">{finance.circuit}</Row>
+        <Row label="熔断状态">
+          <span className="circuit-phase-pill" data-phase={finance.circuit}>
+            {finance.circuit}
+          </span>
+        </Row>
       </StatusCard>
       <StatusCard
         title="行情采集"

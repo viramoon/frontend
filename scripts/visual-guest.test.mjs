@@ -26,7 +26,7 @@ test('managed direct guest links use only the public board across narrow and des
     args: ['--host-resolver-rules=MAP * ~NOTFOUND', '--no-proxy-server'],
   });
   try {
-    for (const width of [320, 1280]) {
+    for (const width of [320, 1280, 1728]) {
       const ctx = await browser.newContext({
         viewport: { width, height: 860 },
         serviceWorkers: 'block',
@@ -92,6 +92,17 @@ test('managed direct guest links use only the public board across narrow and des
       ]) {
         await page.goto(site + target);
         await page.getByText('1125.00').waitFor({ timeout: 5000 });
+        const card = page.locator('.guest-card').first();
+        const beforeHeight = (await card.boundingBox())?.height ?? 0;
+        await page.locator('[data-heat-cell="true"]').first().click();
+        await page
+          .getByText('检视日期：2026-12-01（日收益 0%）')
+          .waitFor({ timeout: 5000 });
+        const afterHeight = (await card.boundingBox())?.height ?? 0;
+        assert.ok(
+          Math.abs(afterHeight - beforeHeight) <= 1,
+          `CLS=0 heatmap readout height delta: ${beforeHeight} -> ${afterHeight}`,
+        );
         await page.getByRole('button', { name: '管理' }).click();
         await page.getByLabel('生产机管理密钥').waitFor({ timeout: 5000 });
         assert.equal(await page.getByText(/行情|自选|回放|选股/).count(), 0);

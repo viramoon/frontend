@@ -100,6 +100,18 @@ export function SessionCapsule({ replay }: { replay: boolean }) {
     return controller;
   }
 
+  const pendingPanelFocus = useRef(false);
+
+  useEffect(() => {
+    if (!open || !pendingPanelFocus.current) return;
+    pendingPanelFocus.current = false;
+    root.current
+      ?.querySelector<HTMLElement>(
+        '#session-capsule-panel :is(a, button:not(:disabled), input:not(:disabled))',
+      )
+      ?.focus();
+  }, [open]);
+
   function toggle() {
     const next = !open;
     setOpen(next);
@@ -120,6 +132,22 @@ export function SessionCapsule({ replay }: { replay: boolean }) {
         aria-controls="session-capsule-panel"
         aria-label={`会话与权限 · ${stateText[state]}`}
         onClick={toggle}
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowDown') {
+            event.preventDefault();
+            if (open) {
+              root.current
+                ?.querySelector<HTMLElement>(
+                  '#session-capsule-panel :is(a, button:not(:disabled), input:not(:disabled))',
+                )
+                ?.focus();
+            } else {
+              pendingPanelFocus.current = true;
+              setOpen(true);
+              if (!replay && state === 'unknown') verify();
+            }
+          }
+        }}
       >
         <span className="session-dot" aria-hidden="true" />
         {/* Drawn from data attributes so the capsule never duplicates a
@@ -153,7 +181,13 @@ export function SessionCapsule({ replay }: { replay: boolean }) {
             {state === 'admin' && (
               <>
                 {guestBoardEnabled() && (
-                  <a href="/settings/publication">管理游客公开范围</a>
+                  <Link
+                    className="session-publication-link"
+                    to="/settings/publication"
+                    onClick={() => setOpen(false)}
+                  >
+                    管理游客公开范围
+                  </Link>
                 )}
                 <ul className="session-grants" aria-label="已获准能力">
                   {products?.map((product) => (

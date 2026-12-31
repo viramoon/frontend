@@ -606,4 +606,106 @@ describe('终端路由', () => {
     expect(deletes[0].credentials).toBe('same-origin');
     expect(sessionStorage.length).toBe(0);
   });
+
+  it('navigates desktop L1 and L2 navigation with ArrowLeft, ArrowRight, ArrowDown, End, Home, and Escape', async () => {
+    vi.stubGlobal('fetch', vi.fn());
+    const user = userEvent.setup();
+    mount('/unmatched-start');
+
+    const nav = within(screen.getByRole('navigation', { name: '主导航' }));
+    const situationBtn = nav.getByRole('button', { name: '态势与看盘' });
+    const riskBtn = nav.getByRole('button', { name: '期权与组合风控' });
+    situationBtn.focus();
+
+    await user.keyboard('{ArrowRight}');
+    expect(riskBtn).toHaveFocus();
+
+    await user.keyboard('{ArrowDown}');
+    expect(riskBtn).toHaveAttribute('aria-expanded', 'true');
+    const firstLink = nav.getByRole('link', { name: '期权流水' });
+    expect(firstLink).toHaveFocus();
+
+    await user.keyboard('{ArrowDown}');
+    expect(nav.getByRole('link', { name: '期权敞口' })).toHaveFocus();
+
+    await user.keyboard('{End}');
+    expect(nav.getByRole('link', { name: '0DTE 持仓量' })).toHaveFocus();
+
+    await user.keyboard('{Home}');
+    expect(firstLink).toHaveFocus();
+
+    await user.keyboard('{Escape}');
+    expect(riskBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(riskBtn).toHaveFocus();
+  });
+
+  it('steps across workspace quick routes with ArrowDown/ArrowUp in InstrumentSearch without exposing option roles to unauthorized sessions and unifies wideLayout outside blog', async () => {
+    Object.defineProperties(HTMLDialogElement.prototype, {
+      showModal: {
+        configurable: true,
+        value(this: HTMLDialogElement) {
+          this.setAttribute('open', '');
+        },
+      },
+      close: {
+        configurable: true,
+        value(this: HTMLDialogElement) {
+          this.removeAttribute('open');
+          this.dispatchEvent(new Event('close'));
+        },
+      },
+    });
+    vi.stubGlobal('fetch', async (request: Request) => {
+      const url = new URL(request.url);
+      if (url.pathname === '/api/v1/me/capabilities') {
+        return Response.json({ subject: 'anonymous', products: [] });
+      }
+      if (url.pathname === '/api/v1/blog/posts') {
+        return Response.json({ items: [], next_offset: null });
+      }
+      return new Response(null, { status: 404 });
+    });
+    const user = userEvent.setup();
+    mount('/calendar?calendar=replay', true, false);
+
+    // Non-blog routes including /calendar and /settings/* carry data-wide-layout
+    expect(document.querySelector('.masthead-inner')).toHaveAttribute(
+      'data-wide-layout',
+    );
+    expect(document.querySelector('.system-strip')).toHaveAttribute(
+      'data-wide-layout',
+    );
+    expect(document.querySelector('.workspace')).toHaveAttribute(
+      'data-wide-layout',
+    );
+
+    await user.click(screen.getByRole('button', { name: '搜索标的' }));
+    const dialog = within(
+      await screen.findByRole('dialog', { name: '搜索行情标的' }),
+    );
+    const input = dialog.getByLabelText('命令');
+    expect(dialog.queryAllByRole('option')).toHaveLength(0);
+
+    await user.type(input, '期权');
+    expect(dialog.queryAllByRole('option')).toHaveLength(0);
+    const jumpNav = dialog.getByRole('navigation', { name: '工作台页面速达' });
+    expect(
+      jumpNav.querySelector('[data-route-active="true"]')?.textContent,
+    ).toContain('多面板');
+
+    await user.keyboard('{ArrowDown}');
+    expect(
+      jumpNav.querySelector('[data-route-active="true"]')?.textContent,
+    ).toContain('期权流水');
+
+    await user.keyboard('{ArrowDown}');
+    expect(
+      jumpNav.querySelector('[data-route-active="true"]')?.textContent,
+    ).toContain('期权敞口');
+
+    await user.keyboard('{Enter}');
+    expect(screen.getByLabelText('当前地址').textContent).toContain(
+      '/options/exposure',
+    );
+  });
 });
