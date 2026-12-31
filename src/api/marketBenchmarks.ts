@@ -2,6 +2,7 @@ import type { InstrumentStatus } from './generated/types.gen';
 import {
   decimal,
   historyRows,
+  newestTradeFirst,
   wireTime,
   u64,
   type Track,
@@ -46,17 +47,6 @@ function decimalChange(latest: string, previous: string) {
   return places
     ? `${sign}${digits.slice(0, -places)}.${digits.slice(-places)}`
     : sign + digits;
-}
-
-function newestTradeFirst(left: string, right: string) {
-  const [leftEpoch, leftSequence] = left.split('/').map(u64);
-  const [rightEpoch, rightSequence] = right.split('/').map(u64);
-  if (leftEpoch !== rightEpoch) return leftEpoch > rightEpoch ? -1 : 1;
-  return leftSequence === rightSequence
-    ? 0
-    : leftSequence > rightSequence
-      ? -1
-      : 1;
 }
 
 type Sample = { id: string; time: bigint; price: string };

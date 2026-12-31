@@ -5,7 +5,6 @@ import {
   coverageText,
   matches,
   tradeRows,
-  tradeTime,
   u64,
   type Track,
 } from '../marketWebModel';
@@ -24,10 +23,12 @@ export async function readTrades(
   dates: HistoryDates,
   signal: AbortSignal,
 ) {
+  const fromNs = midnightNanos(dates.from);
+  const untilNs = midnightNanos(dates.until);
   if (track.indexed) {
     const page = await readPartitionRecords(track, signal, {
-      from_ns: midnightNanos(dates.from),
-      until_ns: midnightNanos(dates.until),
+      from_ns: fromNs,
+      until_ns: untilNs,
     });
     return {
       rows: tradeRows(page.records, track),
@@ -52,7 +53,13 @@ export async function readTrades(
 
   // WAL positions, unlike event timestamps, form a complete ordered cursor.
   // Bound the range using all matching positions from the pinned product WAL.
-  const matching = track.window.records.filter(({ event }) => {
+  const from = fromNs === undefined ? undefined : BigInt(fromNs);
+  const until = untilNs === undefined ? undefined : BigInt(untilNs);
+  let first: string | undefined;
+  let last: string | undefined;
+  const records = new Map<bigint, WalRecord>();
+  for (const record of track.window.records) {
+    const { event } = record;
     if (
       !matches(event, track) ||
       (event.kind !== 'trade' &&
@@ -61,31 +68,31 @@ export async function readTrades(
           event.payload.replacement.kind === 'trade'
         ))
     )
-      return false;
-    const time = tradeTime(event);
-    return (
-      (!dates.from || dates.from <= time) &&
-      (!dates.until || time < dates.until)
-    );
-  });
-  if (!matching.length)
+      continue;
+    const time = u64(event.exchange_ts ?? event.receive_ts);
+    if (
+      (from !== undefined && time < from) ||
+      (until !== undefined && time >= until)
+    )
+      continue;
+    first ??= record.position;
+    last = record.position;
+    // The bounded trade query only matches exchange clocks. Include the
+    // checked WAL's receive-clock matches before merging the returned pages.
+    if (event.exchange_ts === null) records.set(u64(record.position), record);
+  }
+  if (first === undefined || last === undefined)
     return {
       rows: [],
       coverage: `授权 WAL 已核对至位置 ${track.window.durable} · 区间无逐笔`,
     };
 
-  const start = offset(matching[0].position, 1);
-  const through = matching[matching.length - 1].position;
+  const start = offset(first, 1);
+  const through = last;
+  const cutoff = u64(through);
   let after = start;
   let scanned = 0;
-  // W2a's bounded trade query only matches exchange timestamps. The checked
-  // WAL supplies rows that match the same interval on their receive clock.
-  const records = new Map<bigint, WalRecord>();
-  for (const record of matching) {
-    if (record.event.exchange_ts === null)
-      records.set(u64(record.position), record);
-  }
-  while (u64(after) < u64(through)) {
+  while (u64(after) < cutoff) {
     const { data } = await marketTrades({
       ...http(signal),
       query: {
@@ -101,7 +108,7 @@ export async function readTrades(
     const position = u64(after);
     const end = scannedPageEnd(
       position,
-      u64(through),
+      cutoff,
       historyLimit,
       coverage.scanned_records,
       coverage.next_after ?? null,
@@ -110,7 +117,7 @@ export async function readTrades(
       end === undefined ||
       coverage.after !== after ||
       coverage.through !== through ||
-      u64(coverage.durable_through) < u64(through) ||
+      u64(coverage.durable_through) < cutoff ||
       data.records.some(
         (record) =>
           u64(record.position) <= position || u64(record.position) > end,

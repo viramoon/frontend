@@ -1196,6 +1196,9 @@ it('discovers late partitions and returns all scoped records across short pages'
     expect(trades().getByRole('table')).toHaveTextContent('4800.0001'),
   );
   expect(trades().getByRole('table')).toHaveTextContent('5200.0001');
+  expect(
+    trades().getByRole('table').querySelector('tbody tr'),
+  ).toHaveTextContent('5200.0001');
   expect(trades().getByRole('table').querySelectorAll('tbody tr')).toHaveLength(
     2,
   );
