@@ -187,6 +187,10 @@
   contain: paint;
   text-overflow: ellipsis;
 }
+.ledger-compare + small {
+  /* Let the grid shrink even when the trial name has no word boundaries. */
+  min-width: 0;
+}
 .ledger-table {
   max-height: 25rem;
   overflow: auto;
