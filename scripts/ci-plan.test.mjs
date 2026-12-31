@@ -346,6 +346,32 @@ test('workflows keep independent metadata, PR and main checks', (t) => {
     '--staged\n--range ' + base + ' HEAD',
   );
   assert.ok(Object.hasOwn(ci.on, 'workflow_dispatch'));
+  const steps = ci.jobs.verify.steps;
+  const fonts = steps.find((step) => step.id === 'fonts');
+  const visual = steps.find((step) => step.id === 'visual');
+  assert.ok(fonts && steps.indexOf(fonts) < steps.indexOf(visual));
+  assert.equal(fonts.if, visual.if);
+  // Run the CI check offline, including a successful install with no usable font.
+  const checkFonts = (before, after) =>
+    execFileSync(
+      'bash',
+      [
+        '-eo',
+        'pipefail',
+        '-c',
+        `fc-list() { echo "$before"; }
+         sudo() {
+           echo "$*"
+           if [[ " $* " == *" fonts-noto-cjk "* ]]; then before=$after; fi
+         }
+         ${fonts.run}`,
+      ],
+      { env: { ...process.env, before, after }, encoding: 'utf8' },
+    );
+  const family = 'Noto Sans CJK SC';
+  assert.equal(checkFonts(family, '').trim(), family);
+  assert.match(checkFonts('', family), /install .*fonts-noto-cjk/);
+  assert.throws(() => checkFonts('', ''));
   for (const name of ['contract', 'build', 'visual']) {
     const step = ci.jobs.verify.steps.find((step) => step.id === name);
     assert.equal(
