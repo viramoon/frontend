@@ -28,6 +28,12 @@ const kindLabels = {
 };
 const priorityLabels = ['', '阻断研究', '多次出现', '单次出现', '核查与回顾'];
 const transferLabels = { pending: '等待中', ready: '已发布', blocked: '受阻' };
+const frequencies: Record<string, string> = {
+  '1m': '分钟线',
+  '1d': '日线',
+  mixed: '混合频率',
+  event: '事件',
+};
 const reasons: Record<string, string> = {
   verified: '持有机已核验，研究端仍需复验',
   missing: '已登记待补交易日',
@@ -47,8 +53,16 @@ const reasons: Record<string, string> = {
   partial_coverage: '交易时段覆盖不完整',
   no_observations: '没有有效成交记录',
   invalid: '数据核验未通过',
+  cancelled: '需求已取消',
+  not_entitled: '订阅未覆盖所需历史或合约',
+  retry_exhausted: '供应商重试次数已用尽',
   expired: '请求已过期',
   limit: '需要缩小范围或拆分请求',
+};
+const partitionReasons = {
+  ...reasons,
+  verified: '持有机已核验',
+  missing: '尚待补齐',
 };
 
 function MarketItem({ t, observed }: { t: Transfer; observed: number }) {
@@ -64,18 +78,34 @@ function MarketItem({ t, observed }: { t: Transfer; observed: number }) {
           {stale ? '已到期，待确认' : transferLabels[t.state]}
         </strong>
         <span>
-          {t.verified} / {t.required} 个交易日
+          {t.verified} / {t.required} 个核验项
         </span>
       </div>
       <progress aria-label="行情核验进度" max={t.required} value={t.verified} />
-      <p>{reasons[t.code]}</p>
+      <p>
+        {ticket?.unit && t.code === 'missing'
+          ? '已登记待补项'
+          : reasons[t.code]}
+      </p>
+      {t.state === 'pending' &&
+        ticket?.rows.some((row) => row.state === 'blocked') && (
+          <p>仍有来源受阻，其余来源可继续核验。</p>
+        )}
       {ticket && (
         <>
           <p>
-            {ticket.frequency === '1m' ? '分钟线' : '日线'} · {ticket.start} 至{' '}
-            {ticket.end} · {ticket.count} 个标的
+            {frequencies[ticket.frequency]} · {ticket.start} 至 {ticket.end} ·{' '}
+            {ticket.count} 个标的
           </p>
-          <SourceCoverage rows={[ticket.row]} ticketReasons={reasons} />
+          {ticket.unit && (
+            <p className="feedback-meta">
+              同一交易日的不同标的或数据产品分别计数。
+            </p>
+          )}
+          <SourceCoverage
+            rows={ticket.rows}
+            ticketReasons={ticket.unit ? partitionReasons : reasons}
+          />
         </>
       )}
       <small>

@@ -2859,3 +2859,173 @@ it('keeps the complete chosen comparison beside the keyboard-accessible validati
   );
   expect(writes).toEqual([]);
 });
+
+function feedbackPartitions() {
+  return {
+    ...reviewReport().transfers[0],
+    coverage_unit: 'partition',
+    start_date: '2025-07-03',
+    end_date: '2025-12-24',
+    frequency: 'mixed',
+    instrument_count: 3,
+    required: 4,
+    verified: 2,
+    source_coverage: [
+      {
+        source: 'databento',
+        required: 1,
+        verified: 1,
+        state: 'ready',
+        code: 'verified',
+      },
+      {
+        source: 'ibkr_reference',
+        required: 1,
+        verified: 1,
+        state: 'ready',
+        code: 'verified',
+      },
+      {
+        source: 'thetadata',
+        required: 2,
+        verified: 0,
+        state: 'pending',
+        code: 'missing',
+      },
+    ],
+  };
+}
+
+it('shows three verified source subtotals without treating partitions as distinct trading days', async () => {
+  const ticket = feedbackPartitions();
+  const { writes } = mount({
+    path: reviewsPath + '&transfer=' + ticket.request,
+    feedback: () => Response.json({ ...reviewReport(), transfers: [ticket] }),
+  });
+  const table = within(
+    await screen.findByRole('region', { name: '行情来源进度明细' }),
+  );
+  expect(screen.getByText(/2 \/ 4 个核验项/)).toBeVisible();
+  expect(
+    screen.getByText(/混合频率 · 2025-07-03 至 2025-12-24 · 3 个标的/),
+  ).toBeVisible();
+  expect(screen.getByText(/同一交易日/)).toBeVisible();
+  expect(screen.queryByText(/个交易日/)).toBeNull();
+  for (const name of ['Databento', 'IBKR 参考数据', 'ThetaData'])
+    expect(table.getByText(name)).toBeVisible();
+  expect(table.getByRole('columnheader', { name: '状态及说明' })).toBeVisible();
+  expect(table.getAllByText('已就绪')).toHaveLength(2);
+  expect(
+    table.getByRole('row', { name: /ThetaData.*等待中.*尚待补齐/ }),
+  ).toBeVisible();
+  expect(table.getByText('等待中')).toBeVisible();
+  expect(writes).toHaveLength(0);
+});
+
+it.each([
+  ['1d', '日线', 'thetadata', 1],
+  ['event', '事件', 'thetadata', 1],
+  ['1m', '分钟线', 'databento', 2],
+] as const)(
+  'reads %s progress for one source, including two products or instruments',
+  async (frequency, caption, source, count) => {
+    const ticket = {
+      ...feedbackPartitions(),
+      frequency,
+      instrument_count: count,
+      required: 2,
+      verified: 2,
+      start_date: '2025-12-24',
+      code: 'verified',
+      state: 'ready',
+      source_coverage: [
+        { source, required: 2, verified: 2, code: 'verified', state: 'ready' },
+      ],
+    };
+    mount({
+      path: reviewsPath,
+      feedback: () => Response.json({ ...reviewReport(), transfers: [ticket] }),
+    });
+    expect(await screen.findByText('已发布')).toBeVisible();
+    expect(screen.getByText('2 / 2 个核验项')).toBeVisible();
+    expect(
+      screen.getByText(new RegExp(caption + ' · 2025-12-24')),
+    ).toBeVisible();
+    expect(screen.queryByText(/个交易日/)).toBeNull();
+    expect(screen.getByRole('progressbar')).toHaveAttribute('value', '2');
+  },
+);
+
+it.each([
+  ['not_entitled', '订阅未覆盖所需历史或合约'],
+  ['cancelled', '需求已取消'],
+  ['retry_exhausted', '供应商重试次数已用尽'],
+])(
+  'keeps a %s source visible while independent work continues',
+  async (code, reason) => {
+    const ticket = feedbackPartitions();
+    ticket.verified = 1;
+    Object.assign(ticket.source_coverage[1], {
+      verified: 0,
+      state: 'blocked',
+      code,
+    });
+    mount({
+      path: reviewsPath,
+      feedback: () => Response.json({ ...reviewReport(), transfers: [ticket] }),
+    });
+    const panel = within(
+      await screen.findByRole('region', { name: '行情来源进度明细' }),
+    );
+    expect(panel.getByText(reason)).toBeVisible();
+    expect(panel.getByText('等待中')).toBeVisible();
+    expect(panel.getByText('受阻')).toBeVisible();
+    expect(screen.getByText('1 / 4 个核验项')).toBeVisible();
+    expect(screen.getByText(/仍有来源受阻/)).toBeVisible();
+  },
+);
+
+it.each([
+  'unit',
+  'missing',
+  'subtotals',
+  'required',
+  'duplicate',
+  'unknown',
+  'empty',
+  'state',
+  'aggregate',
+  'frequency',
+  'unlisted',
+  'omittedCode',
+  'instrumentCount',
+  'tooMany',
+  'unmatched',
+  'invalidEvent',
+])('hides invalid market partition progress (%s)', async (kind) => {
+  const ticket = feedbackPartitions();
+  const rows = ticket.source_coverage;
+  if (kind === 'unit') ticket.coverage_unit = 'days';
+  if (kind === 'missing') Reflect.deleteProperty(ticket, 'coverage_unit');
+  if (kind === 'subtotals') ticket.verified = 1;
+  if (kind === 'required') rows[2].required = 3;
+  if (kind === 'duplicate') rows[1].source = 'databento';
+  if (kind === 'unknown') rows[1].source = 'drive_macro';
+  if (kind === 'unlisted') rows[1].source = 'PRIVATE';
+  if (kind === 'empty') ticket.source_coverage = [];
+  if (kind === 'state') rows[2].state = 'partial';
+  if (kind === 'aggregate') ticket.code = 'syncing';
+  if (kind === 'frequency') ticket.frequency = '2h';
+  if (kind === 'omittedCode') Reflect.deleteProperty(rows[2], 'code');
+  if (kind === 'instrumentCount') ticket.instrument_count = 2;
+  if (kind === 'tooMany') ticket.instrument_count = 5;
+  if (kind === 'unmatched') rows[1].code = 'missing';
+  if (kind === 'invalidEvent') ticket.frequency = 'event';
+  mount({
+    path: reviewsPath,
+    feedback: () => Response.json({ ...reviewReport(), transfers: [ticket] }),
+  });
+  expect(await screen.findByText(/补采进度未能核验/)).toBeVisible();
+  expect(screen.queryByRole('progressbar')).toBeNull();
+  expect(screen.queryByText('PRIVATE')).toBeNull();
+});
