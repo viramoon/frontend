@@ -1,3 +1,4 @@
+import { fixedText } from '../decimal';
 import type { ChartBar } from './chart';
 import { periods, type MarketPeriod } from './marketData';
 import { bookDecimal } from './orderBook';
@@ -30,19 +31,59 @@ function bucketStart(time: number, period: MarketPeriod) {
   return Math.floor((time - origin) / size) * size + origin;
 }
 
-function exactVolume(rows: readonly ChartBar[]) {
-  const places = rows.reduce(
-    (maximum, { volume }) =>
-      Math.max(maximum, volume.split('.')[1]?.length ?? 0),
-    0,
-  );
-  const sum = rows.reduce(
-    (value, { volume }) => value + bookDecimal(volume, places),
-    0n,
-  );
-  if (!places) return sum.toString();
-  const digits = sum.toString().padStart(places + 1, '0');
-  return `${digits.slice(0, -places)}.${digits.slice(-places)}`;
+// All supported periods use whole minutes. Date.parse truncates the fraction
+// after milliseconds, including for timestamps with an explicit UTC offset.
+function boundary(value: string) {
+  return /\.\d*[1-9]/.test(value) ? NaN : Date.parse(value);
+}
+
+function completeBucket(
+  bucket: ReadonlyMap<number, ChartBar>,
+  start: number,
+  step: number,
+): ChartBar {
+  // Distinct aligned starts fill the entire bucket. Visit in time order so
+  // equal prices retain the first spelling, even if the input was unordered.
+  const first = bucket.get(start)!;
+  const end = start + step * bucket.size;
+  let high = first.high;
+  let low = first.low;
+  let highUnits = bookDecimal(high);
+  let lowUnits = bookDecimal(low);
+  let units = 0n;
+  let places = 0;
+  for (let time = start; time < end; time += step) {
+    const bar = bucket.get(time)!;
+    if (time !== start) {
+      const upper = bookDecimal(bar.high);
+      const lower = bookDecimal(bar.low);
+      if (upper > highUnits) {
+        highUnits = upper;
+        high = bar.high;
+      }
+      if (lower < lowUnits) {
+        lowUnits = lower;
+        low = bar.low;
+      }
+    }
+    const { volume } = bar;
+    const dot = volume.indexOf('.');
+    const scale = dot === -1 ? 0 : volume.length - dot - 1;
+    if (scale > places) {
+      units *= 10n ** BigInt(scale - places);
+      places = scale;
+    }
+    units += bookDecimal(volume, places);
+  }
+  return {
+    time: new Date(start).toISOString(),
+    end: new Date(end).toISOString(),
+    open: first.open,
+    high,
+    low,
+    close: bucket.get(end - step)!.close,
+    volume: fixedText({ units, places }),
+  };
 }
 
 export function aggregateMarketBars(
@@ -61,47 +102,26 @@ export function aggregateMarketBars(
   const count = periodMilliseconds[target] / step;
   const buckets = new Map<number, Map<number, ChartBar>>();
   for (const bar of bars) {
-    const time = Date.parse(bar.time);
+    if (bar.provisional) continue;
+    const time = boundary(bar.time);
     if (
-      bar.provisional ||
       !Number.isFinite(time) ||
       time !== bucketStart(time, source) ||
-      (bar.end !== undefined && Date.parse(bar.end) !== time + step) ||
-      /\.\d*[1-9]\d*Z$/.test(bar.time)
+      (bar.end !== undefined && boundary(bar.end) !== time + step)
     )
       continue;
     const start = bucketStart(time, target);
-    const bucket = buckets.get(start) ?? new Map<number, ChartBar>();
+    let bucket = buckets.get(start);
+    if (!bucket) {
+      bucket = new Map();
+      buckets.set(start, bucket);
+    }
     bucket.set(time, bar);
-    buckets.set(start, bucket);
   }
-  return [...buckets]
-    .sort(([a], [b]) => a - b)
-    .flatMap(([time, bucket]) => {
-      if (bucket.size !== count) return [];
-      const rows = Array.from({ length: count }, (_, index) =>
-        bucket.get(time + step * index),
-      );
-      if (!rows.every((row) => row !== undefined)) return [];
-      const closed = rows;
-      const first = closed[0];
-      const last = closed[count - 1];
-      let high = first.high;
-      let low = first.low;
-      for (const row of closed) {
-        if (bookDecimal(row.high) > bookDecimal(high)) high = row.high;
-        if (bookDecimal(row.low) < bookDecimal(low)) low = row.low;
-      }
-      return [
-        {
-          time: new Date(time).toISOString(),
-          end: new Date(time + periodMilliseconds[target]).toISOString(),
-          open: first.open,
-          high,
-          low,
-          close: last.close,
-          volume: exactVolume(closed),
-        },
-      ];
-    });
+  const result: ChartBar[] = [];
+  for (const start of [...buckets.keys()].sort((a, b) => a - b)) {
+    const bucket = buckets.get(start)!;
+    if (bucket.size === count) result.push(completeBucket(bucket, start, step));
+  }
+  return result;
 }
