@@ -34,26 +34,39 @@ export function BenchmarkStrip({
   canSelectInstrument?: (instrument: string) => boolean;
   onSelectInstrument?: (instrument: string) => void;
 }) {
+  const entries = benchmarkSymbols.map((symbol) => {
+    const { status, sample } = read(symbol);
+    const instrument = sample?.instrument;
+    const selectable = Boolean(
+      instrument &&
+        onSelectInstrument &&
+        (!canSelectInstrument || canSelectInstrument(instrument)),
+    );
+    const active = Boolean(
+      instrument && activeInstrument && activeInstrument === instrument,
+    );
+    const sign = changeDirection(sample?.change);
+    return { symbol, status, sample, instrument, selectable, active, sign };
+  });
+  const hasSelectable = entries.some((entry) => entry.selectable);
+
   return (
     <section className="benchmark-strip" aria-label="宏观基准">
       <ul
         className="benchmark-strip-list"
-        tabIndex={0}
+        tabIndex={hasSelectable ? undefined : 0}
         aria-label="基准行情，可横向滚动"
       >
-        {benchmarkSymbols.map((symbol) => {
-          const { status, sample } = read(symbol);
-          const instrument = sample?.instrument;
-          const selectable = Boolean(
-            instrument &&
-              onSelectInstrument &&
-              (!canSelectInstrument || canSelectInstrument(instrument)),
-          );
-          const active = Boolean(
-            instrument && activeInstrument && activeInstrument === instrument,
-          );
-          const sign = changeDirection(sample?.change);
-          return (
+        {entries.map(
+          ({
+            symbol,
+            status,
+            sample,
+            instrument,
+            selectable,
+            active,
+            sign,
+          }) => (
             <li
               key={symbol}
               className="benchmark-tile"
@@ -72,6 +85,38 @@ export function BenchmarkStrip({
                       if (event.key === 'Enter' || event.key === ' ') {
                         event.preventDefault();
                         onSelectInstrument?.(instrument);
+                        return;
+                      }
+                      if (
+                        event.key === 'ArrowRight' ||
+                        event.key === 'ArrowLeft' ||
+                        event.key === 'Home' ||
+                        event.key === 'End'
+                      ) {
+                        const list = event.currentTarget.parentElement;
+                        if (!list) return;
+                        const items = Array.from(
+                          list.querySelectorAll<HTMLLIElement>(
+                            '.benchmark-tile[data-interactive="true"]',
+                          ),
+                        );
+                        const idx = items.indexOf(event.currentTarget);
+                        if (idx < 0 || items.length < 2) return;
+                        event.preventDefault();
+                        const nextIdx =
+                          event.key === 'Home'
+                            ? 0
+                            : event.key === 'End'
+                              ? items.length - 1
+                              : event.key === 'ArrowRight'
+                                ? (idx + 1) % items.length
+                                : (idx - 1 + items.length) % items.length;
+                        const target = items[nextIdx];
+                        target?.focus();
+                        target?.scrollIntoView?.({
+                          block: 'nearest',
+                          inline: 'nearest',
+                        });
                       }
                     }
                   : undefined
@@ -116,8 +161,8 @@ export function BenchmarkStrip({
                 <div className="benchmark-source">价格和涨跌暂无</div>
               )}
             </li>
-          );
-        })}
+          ),
+        )}
       </ul>
     </section>
   );

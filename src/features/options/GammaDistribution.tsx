@@ -137,6 +137,26 @@ function Readout({
   );
 }
 
+function fixedPct2(bpsUnits: bigint) {
+  const digits = (bpsUnits < 0n ? 0n : bpsUnits).toString().padStart(3, '0');
+  return `${digits.slice(0, -2)}.${digits.slice(-2)}`;
+}
+
+function polarityBalance(buckets: readonly GammaBucket[]) {
+  const values = decimalKeys(buckets.map(({ plotValue }) => plotValue ?? '0'));
+  let negSum = 0n;
+  let posSum = 0n;
+  for (const v of values) {
+    if (v < 0n) negSum += -v;
+    else if (v > 0n) posSum += v;
+  }
+  const total = negSum + posSum;
+  if (total <= 0n) return null;
+  const negPct = fixedPct2((negSum * 10000n + total / 2n) / total);
+  const posPct = fixedPct2((posSum * 10000n + total / 2n) / total);
+  return { negPct, posPct };
+}
+
 export function GammaStrikePlot({
   title,
   buckets,
@@ -154,6 +174,7 @@ export function GammaStrikePlot({
 }) {
   const axis = strikeAxis(buckets, references);
   const bars = relativeBars(buckets);
+  const balance = !concentration ? polarityBalance(buckets) : null;
   const exposureLabel = showAbsolute ? '净 GEX' : 'GEX';
   const extraLabel = showAbsolute ? '绝对集中度' : '其中 0DTE';
   return (
@@ -170,6 +191,24 @@ export function GammaStrikePlot({
         )}
         <li>行权价（USD） · USD delta / 标的变动 1%</li>
       </ul>
+      {balance && (
+        <div className="gamma-balance" aria-hidden="true">
+          <div className="gamma-balance-labels">
+            <span data-sign="negative">负值敞口占比 {balance.negPct}%</span>
+            <span data-sign="positive">正值敞口占比 {balance.posPct}%</span>
+          </div>
+          <div className="gamma-balance-track">
+            <span
+              className="gamma-balance-neg"
+              style={{ width: `${balance.negPct}%` }}
+            />
+            <span
+              className="gamma-balance-pos"
+              style={{ width: `${balance.posPct}%` }}
+            />
+          </div>
+        </div>
+      )}
       <div
         className="option-table-scroll gamma-scroll"
         tabIndex={0}

@@ -112,3 +112,77 @@
 .market-book-last dd {
   font-size: 1rem;
 }
+
+.market-book-imbalance {
+  display: grid;
+  gap: 0.24rem;
+  padding: 0.36rem 0.5rem;
+  border: 1px solid var(--market-divider);
+  border-radius: 0.4rem;
+  background: var(--surface-recessed);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.market-book-imbalance-labels {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.market-book-imbalance-labels [data-side='bid'] {
+  color: var(--market-up);
+}
+
+.market-book-imbalance-labels [data-side='ask'] {
+  color: var(--market-down);
+}
+
+.market-book-imbalance-track {
+  display: flex;
+  height: 0.34rem;
+  gap: 1px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface-input);
+}
+
+.market-book-imbalance-bid {
+  background: var(--market-up);
+  opacity: 0.85;
+  transition: width var(--progressive-transition);
+}
+
+.market-book-imbalance-ask {
+  background: var(--market-down);
+  opacity: 0.85;
+  transition: width var(--progressive-transition);
+}
+
+.market-book-spread-dd {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.35rem;
+}
+
+.market-book-bps {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.04rem 0.34rem;
+  border-radius: 999px;
+  border: 1px solid var(--line-moon);
+  background: var(--surface-recessed);
+  color: var(--accent-soft);
+  font-size: 0.72rem;
+}
+
+.market-book-empty {
+  padding: 0.55rem 0.68rem;
+  border: 1px dashed var(--market-divider);
+  border-radius: 0.4rem;
+  background: var(--surface-recessed);
+  color: var(--muted);
+}

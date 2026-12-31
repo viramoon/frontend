@@ -158,7 +158,7 @@ export function DecisionSignalsDrawer({
                 </p>
               ) : (
                 <div className="result-table-wrap">
-                  <table aria-label="已发布决策信号表">
+                  <table className="result-table" aria-label="已发布决策信号表">
                     <thead>
                       <tr>
                         <th>信号类别</th>

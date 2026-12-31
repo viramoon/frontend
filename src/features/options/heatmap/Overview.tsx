@@ -150,6 +150,22 @@ export function Overview({
         data-coverage={s.unpriced_contracts ? 'partial' : 'full'}
       >
         <span className="hm-coverage-dot" aria-hidden="true" />
+        {(s.priced_contracts ?? 0) + (s.unpriced_contracts ?? 0) > 0 && (
+          <span className="hm-coverage-meter" aria-hidden="true">
+            <i
+              style={{
+                width: `${
+                  Number(
+                    (BigInt(s.priced_contracts ?? 0) * 10_000n) /
+                      BigInt(
+                        (s.priced_contracts ?? 0) + (s.unpriced_contracts ?? 0),
+                      ),
+                  ) / 100
+                }%`,
+              }}
+            />
+          </span>
+        )}
         <small className={s.unpriced_contracts ? 'hm-caution' : 'hm-muted'}>
           {priceCoverage(
             s.priced_contracts?.toString(),

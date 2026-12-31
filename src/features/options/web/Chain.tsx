@@ -201,22 +201,32 @@ export function Chain({
                   >
                     <th scope="row">
                       {onSelect ? (
-                        <button
-                          type="button"
-                          aria-pressed={isSelected}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            onSelect(item.con_id, {
-                              conId: item.con_id,
-                              underlyingConId: page.underlying_con_id,
-                              symbol: item.symbol,
-                              summary,
-                            });
-                          }}
-                          aria-label={`选择流水合约 ${item.con_id}`}
-                        >
-                          {item.con_id}
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            aria-pressed={isSelected}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              onSelect(item.con_id, {
+                                conId: item.con_id,
+                                underlyingConId: page.underlying_con_id,
+                                symbol: item.symbol,
+                                summary,
+                              });
+                            }}
+                            aria-label={`选择流水合约 ${item.con_id}`}
+                          >
+                            {item.con_id}
+                          </button>
+                          {isSelected && (
+                            <span
+                              className="option-chain-linked-pill"
+                              aria-hidden="true"
+                            >
+                              当前联动
+                            </span>
+                          )}
+                        </>
                       ) : (
                         item.con_id
                       )}

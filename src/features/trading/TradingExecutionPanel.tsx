@@ -170,7 +170,11 @@ function AuthorizedTradingExecutionBar() {
         <div className="tr-exec-row">
           <div className="tr-exec-actions">
             {entities.map((ent) => (
-              <span key={ent.account_id} className="tr-exec-muted tr-exec-mono">
+              <span
+                key={ent.account_id}
+                className="tr-exec-entity-chip tr-exec-muted tr-exec-mono"
+                data-env={ent.environment}
+              >
                 [{ent.account_id} ·{' '}
                 {ENVIRONMENT_LABELS[ent.environment] ?? ent.environment} ·{' '}
                 {executionModeLabel(ent.execution_mode, ent.execution_enabled)}{' '}

@@ -390,3 +390,42 @@ it('keeps validated neighbor metrics and exact gaps, excluding forbidden metadat
     );
   }
 });
+
+it('supports click-to-pin and ArrowLeft/ArrowRight/Escape keyboard inspection on SeriesSurface with a permanent readout slot', async () => {
+  const response = denseSeries();
+  vi.stubGlobal('fetch', async () => Response.json(response));
+  const result = await readRadarOptionOverlay({
+    symbol: 'TEST',
+    session_date: response.session_date,
+    minute: 580,
+    max_contracts: 1,
+  });
+  const { container } = render(<SeriesSurface data={result} />);
+  const termPlot = container.querySelector(
+    '.series-plot[data-series="term"]',
+  ) as HTMLElement;
+  expect(termPlot).not.toBeNull();
+  const readout = termPlot.querySelector(
+    '.series-hover-readout',
+  ) as HTMLElement;
+  expect(readout).not.toBeNull();
+  expect(readout.textContent).toContain('128 个实测点');
+
+  fireEvent.keyDown(termPlot, { key: 'ArrowRight' });
+  expect(readout).toHaveAttribute('data-pinned', 'true');
+  expect(readout.textContent).toContain(result.terms[0].expiry);
+  expect(readout.textContent).toContain('已锁定');
+
+  fireEvent.keyDown(termPlot, { key: 'ArrowRight' });
+  expect(readout.textContent).toContain(result.terms[1].expiry);
+
+  fireEvent.keyDown(termPlot, { key: 'Escape' });
+  expect(readout).not.toHaveAttribute('data-pinned');
+  expect(readout.textContent).toContain('128 个实测点');
+
+  const firstMarker = termPlot.querySelector('svg g') as SVGGElement;
+  fireEvent.click(firstMarker);
+  expect(readout).toHaveAttribute('data-pinned', 'true');
+  fireEvent.click(firstMarker);
+  expect(readout).not.toHaveAttribute('data-pinned');
+});

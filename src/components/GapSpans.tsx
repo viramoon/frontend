@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   gapReasonLabels,
   validGapSpans,
@@ -40,6 +41,8 @@ export function GapSpans({
   limit?: number;
   asOf?: string;
 }) {
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [pinnedIdx, setPinnedIdx] = useState<number | null>(null);
   if (!spans?.length) return null;
   if (!validGapSpans(spans, limit, asOf))
     return <p role="alert">无法核验缺口区间或原因。</p>;
@@ -55,9 +58,25 @@ export function GapSpans({
   });
   const totalWeight = weights.reduce((acc, w) => acc + w, 0) || spans.length;
   const visibleSpans = spans.slice(0, 120);
+  const overflowCount = spans.length - visibleSpans.length;
+  const safePinned =
+    pinnedIdx !== null && pinnedIdx < visibleSpans.length ? pinnedIdx : null;
+  const safeHovered =
+    hoveredIdx !== null && hoveredIdx < visibleSpans.length ? hoveredIdx : null;
+  const activeIdx = safePinned ?? safeHovered;
+  const activeSpan = activeIdx !== null ? visibleSpans[activeIdx] : undefined;
+
   return (
     <div className="gap-spans-block">
       <div className="gap-spans-ribbon" aria-hidden="true">
+        <div className="gap-spans-head">
+          <strong className="gap-spans-title">缺口时长构成</strong>
+          {overflowCount > 0 && (
+            <span className="gap-spans-overflow">
+              +{overflowCount} 段见下表
+            </span>
+          )}
+        </div>
         <div className="gap-spans-legend">
           {reasonOrder.map((reason) =>
             counts[reason] > 0 ? (
@@ -73,16 +92,32 @@ export function GapSpans({
             ) : null,
           )}
         </div>
-        <div className="gap-spans-track">
+        <div
+          className="gap-spans-track"
+          onMouseLeave={() => setHoveredIdx(null)}
+        >
           {visibleSpans.map((span, idx) => (
             <span
               key={`${span.start}-${idx}`}
               className="gap-spans-seg"
               data-gap-reason={span.reason}
+              data-active={activeIdx === idx ? 'true' : undefined}
               style={{ flexGrow: Math.max(1, weights[idx]) / totalWeight }}
+              onMouseEnter={() => setHoveredIdx(idx)}
+              onClick={() =>
+                setPinnedIdx((prev) => (prev === idx ? null : idx))
+              }
               title={`${span.start} → ${span.end} · ${gapReasonLabels[span.reason]}`}
             />
           ))}
+        </div>
+        <div
+          className="gap-spans-readout"
+          data-pinned={safePinned !== null ? 'true' : undefined}
+        >
+          {activeSpan
+            ? `${activeSpan.start} → ${activeSpan.end} · ${gapReasonLabels[activeSpan.reason]}${safePinned !== null ? '（已固定，再次点选释放）' : ''}`
+            : `共 ${spans.length} 段缺口 · 悬停或点选色带段定位区间`}
         </div>
       </div>
       <ReadingTable

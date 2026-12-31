@@ -54,7 +54,7 @@
 
 .market-chart-canvas {
   min-width: 0;
-  height: clamp(19rem, 47vh, 26rem);
+  height: clamp(19rem, 47dvh, 26rem);
   overflow: hidden;
   border-radius: 0.4rem;
   background: var(--chart-canvas-surface);
@@ -69,6 +69,12 @@
 @media (min-height: 1380px) {
   .market-chart-canvas {
     height: clamp(28rem, 52dvh, 44rem);
+  }
+}
+
+@container workspace-panel (max-width: 44rem) {
+  .market-chart-canvas {
+    height: clamp(17rem, 35dvh, 25rem);
   }
 }
 

@@ -51,12 +51,59 @@
 
 .gamma-legend [data-sign='negative'],
 .gamma-bar[data-sign='negative'] {
-  --gamma-sign: var(--accent);
+  --gamma-sign: var(--color-down);
 }
 
 .gamma-legend [data-sign='positive'],
 .gamma-bar[data-sign='positive'] {
-  --gamma-sign: var(--color-positive-soft);
+  --gamma-sign: var(--color-up);
+}
+
+.gamma-balance {
+  display: grid;
+  gap: 0.24rem;
+  margin-block-end: 0.6rem;
+  padding: 0.42rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 0.42rem;
+  background: var(--surface-recessed);
+  font-family: var(--mono);
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.gamma-balance-labels {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.35rem 0.75rem;
+}
+
+.gamma-balance-labels [data-sign='negative'] {
+  color: var(--color-down);
+}
+
+.gamma-balance-labels [data-sign='positive'] {
+  color: var(--color-up);
+}
+
+.gamma-balance-track {
+  display: flex;
+  height: 0.36rem;
+  gap: 1px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface-input);
+}
+
+.gamma-balance-neg {
+  background: var(--color-down);
+  opacity: 0.86;
+}
+
+.gamma-balance-pos {
+  background: var(--color-up);
+  opacity: 0.86;
 }
 
 .gamma-scroll:focus-visible {
@@ -224,8 +271,20 @@
   font-weight: 650;
 }
 
+.gamma-reference-row:has([data-reference='flip']) {
+  border-block-color: var(--line-gold, var(--line));
+  background:
+    linear-gradient(90deg, rgb(214 181 110 / 10%), transparent 60%),
+    var(--surface-recessed);
+}
+
 .gamma-references li[data-reference='flip'] {
-  color: var(--accent);
+  padding: 0.08rem 0.45rem;
+  border-radius: 999px;
+  border: 1px solid var(--line-gold, var(--line));
+  background: var(--gold-subtle, rgb(214 181 110 / 14%));
+  color: var(--gold-bright);
+  font-weight: 600;
 }
 
 .gamma-references .gamma-number {

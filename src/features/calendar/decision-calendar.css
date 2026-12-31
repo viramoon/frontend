@@ -46,9 +46,44 @@
   display: grid;
   min-width: 0;
   gap: 0.24rem;
-  padding: 0.45rem;
-  border-top: 1px solid var(--line);
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 0.38rem;
+  background: var(--surface-record);
   overflow-wrap: anywhere;
+}
+
+.calendar-event-row[data-impact='high'] {
+  border-inline-start: 2px solid var(--warning);
+  background:
+    linear-gradient(90deg, rgb(231 188 116 / 8%), transparent 55%),
+    var(--surface-record);
+}
+
+.calendar-summary-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.14rem 0.52rem;
+  border-radius: 999px;
+  border: 1px solid var(--line-moon);
+  background: var(--surface-recessed);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.calendar-date-divider {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-bottom: 0.25rem;
+  margin-bottom: 0.12rem;
+  border-bottom: 1px dashed var(--line);
+  color: var(--gold-bright);
+  font-family: var(--mono);
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .calendar-event-title span,
@@ -60,12 +95,22 @@
 
 .calendar-event-times {
   font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.calendar-impact {
+  padding: 0.06rem 0.38rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-recessed);
 }
 
 .calendar-impact[data-impact='high'] {
+  border-color: rgb(231 188 116 / 48%);
   color: var(--warning);
 }
 
 .calendar-impact[data-impact='medium'] {
+  border-color: rgb(138 212 230 / 38%);
   color: var(--accent);
 }

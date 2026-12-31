@@ -148,9 +148,62 @@ function WatermarksPanel({
               src.sample_gap_symbols,
               src.source === 'ib',
             );
+            const completed = src.completed ?? 0;
+            const pending = src.pending ?? 0;
+            const gaps = src.gaps ?? 0;
+            const blocked = src.blocked ?? 0;
+            const totalParts = completed + pending + gaps + blocked;
+            const tone =
+              blocked > 0
+                ? 'blocked'
+                : gaps > 0
+                  ? 'gap'
+                  : pending > 0
+                    ? 'pending'
+                    : 'ok';
+            const toneLabel =
+              blocked > 0
+                ? '存在受阻'
+                : gaps > 0
+                  ? '存在缺口'
+                  : pending > 0
+                    ? '回补进行中'
+                    : '水位正常';
             return (
-              <article key={src.source} className="mc-watermark-card">
-                <h3>{watermarkSources[src.source] ?? src.source}</h3>
+              <article
+                key={src.source}
+                className="mc-watermark-card"
+                data-tone={tone}
+              >
+                <div className="mc-watermark-head">
+                  <h3>{watermarkSources[src.source] ?? src.source}</h3>
+                  <span
+                    className="mc-watermark-pill"
+                    data-tone={tone}
+                    aria-hidden="true"
+                  >
+                    {toneLabel}
+                  </span>
+                </div>
+                {totalParts > 0 && (
+                  <div className="mc-watermark-meter" aria-hidden="true">
+                    {completed > 0 && (
+                      <span
+                        data-part="completed"
+                        style={{ flexGrow: completed }}
+                      />
+                    )}
+                    {pending > 0 && (
+                      <span data-part="pending" style={{ flexGrow: pending }} />
+                    )}
+                    {gaps > 0 && (
+                      <span data-part="gaps" style={{ flexGrow: gaps }} />
+                    )}
+                    {blocked > 0 && (
+                      <span data-part="blocked" style={{ flexGrow: blocked }} />
+                    )}
+                  </div>
+                )}
                 <dl>
                   <div>
                     <dt>最新数据水位</dt>
@@ -257,6 +310,13 @@ function WatermarksPanel({
               <button
                 key={`${item.source}:${item.symbol}:${item.session_date}`}
                 type="button"
+                data-partition-state={
+                  item.settled_sparse
+                    ? 'sparse'
+                    : item.archive_replicas_verified
+                      ? 'verified'
+                      : (item.state ?? 'pending')
+                }
                 aria-pressed={
                   item.symbol === q.symbol && item.session_date === q.detail
                 }

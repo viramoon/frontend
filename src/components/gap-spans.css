@@ -13,6 +13,31 @@
   background: var(--surface-recessed);
 }
 
+.gap-spans-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem 0.65rem;
+}
+
+.gap-spans-title {
+  color: var(--ink);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.gap-spans-overflow {
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  border: 1px dashed var(--line-gold, var(--line));
+  background: var(--surface-record);
+  color: var(--gold-bright);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+}
+
 .gap-spans-legend {
   display: flex;
   flex-wrap: wrap;
@@ -63,7 +88,7 @@
 .gap-spans-track {
   display: flex;
   width: 100%;
-  height: 0.62rem;
+  height: 0.68rem;
   gap: 1px;
   border-radius: 999px;
   overflow: hidden;
@@ -74,10 +99,30 @@
   display: block;
   min-width: 3px;
   height: 100%;
-  opacity: 0.88;
-  transition: opacity var(--progressive-transition);
+  cursor: pointer;
+  opacity: 0.84;
+  transition:
+    opacity var(--progressive-transition),
+    box-shadow var(--progressive-transition);
 }
 
-.gap-spans-seg:hover {
+.gap-spans-seg:hover,
+.gap-spans-seg[data-active='true'] {
   opacity: 1;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 65%);
+}
+
+.gap-spans-readout {
+  min-block-size: 1.35rem;
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.73rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.gap-spans-readout[data-pinned='true'] {
+  color: var(--accent-soft);
 }

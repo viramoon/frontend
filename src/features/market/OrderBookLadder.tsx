@@ -109,14 +109,40 @@ export function OrderBookLadder({
     decimalPlaces(bestAsk ?? ''),
   );
   const cumulative = measure === 'cumulative';
-  const spread =
-    bestBid !== undefined && bestAsk !== undefined
-      ? exactText(
-          bookDecimal(bestAsk, spreadPlaces) -
-            bookDecimal(bestBid, spreadPlaces),
-          spreadPlaces,
-        )
+  const bidTotal = bidRows.at(-1)?.cumulative ?? 0n;
+  const askTotal = askRows.at(-1)?.cumulative ?? 0n;
+  const totalDepth = bidTotal + askTotal;
+  const bidSharePct =
+    totalDepth > 0n
+      ? exactText((bidTotal * 10_000n + totalDepth / 2n) / totalDepth, 2)
       : undefined;
+  const askSharePct =
+    totalDepth > 0n
+      ? exactText((askTotal * 10_000n + totalDepth / 2n) / totalDepth, 2)
+      : undefined;
+
+  const spreadUnits =
+    bestBid !== undefined && bestAsk !== undefined
+      ? bookDecimal(bestAsk, spreadPlaces) - bookDecimal(bestBid, spreadPlaces)
+      : undefined;
+  const midDoubleUnits =
+    bestBid !== undefined && bestAsk !== undefined
+      ? bookDecimal(bestAsk, spreadPlaces) + bookDecimal(bestBid, spreadPlaces)
+      : 0n;
+  const spread =
+    spreadUnits !== undefined
+      ? exactText(spreadUnits, spreadPlaces)
+      : undefined;
+  const spreadBps = useMemo(() => {
+    if (spreadUnits === undefined || spreadUnits < 0n || midDoubleUnits <= 0n) {
+      return undefined;
+    }
+    if (spreadUnits === 0n) return '0.00 bps';
+    const scaled =
+      (spreadUnits * 2n * 1_000_000n + midDoubleUnits / 2n) / midDoubleUnits;
+    return scaled === 0n ? '<0.01 bps' : `${exactText(scaled, 2)} bps`;
+  }, [midDoubleUnits, spreadUnits]);
+
   const currencySuffix = ` ${currency}`;
   const valueKey = cumulative ? 'cumulative' : 'quantityKey';
   const maximum = [...bidRows, ...askRows].reduce(
@@ -161,6 +187,24 @@ export function OrderBookLadder({
           </button>
         ))}
       </div>
+      {bidSharePct !== undefined && askSharePct !== undefined && (
+        <div className="market-book-imbalance" aria-hidden="true">
+          <div className="market-book-imbalance-labels">
+            <span data-side="bid">买盘占比 {bidSharePct}%</span>
+            <span data-side="ask">卖盘占比 {askSharePct}%</span>
+          </div>
+          <div className="market-book-imbalance-track">
+            <span
+              className="market-book-imbalance-bid"
+              style={{ width: `${bidSharePct}%` }}
+            />
+            <span
+              className="market-book-imbalance-ask"
+              style={{ width: `${askSharePct}%` }}
+            />
+          </div>
+        </div>
+      )}
       <div
         className="market-book-scroll"
         role="region"
@@ -197,8 +241,13 @@ export function OrderBookLadder({
                   {spread !== undefined && (
                     <div>
                       <dt>价差</dt>
-                      <dd>
+                      <dd className="market-book-spread-dd">
                         <MarketTick value={spread} suffix={currencySuffix} />
+                        {spreadBps !== undefined && (
+                          <span className="market-book-bps" aria-hidden="true">
+                            {spreadBps}
+                          </span>
+                        )}
                       </dd>
                     </div>
                   )}
