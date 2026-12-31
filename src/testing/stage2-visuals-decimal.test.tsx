@@ -38,6 +38,10 @@ import { FactorCorrelations } from '../features/research/FactorCorrelations';
 import { LabDiagnostics } from '../features/research/LabDiagnostics';
 import { SourceCoverage } from '../features/research/SourceCoverage';
 import { StudyRuntimeReadings } from '../features/research/StudyRuntimeReadings';
+import { DecisionCalendar } from '../features/calendar/DecisionCalendar';
+import { BenchmarkStrip } from '../features/market/BenchmarkStrip';
+import { OrderBookLadder } from '../features/market/OrderBookLadder';
+import { GammaStrikePlot } from '../features/options/GammaDistribution';
 
 afterEach(cleanup);
 
@@ -703,6 +707,163 @@ describe('Stage 2 quantitative visualization layers preserve lossless audit ledg
     ).toContain('步骤 1/2');
     expect(container.querySelector('.stop-notice-key')?.textContent).toContain(
       'idem-key-001',
+    );
+  });
+
+  it('computes pure-BigInt order-book depth imbalance & spread bps, benchmark arrow navigation, GapSpans overflow & pinning, calendar UTC date groups, and GEX polarity balance', () => {
+    const onSelectBenchmark = vi.fn();
+    const manySpans = Array.from({ length: 125 }, (_, i) => {
+      const startMs = Date.UTC(2026, 10, 18, 0, i * 2);
+      const endMs = startMs + 60_000;
+      return {
+        start: new Date(startMs).toISOString(),
+        end: new Date(endMs).toISOString(),
+        reason: (i % 2 === 0 ? 'pending_backfill' : 'settled_sparse') as
+          | 'pending_backfill'
+          | 'settled_sparse',
+      };
+    });
+
+    const { container } = render(
+      <>
+        <OrderBookLadder
+          bids={[{ price: '99.99', quantity: '300' }]}
+          asks={[{ price: '100.01', quantity: '100' }]}
+          latestPrice="100.00"
+          currency="USD"
+          unit="股"
+          measure="quantity"
+          setMeasure={vi.fn()}
+        />
+        <BenchmarkStrip
+          activeInstrument="BTC-USD"
+          onSelectInstrument={onSelectBenchmark}
+          read={(symbol) =>
+            symbol === 'BTC' || symbol === 'ETH'
+              ? {
+                  status: 'ready',
+                  sample: {
+                    instrument: `${symbol}-USD`,
+                    price: '1000.00',
+                    currency: 'USD',
+                    change: '+1.00%',
+                    source: 'Synth',
+                    asOf: '2026-11-18T12:00:00Z',
+                  },
+                }
+              : { status: 'unconnected' }
+          }
+        />
+        <GapSpans spans={manySpans} />
+        <DecisionCalendar
+          fixedNow={Date.parse('2026-11-18T10:00:00Z')}
+          data={{
+            watching: [],
+            events: [
+              {
+                id: 'ev-1',
+                title: '首日利率决议',
+                starts_at: '2026-11-18T14:00:00Z',
+                kind: 'external',
+                scope: 'issuer',
+                timezone: 'UTC',
+                status: 'unverified',
+                impact: 'high',
+                symbols: [],
+                source: { name: 'SynthRule' },
+              },
+              {
+                id: 'ev-2',
+                title: '首日常规数据',
+                starts_at: '2026-11-18T16:00:00Z',
+                kind: 'external',
+                scope: 'issuer',
+                timezone: 'UTC',
+                status: 'unverified',
+                impact: 'low',
+                symbols: [],
+                source: { name: 'SynthRule' },
+              },
+              {
+                id: 'ev-3',
+                title: '次日高冲击事件',
+                starts_at: '2026-11-19T13:30:00Z',
+                kind: 'external',
+                scope: 'issuer',
+                timezone: 'UTC',
+                status: 'unverified',
+                impact: 'high',
+                symbols: [],
+                source: { name: 'SynthRule' },
+              },
+            ],
+          }}
+        />
+        <GammaStrikePlot
+          title="测试行权价敞口"
+          concentration={false}
+          references={{
+            spot: '500',
+            flips: [{ lower: '498', upper: '501' }],
+            walls: {},
+          }}
+          buckets={[
+            { label: '495', exposure: '-300', plotValue: '-300' },
+            { label: '505', exposure: '100', plotValue: '100' },
+          ]}
+        />
+      </>,
+    );
+
+    // OrderBookLadder: 300 / 400 = 75.00% bid, 25.00% ask; spread 0.02 over mid 100.00 = 2.00 bps; exact '0.02 USD' node intact
+    expect(screen.getByText('0.02 USD')).toBeVisible();
+    expect(container.querySelector('.market-book-bps')?.textContent).toBe(
+      '2.00 bps',
+    );
+    expect(
+      container.querySelector('.market-book-imbalance')?.textContent,
+    ).toContain('买盘占比 75.00%');
+
+    // BenchmarkStrip: outer <ul> omits redundant tabIndex when tiles are interactive, ArrowRight moves BTC -> ETH
+    const benchList = container.querySelector('.benchmark-strip-list');
+    expect(benchList).not.toHaveAttribute('tabindex');
+    const interactiveTiles = container.querySelectorAll<HTMLLIElement>(
+      '.benchmark-tile[data-interactive="true"]',
+    );
+    expect(interactiveTiles).toHaveLength(2);
+    interactiveTiles[0].focus();
+    fireEvent.keyDown(interactiveTiles[0], { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(interactiveTiles[1]);
+
+    // GapSpans: exact 120 .gap-spans-seg + '+5 段见下表' overflow + click-to-pin readout
+    const segs = container.querySelectorAll('.gap-spans-seg');
+    expect(segs).toHaveLength(120);
+    expect(
+      container.querySelector('.gap-spans-overflow')?.textContent,
+    ).toContain('+5 段见下表');
+    fireEvent.click(segs[0]);
+    expect(
+      container
+        .querySelector('.gap-spans-readout')
+        ?.getAttribute('data-pinned'),
+    ).toBe('true');
+
+    // DecisionCalendar: 3 listitems preserved 1:1, 2 UTC date headers, summary pill
+    const calRegion = screen.getByRole('region', { name: '事件日历' });
+    expect(within(calRegion).getAllByRole('listitem')).toHaveLength(3);
+    expect(calRegion.querySelectorAll('.calendar-date-divider')).toHaveLength(
+      2,
+    );
+    expect(
+      calRegion.querySelector('.calendar-summary-pill')?.textContent,
+    ).toContain('共 3 项 · 高冲击 2');
+
+    // GammaStrikePlot: pure-BigInt 75.00% negative / 25.00% positive balance bar
+    expect(container.querySelector('.gamma-balance')?.textContent).toContain(
+      '负值敞口占比 75.00%',
+    );
+    expect(container.querySelector('.gamma-balance')?.textContent).toContain(
+      '正值敞口占比 25.00%',
     );
   });
 });

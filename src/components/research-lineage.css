@@ -452,19 +452,46 @@ button.lineage-topo-node:focus-visible,
 .series-plot g[data-active='true'] path {
   filter: drop-shadow(0 0 5px rgb(214 181 110 / 85%));
 }
+.series-plot:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 0.35rem;
+}
+.series-plot g {
+  cursor: pointer;
+}
 .series-hover-readout {
-  display: inline-flex;
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.45rem;
+  gap: 0.25rem 0.45rem;
+  min-block-size: 1.55rem;
+  max-width: 100%;
+  min-width: 0;
   margin-top: 0.3rem;
   padding: 0.16rem 0.5rem;
-  border: 1px solid rgb(138 212 230 / 38%);
-  border-radius: 999px;
+  border: 1px solid rgb(138 212 230 / 32%);
+  border-radius: 0.4rem;
   background: var(--surface-recessed);
   color: var(--accent-soft);
   font-family: var(--mono);
-  font-size: 0.74rem;
+  font-size: 0.73rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.series-hover-readout[data-pinned='true'] {
+  border-color: var(--line-gold, rgb(226 196 142 / 48%));
+  color: var(--gold-bright);
+}
+.series-idle-hint {
+  color: var(--muted);
+}
+.series-pin-tag {
+  padding: 0.02rem 0.32rem;
+  border-radius: 999px;
+  background: var(--gold-subtle, rgb(214 181 110 / 15%));
+  color: var(--gold-bright);
+  font-size: 0.68rem;
 }
 
 /* 血缘邻居内联琉璃指标胶囊条 */

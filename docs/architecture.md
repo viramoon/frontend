@@ -19,16 +19,16 @@ Web 配置 `WEB_GUEST_BOARD_DIR`、`WEB_PRODUCTION_DIR` 或 `WEB_HOST_SETUP_DIR`
 | 路由 | 当前功能 | 同源 web 接口与运行边界 |
 | --- | --- | --- |
 | `/`、`/dashboard` | 受管站点的游客进入公开看板。工作台顶部为可折叠的「全局健康与态势总览舱」。非受管开发环境未登录时展示四联健康卡（含 Finance 四路熔断状态 `research`/`market`/`accounts`/`radar` 渐进拆解）与渐进解锁卡（含一键合成回放预览），管理员登录态严格按已获准 capability 点亮委托与三级停单、数据链路水位与分钟缺口、未确认告警与依赖备份、近期高冲击日历与研究算力 4 张浓缩态势卡；下方衔接快捷入口（含分钟空洞图）、基准条带、W2a 行情终端（正式行情提供分钟、小时和日线，显式合成回放另有 `1W` 周线，支持复权口径切换、按覆盖范围向左加载更早历史、指标完整元数据与覆盖对账/投影探针）及底部示例回测参考。 | 匿名与回放严守首屏请求白名单及分包隔离；`< 768px` 与 `?market=replay` 默认折叠态势舱保护首屏主图；未获授权的管理员 product 零请求 |
-| `/workspace` | 管理员可在同一页排列行情图表、订单簿、期权流水和做市商 GEX。宽屏支持双列和通栏，窄屏按同一顺序堆叠。 | 复用行情和期权页的现有同源读接口，仅在本机浏览器保存布局偏好 |
-| `/trading` | W2a 只读报价、场所盘口、逐笔、永续摘要和自选，支持「纯盘口逐笔」与「K 线+盘口+逐笔」同屏布局切换（`?chart=1` 或 `?backtest_job=` 自动叠加回测成交）以及按需展开的只读「决策信号流水」抽屉（`GET /api/v1/decisions/signals`）；同时持有 `portfolio` 管理员权限时顶部展示只读账户执行状态、随时可见的三级一键「停止新增委托」、`SymbolBadge` 跨模块小菜单、父子风控拦截审计直达及独立查看对象五桶归因与追溯栏。 | 与仪表盘共用订阅额度及深度焦点，看盘标的与观察对象选择均独立于后台执行；三级停单仅阻断新发委托，不自动撤单或平仓 |
+| `/workspace` | 管理员可在同一页排列行情图表、订单簿、期权流水和做市商 GEX。宽屏支持双列、3 列（`1728px+`）、4 列（`2440px+`）和通栏，多列子面板通过 `@container workspace-panel` 收敛画布高度以保持舒展比例，窄屏按同一顺序堆叠。 | 复用行情和期权页的现有同源读接口，仅在本机浏览器保存布局偏好 |
+| `/trading` | W2a 只读报价、场所盘口（含纯 `BigInt` 买卖深度占比微条与价差基点辅助签）、逐笔、永续摘要和自选，支持「纯盘口逐笔」与「K 线+盘口+逐笔」同屏布局切换（`?chart=1` 或 `?backtest_job=` 自动叠加回测成交）以及按需展开的只读「决策信号流水」抽屉（`GET /api/v1/decisions/signals`）；同时持有 `portfolio` 管理员权限时顶部展示只读账户执行状态（Paper 冰青 / Live 始源金语义胶囊）、随时可见的三级一键「停止新增委托」、`SymbolBadge` 跨模块小菜单、父子风控拦截审计直达及独立查看对象五桶归因与追溯栏。 | 与仪表盘共用订阅额度及深度焦点，看盘标的与观察对象选择均独立于后台执行；三级停单仅阻断新发委托，不自动撤单或平仓 |
 | `/portfolio` | 管理员账户、组合与虚拟子账户管控工作台：置顶三段式「资金风控与五桶归因链」脉络条，持仓表支持渐进展开单仓位 `Delta`/`Gamma`/`Theta`/`Vega`/`Rho` 希腊值且标的统一接入 `SymbolBadge`；在 `?portfolio=subaccounts`（及工作台页签）并排展示 Paper 与 Live 实体账户、虚拟子账户定额/比例分配、账户已审核版本下拉选单（策略标识、版本与完整摘要只读）、四步渐进安全确认流（预检摘要 → 父子支配核验 → 幂等确认 → 504 回读重试）、安全策略切换、Paper+Live 委托对账、`external_unassigned` 单列隔离、三级一键停发新单、按需展开的只读「控制与停单审计台账」（`GET /api/v1/accounts/subaccounts/audit`）及五桶归因追溯。 | 经 [`subaccountsWeb`](../src/api/subaccountsWeb.ts) 与 [`portfolioWeb`](../src/api/portfolioWeb.ts) 访问同源 Web；策略预填（`?bind_strategy=`）绝不自动开启委托；仅 `portfolio` 会话可读账户审批目录，不读研究或 Paper 登记目录；`?portfolio=replay` 提供离线合成回放 |
 | `/portfolio/risk` | 管理员组合风险与父子双层送单前风控页面：置顶三段式「资金风控与五桶归因链」脉络条与随时可见的三级一键停发新单栏，展示含净 `Rho` 在内的五项净希腊值、集中度与最大回撤；`?view=preorder` 展示父子双层版本化事前风控规则、剩余预算占用条、支配核验、事前拦截审计表及与 `/portfolio?portfolio=subaccounts` 绑定风控表单的双向互跳。 | 读取同源 `/api/v1/portfolio` 与 `/api/v1/accounts/subaccounts*`，与 `portfolio`/`trading` 零跨功能导入，共享 [`subaccountAttribution`](../src/domain/subaccountAttribution.ts) 定点计算 |
 | `/market/radar` | [市场雷达](../src/features/radar/README.md) 置顶「数据采集供给链」脉络条，候选、信号与复盘标的接入 `SymbolBadge` 渐进小菜单，展示盘前候选、IBKR 扫描排名、3 分钟异动、实时线路、0DTE、期权异动、信号、复盘和两日 OI。 | `restricted_market_data` 管理员私有读取，依赖 finance 显式启用；独立合成回放无需账户 |
-| `/market/coverage` | [分钟覆盖与空洞图](../src/features/minute-coverage/README.md) 置顶「数据采集供给链」脉络条与当前标的 `SymbolBadge` 快捷菜单，按标的或完整期权合约查看交易日分钟覆盖、明确零成交、连续缺口段、`pending_backfill_window` 待回补窗口与分区状态计数。 | 要求 `restricted_market_data` 管理员权限，缺源按实情展示不填零；`?market=replay` 使用合成数据 |
-| `/options/heatmap` | [期权热力图](../src/features/options/README.md#期权热力图) 按实际期权根与纽约交易日展示行权价与到期矩阵、0DTE、异常逐笔和采集对账。 | 禁缓存管理员同源读取，401/403 撤下私有视图；`?market=replay` 按需加载合成模块 |
+| `/market/coverage` | [分钟覆盖与空洞图](../src/features/minute-coverage/README.md) 置顶「数据采集供给链」脉络条与当前标的 `SymbolBadge` 快捷菜单，展示源水位健康胶囊与分区比例微条、底层账本标识（`IBKR` / `EQUS.MINI` / `ThetaData`）、按标的或完整期权合约查看交易日分钟覆盖、明确零成交、连续缺口段（含常驻零抖动检视槽与溢出提示）、`pending_backfill_window` 待回补窗口与分区状态计数。 | 要求 `restricted_market_data` 管理员权限，缺源按实情展示不填零；`?market=replay` 使用合成数据 |
+| `/options/heatmap` | [期权热力图](../src/features/options/README.md#期权热力图) 按实际期权根与纽约交易日展示计价覆盖比例微条、行权价与到期矩阵、0DTE、异常逐笔和采集对账。 | 禁缓存管理员同源读取，401/403 撤下私有视图；`?market=replay` 按需加载合成模块 |
 | `/options/interest` | 管理员按标的和到期日比较两个美东观察日的持仓量，查看 0DTE 和合约分布。[口径](../src/features/options/README.md#持仓量与-0dte) | 数据仅驻留在获授权采集进程，观察日缺报保留空值 |
-| `/options/flow` | 管理员读取 W8 合约链与 W9 观察、核验及报价年龄/更正证据，支持由 `?instrument=` 自动关联常用标的、点击期权链合约行免手填数字 `ConId` 直接驱动流水（手工 `IBKR ConId` 收纳为高级区），按需展开单端点期权流汇总视图（`GET /api/v1/options/flow`）与历史分钟批次查询（`GET /api/v1/options/history`），并可订阅 W16 实时观察及续传。显式回放提供合成流水。 | 覆盖依赖授权数据源、所选合约及历史区间 |
-| `/options/exposure` | 管理员读取 W8 期权链、场所深度（解除固定 8 标的限制，支持关联标的快捷读取与自定义代号查询）及 OI、GEX、Gamma 倾斜/排除计数、0DTE 和情景；点击期权链合约行可一键跳转对应合约期权流水。 | 实际覆盖依赖授权行情所有者 |
+| `/options/flow` | 管理员读取 W8 合约链与 W9 观察、核验及报价年龄/更正证据，支持由 `?instrument=` 自动关联常用标的、点击期权链合约行免手填数字 `ConId` 直接驱动流水（选中行展示始源金竖条与「当前联动」标记，手工 `IBKR ConId` 收纳为高级区），按需展开单端点期权流汇总视图（`GET /api/v1/options/flow`）与历史分钟批次查询（`GET /api/v1/options/history`），并可订阅 W16 实时观察及续传。显式回放提供合成流水。 | 覆盖依赖授权数据源、所选合约及历史区间 |
+| `/options/exposure` | 管理员读取 W8 期权链、场所深度（解除固定 8 标的限制，支持关联标的快捷读取与自定义代号查询）及 OI、GEX（含纯 `BigInt` 正负敞口占比平衡条与始源金 `Gamma flip` 锚点）、Gamma 倾斜/排除计数、0DTE 和情景；点击期权链合约行可一键跳转对应合约期权流水。 | 实际覆盖依赖授权行情所有者 |
 | `/strategies?library=studies` | [只读研究任务](../src/features/research/README.md#研究任务与历史证据) 展示 Google Drive 任务 7 阶只读流水线步进器、单源或多来源补数、云端核验和 Colab 进度，保留日线（超额收益对照条）、事件（命中率差值与样本留存条）和矩阵 `research.v4`（5 阶生命周期步进器、分片/显存视觉量表）证据及研究节点显存余量；支持 `study_plan` 深链精确核对历史计划，置顶「投研证据链」并按需展开有向证据流拓扑图与期权叠加。 | 管理员通过 [Web 适配层](../src/api/studiesWeb.ts) 只读任务列表；全程零 Web Storage 写入，浏览器不提交、预览或控制研究任务，不接触云盘凭据 |
 | `/strategies?library=paper` | [Paper 分钟策略库](../src/features/research/README.md#paper-分钟策略库) 校验与登记只读 v1/v2 版本，支持深链自动聚焦、核对风控摘要与云盘回执、下载绑定草稿及「去子账户准备绑定 ↗」（仅预填不开启委托）。 | 经 [paperStrategiesWeb](../src/api/paperStrategiesWeb.ts) 访问同源 Web；登记版本不自动授予执行或委托权限 |
 | `/strategies`、`/strategies/:id` | W2b 管理员研究目录、不可变版本、三步校验/登记进度提示、编译预览 4 栏内部组件依赖与预热流水线（`depends_on` 悬停联动高亮）、`ObjectRefCapsule` 胶囊、执行模型与冲突裁决规则明细、按需展开的只读「决策信号流水」抽屉及「去子账户准备绑定 ↗」；携带 `ObjectRef` 深链时自动选中对应策略版本，`/strategies/:id` 详情保持 L3 子工作台导航可见。 | 编译资源由 finance 生产，`?research=replay` 按需加载合成工作流 |
@@ -38,7 +38,7 @@ Web 配置 `WEB_GUEST_BOARD_DIR`、`WEB_PRODUCTION_DIR` 或 `WEB_HOST_SETUP_DIR`
 | `/research-library` | 研究与战绩按策略研究和 KOL 战绩分组，结构化目录摘要展示发布有效期与刷新提示、已登记原件文档与原表速览、研究卡筛选及「查看卡片血缘」「跳至研究计划 ↗」，支持分节阅读、原表定位、逐行核验、单序列走势和同版研究卡回链。 | 管理员通过同源 Web 读取私有快照，全程零 Web Storage 写入 |
 | `/settings/integrations` | 置顶「数据采集供给链」脉络条与 `/system` 双向互跳；通过 W4 目录和版本接口管理草稿、凭据、候选测试（含本地 Drive/研究/策略预览与行情样本证据明细）、启用和回滚；另经 [`integrationsWeb`](../src/api/integrationsWeb.ts) 展示受管生产机的采集、覆盖与归档进度，缺口样本标的接入 `SymbolBadge`。 | 生产机摘要读取 `GET /api/v1/system/production`；凭据掩码不落前端缓存或 DOM；HTTPS 下通过同站 `/manage/production/` 管理账户、许可、存储和恢复 |
 | `/alerts` | 置顶「数据采集供给链」脉络条与 `/settings/notifications` 双向互跳；区分业务与运维告警，支持「卡片视图 / 紧凑表格」切换、服务端未确认拉取（`?unacknowledged=true`）、重复归并计数（`duplicate_count`）、DND 静默延后/故障汇总摘要投递明细、行内渐进静默与按需静默审计（`reason`/`started_by`/`started_at`）及直达调查链接（`alertInvestigationLinks`）。 | Drive 持续告警由 W4 恢复水位核验 |
-| `/calendar` | 私有行情权限内展示规则日历与外部候选事件时间表。Next Up 在仪表盘按现有自选和可读持仓筛出高冲击事件。 | 规则日历和外部事件由 web 独立提供，账户未接通时仅使用自选；`?calendar=replay` 支持合成回放 |
+| `/calendar` | 私有行情权限内按 UTC 日期分组展示规则日历与外部候选事件时间表、总项数与高冲击统计胶囊及高冲击琥珀警示边。Next Up 在仪表盘按现有自选和可读持仓筛出高冲击事件。 | 规则日历和外部事件由 web 独立提供，账户未接通时仅使用自选；`?calendar=replay` 支持合成回放 |
 | `/settings/notifications` | 置顶「数据采集供给链」脉络条与 `/alerts` 双向互跳；通过 W3 读取和更新规则（含 `reminder_seconds` 重复提醒间隔与直达监控面板链接）并测试邮件，通过 W5 设置、解除通知规则静默或按需核验静默审计。 | 收件地址与 SMTP 配置由 web 部署管理 |
 | `/system` | 置顶「数据采集供给链」脉络条与 `/settings/integrations` 双向互跳；展示四路 Finance 熔断状态与雷达独立性、通知连续失败起点（`failure_since`）、外部依赖连通耗时，提供按需展开的 `/healthz/ready` 就绪探针拆解、`/api/v1/market/status` 逐标的时效表与 `/api/v1/market/subscriptions` + `/api/v1/market/subscriptions/budget` 订阅槽位及券商线路预算量表；管理员可通过 W4 查看 Drive 恢复点（含 `last_recoverable_point`、覆盖链与灾备摘要）、采集水位、缺口快照与 `/api/v1/quality/finance-gaps` 实时采集缺口检索（缺口标的接入 `SymbolBadge`）。 | 备份、依赖探测与 F3 质量数据均经同源 Web 只读获取 |
 | `/blog`、`/blog/:slug` | 公开阅读已发布文章，支持列表分页、详情直达、空态及读取失败重试。 | 可见性由 web 的发布时间与发布状态决定，与私有研究资料库隔离 |
@@ -70,7 +70,7 @@ Web 配置 `WEB_GUEST_BOARD_DIR`、`WEB_PRODUCTION_DIR` 或 `WEB_HOST_SETUP_DIR`
 
 ## 行情终端与显式回放
 
-仪表盘在行情权限内显示 SPX、NDX、VIX、US10Y、DXY、BTC、ETH 基准。基准条通过授权行情投影读取有限的最近记录，缺少投影的产品沿用终端已读的授权 WAL。各标的按场所选取最新成交或已收盘 K 线，使用同分区前一笔成交或同周期前收比较。同一纳秒的成交按各自的 epoch 和 seq 排序，更正沿用原成交的标识。比特币和以太币优先使用已有现货，也可明确标识永续场所。指数槽位只展示对应指数。采集状态负责标注陈旧，缺少状态时显示时效未知，缺少成交或收盘时不推算价格。US10Y 当前没有适配的数据源。回放使用同一合成行情的 BTC、ETH 快照。
+仪表盘在行情权限内显示 SPX、NDX、VIX、US10Y、DXY、BTC、ETH 基准（可选中基准卡支持 `ArrowLeft/ArrowRight/Home/End` 横向巡航与激活态顶部金线）。基准条通过授权行情投影读取有限的最近记录，缺少投影的产品沿用终端已读的授权 WAL。各标的按场所选取最新成交或已收盘 K 线，使用同分区前一笔成交或同周期前收比较。同一纳秒的成交按各自的 epoch 和 seq 排序，更正沿用原成交的标识。比特币和以太币优先使用已有现货，也可明确标识永续场所。指数槽位只展示对应指数。采集状态负责标注陈旧，缺少状态时显示时效未知，缺少成交或收盘时不推算价格。US10Y 当前没有适配的数据源。回放使用同一合成行情的 BTC、ETH 快照。
 
 多面板工作台在 app 层组合现有面板，行情图表与订单簿共用一个终端的标的选择、快照与订阅。期权流水与 GEX 使用各自的期权筛选。上移、下移和通栏通过键盘可操作，顺序与宽度存在当前浏览器，可恢复默认。只保存布局偏好。独立行情和期权路由继续可用，与工作台之间导航时保留 `?market=replay`。[工作台操作](../RUNBOOK.md#验证多面板工作台) · [图表分工与署名](build.md#图表分工与署名)
 
@@ -84,12 +84,12 @@ Web 配置 `WEB_GUEST_BOARD_DIR`、`WEB_PRODUCTION_DIR` 或 `WEB_HOST_SETUP_DIR`
 
 web 行情和合成回放都保留十进制源字符串。图表仅在传入 Lightweight Charts 时转成近似坐标，报价、成交、档位及主图读数使用原始精度。行情类别、时间、来源与时效见[行情终端](../src/features/market/README.md)，图表署名见[共享组件](../src/components/README.md)。
 
-陈旧的 L1 与历史 K 线可保留并标记陈旧。场所盘口的双侧价格梯子按单档或累计数量显示深度。订单簿在断序、重置、陈旧、断开或权限撤回时立即清空档位与深度条，等新快照恢复。窄屏的图表工具栏同时提供标的、最新价、自选和报价深度抽屉入口。视口宽度小于 768px 时，可在默认收起的「筛选/详情」中调整盘口日期并查看次要元信息。顶部系统状态条继续使用 web 接口，使用 `?market=replay` 时行情面板显示 Fixture 标记。
+陈旧的 L1 与历史 K 线可保留并标记陈旧。场所盘口的双侧价格梯子按单档或累计数量显示深度，并在表头上方展示纯 `BigInt` 买卖总深度占比微条、在中线价差旁附基点（`bps`）辅助签。订单簿在断序、重置、陈旧、断开或权限撤回时立即清空档位与深度条，等新快照恢复。窄屏的图表工具栏同时提供标的、最新价、自选和报价深度抽屉入口。视口宽度小于 768px 时，可在默认收起的「筛选/详情」中调整盘口日期并查看次要元信息。顶部系统状态条继续使用 web 接口，使用 `?market=replay` 时行情面板显示 Fixture 标记。
 
 快照要求买价严格递减、卖价严格递增、每档数量为正。同价的不同十进制写法按同一个价位处理。单档增量用二分查找定位，多档增量按各价位最后一次更新与原有序档位合并，零数量表示删除。未改变的一侧可沿用原数组。梯子复用有序结果，累计数量与深度比例仍按两侧共同的精度和最大值计算。
 
 主图、自选行情、L1 和永续摘要使用「价量历史」类别。盘口与逐笔使用「订单簿细节」类别，按标的、场所、产品及细节流分别读取采集起点，标出返回样本的时间范围或快照时点。[面板接入与筛选语义](../src/components/README.md#行情数据类别)
-期权与行情共享状态、来源与时间展示组件。期权流表将时间、合约和记录状态分列并提供行内证据。GEX 的行权价分布使用带正负轴和精确读数的横柱，0DTE 仍可独立读取。合成回放继续展示观察、核验、缺口及敞口输入。[期权功能](../src/features/options/README.md) · [适配层](../src/api/README.md#期权视图适配层)
+期权与行情共享状态、来源与时间展示组件。期权流表将时间、合约和记录状态分列并提供行内证据。GEX 的行权价分布使用高对比多空双极色阶（正值翡绿、负值玫红）、纯 `BigInt` 正负敞口占比平衡条、始源金 `Gamma flip` 锚点和精确读数的横柱，0DTE 仍可独立读取。合成回放继续展示观察、核验、缺口及敞口输入。[期权功能](../src/features/options/README.md) · [适配层](../src/api/README.md#期权视图适配层)
 
 盘口梯子、GEX 横柱和期权流水只参考外部页面的公开布局，在现有 React 与 CSS 中独立实现。盘口参考交易所梯子和累计深度，GEX 参考按行权价分组的正负柱，流水参考列对齐和行内详情。此次没有引入 git submodule、fork、第三方源码或样式文件，也没有新增图表依赖。K 线继续使用 TradingView Lightweight Charts 5.3.0，保留可见署名和链接。[Binance](https://academy.binance.com/en/articles/what-is-an-order-book-and-how-does-it-work) · [Orderbook](https://github.com/mihailgaberov/orderbook) · [SpotGamma TRACE](https://spotgamma.com/trace/) · [Gex-Multi](https://github.com/itsfabtrading/Gex-Multi) · [Cheddar Flow](https://www.cheddarflow.com/)
 

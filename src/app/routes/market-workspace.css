@@ -25,15 +25,33 @@
 }
 
 .market-workspace-panel {
+  position: relative;
   container: workspace-panel / inline-size;
   min-width: 0;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-moon, var(--line));
   border-radius: 0.7rem;
   background: var(--paper);
+  transition:
+    border-color var(--progressive-transition),
+    box-shadow var(--progressive-transition);
+}
+
+.market-workspace-panel:focus-within {
+  border-color: rgb(138 212 230 / 45%);
+  box-shadow: var(--surface-elevate-shadow);
 }
 
 .market-workspace-panel[data-wide='true'] {
   grid-column: 1 / -1;
+}
+
+.market-workspace-panel[data-wide='true']::before {
+  content: '';
+  position: absolute;
+  inset: 0 1.25rem auto;
+  height: 1px;
+  background: var(--gold-hairline);
+  pointer-events: none;
 }
 
 .market-workspace-panel-head {

@@ -184,7 +184,7 @@ export function MarketDepth({
                 setMeasure={setMeasure}
               />
             ) : (
-              <p>快照为空</p>
+              <p className="market-book-empty">快照为空</p>
             )}
           </>
         )}

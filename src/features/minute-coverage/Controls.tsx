@@ -186,7 +186,22 @@ export function Controls({
             );
           })}
         </div>
-        <span>最多 93 天 · 纽约时间 ET</span>
+        <span className="mc-period-meta">
+          <em
+            className="mc-ledger-chip"
+            data-ledger={
+              q.expiry ? 'options' : q.product === 'mini' ? 'mini' : 'ib'
+            }
+            aria-hidden="true"
+          >
+            {q.expiry
+              ? 'ThetaData 期权账本'
+              : q.product === 'mini'
+                ? 'Databento EQUS.MINI 独立账本'
+                : 'IBKR 常驻账本'}
+          </em>{' '}
+          最多 93 天 · 纽约时间 ET
+        </span>
       </div>
     </div>
   );

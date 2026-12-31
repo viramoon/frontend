@@ -417,8 +417,122 @@
   color: var(--muted);
 }
 .mc-receipt-dl code {
+  display: inline-block;
+  padding: 0.08rem 0.36rem;
+  border-radius: 0.28rem;
+  border: 1px solid var(--line);
+  background: var(--surface-input);
   font-family: var(--mono);
   word-break: break-all;
+}
+
+.mc-watermark-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+}
+
+.mc-watermark-pill {
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-record);
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.mc-watermark-pill[data-tone='ok'] {
+  border-color: rgb(95 212 179 / 38%);
+  color: var(--color-up);
+}
+
+.mc-watermark-pill[data-tone='pending'] {
+  border-color: rgb(138 212 230 / 42%);
+  color: var(--accent-soft);
+}
+
+.mc-watermark-pill[data-tone='gap'] {
+  border-color: rgb(231 188 116 / 48%);
+  color: var(--warning);
+}
+
+.mc-watermark-pill[data-tone='blocked'] {
+  border-color: rgb(232 125 136 / 52%);
+  color: var(--color-down);
+}
+
+.mc-watermark-meter {
+  display: flex;
+  height: 0.32rem;
+  gap: 1px;
+  margin-top: 0.42rem;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface-input);
+}
+
+.mc-watermark-meter [data-part='completed'] {
+  background: var(--color-up);
+}
+
+.mc-watermark-meter [data-part='pending'] {
+  background: var(--accent);
+}
+
+.mc-watermark-meter [data-part='gaps'] {
+  background: var(--warning);
+}
+
+.mc-watermark-meter [data-part='blocked'] {
+  background: var(--color-down);
+}
+
+.mc-partitions button[data-partition-state='verified'] {
+  border-color: rgb(95 212 179 / 38%);
+}
+
+.mc-partitions button[data-partition-state='sparse'] {
+  border-color: rgb(138 212 230 / 42%);
+}
+
+.mc-partitions button[data-partition-state='blocked'] {
+  border-color: rgb(232 125 136 / 52%);
+}
+
+.mc-partitions button[data-partition-state='retry'] {
+  border-color: rgb(231 188 116 / 48%);
+}
+
+.mc-period-meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.mc-ledger-chip {
+  font-style: normal;
+  padding: 0.1rem 0.48rem;
+  border-radius: 999px;
+  border: 1px solid rgb(138 212 230 / 38%);
+  background: rgb(138 212 230 / 10%);
+  color: var(--accent-soft);
+  font-size: 0.72rem;
+}
+
+.mc-ledger-chip[data-ledger='mini'] {
+  border-color: var(--line-gold, rgb(214 181 110 / 55%));
+  background: rgb(214 181 110 / 14%);
+  color: var(--gold-bright);
+  font-weight: 600;
+}
+
+.mc-ledger-chip[data-ledger='options'] {
+  border-color: rgb(169 184 240 / 48%);
+  background: rgb(169 184 240 / 13%);
+  color: #b7c5ff;
 }
 
 .mc-badge[data-product='mini'] {

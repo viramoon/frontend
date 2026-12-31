@@ -277,9 +277,11 @@
   justify-content: space-between;
   gap: 0.5rem 0.9rem;
   padding: 0.45rem 0.7rem;
-  border: 1px solid var(--gold-hairline, var(--line));
+  border: 1px solid var(--line-gold, var(--line));
   border-radius: 0.45rem;
-  background: color-mix(in srgb, var(--accent, #d8b25c) 10%, var(--paper));
+  background:
+    linear-gradient(90deg, rgb(214 181 110 / 12%), transparent 70%),
+    var(--surface-record);
   font-size: 0.82rem;
 }
 
@@ -304,11 +306,31 @@
 
 .option-chain-selectable-row {
   cursor: pointer;
+  transition: background-color var(--progressive-transition);
 }
 
-.option-chain-selectable-row:hover,
-.option-chain-selectable-row[data-selected='true'] {
+.option-chain-selectable-row:hover {
   background: var(--surface-raised);
+}
+
+.option-chain-selectable-row[data-selected='true'] {
+  background:
+    linear-gradient(90deg, rgb(214 181 110 / 12%), transparent 45%),
+    var(--surface-raised);
+  box-shadow: inset 3px 0 0 var(--gold-primordial);
+}
+
+.option-chain-linked-pill {
+  display: inline-flex;
+  align-items: center;
+  margin-inline-start: 0.4rem;
+  padding: 0.06rem 0.38rem;
+  border-radius: 999px;
+  border: 1px solid var(--line-gold, var(--line));
+  background: var(--gold-subtle, rgb(214 181 110 / 14%));
+  color: var(--gold-bright);
+  font-size: 0.7rem;
+  font-weight: 600;
 }
 
 .option-custom-depth-form {

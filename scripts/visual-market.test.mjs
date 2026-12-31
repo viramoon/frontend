@@ -3203,6 +3203,10 @@ test('MBP 16" Retina XDR and 4K HiDPI tiers align chrome, expand workspace colum
         aligned.delta <= 1.5,
         `calendar chrome alignment ${aligned.delta}`,
       );
+      assert.ok(
+        (await page.locator('.calendar-date-divider').count()) >= 1,
+        'calendar renders UTC date group dividers',
+      );
     },
     { search: '?calendar=replay', deviceScaleFactor: 2 },
   );

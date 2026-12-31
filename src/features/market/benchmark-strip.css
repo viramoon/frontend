@@ -52,11 +52,25 @@
   box-shadow: var(--surface-elevate-shadow);
 }
 
+.benchmark-tile[data-interactive='true']:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
 .benchmark-tile[data-active='true'] {
   border-color: var(--market-selected-border);
   background:
     linear-gradient(180deg, rgb(138 212 230 / 9%), transparent 55%),
     var(--surface-record);
+}
+
+.benchmark-tile[data-active='true']::before {
+  content: '';
+  position: absolute;
+  inset: 0 0.45rem auto;
+  height: 1px;
+  background: var(--gold-hairline);
+  pointer-events: none;
 }
 
 .benchmark-tile-heading {

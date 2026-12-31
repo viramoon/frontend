@@ -36,6 +36,7 @@ function position(text: string, low: string, high: string) {
 function Projection({ marks, term }: Plot) {
   const viewport = useViewportTiers();
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
+  const [pinnedKey, setPinnedKey] = useState<string | null>(null);
   if (!marks.length) return null;
   const iv = span(marks.map((m) => m.iv));
   const strike = span(marks.map((m) => m.strike));
@@ -54,12 +55,19 @@ function Projection({ marks, term }: Plot) {
   const single = term
     ? minDate === maxDate
     : compareDecimals(strike.lo, strike.hi) === 0;
+  const pinned = pinnedKey
+    ? marks.find((m) => seriesKey(m) === pinnedKey)
+    : undefined;
   const hovered = hoveredKey
     ? marks.find((m) => seriesKey(m) === hoveredKey)
     : undefined;
-  const hoveredPx = hovered ? 4 + (x(hovered) * 92) / coordinateScale : null;
-  const hoveredPy = hovered
-    ? 90 - (position(hovered.iv, iv.lo, iv.hi) * 80) / coordinateScale
+  const inspected = pinned ?? hovered;
+  const activeKey = inspected ? seriesKey(inspected) : null;
+  const inspectedPx = inspected
+    ? 4 + (x(inspected) * 92) / coordinateScale
+    : null;
+  const inspectedPy = inspected
+    ? 90 - (position(inspected.iv, iv.lo, iv.hi) * 80) / coordinateScale
     : null;
   return (
     <section
@@ -68,6 +76,42 @@ function Projection({ marks, term }: Plot) {
       aria-label={label}
       data-series={term ? 'term' : 'smile'}
       data-point-count={marks.length}
+      tabIndex={0}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          if (pinned || hovered) {
+            event.preventDefault();
+            setPinnedKey(null);
+            setHoveredKey(null);
+          }
+          return;
+        }
+        if (
+          event.key === 'ArrowRight' ||
+          event.key === 'ArrowLeft' ||
+          event.key === 'Home' ||
+          event.key === 'End'
+        ) {
+          event.preventDefault();
+          const curIdx = activeKey
+            ? marks.findIndex((m) => seriesKey(m) === activeKey)
+            : -1;
+          const nextIdx =
+            event.key === 'Home'
+              ? 0
+              : event.key === 'End'
+                ? marks.length - 1
+                : event.key === 'ArrowRight'
+                  ? curIdx < 0
+                    ? 0
+                    : Math.min(marks.length - 1, curIdx + 1)
+                  : curIdx < 0
+                    ? marks.length - 1
+                    : Math.max(0, curIdx - 1);
+          const target = marks[nextIdx];
+          if (target) setPinnedKey(seriesKey(target));
+        }
+      }}
     >
       <div className="series-legend">
         <strong>{label}</strong>
@@ -75,17 +119,28 @@ function Projection({ marks, term }: Plot) {
           <i aria-hidden="true">●</i> Call <b aria-hidden="true">◆</b> Put
         </span>
       </div>
-      {hovered && (
-        <div className="series-hover-readout" aria-hidden="true">
-          <span>{hovered.right === 'C' ? 'Call' : 'Put'}</span>
-          <span>
-            {term ? hovered.expiry : `K ${formatStat(hovered.strike, 2)}`}
+      <div
+        className="series-hover-readout"
+        data-pinned={pinned ? 'true' : undefined}
+        aria-hidden="true"
+      >
+        {inspected ? (
+          <>
+            <span>{inspected.right === 'C' ? 'Call' : 'Put'}</span>
+            <span>
+              {term ? inspected.expiry : `K ${formatStat(inspected.strike, 2)}`}
+            </span>
+            <span title={`原始 IV ${inspected.iv}`}>
+              IV {formatStat(inspected.iv, 4)}
+            </span>
+            {pinned && <span className="series-pin-tag">已锁定 · Esc</span>}
+          </>
+        ) : (
+          <span className="series-idle-hint">
+            {marks.length} 个实测点 · 点选或方向键检视
           </span>
-          <span title={`原始 IV ${hovered.iv}`}>
-            IV {formatStat(hovered.iv, 4)}
-          </span>
-        </div>
-      )}
+        )}
+      </div>
       <div className="series-axes">
         <div className="series-iv">
           <span title={'IV ' + iv.hi}>IV {formatStat(iv.hi, 4)}</span>
@@ -120,16 +175,16 @@ function Projection({ marks, term }: Plot) {
               opacity=".28"
             />
           ))}
-          {hoveredPx !== null && hoveredPy !== null && (
+          {inspectedPx !== null && inspectedPy !== null && (
             <>
               <line
                 className="series-crosshair"
                 pointerEvents="none"
-                x1={hoveredPx + '%'}
-                x2={hoveredPx + '%'}
+                x1={inspectedPx + '%'}
+                x2={inspectedPx + '%'}
                 y1="10%"
                 y2="90%"
-                stroke="var(--accent)"
+                stroke={pinned ? 'var(--gold-primordial)' : 'var(--accent)'}
                 strokeDasharray="2 3"
                 opacity=".65"
               />
@@ -138,9 +193,9 @@ function Projection({ marks, term }: Plot) {
                 pointerEvents="none"
                 x1="4%"
                 x2="96%"
-                y1={hoveredPy + '%'}
-                y2={hoveredPy + '%'}
-                stroke="var(--accent)"
+                y1={inspectedPy + '%'}
+                y2={inspectedPy + '%'}
+                stroke={pinned ? 'var(--gold-primordial)' : 'var(--accent)'}
                 strokeDasharray="2 3"
                 opacity=".65"
               />
@@ -153,12 +208,16 @@ function Projection({ marks, term }: Plot) {
             const px = 4 + (x(m) * 92) / coordinateScale;
             const py =
               90 - (position(m.iv, iv.lo, iv.hi) * 80) / coordinateScale;
-            const active = key === hoveredKey;
+            const active = key === activeKey;
             return (
               <g
                 key={key}
                 data-active={active || undefined}
+                data-pinned={key === pinnedKey ? 'true' : undefined}
                 onMouseEnter={() => setHoveredKey(key)}
+                onClick={() =>
+                  setPinnedKey((prev) => (prev === key ? null : key))
+                }
                 style={{ transform: 'translate(' + px + '%, ' + py + '%)' }}
               >
                 <title>{m.contractId + ' · IV ' + m.iv}</title>

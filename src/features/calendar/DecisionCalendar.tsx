@@ -35,10 +35,12 @@ function EventRow({
   event,
   now,
   compact,
+  utcDateHeader,
 }: {
   event: CalendarEvent;
   now: number;
   compact?: boolean;
+  utcDateHeader?: string;
 }) {
   const { starts_at: start } = event;
   const source = event.source.url?.startsWith('https://') ? (
@@ -49,7 +51,12 @@ function EventRow({
     event.source.name
   );
   return (
-    <li className="calendar-event-row">
+    <li className="calendar-event-row" data-impact={event.impact}>
+      {utcDateHeader && (
+        <div className="calendar-date-divider" aria-hidden="true">
+          <span>{utcDateHeader} UTC</span>
+        </div>
+      )}
       <div className="calendar-event-title">
         <strong>{event.title}</strong>
         <span className="calendar-impact" data-impact={event.impact}>
@@ -176,10 +183,16 @@ export function DecisionCalendar({
   const visible = impact
     ? events.filter((event) => event.impact === impact)
     : events;
+  const highCount = visible.filter((event) => event.impact === 'high').length;
   return (
     <section className="decision-calendar" aria-label="事件日历">
       <div className="calendar-heading">
         <h1>事件日历</h1>
+        {!data.loading && visible.length > 0 && (
+          <span className="calendar-summary-pill" aria-hidden="true">
+            共 {visible.length} 项 · 高冲击 {highCount}
+          </span>
+        )}
         {dateRange}
         <label>
           冲击等级{' '}
@@ -203,9 +216,23 @@ export function DecisionCalendar({
         <p role="status">正在读取事件…</p>
       ) : visible.length ? (
         <ol className="calendar-events">
-          {visible.map((event) => (
-            <EventRow key={event.id} event={event} now={now} />
-          ))}
+          {visible.map((event, index) => {
+            const utcDay = event.starts_at.slice(0, 10);
+            const prevDay =
+              index > 0 ? visible[index - 1]?.starts_at.slice(0, 10) : '';
+            return (
+              <EventRow
+                key={event.id}
+                event={event}
+                now={now}
+                utcDateHeader={
+                  /^\d{4}-\d{2}-\d{2}$/.test(utcDay) && utcDay !== prevDay
+                    ? utcDay
+                    : undefined
+                }
+              />
+            );
+          })}
         </ol>
       ) : (
         <p>当前没有相符的事件。</p>
