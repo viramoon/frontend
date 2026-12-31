@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ReadingTable } from '../../components/ReadingTable';
 import {
@@ -24,6 +25,12 @@ function formatDuration(seconds: bigint): string {
   return mRem === 0n ? `${hrs}h` : `${hrs}h ${mRem}m`;
 }
 
+function formatSharePct(part: bigint, total: bigint): string {
+  if (total <= 0n || part <= 0n) return '0.00%';
+  const bp = (part * 10000n + total / 2n) / total;
+  return `${bp / 100n}.${String(bp % 100n).padStart(2, '0')}%`;
+}
+
 const reviewOrder: readonly ReviewStatus[] = [
   'pending_review',
   'adopted_to_validation',
@@ -45,6 +52,8 @@ export function StudyRuntimeReadings({
   row: StudyItem;
   now: number;
 }) {
+  const [hoveredStageKey, setHoveredStageKey] = useState<string | null>(null);
+  const [pinnedStageKey, setPinnedStageKey] = useState<string | null>(null);
   const runtime = row.runtime;
   const p = row.kind === 'history' ? row.progress : null;
   const stages = runtime?.stages;
@@ -86,6 +95,10 @@ export function StudyRuntimeReadings({
     (acc, seg) => acc + seg.seconds,
     0n,
   );
+  const activeStageKey = hoveredStageKey ?? pinnedStageKey;
+  const activeSeg =
+    ganttSegments.find((s) => s.key === activeStageKey) ??
+    ganttSegments[ganttSegments.length - 1];
 
   const reviewCounts = reviews
     ? reviewOrder.map((status) => ({
@@ -119,7 +132,10 @@ export function StudyRuntimeReadings({
                   总跨度 {formatDuration(totalGanttSec)} · 仅基于实测上报阶段
                 </span>
               </div>
-              <div className="runtime-gantt-track">
+              <div
+                className="runtime-gantt-track"
+                onMouseLeave={() => setHoveredStageKey(null)}
+              >
                 {ganttSegments.map((seg, idx) => {
                   const weight =
                     totalGanttSec > 0n
@@ -130,7 +146,19 @@ export function StudyRuntimeReadings({
                       key={seg.key}
                       className="runtime-gantt-seg"
                       data-stage-idx={idx % 5}
+                      data-active={
+                        activeSeg?.key === seg.key ? 'true' : undefined
+                      }
+                      data-pinned={
+                        pinnedStageKey === seg.key ? 'true' : undefined
+                      }
                       style={{ flexGrow: Math.max(12, weight) }}
+                      onMouseEnter={() => setHoveredStageKey(seg.key)}
+                      onClick={() =>
+                        setPinnedStageKey((prev) =>
+                          prev === seg.key ? null : seg.key,
+                        )
+                      }
                       title={`${seg.label}：${seg.seconds} 秒`}
                     >
                       <span>{seg.shortLabel}</span>
@@ -139,6 +167,22 @@ export function StudyRuntimeReadings({
                   );
                 })}
               </div>
+              {activeSeg && (
+                <div className="runtime-gantt-readout">
+                  <span>
+                    {hoveredStageKey !== null
+                      ? '悬停阶段'
+                      : pinnedStageKey === activeSeg.key
+                        ? '锁定阶段'
+                        : '当前末段'}{' '}
+                    · {activeSeg.label}
+                  </span>
+                  <strong>
+                    {formatDuration(activeSeg.seconds)}（{activeSeg.seconds}s ·
+                    占比 {formatSharePct(activeSeg.seconds, totalGanttSec)}）
+                  </strong>
+                </div>
+              )}
             </div>
           )}
           <ReadingTable

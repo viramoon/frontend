@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { compareDecimals, formatStat } from '../domain/decimal';
+import { compareDecimals, decimalSign, formatStat } from '../domain/decimal';
 import {
   histogramCount,
   meterPercent,
@@ -11,20 +11,29 @@ import { useViewportTiers } from '../hooks/useViewportTiers';
 import { AnalysisChart, AnalysisChartCredits } from './AnalysisChart';
 import { ReadingTable } from './ReadingTable';
 
+function binCrossesZero(bin: HistogramBin): boolean {
+  const lo = decimalSign(bin.lower);
+  const hi = decimalSign(bin.upper);
+  return lo !== null && hi !== null && lo <= 0 && hi >= 0;
+}
+
 function FactorHistogramVisual({ bins }: { bins: readonly HistogramBin[] }) {
   const peak = Math.max(...bins.map((b) => b.count));
   const peakIndex = bins.findIndex((b) => b.count === peak);
   const [hovered, setHovered] = useState<number | null>(null);
-  const activeIndex = hovered ?? peakIndex;
+  const [pinned, setPinned] = useState<number | null>(null);
+  const activeIndex = hovered ?? pinned ?? peakIndex;
   const active = bins[activeIndex];
   if (!active || peak <= 0) return null;
   const closed = activeIndex === bins.length - 1 ? ']' : ')';
+  const hasZeroCross = bins.some(binCrossesZero);
+  const modeLabel =
+    hovered !== null ? '悬停分箱' : pinned !== null ? '锁定分箱' : '峰值箱';
   return (
     <div className="factor-histogram-visual" aria-hidden="true">
       <div className="factor-histogram-head">
         <span className="factor-histogram-badge">
-          {hovered === null ? '峰值箱' : '悬停分箱'} #{activeIndex + 1} ·{' '}
-          {active.count} 样本
+          {modeLabel} #{activeIndex + 1} · {active.count} 样本
         </span>
         <span
           className="factor-histogram-range"
@@ -41,13 +50,17 @@ function FactorHistogramVisual({ bins }: { bins: readonly HistogramBin[] }) {
         {bins.map((bin, idx) => {
           const pct = meterPercent(bin.count, peak) ?? 0n;
           const endBracket = idx === bins.length - 1 ? ']' : ')';
+          const zeroCross = binCrossesZero(bin);
           return (
             <span
               key={idx}
               className="factor-histogram-col"
               data-peak={idx === peakIndex || undefined}
               data-active={idx === activeIndex || undefined}
+              data-pinned={pinned === idx ? 'true' : undefined}
+              data-zero-cross={zeroCross ? 'true' : undefined}
               onMouseEnter={() => setHovered(idx)}
+              onClick={() => setPinned((prev) => (prev === idx ? null : idx))}
               title={`#${idx + 1} [${bin.lower}, ${bin.upper}${endBracket} · ${bin.count} 样本`}
             >
               {bin.count > 0 && (
@@ -62,6 +75,9 @@ function FactorHistogramVisual({ bins }: { bins: readonly HistogramBin[] }) {
       </div>
       <div className="factor-histogram-axis">
         <span>{formatStat(bins[0].lower, 4)}</span>
+        {hasZeroCross && (
+          <span className="factor-histogram-zero-label">0 零轴</span>
+        )}
         <span>{formatStat(bins[bins.length - 1].upper, 4)}</span>
       </div>
     </div>

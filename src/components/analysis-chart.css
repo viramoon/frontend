@@ -67,6 +67,7 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 0.35rem 0.75rem;
+  min-height: 1.25rem;
   font-size: 0.76rem;
   font-family: var(--mono);
 }
@@ -79,6 +80,10 @@
 .factor-histogram-range,
 .factor-histogram-axis {
   color: var(--muted);
+}
+
+.factor-histogram-zero-label {
+  color: var(--accent-soft);
 }
 
 .factor-histogram-bars {
@@ -98,6 +103,11 @@
   min-width: 2px;
   background: rgb(255 255 255 / 3%);
   border-radius: 2px 2px 0 0;
+  cursor: pointer;
+}
+
+.factor-histogram-col[data-zero-cross='true'] {
+  border-inline-start: 1px dashed var(--accent);
 }
 
 .factor-histogram-bar {
@@ -126,6 +136,12 @@
 .factor-histogram-col[data-active='true'] {
   background: rgb(214 181 110 / 12%);
   outline: 1px solid rgb(214 181 110 / 55%);
+  outline-offset: -1px;
+}
+
+.factor-histogram-col[data-pinned='true'] {
+  background: rgb(138 212 230 / 14%);
+  outline: 1px solid var(--accent-soft);
   outline-offset: -1px;
 }
 

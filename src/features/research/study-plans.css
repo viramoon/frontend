@@ -450,6 +450,11 @@
   align-items: end;
   flex: 1;
   background: var(--surface-raised);
+  cursor: pointer;
+  transition: background-color var(--progressive-transition);
+}
+.trial-bars > span:hover {
+  background: var(--market-control-highlight);
 }
 .trial-bars > span > span {
   width: 100%;
@@ -530,8 +535,8 @@
 }
 
 .study-node-vram {
-  margin-top: 0.32rem;
-  max-width: 12rem;
+  margin-top: 0.36rem;
+  max-width: 100%;
 }
 
 .study-excess-strip {
@@ -626,6 +631,10 @@
   color: var(--ink);
   background: rgb(118 200 229 / 18%);
   border-right: 1px solid rgb(255 255 255 / 8%);
+  cursor: pointer;
+  transition:
+    filter var(--progressive-transition),
+    box-shadow var(--progressive-transition);
 }
 
 .runtime-gantt-seg[data-stage-idx='1'] {
@@ -644,6 +653,15 @@
   background: rgb(231 188 116 / 22%);
 }
 
+.runtime-gantt-seg[data-active='true'] {
+  filter: brightness(1.18);
+  box-shadow: inset 0 -2px 0 var(--gold-bright);
+}
+
+.runtime-gantt-seg[data-pinned='true'] {
+  box-shadow: inset 0 0 0 1px var(--accent-soft);
+}
+
 .runtime-gantt-seg > span,
 .runtime-gantt-seg > small {
   white-space: nowrap;
@@ -655,6 +673,23 @@
   font-family: var(--mono);
   font-size: 0.7rem;
   color: var(--muted);
+}
+
+.runtime-gantt-readout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.3rem 0.75rem;
+  min-height: 1.35rem;
+  font-size: 0.76rem;
+  font-family: var(--mono);
+  color: var(--muted);
+}
+
+.runtime-gantt-readout strong {
+  color: var(--gold-bright);
+  font-weight: 600;
 }
 
 .runtime-held-pills {
@@ -705,7 +740,7 @@
   border-radius: 50%;
   background: var(--color-up);
   box-shadow: 0 0 0 0 rgb(95 212 179 / 60%);
-  animation: lease-breathe 2.2s ease-in-out infinite;
+  animation: lease-breathe var(--lunar-breath) infinite;
 }
 
 @keyframes lease-breathe {
@@ -1047,6 +1082,103 @@
 @media (prefers-reduced-motion: reduce) {
   .runtime-lease-dot {
     animation: none;
+  }
+  .trial-bars > span,
+  .runtime-gantt-seg {
+    transition: none;
+  }
+}
+
+.study-capacity-panel {
+  container-type: inline-size;
+  container-name: capacity-panel;
+}
+
+.study-sessions.study-node-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 0.7rem;
+}
+
+.study-sessions.study-node-grid > li.study-node-card {
+  display: grid;
+  align-content: start;
+  justify-content: stretch;
+  gap: 0.46rem;
+  padding: 0.76rem 0.88rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--line);
+  background: var(--surface-recessed);
+  min-width: 0;
+}
+
+.study-node-card[data-node-state='ready_idle'] {
+  border-color: rgb(95 212 179 / 35%);
+}
+
+.study-node-card[data-node-state='busy_leased'] {
+  border-color: var(--line-gold);
+}
+
+.study-node-card[data-node-state='stale'] {
+  border-color: var(--badge-stale-border);
+}
+
+.study-node-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem 0.65rem;
+}
+
+.study-node-state-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.08rem 0.48rem;
+  border-radius: 999px;
+  border: 1px solid var(--line-moon);
+  background: var(--surface-raised);
+  font-size: 0.76rem;
+}
+
+.study-node-state-pill[data-node-state='ready_idle'] {
+  color: var(--verified-ink);
+  border-color: rgb(95 212 179 / 42%);
+  background: rgb(95 212 179 / 10%);
+}
+
+.study-node-state-pill[data-node-state='busy_leased'] {
+  color: var(--gold-bright);
+  border-color: var(--line-gold);
+  background: rgb(214 181 110 / 12%);
+}
+
+.study-node-state-pill[data-node-state='stale'] {
+  color: var(--warning);
+  border-color: var(--badge-stale-border);
+  background: var(--badge-stale-surface);
+}
+
+.study-node-spec {
+  font-size: 0.85rem;
+  color: var(--ink);
+}
+
+.study-node-meta {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+@container capacity-panel (max-width: 30rem) {
+  .study-values {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container capacity-panel (max-width: 19rem) {
+  .study-values {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

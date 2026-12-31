@@ -478,8 +478,19 @@ function FactorContext({ adapter }: { adapter: ResearchAdapter }) {
                           className="factor-governance-step"
                         >
                           <div className="factor-governance-transition">
+                            <span
+                              className="factor-governance-idx"
+                              aria-hidden="true"
+                            >
+                              #{idx + 1}
+                            </span>
                             <span>{governanceStepLabel[step.previous]}</span>
-                            <span aria-hidden="true">→</span>
+                            <span
+                              className="factor-governance-arrow"
+                              aria-hidden="true"
+                            >
+                              →
+                            </span>
                             <strong>{governanceStepLabel[step.current]}</strong>
                           </div>
                           <p className="factor-governance-reason">
