@@ -1,4 +1,5 @@
 import { SubaccountHoldings } from './HoldingUnits';
+import { IBKRSetupLink } from './IBKRSetupLink';
 import { useSubaccountDetails } from '../../hooks/useSubaccountDetails';
 import { SubaccountDetailErrors } from '../../components/SubaccountDetailErrors';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -111,12 +112,14 @@ type PendingMutation = {
 
 function EntityCard({
   entity,
+  catalog,
   detail,
   replay = false,
   isAdminSelected,
   onSelectAdminTarget,
 }: {
   entity: EntityAccountView;
+  catalog?: AccountStrategies;
   detail?: EntityAccountDetail;
   replay?: boolean;
   isAdminSelected: boolean;
@@ -374,6 +377,7 @@ function EntityCard({
                     {sub.strategy_version_ref ? (
                       <>
                         <BoundStrategyRefCapsule
+                          catalog={catalog}
                           digest={sub.strategy_digest}
                           strategyRef={sub.strategy_version_ref}
                           replay={replay}
@@ -613,6 +617,9 @@ export function SubaccountControlCenter({
   const urlSubaccount = searchParams.get('subaccount')?.trim() || '';
   const urlTabRaw = searchParams.get('tab')?.trim() || '';
   const urlBindStrategy = searchParams.get('bind_strategy') ?? '';
+  const paperVersion =
+    searchParams.get('bind_kind') === 'paper' &&
+    (replay || link.target?.page !== 'binding');
   const [requested, setRequested] = useState<StrategyIdentity | undefined>(
     () => {
       if (link.lost) return;
@@ -621,7 +628,7 @@ export function SubaccountControlCenter({
       const version = searchParams.get('bind_version') ?? '';
       const digest = searchParams.get('bind_digest') ?? '';
       if (
-        ['bind_strategy', 'bind_version', 'bind_digest'].some(
+        ['bind_strategy', 'bind_version', 'bind_digest', 'bind_kind'].some(
           (key) => searchParams.getAll(key).length > 1,
         ) ||
         !/^[a-z][a-z0-9_.-]{0,78}$/.test(urlBindStrategy) ||
@@ -634,7 +641,8 @@ export function SubaccountControlCenter({
       return {
         strategy_id: urlBindStrategy,
         strategy_version: version,
-        strategy_digest: /^[a-f0-9]{64}$/.test(digest) ? digest : '',
+        strategy_digest:
+          !paperVersion && /^[a-f0-9]{64}$/.test(digest) ? digest : '',
       };
     },
   );
@@ -1096,9 +1104,10 @@ export function SubaccountControlCenter({
           <DataState
             kind="empty"
             title="尚未接入可用实体账户或虚拟子账户"
-            detail="启用受管 Paper 或只读核验的实体账户后，可在此分配虚拟子账户资金、配置父子双层事前风控并核对五桶收益归因。"
+            detail="在生产机保存 Paper 或 Live 凭据并完成手机验证。只读核验通过后自动建账，即可在此分配资金和配置风控。"
           />
           <div className="ac-row">
+            {!replay && <IBKRSetupLink />}
             <Link to="/settings/integrations">查看接口与数据源配置 ↗</Link>
             <Link to="/system">查看系统与源水位 ↗</Link>
             <Link to="/portfolio?portfolio=replay&view=subaccounts">
@@ -1118,9 +1127,12 @@ export function SubaccountControlCenter({
                 </p>
               </div>
               {!replay && (
-                <button type="button" onClick={() => void refreshAll()}>
-                  刷新子账户与风控状态
-                </button>
+                <>
+                  <IBKRSetupLink />
+                  <button type="button" onClick={() => void refreshAll()}>
+                    刷新子账户与风控状态
+                  </button>
+                </>
               )}
             </div>
             <div className="ac-totals">
@@ -1184,6 +1196,7 @@ export function SubaccountControlCenter({
               <EntityCard
                 key={ent.account_id}
                 entity={ent}
+                catalog={catalog}
                 detail={detailsByEntity[ent.account_id]}
                 replay={replay}
                 isAdminSelected={ent.account_id === adminEntityId}
@@ -1731,6 +1744,7 @@ export function SubaccountControlCenter({
                     profile={candidateRiskSpec}
                     allowSave={!clientDominanceIssues.length}
                     requested={requested}
+                    paperVersion={paperVersion}
                     clearRequested={() => {
                       setRequested(undefined);
                       setSwitchChoice(undefined);

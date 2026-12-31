@@ -277,6 +277,7 @@ export function ObjectRefCapsule({
       label: '去子账户准备绑定 ↗',
       to: subaccountPrepareBindHref({
         strategyId: objectRef.id,
+        paper: objectRef.kind === 'paper_strategy',
         version: objectRef.version,
         digest: objectRef.digest,
       }),
@@ -296,6 +297,7 @@ export function ObjectRefCapsule({
 
 export function StrategyRefCapsule({
   strategyRef,
+  approvedPlanDigest,
   paper,
   digest,
   label,
@@ -304,6 +306,7 @@ export function StrategyRefCapsule({
   subAccountId,
 }: {
   strategyRef: string;
+  approvedPlanDigest?: string | null;
   paper?: boolean;
   digest?: string | null;
   label?: string;
@@ -366,9 +369,9 @@ export function StrategyRefCapsule({
       label: '去子账户准备绑定 ↗',
       to: subaccountPrepareBindHref({
         strategyId: parsed.id,
-        paper: isPaper,
+        paper: isPaper && !approvedPlanDigest,
         version: parsed.version,
-        digest: parsed.digest,
+        digest: approvedPlanDigest ?? parsed.digest,
         accountId,
         subAccountId,
       }),

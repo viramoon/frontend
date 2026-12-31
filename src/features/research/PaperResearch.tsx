@@ -164,7 +164,8 @@ export function PaperBindingDraft({ research, busy, onDownload }: DraftProps) {
       </p>
       {Object.values(research.inputs).includes('index') && (
         <p className="job-note">
-          支持的指数根为 {research.indexRoots?.join('、')}。请另行核对行情权限。
+          支持的指数根为 {research.indexRoots?.join('、')}
+          。含指数的请求仅供历史回放，不能用于账户审批。
         </p>
       )}
       <fieldset disabled={busy}>

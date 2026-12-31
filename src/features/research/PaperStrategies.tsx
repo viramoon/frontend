@@ -180,6 +180,8 @@ function VoteRules({ label, vote }: { label: string; vote: PaperVote }) {
 function Summary({ view }: { view: View }) {
   const { plan, state } = view;
   const r = plan.revision;
+  const replayOnly =
+    !!plan.research && Object.values(plan.research.inputs).includes('index');
   const facts = [
     [
       r.template ? '目标类型' : '标的',
@@ -206,16 +208,21 @@ function Summary({ view }: { view: View }) {
           {r.id}@{r.version}
         </code>
         {state === 'stored' && <SyncStatus stamp={r.verifiedAt} />}
-        <Link
-          to={subaccountPrepareBindHref({
-            strategyId: r.id,
-            paper: true,
-            version: r.version,
-            digest: r.contentSha256,
-          })}
-        >
-          去子账户准备绑定 ↗
-        </Link>
+        {replayOnly ? (
+          <span className="job-note">
+            包含指数参考，仅支持历史回放。账户运行只支持股票和 ETF 角色。
+          </span>
+        ) : (
+          <Link
+            to={subaccountPrepareBindHref({
+              strategyId: r.id,
+              paper: true,
+              version: r.version,
+            })}
+          >
+            去子账户核对已批准方案 ↗
+          </Link>
+        )}
       </div>
       <dl className="paper-facts">
         {facts.map(([label, value]) => (
@@ -1006,10 +1013,9 @@ function PaperLibraryView({
                       strategyId: row.id,
                       paper: true,
                       version: row.version,
-                      digest: row.contentSha256,
                     })}
                   >
-                    去子账户准备绑定 ↗
+                    去子账户核对已批准方案 ↗
                   </Link>
                   <button
                     type="button"

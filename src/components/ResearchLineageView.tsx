@@ -123,6 +123,7 @@ function RefLinks({
         <Link
           to={subaccountPrepareBindHref({
             strategyId: refValue.id,
+            paper: refValue.kind === 'paper_strategy',
             version: refValue.version,
             digest: refValue.digest,
           })}

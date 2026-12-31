@@ -32,6 +32,7 @@ type BindingProps = AccountControlProps & {
   allowSave?: boolean;
   preserveRisk?: boolean;
   requested?: StrategyIdentity;
+  paperVersion?: boolean;
   clearRequested?: () => void;
   switchInstead: (requested: StrategyIdentity) => void;
 };
@@ -45,11 +46,25 @@ function BindingForm(props: BindingProps) {
   const { sub, level, requested, busy, catalog, profile, switchInstead } =
     props;
   const [candidate, select] = useState(requested);
+  const paper = props.paperVersion ? requested : undefined;
+  const approvals =
+    paper && catalog
+      ? {
+          ...catalog,
+          strategies: catalog.strategies.filter(
+            (row) =>
+              row.kind === 'minute' &&
+              row.strategy_id === paper.strategy_id &&
+              row.strategy_version === paper.strategy_version &&
+              !row.inputs.some((instrument) => instrument.endsWith('.INDEX')),
+          ),
+        }
+      : catalog;
   const [riskOnly, setRiskOnly] = useState(false);
   const wantsStrategy =
     level === 'sub_account' && (!riskOnly || props.preserveRisk);
   const choice = wantsStrategy
-    ? selectedStrategy(catalog, candidate)
+    ? selectedStrategy(approvals, candidate)
     : undefined;
   const mustSwitch = !!(
     choice &&
@@ -95,13 +110,40 @@ function BindingForm(props: BindingProps) {
               （仅预填绑定草稿，未修改运行状态、绝不自动开启委托）。
             </p>
           )}
+          {wantsStrategy && paper && approvals && (
+            <div className="ac-row">
+              <p role="status">
+                分钟策略{' '}
+                <code>
+                  {paper.strategy_id}@{paper.strategy_version}
+                </code>
+                {approvals.strategies.length
+                  ? ' 有 ' +
+                    approvals.strategies.length +
+                    ' 个已批准方案。请按标的、参考输入和方案摘要选择。'
+                  : ' 暂无可绑定的已批准方案。请核对审批记录。'}
+                指数参考仅供回放，账户运行只支持股票和 ETF。
+              </p>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  select(undefined);
+                  props.clearRequested?.();
+                }}
+              >
+                查看全部已批准方案
+              </button>
+            </div>
+          )}
           {wantsStrategy && (
             <StrategyPicker
               value={candidate}
-              catalog={catalog}
+              catalog={approvals}
+              paperVersion={!!paper}
               onSelect={(value) => {
-                props.clearRequested?.();
-                select(value);
+                if (!paper) props.clearRequested?.();
+                select(value ?? paper);
               }}
               disabled={busy}
             />

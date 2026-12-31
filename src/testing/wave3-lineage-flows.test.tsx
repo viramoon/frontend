@@ -652,7 +652,12 @@ describe('Wave 3 · 投研证据链深链自动聚焦、资料卡血缘与复盘
 
 describe('Wave 3 · 子账户策略绑定下拉、权限门控、四步安全确认流与双层风控双向互跳', () => {
   const approvals = '/api/v1/strategy-lab/account-strategies';
-  function mountSubaccounts(url: string, products: string[], status = 200) {
+  function mountSubaccounts(
+    url: string,
+    products: string[],
+    status = 200,
+    extras: unknown[] = [],
+  ) {
     const requestedPaths: string[] = [];
     const writes: string[] = [];
     vi.stubGlobal(
@@ -666,6 +671,7 @@ describe('Wave 3 · 子账户策略绑定下拉、权限门控、四步安全确
             {
               schema: 'account-strategies.v1',
               strategies: [
+                ...extras,
                 {
                   strategy_id: 'alpha.breakout',
                   strategy_version: '2.1.0',
@@ -794,6 +800,111 @@ describe('Wave 3 · 子账户策略绑定下拉、权限门控、四步安全确
     );
     expect(screen.getByText('① 预检摘要')).toBeVisible();
     expect(screen.getByText('④ 504 超时恢复')).toBeVisible();
+  });
+
+  it('keeps an approved account digest on a binding link but not on Paper file verification', async () => {
+    const key = '34'.repeat(32);
+    mountWithRouter(
+      '/portfolio',
+      <StrategyRefCapsule
+        paper
+        strategyRef="paper.orb_live@1.2.0"
+        approvedPlanDigest={key}
+      />,
+    );
+    const name = 'paper.orb_live@1.2.0 策略版本操作';
+    await userEvent.setup().click(screen.getByRole('button', { name }));
+    const menu = within(screen.getByLabelText(name, { selector: 'div' }));
+    expect(
+      menu.getByRole('link', { name: '去子账户准备绑定 ↗' }),
+    ).toHaveAttribute('href', expect.stringContaining('bind_digest=' + key));
+    expect(
+      menu
+        .getByRole('link', { name: '核验 Paper 分钟策略 ↗' })
+        .getAttribute('href'),
+    ).not.toContain(key);
+  });
+
+  it('uses a Paper URL only as a version filter, allowing an explicit choice among approved plans', async () => {
+    const url = subaccountPrepareBindHref({
+      paper: true,
+      strategyId: 'paper.orb_live',
+      version: '1.2.0',
+      digest: 'ff'.repeat(32),
+    });
+    expect(url).toContain('bind_kind=paper');
+    expect(url).not.toContain('bind_digest');
+    const candidate = {
+      strategy_id: 'paper.orb_live',
+      strategy_version: '1.2.0',
+      strategy_digest: '67'.repeat(32),
+      title: '第二个运行方案',
+      instrument: 'DELTA.XNAS',
+      inputs: ['DELTA.XNAS', 'BETA.XNAS'],
+      kind: 'minute',
+      frequency: '1m',
+      holding_bars: null,
+    };
+    // Old Paper links included a file digest. It must never select a plan.
+    const { writes } = mountSubaccounts(
+      url + '&bind_digest=' + '34'.repeat(32),
+      ['portfolio', 'strategy_research'],
+      200,
+      [
+        candidate,
+        {
+          ...candidate,
+          strategy_version: '1.2.1',
+          strategy_digest: '89'.repeat(32),
+        },
+        {
+          ...candidate,
+          inputs: ['DELTA.XNAS', 'VIX.INDEX'],
+          strategy_digest: 'cd'.repeat(32),
+        },
+      ],
+    );
+    const form = within(
+      await screen.findByRole('region', { name: '策略与版本化风控绑定表单' }),
+    );
+    const select = await form.findByLabelText('从已登记策略选择');
+    await within(select).findByRole('option', { name: /第二个运行方案/ });
+    expect(within(select).getAllByRole('option')).toHaveLength(3);
+    expect(select).toHaveValue('');
+    expect(form.getByLabelText('策略内容摘要')).toHaveValue('');
+    await userEvent
+      .setup()
+      .selectOptions(
+        select,
+        'paper.orb_live@v1.2.0#' + candidate.strategy_digest,
+      );
+    expect(form.getByLabelText('策略内容摘要')).toHaveValue(
+      candidate.strategy_digest,
+    );
+    expect(within(select).getAllByRole('option')).toHaveLength(3);
+    expect(writes).toEqual([]);
+  });
+
+  it('keeps the Paper request unselected if only other versions are approved', async () => {
+    const { writes } = mountSubaccounts(
+      subaccountPrepareBindHref({
+        paper: true,
+        strategyId: 'paper.orb_live',
+        version: '2.0.0',
+      }),
+      ['portfolio', 'strategy_research'],
+    );
+    const form = within(
+      await screen.findByRole('region', { name: '策略与版本化风控绑定表单' }),
+    );
+    expect(await form.findByText(/暂无可绑定的已批准方案/)).toBeVisible();
+    expect(form.getByLabelText('从已登记策略选择')).toBeDisabled();
+    await userEvent
+      .setup()
+      .click(form.getByRole('button', { name: '查看全部已批准方案' }));
+    expect(form.getByLabelText('从已登记策略选择')).toHaveValue('');
+    expect(form.getByLabelText('从已登记策略选择')).toBeEnabled();
+    expect(writes).toEqual([]);
   });
 
   it('uses exact catalog identity for Paper binding and reverses only the ledger separator', async () => {

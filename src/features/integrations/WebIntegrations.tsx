@@ -22,7 +22,8 @@ import {
   useOperation,
 } from '../../components/OperationsStates';
 
-import { ProductionPanel, useProductionStatus } from './ProductionPanel';
+import { ProductionPanel } from './ProductionPanel';
+import { useProductionStatus } from '../../hooks/useProductionStatus';
 
 const marketResults: Record<MarketResult, string> = {
   verified: '已验证',

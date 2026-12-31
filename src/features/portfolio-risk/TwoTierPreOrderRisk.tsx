@@ -1,3 +1,5 @@
+import { useAccountStrategies } from '../../hooks/useAccountStrategies';
+import { useAdminSession } from '../../hooks/useAdminProduct';
 import { useSubaccountDetails } from '../../hooks/useSubaccountDetails';
 import { SubaccountDetailErrors } from '../../components/SubaccountDetailErrors';
 import { useStopOrders, useStopTarget } from '../../hooks/useStopOrders';
@@ -249,6 +251,14 @@ export function TwoTierPreOrderRisk({
   const riskEntity =
     entities.find((e) => e.account_id === focusedRiskEntity) ?? entities[0];
 
+  const session = useAdminSession();
+  const { catalog } = useAccountStrategies(
+    Boolean(
+      overviewQuery.isSuccess &&
+        session?.products?.includes('strategy_research') &&
+        riskEntity?.sub_accounts.some((sub) => sub.strategy_version_ref),
+    ),
+  );
   const { details: detailsByEntity, failures } = useSubaccountDetails(
     'portfolio-risk',
     entities.map((e) => e.account_id),
@@ -478,6 +488,7 @@ export function TwoTierPreOrderRisk({
                           子级虚拟子账户：{sub.sub_account_id} · 策略{' '}
                           {sub.strategy_version_ref ? (
                             <BoundStrategyRefCapsule
+                              catalog={catalog}
                               digest={sub.strategy_digest}
                               strategyRef={sub.strategy_version_ref}
                               accountId={riskEntity.account_id}
