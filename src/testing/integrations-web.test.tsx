@@ -15,6 +15,7 @@ import type {
   CatalogEntry,
   Integration,
   MarketResult,
+  ProductionCoverage,
   ProductionStatus,
   QualityGapsPage,
   TestView,
@@ -868,6 +869,63 @@ it.each([
     ).toHaveTextContent('2025-01-02');
   },
 );
+
+function databentoPage(coverage: Partial<ProductionCoverage> = {}) {
+  productionPage(() =>
+    Response.json({
+      ...hostSnapshot,
+      detail: {
+        ...hostSnapshot.detail,
+        services: [{ component: 'databento', state: 'running' }],
+        coverage: [
+          {
+            product: 'databento',
+            first_day: null,
+            last_day: null,
+            completed: 0,
+            pending: 0,
+            gaps: 0,
+            blocked: 0,
+            archived: 0,
+            ...coverage,
+          },
+        ],
+      },
+    }),
+  );
+}
+
+it('does not report zero Databento gaps without historical receipts', async () => {
+  databentoPage();
+  const row = within(
+    await screen.findByRole('row', { name: /Databento 股票与 ETF/ }),
+  );
+  expect(row.getByRole('cell')).toHaveTextContent('暂无历史分区回执，覆盖未知');
+  const card = within(
+    screen.getByRole('article', { name: 'Databento 股票与 ETF水位' }),
+  );
+  expect(card.queryByText('无待重试')).toBeNull();
+  expect(card.queryByText('无积压')).toBeNull();
+});
+
+it('separates outstanding MINI and SUMMARY receipts when the process is healthy', async () => {
+  databentoPage({
+    pending: 3,
+    gaps: 3,
+    next_retry_at: '2025-07-03T18:00:00Z',
+    backlog_by_cause: { mini_missing: 2, daily_unavailable: 1 },
+  });
+  expect(
+    await screen.findByRole('row', { name: /Databento 股票与 ETF/ }),
+  ).toHaveTextContent('暂无日期');
+  const card = within(
+    await screen.findByRole('article', { name: 'Databento 股票与 ETF水位' }),
+  );
+  expect(card.getByText(/MINI 分钟 · 零回执，成交情况未知 2/)).toBeVisible();
+  expect(card.getByText(/SUMMARY 日线 · 请求未完成 1/)).toBeVisible();
+  expect(card.getByText('2025-07-03 18:00:00 UTC')).toBeVisible();
+  expect(card.queryByText('无待重试')).toBeNull();
+});
 
 it('reports independent acquisition, archive retries and disk usage, then marks stale observations on refresh', async () => {
   const user = userEvent.setup();

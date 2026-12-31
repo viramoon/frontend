@@ -46,6 +46,7 @@ export function Detail({
 }: Props) {
   const width = day.minutes.length;
   const option = data.asset === 'option';
+  const mini = data.access.product === 'equs.mini';
   const start = day.start_minute;
   const end = start + width;
   const extended = data.asset === 'future' && start === 0;
@@ -141,19 +142,21 @@ export function Detail({
                     : '双副本未校验'}
                 </dd>
               </div>
+              {!mini && (
+                <div>
+                  <dt>Drive 研究快照</dt>
+                  <dd>
+                    {receipt.research_snapshot_published
+                      ? '研究快照已发布'
+                      : '研究快照未发布'}
+                  </dd>
+                </div>
+              )}
               <div>
-                <dt>Drive 研究快照</dt>
+                <dt>{mini ? '下次重试' : '尝试次数 / 下次重试'}</dt>
                 <dd>
-                  {receipt.research_snapshot_published
-                    ? '研究快照已发布'
-                    : '研究快照未发布'}
-                </dd>
-              </div>
-              <div>
-                <dt>尝试次数 / 下次重试</dt>
-                <dd>
-                  已尝试 {receipt.attempt_count} 次 ·{' '}
-                  {nextRetry ?? '无待重试计划'}
+                  {!mini && <>已尝试 {receipt.attempt_count} 次 · </>}
+                  {nextRetry ?? (mini ? '未记录' : '无待重试计划')}
                 </dd>
               </div>
               <div>
@@ -257,10 +260,10 @@ export function Detail({
           ) : (
             loading && <p role="status">正在读取分钟明细…</p>
           )}
-          <p className="mc-note">{hint(day, code, option)}</p>
+          <p className="mc-note">{hint(day, code, option, mini)}</p>
         </div>
       ) : (
-        <p className="mc-note">{hint(day, '', option)}</p>
+        <p className="mc-note">{hint(day, '', option, mini)}</p>
       )}
       <div className="mc-subhead">
         <h3>连续缺口</h3>

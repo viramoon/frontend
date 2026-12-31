@@ -62,6 +62,7 @@ export function Prints({
       <tbody>
         {rows.map((a) => {
           const key = [
+            a.session,
             a.root,
             a.expiry,
             a.strike,
@@ -69,6 +70,7 @@ export function Prints({
             a.ms,
             a.exchange,
             a.sequence,
+            a.condition,
           ].join('/');
           const open = detail === key;
           return (

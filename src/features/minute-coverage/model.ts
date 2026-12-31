@@ -1,5 +1,7 @@
 import {
   futureExpiry,
+  historicalIndex,
+  listingUnderlying,
   marketStatistic,
   validMarketRoot,
 } from '../../domain/market/reference';
@@ -9,7 +11,18 @@ import type {
 } from '../../api/generated/types.gen';
 import { sessionDate } from '../../domain/sessionDate';
 
-export type Query = MarketMinuteCoverageData['query'] & { detail: string };
+export type Query = MarketMinuteCoverageData['query'] & {
+  detail: string;
+  product?: 'mini';
+};
+export function coverageRequest({
+  product,
+  ...query
+}: Query): MarketMinuteCoverageData['query'] {
+  return product === 'mini'
+    ? { ...query, symbol: `EQUS.MINI:${query.symbol}` }
+    : query;
+}
 export type Change = (next: Query, replace?: boolean) => void;
 export const first = '2007-01-01';
 export const replayDay = '2026-11-19';
@@ -104,6 +117,13 @@ export function validate(q: Query, until: string) {
   if (!validMarketRoot(q.symbol))
     return '请填写有效的标的代码或期权根，定月期货须包含 YYYYMMDD 格式的核准最后交易日。';
   if (
+    q.product === 'mini' &&
+    (q.expiry !== undefined ||
+      futureExpiry(q.symbol) ||
+      historicalIndex(listingUnderlying(q.symbol)))
+  )
+    return 'EQUS.MINI 仅支持股票和 ETF。请为指数或定月期货选择 IBKR。';
+  if (
     q.expiry !== undefined &&
     (futureExpiry(q.symbol) || marketStatistic(q.symbol))
   )
@@ -162,6 +182,7 @@ export function selection(
   until: string,
 ): Query | undefined {
   const keys = [
+    'product',
     'symbol',
     'start',
     'end',
@@ -183,6 +204,11 @@ export function selection(
     end,
     detail: search.get('detail') ?? selectedDay(start, end),
   };
+  const product = search.get('product');
+  if (product !== null) {
+    if (product !== 'mini') return;
+    q.product = product;
+  }
   for (const key of ['expiry', 'strike', 'right'] as const) {
     const value = search.get(key);
     if (value !== null) q[key] = value;
@@ -258,6 +284,9 @@ export const reasons: Record<string, string> = {
   oversized: '响应过大',
   terminal: '行情终端不可用',
   unreported: '等待数据发布',
+  pending: '等待调度',
+  payment_required: '本次请求需付费，已停止下载',
+  unavailable: '本次请求未能完成',
   other: '待排查',
 };
 export const labels: Record<string, string> = {
@@ -331,7 +360,12 @@ export function counts(days: CoverageDay[]) {
     }
   return result;
 }
-export function hint(day: CoverageDay, code: string, option: boolean) {
+export function hint(
+  day: CoverageDay,
+  code: string,
+  option: boolean,
+  mini = false,
+) {
   if (code === 'o')
     return '此合约已停止交易。截止后的时段不计入应采分钟，也不表示零成交。';
   if (day.reason === 'calendar')
@@ -344,6 +378,8 @@ export function hint(day: CoverageDay, code: string, option: boolean) {
     return '已由多轮回补复核确认为无成交稀疏日，不计入可重试或受阻缺口。';
   switch (code) {
     case 'u':
+      if (mini)
+        return '请核对 EQUS.MINI 授权、当日名录和历史起点。其他产品的记录不能补齐本页。';
       return option
         ? '请核对期权根与 OHLC 范围，并检查是否为这段日期安排了分钟计划。'
         : '请检查有效名录或参考合约、历史起始日及 IBKR 排程进度。';

@@ -2654,6 +2654,30 @@ for (const width of [320, 1440]) {
   );
 }
 
+test('minute coverage switches to an isolated MINI ledger on small and large screens', async () => {
+  for (const width of [320, 1440]) {
+    await withOfflinePage(
+      { width, height: 900 },
+      '/market/coverage',
+      async (page) => {
+        const product = page.getByLabel('底层来源');
+        await product.selectOption('mini');
+        await page.getByRole('button', { name: '查询覆盖' }).click();
+        await page.getByText(/成交量仅含覆盖场所的观测量/).waitFor();
+        assert.equal(new URL(page.url()).searchParams.get('product'), 'mini');
+        assert.equal(await product.inputValue(), 'mini');
+        assert.ok(
+          await page.evaluate(
+            () =>
+              globalThis.document.documentElement.scrollWidth <=
+              globalThis.innerWidth,
+          ),
+        );
+      },
+    );
+  }
+});
+
 test('dated futures keep the previous evening and midnight distinct across radar and minute coverage', async () => {
   for (const width of [320, 1440]) {
     await withOfflinePage(

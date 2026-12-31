@@ -49,6 +49,7 @@ const bilateral: Metric[] = [
   'oi',
   'change',
   'volume',
+  'eod_volume',
   'premium',
   'pressure',
   'dealer',
@@ -120,12 +121,6 @@ function Exact({ c, report }: { c: OptionCell; report: OptionSession }) {
               c.known_premium,
               c.amount_reason,
             )}
-          </dd>
-        </div>
-        <div>
-          <dt>日终量 / 逐笔量</dt>
-          <dd>
-            {full(c.eod_volume)} / {full(c.tape_volume)}
           </dd>
         </div>
         <div>

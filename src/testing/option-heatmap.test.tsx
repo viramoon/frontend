@@ -120,6 +120,21 @@ function sample(url: URL) {
   return auditSample(q as AuditQuery);
 }
 
+it('shows tape and EOD separately even when a legacy card preferred EOD', () => {
+  const tile = matrix(matrixSample(query))[0][0];
+  const C = {
+    ...tile.C!,
+    volume: '117',
+    eod_volume: '117',
+    tape_volume: '900',
+  };
+  expect(amount({ ...tile, C }, 'volume', 'C')).toBe('900');
+  expect(amount({ ...tile, C }, 'eod_volume', 'C')).toBe('117');
+  const onlyEod = { ...tile, C: { ...C, tape_volume: null } };
+  expect(amount(onlyEod, 'volume', 'C')).toBeNull();
+  expect(amount(onlyEod, 'eod_volume', 'C')).toBe('117');
+});
+
 it('keeps prices, signed exposure, zero and unavailable legs distinct', () => {
   const map = matrixSample(query);
   const t = matrix(map)[0][0];
