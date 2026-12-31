@@ -2462,6 +2462,8 @@ export type LabConfig = {
 
 export type LabCoverageState = 'pending' | 'partial' | 'ready' | 'blocked' | 'unknown';
 
+export type LabCoverageUnit = 'partition';
+
 export type LabDataset = {
     annual_periods: U32;
     end: string;
@@ -2586,7 +2588,7 @@ export type LabFeedbackReport = {
 
 export type LabFeedbackStatus = 'pending' | 'clear' | 'issue' | 'blocked';
 
-export type LabFrequency = '1m' | '1d';
+export type LabFrequency = '1m' | '1d' | 'mixed' | 'event';
 
 export type LabFunnel = {
     funded: U32;
@@ -2620,6 +2622,10 @@ export type LabMarketSource = 'databento' | 'thetadata' | 'ibkr_reference' | 'dr
 
 export type LabMarketTransfer = {
     code: string;
+    /**
+     * Counts request partitions, which may share a trading date.
+     */
+    coverage_unit?: LabCoverageUnit;
     end_date?: string;
     expires_at: U64;
     frequency?: LabFrequency;

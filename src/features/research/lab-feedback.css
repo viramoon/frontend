@@ -123,6 +123,17 @@
 .feedback-transfers code {
   white-space: normal;
 }
+.feedback-transfers .result-table :is(th, td) {
+  padding-inline: 0.22rem;
+}
+.feedback-transfers .result-table :is(th[scope='row'], td:last-child) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.feedback-transfers .result-table th[scope='row'] {
+  width: clamp(5.8rem, 31%, 6.8rem);
+  word-break: keep-all;
+}
 @media (max-width: 56rem) {
   .feedback-layout {
     grid-template-columns: minmax(0, 1fr);
@@ -130,8 +141,8 @@
   .feedback-transfers {
     grid-row: 1;
   }
-  .feedback-transfers ul {
-    max-height: 18rem;
+  .feedback-transfers ul:has(> li + li) {
+    max-height: min(60vh, 32rem);
     overflow: auto;
   }
 }

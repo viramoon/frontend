@@ -1,4 +1,7 @@
-import { transferSource } from '../domain/research/sourceCoverage';
+import {
+  transferSource,
+  transferState,
+} from '../domain/research/sourceCoverage';
 import { privateOptions } from './adminWeb';
 import { strategyLabFeedback } from './generated/sdk.gen';
 import type {
@@ -21,24 +24,6 @@ const plain = (s: string) =>
   Array.from(s).length <= 4096 &&
   !/:\/\/|javascript:/i.test(s);
 const unique = (ids: string[]) => new Set(ids).size === ids.length;
-const reasons = [
-  'catalog_missing',
-  'unlisted',
-  'identity_conflict',
-  'outside_lifecycle',
-  'ambiguous_source',
-  'basis_conflict',
-  'insufficient_granularity',
-  'permission',
-  'unconfigured',
-  'contract',
-  'as_of',
-  'partial_coverage',
-  'no_observations',
-  'invalid',
-  'expired',
-  'limit',
-];
 
 function validateGroup(group: FeedbackGroup) {
   const { status, occurrences, refs, code } = group;
@@ -95,13 +80,11 @@ function validateTransfer(t: Transfer) {
   check(
     count(t.verified) && t.verified <= t.required && transferSource(t) !== null,
   );
+  const state = transferState(t.code);
   check(
-    (t.state === 'ready' &&
-      t.code === 'verified' &&
-      t.verified === t.required) ||
-      (t.state === 'pending' &&
-        ['missing', 'deferred', 'syncing'].includes(t.code)) ||
-      (t.state === 'blocked' && reasons.includes(t.code)),
+    state &&
+      t.state === state &&
+      (state !== 'ready' || t.verified === t.required),
   );
 }
 

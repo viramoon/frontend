@@ -127,12 +127,95 @@ type Ticket = {
   required: number;
   code: string;
   state: string;
+  coverage_unit?: string;
   frequency?: string;
   start_date?: string;
   end_date?: string;
   instrument_count?: number;
   source_coverage?: unknown;
 };
+
+const marketBlocks = new Set([
+  'catalog_missing',
+  'unlisted',
+  'identity_conflict',
+  'outside_lifecycle',
+  'ambiguous_source',
+  'basis_conflict',
+  'insufficient_granularity',
+  'permission',
+  'unconfigured',
+  'contract',
+  'as_of',
+  'partial_coverage',
+  'no_observations',
+  'invalid',
+  'expired',
+  'limit',
+  'cancelled',
+  'retry_exhausted',
+  'not_entitled',
+]);
+
+export function transferState(code: string) {
+  if (code === 'verified') return 'ready';
+  if (['missing', 'deferred', 'syncing'].includes(code)) return 'pending';
+  if (marketBlocks.has(code)) return 'blocked';
+  return undefined;
+}
+
+function scopeState(state: string, verified: number, required: number) {
+  return state === 'pending' && verified > 0 && verified < required
+    ? 'partial'
+    : state;
+}
+
+// Market feedback accounts for every partition. Drive manifests may be partial
+// and continue to use the separate validation above.
+function marketRows(ticket: Ticket, rows: unknown[], count: number) {
+  if (
+    rows.length < 1 ||
+    rows.length > Math.min(3, count) ||
+    (ticket.frequency === 'mixed' && ticket.required < 2)
+  )
+    return null;
+  const seen = new Set<string>();
+  const sources: SourceReading[] = [];
+  const waiting: string[] = [],
+    blocked: string[] = [];
+  let required = 0,
+    verified = 0;
+  for (const row of rows) {
+    if (
+      !validRow(row) ||
+      row.required === 0 ||
+      !row.code ||
+      row.source === 'drive_macro' ||
+      seen.has(row.source) ||
+      (ticket.frequency === 'event' && row.source !== 'thetadata')
+    )
+      return null;
+    const state = transferState(row.code);
+    if (
+      !state ||
+      row.state !== scopeState(state, row.verified, row.required) ||
+      (state === 'ready' && row.verified !== row.required)
+    )
+      return null;
+    if (state === 'pending') waiting.push(row.code);
+    if (state === 'blocked') blocked.push(row.code);
+    seen.add(row.source);
+    verified += row.verified;
+    required += row.required;
+    sources.push(row);
+  }
+  const reason = waiting.sort()[0] ?? blocked.sort()[0] ?? 'verified';
+  return verified === ticket.verified &&
+    required === ticket.required &&
+    reason === ticket.code
+    ? sources
+    : null;
+}
 
 export function transferSource(ticket: Ticket) {
   const {
@@ -145,35 +228,46 @@ export function transferSource(ticket: Ticket) {
     end_date: end,
     instrument_count: count,
     source_coverage: rows,
+    coverage_unit: unit,
   } = ticket;
-  if (
-    [frequency, start, end, count, rows].every((value) => value === undefined)
-  )
+  if ([frequency, start, end, count, rows, unit].every((v) => v === undefined))
     return undefined;
   if (
-    (frequency !== '1d' && frequency !== '1m') ||
+    (frequency !== '1d' &&
+      frequency !== '1m' &&
+      frequency !== 'mixed' &&
+      frequency !== 'event') ||
     typeof start !== 'string' ||
     !sessionDate(start) ||
     typeof end !== 'string' ||
     !sessionDate(end) ||
     start > end ||
+    typeof count !== 'number' ||
+    !Number.isSafeInteger(count) ||
+    count < 1 ||
+    count > Math.min(500, required) ||
+    !Array.isArray(rows)
+  )
+    return null;
+  if (unit === 'partition') {
+    const reported = marketRows(ticket, rows, count);
+    return reported && { start, end, frequency, count, rows: reported, unit };
+  }
+  if (
+    unit !== undefined ||
     count !== 1 ||
-    !Array.isArray(rows) ||
-    rows.length !== 1
+    rows.length !== 1 ||
+    (frequency !== '1d' && frequency !== '1m')
   )
     return null;
   const row: unknown = rows[0];
-  const expected =
-    state === 'pending' && verified > 0 && verified < required
-      ? 'partial'
-      : state;
   if (
     !validRow(row) ||
     row.verified !== verified ||
     row.required !== required ||
-    row.state !== expected ||
+    row.state !== scopeState(state, verified, required) ||
     (row.code !== undefined && row.code !== code)
   )
     return null;
-  return { start, end, frequency, count, row };
+  return { start, end, frequency, count, rows: [row], unit };
 }
