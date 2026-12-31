@@ -182,6 +182,11 @@
   min-width: 0;
   max-width: 100%;
 }
+.ledger-compare select {
+  /* A native WebKit menu can extend page scroll beyond its own border. */
+  contain: paint;
+  text-overflow: ellipsis;
+}
 .ledger-table {
   max-height: 25rem;
   overflow: auto;

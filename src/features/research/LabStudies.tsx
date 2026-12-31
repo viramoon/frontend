@@ -37,7 +37,12 @@ import {
   type LabStrategy,
 } from '../../domain/research/strategyLab';
 import { LabResults, type FactorNames } from './LabResults';
-import { Evidence, ModelSummary, ValidationPath } from './LabEvidence';
+import {
+  Evidence,
+  LedgerTableScroll,
+  ModelSummary,
+  ValidationPath,
+} from './LabEvidence';
 import './lab-studies.css';
 
 const verdict = {
@@ -361,7 +366,7 @@ function TrialCompare({
       </div>
       {b ? (
         <>
-          <label>
+          <label className="ledger-compare">
             选择对照{' '}
             <select
               value={base}
@@ -377,7 +382,10 @@ function TrialCompare({
               )}
             </select>
           </label>
-          <div className="lab-table-scroll">
+          <small>
+            变化 = 当前第 {index + 1} 组 − 对照第 {base + 1} 组「{b.label}」
+          </small>
+          <LedgerTableScroll name="验证期对照明细" className="lab-table-scroll">
             <table className="lab-periods">
               <thead>
                 <tr>
@@ -426,7 +434,7 @@ function TrialCompare({
                 })}
               </tbody>
             </table>
-          </div>
+          </LedgerTableScroll>
           {!aligned && (
             <p>
               输入因子或顺序不同，不逐项比较因子权重与门槛。对照输入为{' '}
