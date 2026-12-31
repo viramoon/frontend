@@ -221,8 +221,11 @@ function SearchItems({
 }) {
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
+  const [routeActive, setRouteActive] = useState(0);
+  const [routeNavigated, setRouteNavigated] = useState(false);
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
+  const routeGrid = useRef<HTMLDivElement>(null);
   const normalized = query.trim().toLowerCase();
   const screen = normalized === 'screen';
   const command = /^(radar|heatmap|gaps)(?:\s|$)/u.exec(normalized)?.[1];
@@ -287,6 +290,12 @@ function SearchItems({
   const count = invalid ? 0 : direct ? 1 : results.length;
   const showList = direct || (replay ? fixture.isSuccess : catalog === 'ready');
   const selected = Math.min(active, count - 1);
+  const selectedRoute =
+    matchedRoutes.length > 0
+      ? Math.min(routeActive, matchedRoutes.length - 1)
+      : -1;
+  const routeHighlightActive =
+    count === 0 && !invalid && (Boolean(normalized) || routeNavigated);
   const optionId = (index: number) => `${id}-${index}`;
   let status: string | undefined;
   let failed = false;
@@ -356,18 +365,39 @@ function SearchItems({
         onChange={(event) => {
           setQuery(event.target.value);
           setActive(0);
+          setRouteActive(0);
+          setRouteNavigated(false);
         }}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) return;
           if (!count) {
             if (
-              event.key === 'Enter' &&
-              normalized &&
+              (event.key === 'ArrowDown' || event.key === 'ArrowUp') &&
               !invalid &&
               matchedRoutes.length > 0
             ) {
               event.preventDefault();
-              chooseRoute(matchedRoutes[0].path);
+              const step = event.key === 'ArrowDown' ? 1 : -1;
+              const next = !routeHighlightActive
+                ? event.key === 'ArrowDown'
+                  ? 0
+                  : matchedRoutes.length - 1
+                : (selectedRoute + step + matchedRoutes.length) %
+                  matchedRoutes.length;
+              setRouteActive(next);
+              setRouteNavigated(true);
+              routeGrid.current
+                ?.querySelectorAll<HTMLElement>('.instrument-route-chip')
+                ?.[next]?.scrollIntoView?.({ block: 'nearest' });
+              return;
+            }
+            if (
+              event.key === 'Enter' &&
+              routeHighlightActive &&
+              selectedRoute >= 0
+            ) {
+              event.preventDefault();
+              chooseRoute(matchedRoutes[selectedRoute].path);
             }
             return;
           }
@@ -399,6 +429,8 @@ function SearchItems({
             onClick={() => {
               setQuery(command);
               setActive(0);
+              setRouteActive(0);
+              setRouteNavigated(false);
               input.current?.focus();
             }}
           >
@@ -456,14 +488,23 @@ function SearchItems({
         <nav className="instrument-route-jumps" aria-label="工作台页面速达">
           <p className="instrument-route-heading">
             <span>工作台与运维速达</span>
-            {normalized && count === 0 && <small>按 Enter 直达首项</small>}
+            {routeHighlightActive ? (
+              <small>↑/↓ 选择 · 按 Enter 直达高亮页</small>
+            ) : (
+              count === 0 && <small>按 ↓ 键选择页面</small>
+            )}
           </p>
-          <div className="instrument-route-grid">
-            {matchedRoutes.map((route) => (
+          <div className="instrument-route-grid" ref={routeGrid}>
+            {matchedRoutes.map((route, idx) => (
               <Link
                 key={route.path}
                 to={terminalHref(route.path, search)}
                 className="instrument-route-chip"
+                data-route-active={
+                  routeHighlightActive && idx === selectedRoute
+                    ? 'true'
+                    : undefined
+                }
                 onClick={(event) => {
                   event.preventDefault();
                   chooseRoute(route.path);

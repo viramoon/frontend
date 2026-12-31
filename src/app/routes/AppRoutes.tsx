@@ -224,11 +224,7 @@ export function AppRoutes({
     marketReplay ||
     search.get('market') === 'replay' ||
     (researchPage && (replayResearch || research?.source === 'fixture'));
-  const wideLayout =
-    researchPage ||
-    /^\/(?:dashboard|trading|workspace|portfolio|research-library|market\/(?:radar|coverage)|options|alerts|system)(?:\/|$)/i.test(
-      pathname,
-    );
+  const wideLayout = !publicBlog;
   return (
     <SessionProviders>
       <SymbolSession replay={actionReplay}>

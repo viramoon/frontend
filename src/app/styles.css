@@ -581,7 +581,25 @@ a {
   justify-content: center;
   min-height: 44px;
 }
+.session-publication-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0.25rem 0.6rem;
+  border: 1px solid rgb(138 212 230 / 36%);
+  border-radius: 0.35rem;
+  background: var(--surface-recessed);
+  color: var(--accent-soft);
+  font-size: 0.82rem;
+  font-weight: 560;
+  text-decoration: none;
+}
+.session-publication-link:is(:hover, :focus-visible) {
+  border-color: var(--accent);
+  background: var(--accent-glow);
+}
 .session-signout {
+  margin-top: 0.15rem;
   border-color: rgb(232 125 136 / 45%);
 }
 .session-replay-link {
@@ -764,10 +782,24 @@ a.context-item[aria-current='page'] code {
     min-height: 44px;
   }
 }
-@media (width < 560px) {
+@media (width < 640px) {
   .context-items {
     width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-inline-end: 1.15rem;
+    mask-image: linear-gradient(90deg, #000 calc(100% - 1.25rem), transparent);
   }
+  .context-items::-webkit-scrollbar {
+    display: none;
+  }
+  .context-item {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+}
+@media (width < 560px) {
   .context-item code {
     display: none;
   }
@@ -865,6 +897,8 @@ a.context-item[aria-current='page'] code {
     overflow-x: auto;
     scrollbar-width: none;
     padding-block: 0.16rem;
+    padding-inline-end: 1.1rem;
+    mask-image: linear-gradient(90deg, #000 calc(100% - 1.2rem), transparent);
   }
   .system-strip::-webkit-scrollbar {
     display: none;
@@ -2095,6 +2129,8 @@ dd {
     max-width: 100%;
     scrollbar-width: none;
     gap: 0.28rem;
+    padding-inline-end: 0.85rem;
+    mask-image: linear-gradient(90deg, #000 calc(100% - 1rem), transparent);
   }
   .market-dashboard-actions::-webkit-scrollbar {
     display: none;
@@ -2105,4 +2141,32 @@ dd {
     font-size: 0.79rem;
     white-space: nowrap;
   }
+}
+
+.circuit-phase-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.04rem 0.38rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-recessed);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  line-height: 1.25;
+}
+.circuit-phase-pill[data-phase='closed'] {
+  border-color: rgb(95 212 179 / 38%);
+  background: rgb(95 212 179 / 10%);
+  color: var(--color-up);
+}
+.circuit-phase-pill[data-phase='half_open'] {
+  border-color: rgb(231 188 116 / 45%);
+  background: rgb(231 188 116 / 12%);
+  color: var(--state-stale-ink);
+}
+.circuit-phase-pill[data-phase='open'] {
+  border-color: rgb(232 125 136 / 52%);
+  background: rgb(232 125 136 / 14%);
+  color: var(--color-down);
 }

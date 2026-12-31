@@ -3167,4 +3167,43 @@ test('MBP 16" Retina XDR and 4K HiDPI tiers align chrome, expand workspace colum
       reducedMotion: 'reduce',
     },
   );
+
+  await withOfflinePage(
+    { width: 1728, height: 1117 },
+    '/calendar',
+    async (page) => {
+      await page.locator('.workspace').waitFor();
+      const aligned = await page.evaluate(() => {
+        const doc = globalThis.document;
+        const m = doc.querySelector('.masthead-inner')?.getBoundingClientRect();
+        const s = doc.querySelector('.system-strip')?.getBoundingClientRect();
+        const w = doc.querySelector('.workspace')?.getBoundingClientRect();
+        return {
+          wide: [
+            doc
+              .querySelector('.masthead-inner')
+              ?.hasAttribute('data-wide-layout'),
+            doc
+              .querySelector('.system-strip')
+              ?.hasAttribute('data-wide-layout'),
+            doc.querySelector('.workspace')?.hasAttribute('data-wide-layout'),
+          ],
+          delta:
+            m && s && w
+              ? Math.max(
+                  Math.abs(m.left - w.left),
+                  Math.abs(m.width - w.width),
+                  Math.abs(s.width - w.width),
+                )
+              : 999,
+        };
+      });
+      assert.deepEqual(aligned.wide, [true, true, true]);
+      assert.ok(
+        aligned.delta <= 1.5,
+        `calendar chrome alignment ${aligned.delta}`,
+      );
+    },
+    { search: '?calendar=replay', deviceScaleFactor: 2 },
+  );
 });

@@ -17,6 +17,7 @@ import {
   type GuestCard,
   type Exit,
 } from '../../api/guest';
+import { formatCurrency } from '../../domain/decimal';
 import './guest.css';
 
 const Blog = lazy(() =>
@@ -29,6 +30,8 @@ const BlogPost = lazy(() =>
 );
 
 type Point = { label: string; percent: string | null };
+
+const FIXED_UNIT = 10n ** 32n;
 
 // Only round SVG coordinates. Money and labels remain the exact source text.
 function fixed(text: string) {
@@ -43,11 +46,32 @@ function tone(value: string | null) {
   const amount = fixed(value);
   return amount === 0n ? 'flat' : amount > 0n ? 'gain' : 'loss';
 }
+function heatIntensity(
+  value: string | null,
+): '1' | '2' | '3' | '4' | undefined {
+  if (value === null) return undefined;
+  const amount = fixed(value);
+  if (amount === 0n) return undefined;
+  const mag = amount < 0n ? -amount : amount;
+  if (mag <= FIXED_UNIT / 2n) return '1';
+  if (mag <= (15n * FIXED_UNIT) / 10n) return '2';
+  if (mag <= 3n * FIXED_UNIT) return '3';
+  return '4';
+}
+function utcStamp(iso: string) {
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return iso;
+  return parsed.toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+}
+function hasFiveWholeDigits(raw: string) {
+  return /^-?\d{5,}(?:\.\d+)?$/.test(raw.trim());
+}
 function Returns({ points, title }: { points: Point[]; title: string }) {
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const values = points.map((p) =>
     p.percent === null ? null : fixed(p.percent),
   );
+  const validIndices = values.flatMap((v, idx) => (v === null ? [] : [idx]));
   const scale = values.reduce<bigint>(
     (top, v) =>
       v !== null && (v < 0n ? -v : v) > top ? (v < 0n ? -v : v) : top,
@@ -69,6 +93,32 @@ function Returns({ points, title }: { points: Point[]; title: string }) {
         role="img"
         aria-label={title}
         viewBox="0 0 480 110"
+        tabIndex={validIndices.length > 0 ? 0 : undefined}
+        onKeyDown={(event) => {
+          if (!validIndices.length) return;
+          if (event.key === 'Escape' && selectedIndex !== null) {
+            event.preventDefault();
+            setSelectedIndex(null);
+            return;
+          }
+          const pos =
+            selectedIndex === null ? -1 : validIndices.indexOf(selectedIndex);
+          if (event.key === 'ArrowRight') {
+            event.preventDefault();
+            const next = pos < 0 ? 0 : (pos + 1) % validIndices.length;
+            setSelectedIndex(validIndices[next]);
+          } else if (event.key === 'ArrowLeft') {
+            event.preventDefault();
+            const next = pos <= 0 ? validIndices.length - 1 : pos - 1;
+            setSelectedIndex(validIndices[next]);
+          } else if (event.key === 'Home') {
+            event.preventDefault();
+            setSelectedIndex(validIndices[0]);
+          } else if (event.key === 'End') {
+            event.preventDefault();
+            setSelectedIndex(validIndices[validIndices.length - 1]);
+          }
+        }}
       >
         <path d="M0 55H480" stroke="var(--line)" strokeDasharray="4 4" />
         {coords.map((point, i) => {
@@ -128,9 +178,13 @@ function Returns({ points, title }: { points: Point[]; title: string }) {
           );
         })}
       </svg>
-      {activePoint && (
+      {activePoint ? (
         <p className="guest-point-readout" role="status">
           {`检视节点：${activePoint.label}（收益率 ${activePoint.percent === null ? '缺失' : activePoint.percent + '%'}）`}
+        </p>
+      ) : (
+        <p className="guest-point-readout guest-point-idle" aria-hidden="true">
+          点击或聚焦曲线按 ← / → 检视单点收益率
         </p>
       )}
     </div>
@@ -139,9 +193,26 @@ function Returns({ points, title }: { points: Point[]; title: string }) {
 function Account({ card, index }: { card: GuestCard; index: number }) {
   const [compactHeat, setCompactHeat] = useState(false);
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
-  const inspected = selectedDay
-    ? card.days.find((d) => d.day === selectedDay)
-    : undefined;
+  const [cursorIndex, setCursorIndex] = useState(0);
+  const selectedIdx = selectedDay
+    ? card.days.findIndex((d) => d.day === selectedDay)
+    : -1;
+  const activeTabIdx =
+    selectedIdx >= 0
+      ? selectedIdx
+      : Math.min(cursorIndex, Math.max(0, card.days.length - 1));
+  const inspected = selectedIdx >= 0 ? card.days[selectedIdx] : undefined;
+  let gainDays = 0;
+  let lossDays = 0;
+  let flatDays = 0;
+  let missingDays = 0;
+  for (const day of card.days) {
+    const t = tone(day.percent);
+    if (t === 'gain') gainDays++;
+    else if (t === 'loss') lossDays++;
+    else if (t === 'flat') flatDays++;
+    else missingDays++;
+  }
   return (
     <article className="guest-card">
       <div className="guest-card-head">
@@ -150,9 +221,17 @@ function Account({ card, index }: { card: GuestCard; index: number }) {
         </h2>
         <span className="guest-currency-pill">{card.currency}</span>
       </div>
-      <strong className="guest-amount">{card.equity}</strong>
-      <p>
-        含持仓市值 · 估值于 {new Date(card.valued_at).toLocaleString('zh-CN')}
+      <div className="guest-amount-row">
+        <strong className="guest-amount">{card.equity}</strong>
+        {hasFiveWholeDigits(card.equity) && (
+          <span className="guest-amount-human" aria-hidden="true">
+            {formatCurrency(card.equity, card.currency)}
+          </span>
+        )}
+      </div>
+      <p className="guest-valuation-meta">
+        含持仓市值 · 估值于{' '}
+        <time dateTime={card.valued_at}>{utcStamp(card.valued_at)}</time>
       </p>
       <Returns
         title="每日收益率"
@@ -171,20 +250,71 @@ function Account({ card, index }: { card: GuestCard; index: number }) {
           </button>
         )}
       </div>
+      {card.days.length > 0 && (
+        <div className="guest-heat-summary" aria-label="日收益率天数分布">
+          <span data-tone="gain">盈利 {gainDays} 日</span>
+          <span data-tone="loss">亏损 {lossDays} 日</span>
+          <span data-tone="flat">平盘 {flatDays} 日</span>
+          {missingDays > 0 && (
+            <span data-tone="missing">缺失 {missingDays} 日</span>
+          )}
+        </div>
+      )}
       <div className={compactHeat ? 'guest-heat compact' : 'guest-heat'}>
-        {card.days.map((day) => (
+        {card.days.map((day, idx) => (
           <span
             key={day.day}
+            data-heat-cell="true"
             data-tone={tone(day.percent)}
+            data-intensity={heatIntensity(day.percent)}
             data-selected={selectedDay === day.day ? 'true' : undefined}
-            tabIndex={0}
-            onClick={() =>
-              setSelectedDay((prev) => (prev === day.day ? null : day.day))
-            }
+            tabIndex={idx === activeTabIdx ? 0 : -1}
+            onClick={() => {
+              setCursorIndex(idx);
+              setSelectedDay((prev) => (prev === day.day ? null : day.day));
+            }}
             onKeyDown={(event) => {
               if (event.key === 'Enter' || event.key === ' ') {
                 event.preventDefault();
+                setCursorIndex(idx);
                 setSelectedDay((prev) => (prev === day.day ? null : day.day));
+                return;
+              }
+              if (event.key === 'Escape' && selectedDay !== null) {
+                event.preventDefault();
+                setSelectedDay(null);
+                return;
+              }
+              const step =
+                event.key === 'ArrowRight'
+                  ? 1
+                  : event.key === 'ArrowLeft'
+                    ? -1
+                    : event.key === 'ArrowDown'
+                      ? 7
+                      : event.key === 'ArrowUp'
+                        ? -7
+                        : null;
+              let nextIdx: number | null = null;
+              if (step !== null) {
+                nextIdx = Math.max(
+                  0,
+                  Math.min(card.days.length - 1, idx + step),
+                );
+              } else if (event.key === 'Home') {
+                nextIdx = 0;
+              } else if (event.key === 'End') {
+                nextIdx = card.days.length - 1;
+              }
+              if (nextIdx !== null) {
+                event.preventDefault();
+                setCursorIndex(nextIdx);
+                setSelectedDay(card.days[nextIdx].day);
+                const cells =
+                  event.currentTarget.parentElement?.querySelectorAll<HTMLElement>(
+                    '[data-heat-cell="true"]',
+                  );
+                cells?.[nextIdx]?.focus();
               }
             }}
             title={
@@ -198,9 +328,13 @@ function Account({ card, index }: { card: GuestCard; index: number }) {
           </span>
         ))}
       </div>
-      {inspected && (
+      {inspected ? (
         <p className="guest-point-readout" role="status">
           {`检视日期：${inspected.day}（日收益 ${inspected.percent === null ? '缺失' : inspected.percent + '%'}）`}
+        </p>
+      ) : (
+        <p className="guest-point-readout guest-point-idle" aria-hidden="true">
+          点击或方向键漫游日期格检视单日收益率
         </p>
       )}
       <h3>近七日盈亏 · {card.currency}</h3>
@@ -219,11 +353,19 @@ function Account({ card, index }: { card: GuestCard; index: number }) {
   );
 }
 function Strategy({ trades, index }: { trades: Exit[]; index: number }) {
+  const winCount = trades.filter((t) => tone(t.percent) === 'gain').length;
   return (
     <article className="guest-card">
       <div className="guest-card-head">
         <h2>匿名策略 {index + 1} · 已平仓收益率</h2>
-        <span className="guest-currency-pill">{trades.length} 笔已平仓</span>
+        <div className="guest-pill-group">
+          <span className="guest-currency-pill">{trades.length} 笔已平仓</span>
+          {trades.length > 0 && (
+            <span className="guest-win-pill" data-tone="gain">
+              盈利 {winCount} 笔
+            </span>
+          )}
+        </div>
       </div>
       <Returns
         title="按平仓日排列的逐笔收益率"
@@ -293,23 +435,34 @@ function Overview() {
         {data.strategies.map((t, i) => (
           <Strategy key={i} index={i} trades={t} />
         ))}
-        <article>
+        <article className="guest-editorial-card">
           <h2>公开 KOL 研究与战绩</h2>
           {data.kol.length ? (
-            data.kol.map((post, i) => <p key={i}>{post}</p>)
+            <ul className="guest-kol-list">
+              {data.kol.map((post, i) => (
+                <li key={i}>
+                  <p>{post}</p>
+                </li>
+              ))}
+            </ul>
           ) : (
             <p>暂无公开内容。</p>
           )}
         </article>
-        <article>
+        <article className="guest-editorial-card">
           <h2>未来事件</h2>
-          {!data.events.length && <p>暂无已公布事件。</p>}
-          {data.events.map(([at, title], i) => (
-            <p key={i}>
-              <time dateTime={at}>{new Date(at).toLocaleString('zh-CN')}</time>{' '}
-              · {title}
-            </p>
-          ))}
+          {!data.events.length ? (
+            <p>暂无已公布事件。</p>
+          ) : (
+            <ul className="guest-event-list">
+              {data.events.map(([at, title], i) => (
+                <li key={i}>
+                  <time dateTime={at}>{utcStamp(at)}</time>
+                  <span>{title}</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </article>
       </div>
     </>

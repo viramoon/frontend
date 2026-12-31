@@ -56,6 +56,16 @@ export function TerminalNavigation({
     if (drawer.current?.open) drawer.current.close();
   }, [location.key]);
 
+  const pendingFocusGroup = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!active || pendingFocusGroup.current !== active.id) return;
+    pendingFocusGroup.current = null;
+    nav.current
+      ?.querySelector<HTMLAnchorElement>(`#navigation-${active.id} a.nav-link`)
+      ?.focus();
+  }, [active]);
+
   useEffect(() => {
     if (!active) return;
     function outside(event: PointerEvent) {
@@ -166,7 +176,7 @@ export function TerminalNavigation({
           </span>
         </Link>
         <nav aria-label="主导航" className="navigation" ref={nav}>
-          {navigationGroups.map(({ id, label, links, columns }) => {
+          {navigationGroups.map(({ id, label, links, columns }, groupIdx) => {
             const expanded = active?.id === id;
             const current = links.some(({ path, end = false }) =>
               matchPath({ path, end }, location.pathname),
@@ -217,6 +227,47 @@ export function TerminalNavigation({
                           },
                     )
                   }
+                  onKeyDown={(event) => {
+                    if (event.key === 'ArrowDown') {
+                      event.preventDefault();
+                      if (expanded) {
+                        nav.current
+                          ?.querySelector<HTMLAnchorElement>(
+                            `#navigation-${id} a.nav-link`,
+                          )
+                          ?.focus();
+                      } else {
+                        pendingFocusGroup.current = id;
+                        setOpen({
+                          id,
+                          pinned: true,
+                          locationKey: location.key,
+                        });
+                      }
+                    } else if (
+                      event.key === 'ArrowRight' ||
+                      event.key === 'ArrowLeft'
+                    ) {
+                      event.preventDefault();
+                      const delta = event.key === 'ArrowRight' ? 1 : -1;
+                      const nextIdx =
+                        (groupIdx + delta + navigationGroups.length) %
+                        navigationGroups.length;
+                      const nextGroup = navigationGroups[nextIdx];
+                      const buttons =
+                        nav.current?.querySelectorAll<HTMLButtonElement>(
+                          '.nav-group-button',
+                        );
+                      if (active) {
+                        setOpen({
+                          id: nextGroup.id,
+                          pinned: active.pinned,
+                          locationKey: location.key,
+                        });
+                      }
+                      buttons?.[nextIdx]?.focus();
+                    }
+                  }}
                 >
                   {label}
                   <span className="nav-arrow" aria-hidden="true" />
@@ -225,6 +276,35 @@ export function TerminalNavigation({
                   className="nav-group-links nav-panel"
                   id={`navigation-${id}`}
                   hidden={!expanded}
+                  onKeyDown={(event) => {
+                    if (
+                      event.key !== 'ArrowDown' &&
+                      event.key !== 'ArrowUp' &&
+                      event.key !== 'Home' &&
+                      event.key !== 'End'
+                    ) {
+                      return;
+                    }
+                    const items = [
+                      ...event.currentTarget.querySelectorAll<HTMLAnchorElement>(
+                        'a.nav-link',
+                      ),
+                    ];
+                    if (!items.length) return;
+                    event.preventDefault();
+                    const cur = items.indexOf(
+                      document.activeElement as HTMLAnchorElement,
+                    );
+                    const next =
+                      event.key === 'Home'
+                        ? 0
+                        : event.key === 'End'
+                          ? items.length - 1
+                          : event.key === 'ArrowDown'
+                            ? (cur + 1) % items.length
+                            : (cur - 1 + items.length) % items.length;
+                    items[next]?.focus();
+                  }}
                 >
                   {expanded &&
                     columns.map((column) => (
