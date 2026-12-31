@@ -545,6 +545,19 @@ test('versioned reading, exact evidence, read-only backlinks and sign-out stay p
         await page
           .getByText('<script>仅作文本</script>', { exact: true })
           .waitFor();
+        if (width >= 1280) {
+          const articleMaxPx = await page
+            .locator('.lib-article')
+            .evaluate((el) =>
+              Number.parseFloat(
+                el.ownerDocument.defaultView.getComputedStyle(el).maxWidth,
+              ),
+            );
+          assert.ok(
+            articleMaxPx > 480 && articleMaxPx < 840,
+            `expected 74ch golden measure, got ${articleMaxPx}px`,
+          );
+        }
         await page.getByLabel('检索正文与文内表').fill('文内样例');
         await page.getByText('文内样例', { exact: true }).waitFor();
         await fits();
@@ -841,6 +854,12 @@ test('research containers follow the available 4K canvas and same-session DPR ch
     const workspace = page.locator('main#workspace');
     const capacity = page.getByRole('region', { name: 'Colab 与研究节点算力' });
     await capacity.getByText('策略允许申请的 GPU 档位').waitFor();
+    assert.equal(
+      await capacity.evaluate(
+        (el) => el.ownerDocument.defaultView.getComputedStyle(el).containerType,
+      ),
+      'inline-size',
+    );
     await page.locator('.study-pipeline').waitFor();
     const check = async (width, ratio, tier, dpr) => {
       await session.send('Emulation.setDeviceMetricsOverride', {

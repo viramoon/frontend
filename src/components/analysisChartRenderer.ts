@@ -184,14 +184,33 @@ export function renderAnalysisChart(
     !numericHorizon &&
     Boolean(validationStart) &&
     labels.includes(validationStart!);
-  const tickLabel = { color: muted, fontFamily: mono, hideOverlap: true };
-  const axisLine = { lineStyle: { color: line } };
+  const doc = host.ownerDocument;
+  const rootPx =
+    Number.parseFloat(
+      doc.defaultView?.getComputedStyle(doc.documentElement).fontSize ?? '16',
+    ) || 16;
+  const remScale = Math.min(Math.max(rootPx / 16, 0.875), 1.5);
+  const scalePx = (px: number) => Math.round(px * remScale * 10) / 10;
+  const scaleFont = (px: number) => Math.round(px * remScale);
+  host.dataset.remScale = String(Math.round(remScale * 1000) / 1000);
+
+  const tickLabel = {
+    color: muted,
+    fontFamily: mono,
+    fontSize: scaleFont(11),
+    hideOverlap: true,
+  };
+  const axisLine = { lineStyle: { color: line, width: scalePx(1) } };
   const marks = [
     ...(zeroLine
       ? [
           {
             yAxis: 0,
-            lineStyle: { color: '#4c6185', type: 'dashed' as const, width: 1 },
+            lineStyle: {
+              color: '#4c6185',
+              type: 'dashed' as const,
+              width: scalePx(1),
+            },
           },
         ]
       : []),
@@ -202,7 +221,7 @@ export function renderAnalysisChart(
             lineStyle: {
               color: '#d6b56e',
               type: 'dashed' as const,
-              width: 1.5,
+              width: scalePx(1.5),
             },
           },
         ]
@@ -213,7 +232,11 @@ export function renderAnalysisChart(
         silent: true,
         symbol: 'none',
         label: { show: false },
-        lineStyle: { color: '#4c6185', type: 'dashed' as const, width: 1 },
+        lineStyle: {
+          color: '#4c6185',
+          type: 'dashed' as const,
+          width: scalePx(1),
+        },
         data: marks,
       }
     : undefined;
@@ -230,17 +253,17 @@ export function renderAnalysisChart(
     animation: false,
     color: [colors[tone], ...overlayColors],
     grid: {
-      left: 10,
-      right: 14,
-      top: overlays.length ? 38 : 18,
-      bottom: 10,
+      left: Math.round(10 * remScale),
+      right: Math.round(14 * remScale),
+      top: Math.round((overlays.length ? 38 : 18) * remScale),
+      bottom: Math.round(10 * remScale),
       containLabel: true,
     },
     legend: overlays.length
       ? {
           type: 'scroll',
-          textStyle: { color: muted },
-          pageTextStyle: { color: muted },
+          textStyle: { color: muted, fontSize: scaleFont(12) },
+          pageTextStyle: { color: muted, fontSize: scaleFont(11) },
         }
       : undefined,
     xAxis: numericHorizon
@@ -268,7 +291,7 @@ export function renderAnalysisChart(
         ...tickLabel,
         formatter: (value: number) => formatAxisDecimal(value, unit),
       },
-      splitLine: { lineStyle: { color: line } },
+      splitLine: { lineStyle: { color: line, width: scalePx(1) } },
     },
     tooltip: {
       trigger: 'axis',
@@ -276,7 +299,11 @@ export function renderAnalysisChart(
       confine: true,
       backgroundColor: '#0f1829',
       borderColor: colors[tone],
-      textStyle: { color: '#eaf1fb', fontFamily: mono },
+      textStyle: {
+        color: '#eaf1fb',
+        fontFamily: mono,
+        fontSize: scaleFont(12),
+      },
       formatter: (params) => {
         const index = (Array.isArray(params) ? params[0] : params)?.dataIndex;
         if (index === undefined || labels[index] === undefined) return '';
@@ -299,7 +326,7 @@ export function renderAnalysisChart(
         return {
           name,
           type: 'bar',
-          barMaxWidth: 28,
+          barMaxWidth: Math.round(28 * remScale),
           data: coordinates,
           markLine: index === 0 ? referenceLines : undefined,
           markArea: index === 0 ? validationCorridor : undefined,
@@ -314,10 +341,10 @@ export function renderAnalysisChart(
           : coordinates,
         showSymbol: coordinates.filter((value) => value !== null).length <= 12,
         connectNulls: false,
-        symbolSize: 6,
+        symbolSize: scalePx(6),
         itemStyle: qStyle ? { color: qStyle.color } : undefined,
         lineStyle: {
-          width: qStyle ? qStyle.width : 2,
+          width: scalePx(qStyle ? qStyle.width : 2),
           color: qStyle?.color,
           type: index > overlayColors.length ? 'dashed' : 'solid',
         },

@@ -201,23 +201,32 @@ export function ResearchCapacityPanel() {
               {data.nodes.length === 0 ? (
                 <p className="study-small">快照未附节点明细。</p>
               ) : (
-                <ul className="study-sessions">
+                <ul className="study-sessions study-node-grid">
                   {data.nodes.map((node) => {
                     const vramFreePct =
                       node.freeVramMb === null
                         ? null
                         : meterPercent(node.freeVramMb, node.vramMb);
+                    const effectiveState = historical ? 'stale' : node.state;
                     return (
-                      <li key={node.nodeId}>
-                        <div>
-                          <code>{node.nodeId}</code> ·{' '}
-                          <strong>
+                      <li
+                        key={node.nodeId}
+                        className="study-node-card"
+                        data-node-state={effectiveState}
+                        data-gpu-tier={node.gpuTier}
+                      >
+                        <div className="study-node-head">
+                          <code>{node.nodeId}</code>
+                          <strong
+                            className="study-node-state-pill"
+                            data-node-state={effectiveState}
+                          >
                             {historical
                               ? unavailable
                               : (nodeStateLabels[node.state] ?? node.state)}
                           </strong>
                         </div>
-                        <div>
+                        <div className="study-node-spec">
                           {node.gpuTier}
                           {node.gpuModel ? `（${node.gpuModel}）` : ''} · 显存{' '}
                           {node.freeVramMb !== null
@@ -238,7 +247,7 @@ export function ResearchCapacityPanel() {
                             </div>
                           )}
                         </div>
-                        <div>
+                        <div className="study-node-meta">
                           {verificationModeLabels[node.verificationMode] ??
                             node.verificationMode}{' '}
                           · 核验于 <UtcTime value={node.verifiedAt} />

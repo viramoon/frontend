@@ -9,6 +9,7 @@ import {
 } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { renderAnalysisChart } from '../components/analysisChartRenderer';
 import { GapSpans } from '../components/GapSpans';
 import {
   canDisplayLineageMetrics,
@@ -35,13 +36,16 @@ import { DailyAttribution } from '../features/portfolio/DailyAttribution';
 import { PortfolioEquity } from '../features/portfolio/PortfolioEquity';
 import { ActivePlanBindings } from '../features/research/ActivePlanBindings';
 import { FactorCorrelations } from '../features/research/FactorCorrelations';
+import { FactorSeries } from '../features/research/FactorSeries';
 import { LabDiagnostics } from '../features/research/LabDiagnostics';
 import { SourceCoverage } from '../features/research/SourceCoverage';
 import { StudyRuntimeReadings } from '../features/research/StudyRuntimeReadings';
+import { TrialReadings } from '../features/research/TrialReadings';
 import { DecisionCalendar } from '../features/calendar/DecisionCalendar';
 import { BenchmarkStrip } from '../features/market/BenchmarkStrip';
 import { OrderBookLadder } from '../features/market/OrderBookLadder';
 import { GammaStrikePlot } from '../features/options/GammaDistribution';
+import { freshV4Example } from './studyFixture';
 
 afterEach(cleanup);
 
@@ -865,5 +869,253 @@ describe('Stage 2 quantitative visualization layers preserve lossless audit ledg
     expect(container.querySelector('.gamma-balance')?.textContent).toContain(
       '正值敞口占比 25.00%',
     );
+  });
+
+  it('scales AnalysisChart with 4K 18px root rem, keeps continuous bipolar correlation colors with pin/arrow/Esc stepping, and wires histogram/Gantt/trial bar clicks', async () => {
+    document.documentElement.style.fontSize = '18px';
+    try {
+      const digest = 'sha256:' + 'a'.repeat(64);
+      const ref = {
+        kind: 'factor_corr_matrix',
+        id: 'corr_w3',
+        version: 'v1',
+        digest,
+      };
+      const mkFactor = (id: string) => ({
+        kind: 'factor_definition',
+        id,
+        version: 'v1',
+        digest,
+      });
+      const read = vi.fn().mockResolvedValue({
+        reference: ref,
+        factorCount: 3,
+        rowStart: 0,
+        columnStart: 0,
+        rows: [mkFactor('f1'), mkFactor('f2'), mkFactor('f3')],
+        columns: [mkFactor('f1'), mkFactor('f2'), mkFactor('f3')],
+        cells: [
+          { row: 0, column: 0, correlation: '1.000000000000' },
+          { row: 0, column: 1, correlation: '0.842319876543' },
+          { row: 0, column: 2, correlation: '-0.312500000001' },
+          { row: 1, column: 1, correlation: '1.000000000000' },
+          { row: 2, column: 2, correlation: '1.000000000000' },
+        ],
+      });
+      const now = Date.UTC(2026, 0, 1, 1, 0, 0);
+      const runtimeRow = {
+        kind: 'history',
+        state: 'active',
+        revision: 1,
+        plan: {
+          digest: 'b'.repeat(64),
+          spec: {
+            schema: 'research.v4',
+            research_id: 'r_w3',
+            version: 1,
+            expires_at: Math.floor(now / 1000) + 3600,
+            method: 'matrix',
+            search_space: { trials: 10 },
+            objective: {
+              metric: 'ic',
+              direction: 'maximize',
+              min_accept_threshold: '0.02',
+            },
+          },
+        },
+        progress: { status: 'running', synced_at: Math.floor(now / 1000) - 5 },
+        runtime: {
+          stages: [
+            { stage: 'queued', at: Math.floor(now / 1000) - 180 },
+            { stage: 'leased', at: Math.floor(now / 1000) - 120 },
+            { stage: 'running', at: Math.floor(now / 1000) },
+          ],
+        },
+      } as unknown as StudyItem;
+
+      const trialSpec = freshV4Example(
+        [],
+        1700000000,
+        'factor_combination_search',
+      );
+      trialSpec.search_space.trials = 4;
+      trialSpec.objective.direction = 'maximize';
+      trialSpec.objective.min_accept_threshold = '0.02';
+
+      const client = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+      const { container } = render(
+        <QueryClientProvider client={client}>
+          <MemoryRouter>
+            <FactorCorrelations reference={ref} read={read} source="web" />
+            <HistogramReadings
+              source="factor"
+              label="零轴跨界测试"
+              bins={[
+                { lower: '-1.5', upper: '-0.5', count: 10 },
+                { lower: '-0.5', upper: '0.5', count: 40 },
+                { lower: '0.5', upper: '1.5', count: 20 },
+              ]}
+            />
+            <FactorSeries
+              label="验证期"
+              window={{
+                phase: 'validation',
+                start: '2026-01-01',
+                end: '2026-01-05',
+                coverage: null,
+                benchmarkNetReturn: null,
+                decay: [
+                  {
+                    sessions: 2,
+                    observations: 2,
+                    rankIc: null,
+                    icir: null,
+                  },
+                ],
+                quantiles: [
+                  {
+                    name: 'Q1',
+                    grossReturn: null,
+                    netReturn: null,
+                    turnover: null,
+                  },
+                ],
+                rollingIcSeries: [
+                  { date: '2026-01-02', horizon: 2, ic: '0.0310' },
+                  { date: '2026-01-03', horizon: 2, ic: '0.0440' },
+                ],
+                quantileEquitySeries: [
+                  { date: '2026-01-02', quantile: 1, equity: '1.0000' },
+                  { date: '2026-01-03', quantile: 1, equity: '1.0120' },
+                ],
+              }}
+            />
+            <StudyRuntimeReadings row={runtimeRow} now={now} />
+            <TrialReadings
+              spec={trialSpec}
+              progress={{
+                accepted: [1, 2, 3],
+                observed_trials: 3,
+                attempts: 3,
+              }}
+              finding={{
+                trial_score_histogram: Array.from({ length: 24 }, (_, i) => ({
+                  lower: '0.' + String(i).padStart(2, '0'),
+                  upper: '0.' + String(i + 1).padStart(2, '0'),
+                  count: i < 3 ? 1 : 0,
+                })),
+                top_trials: [
+                  {
+                    trial_index: 3,
+                    score: '0.025',
+                    parameters: { weight_0: '0.5' },
+                  },
+                  {
+                    trial_index: 2,
+                    score: '0.015',
+                    parameters: { weight_0: '0.3' },
+                  },
+                  {
+                    trial_index: 1,
+                    score: '0.005',
+                    parameters: { weight_0: '0.1' },
+                  },
+                ],
+              }}
+            />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+
+      // 1. renderAnalysisChart 18px -> 1.125 remScale while keeping SVGRenderer <svg>
+      if (!globalThis.ResizeObserver) {
+        vi.stubGlobal(
+          'ResizeObserver',
+          class {
+            observe() {}
+            disconnect() {}
+          },
+        );
+      }
+      const plotHost = document.createElement('div');
+      Object.defineProperty(plotHost, 'clientWidth', { value: 640 });
+      Object.defineProperty(plotHost, 'clientHeight', { value: 280 });
+      document.body.appendChild(plotHost);
+      const disposePlot = renderAnalysisChart(plotHost, {
+        points: [
+          { label: '2026-01-01', value: '0.1200' },
+          { label: '2026-01-02', value: '0.1850' },
+        ],
+        tone: 'accent',
+        area: false,
+      });
+      expect(plotHost.getAttribute('data-rem-scale')).toBe('1.125');
+      expect(plotHost.querySelector('svg')).not.toBeNull();
+      disposePlot();
+      plotHost.remove();
+
+      // 2. FactorCorrelations continuous gold ramp (no rose jump), neutral diagonal, click-to-pin + ArrowRight + Escape
+      fireEvent.click(screen.getByRole('button', { name: '读取相关系数' }));
+      expect(await screen.findByText('0.842319876543')).toBeVisible();
+      const hm = container.querySelector('.corr-heatmap-panel')!;
+      const diagCell = hm.querySelector(
+        '.corr-hm-cell[data-diagonal="true"]',
+      ) as HTMLElement;
+      expect(diagCell).not.toBeNull();
+      const collinearCell = hm.querySelector(
+        '.corr-hm-cell[data-collinear="true"]',
+      ) as HTMLElement;
+      expect(collinearCell.style.backgroundColor).toContain('214');
+      expect(collinearCell.style.backgroundColor).not.toContain('232');
+      fireEvent.click(collinearCell);
+      fireEvent.mouseLeave(hm.querySelector('.corr-heatmap-scroll')!);
+      expect(hm.textContent).toContain('已锁定');
+      expect(hm.textContent).toContain('r = 0.8423');
+      const shell = container.querySelector(
+        '.corr-matrix-shell',
+      ) as HTMLElement;
+      fireEvent.keyDown(shell, { key: 'ArrowRight' });
+      expect(hm.textContent).toContain('r = -0.3125');
+      fireEvent.keyDown(shell, { key: 'Escape' });
+      expect(hm.textContent).not.toContain('已锁定');
+
+      // 3. HistogramReadings zero-crossing & click-to-pin with zero buttons inside aria-hidden
+      const histVisual = container.querySelector('.factor-histogram-visual')!;
+      expect(histVisual.querySelectorAll('button')).toHaveLength(0);
+      expect(
+        histVisual.querySelectorAll('[data-zero-cross="true"]'),
+      ).toHaveLength(1);
+      expect(histVisual.textContent).toContain('0 零轴');
+      const histCols = histVisual.querySelectorAll('.factor-histogram-col');
+      fireEvent.click(histCols[0]);
+      expect(histVisual.textContent).toContain('锁定分箱 #1');
+
+      // 4. FactorSeries dual-chart crosshair linkage badge
+      expect(
+        container.querySelector('.factor-series-link-hint')?.textContent,
+      ).toContain('双图十字准星已联动');
+
+      // 5. StudyRuntimeReadings Gantt click-to-pin & pure-BigInt percentage readout (60s / 180s = 33.33%)
+      const ganttSegs = container.querySelectorAll('.runtime-gantt-seg');
+      fireEvent.click(ganttSegs[0]);
+      expect(
+        container.querySelector('.runtime-gantt-readout')?.textContent,
+      ).toContain('33.33%');
+
+      // 6. TrialReadings direct bar click updates slider & bin reading
+      const trialBars = container.querySelectorAll('.trial-bar-col');
+      fireEvent.click(trialBars[2]);
+      const slider = screen.getByRole('slider', {
+        name: '选择试验得分区间',
+      }) as HTMLInputElement;
+      expect(slider.value).toBe('3');
+      expect(
+        container.querySelector('.trial-bin-reading')?.textContent,
+      ).toContain('第 3 箱');
+    } finally {
+      document.documentElement.style.fontSize = '';
+    }
   });
 });

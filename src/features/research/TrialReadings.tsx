@@ -59,13 +59,17 @@ function TrialDistribution({
           const passes = maximize
             ? (compareDecimals(b.upper, threshold) ?? -1) >= 0
             : (compareDecimals(b.lower, threshold) ?? 1) <= 0;
+          const endBracket = k === bins.length - 1 ? ']' : ')';
           return (
             <span
               key={k}
+              className="trial-bar-col"
               data-selected={i === k || undefined}
               data-threshold={thresholdIndex === k || undefined}
               data-best={bestIndex === k || undefined}
               data-passes={passes || undefined}
+              onClick={() => select(k)}
+              title={`第 ${k + 1} 箱 [${b.lower}, ${b.upper}${endBracket} · ${b.count} 个样本`}
             >
               {b.count > 0 && (
                 <span style={{ height: `${meterPercent(b.count, peak)}%` }} />

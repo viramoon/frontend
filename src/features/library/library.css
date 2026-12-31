@@ -37,8 +37,11 @@
 }
 .library :is(button, summary):hover:not(:disabled),
 .library button[aria-pressed='true'] {
-  color: var(--color-positive-soft);
-  border-color: var(--color-up);
+  color: var(--accent-soft);
+  border-color: var(--accent);
+}
+.library button[aria-pressed='true'] {
+  background: var(--market-control-highlight);
 }
 .library :focus-visible {
   outline: 2px solid var(--focus-ring);
@@ -67,6 +70,15 @@
   scroll-margin-top: 5rem;
   margin: 1.65em 0 0.68em;
 }
+.lib-article h3 {
+  transition:
+    color var(--ui-transition),
+    box-shadow var(--ui-transition);
+}
+.lib-article h3:is(:target, :focus) {
+  color: var(--gold-bright);
+  box-shadow: -3px 0 0 var(--gold-primordial);
+}
 .lib-header,
 .lib-header > div,
 .lib-overline,
@@ -87,9 +99,9 @@
 .lib-brand {
   font: 600 0.84rem var(--mono);
   letter-spacing: 0.14em;
-  color: var(--color-up);
+  color: var(--gold-primordial);
   padding-right: 0.92rem;
-  border-right: 1px solid var(--line);
+  border-right: 1px solid var(--line-gold);
 }
 .lib-stamp {
   font-size: 0.94rem;
@@ -149,9 +161,9 @@
   font-size: 0.815rem;
 }
 .lib-desktop button[aria-current='page'] {
-  color: var(--color-positive-soft);
-  background: var(--success-surface);
-  border-left: 3px solid var(--color-up);
+  color: var(--ink);
+  background: var(--market-control-highlight);
+  border-left: 3px solid var(--gold-primordial);
 }
 .lib-desktop button:hover:not(:disabled) {
   background: var(--surface-raised);
@@ -176,18 +188,18 @@
 }
 .lib-overline {
   font-size: 0.92rem;
-  color: var(--color-positive-soft);
+  color: var(--gold-bright);
 }
 .lib-article {
   font-size: 1.06rem;
-  max-width: 54rem;
+  max-width: 74ch;
   margin: 0 auto 1rem;
 }
 .lib-article.lib-large {
   font-size: 1.22rem;
 }
 .lib-content:has(.lib-article) :is(h2, .lib-overline) {
-  max-width: 54rem;
+  max-width: 74ch;
   margin-inline: auto;
 }
 .lib-article p {
@@ -253,7 +265,8 @@
 .library thead th {
   white-space: nowrap;
   background: var(--surface-raised);
-  color: var(--color-positive-soft);
+  color: var(--accent-soft);
+  border-bottom: 1px solid var(--line-gold);
 }
 .library tbody tr:hover {
   background: var(--surface-recessed);
@@ -353,7 +366,7 @@
   color: var(--color-down);
 }
 .lib-hint {
-  color: var(--color-positive-soft);
+  color: var(--accent-soft);
   margin-top: 1.25rem;
   font-size: 0.94rem;
 }
@@ -379,7 +392,7 @@
   font-size: 0.95rem;
 }
 .lib-focus strong {
-  color: var(--chart-gain-ink);
+  color: var(--gold-bright);
   font-size: 1.28rem;
 }
 .lib-plot {
@@ -532,7 +545,9 @@
   overflow-wrap: anywhere;
 }
 .library .lib-links [aria-current] {
-  border-color: var(--color-up);
+  border-color: var(--gold-primordial);
+  background: var(--market-control-highlight);
+  color: var(--gold-bright);
 }
 .library summary {
   color: var(--accent);
@@ -547,6 +562,13 @@
   border: 1px solid var(--line);
   background: var(--surface-recessed);
   border-radius: 0.5rem;
+  transition:
+    border-color var(--ui-transition),
+    box-shadow var(--ui-transition);
+}
+.lib-card-anchor:target .lib-card {
+  border-color: var(--line-gold);
+  box-shadow: inset 3px 0 0 var(--gold-primordial);
 }
 .lib-card h3 {
   margin-top: 0.6rem;
@@ -623,5 +645,11 @@
   .lib-detail dl {
     grid-template-columns: minmax(0, 1fr);
     max-width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lib-article h3,
+  .lib-card {
+    transition: none;
   }
 }

@@ -10,6 +10,8 @@ import { useSymbolActions } from '../../components/symbolActions';
 import {
   decimalBarPercent,
   decimalSign,
+  formatCurrency,
+  formatStat,
   maxDecimalMagnitude,
   signedDecimalDelta,
 } from '../../domain/decimal';
@@ -135,28 +137,35 @@ function MetricBarCell({
   value,
   maxMag,
   signed = true,
+  showRaw = true,
 }: {
   value: string | null;
   maxMag: string;
   signed?: boolean;
+  showRaw?: boolean;
 }) {
   if (value === null) return <code>未提供</code>;
   const sign = decimalSign(value);
+  const human = formatStat(value, 4);
+  const hasDistinctRaw = human !== value;
+  const tone = signed
+    ? sign === 1
+      ? 'up'
+      : sign === -1
+        ? 'down'
+        : undefined
+    : undefined;
   return (
     <div className="factor-lb-metric">
-      <code
-        data-return={
-          signed
-            ? sign === 1
-              ? 'up'
-              : sign === -1
-                ? 'down'
-                : undefined
-            : undefined
-        }
-      >
-        {value}
-      </code>
+      {hasDistinctRaw ? (
+        <strong className="factor-lb-human" data-return={tone} title={value}>
+          {human}
+        </strong>
+      ) : (
+        <code className="factor-lb-human" data-return={tone}>
+          {value}
+        </code>
+      )}
       <span className="factor-micro-bar" aria-hidden="true">
         <span
           data-sign={
@@ -171,7 +180,25 @@ function MetricBarCell({
           style={{ width: `${decimalBarPercent(value, maxMag)}%` }}
         />
       </span>
+      {showRaw && hasDistinctRaw && (
+        <code className="factor-lb-raw" title={value}>
+          {value}
+        </code>
+      )}
     </div>
+  );
+}
+
+function NotionalBoundBadge({ raw }: { raw: string }) {
+  const human = formatCurrency(raw);
+  const distinct = human !== raw;
+  return (
+    <>
+      <code>{raw}</code>
+      {distinct && (
+        <small className="factor-lb-notional-human">（{human}）</small>
+      )}
+    </>
   );
 }
 
@@ -184,6 +211,7 @@ function FactorLeaderboard({
     key: 'rank',
     direction: 'ascending',
   });
+  const [showRaw, setShowRaw] = useState(true);
 
   function toggleSort(key: LeaderboardSortKey) {
     const defaultDirection =
@@ -208,6 +236,11 @@ function FactorLeaderboard({
   const maxNet = maxDecimalMagnitude(items.map((i) => i.netReturn));
   const maxTurn = maxDecimalMagnitude(items.map((i) => i.turnover));
   const maxCorr = maxDecimalMagnitude(items.map((i) => i.maxPairwiseCorr));
+  const hasLongDecimals = items.some((i) =>
+    [i.rankIc, i.icir, i.netReturn, i.turnover, i.maxPairwiseCorr].some(
+      (v) => v !== null && formatStat(v, 4) !== v,
+    ),
+  );
 
   const renderSortHeader = (key: LeaderboardSortKey, label: string) => (
     <th
@@ -227,148 +260,181 @@ function FactorLeaderboard({
   );
 
   return (
-    <div
-      className="result-table-wrap"
-      role="region"
-      aria-label="因子综合评价排行"
-      tabIndex={0}
-    >
-      <table
-        className="result-table factor-rank-table"
-        aria-label="已发布因子综合评价排行"
+    <div className="factor-lb-section">
+      {hasLongDecimals && (
+        <div className="factor-lb-headbar">
+          <span className="factor-lb-headnote">
+            主读数统一收敛为 4 位统计量纲，次行保留原始十进制审计精度
+          </span>
+          <button
+            type="button"
+            className="factor-lb-raw-toggle"
+            aria-pressed={!showRaw}
+            onClick={() => setShowRaw((prev) => !prev)}
+          >
+            {showRaw ? '隐藏原值次行' : '显示原值次行'}
+          </button>
+        </div>
+      )}
+      <div
+        className="result-table-wrap"
+        role="region"
+        aria-label="因子综合评价排行"
+        tabIndex={0}
       >
-        <caption>已发布因子横截面综合排行（保留十进制精确值）</caption>
-        <thead>
-          <tr>
-            {renderSortHeader('rank', leaderboardColumns[0].label)}
-            <th scope="col">因子与 ObjectRef 版本摘要</th>
-            <th scope="col">审核状态</th>
-            {leaderboardColumns
-              .slice(1)
-              .map((col) => renderSortHeader(col.key, col.label))}
-            <th scope="col">样本窗与适用边界</th>
-            <th scope="col">血缘</th>
-          </tr>
-        </thead>
-        <tbody>
-          {sortedItems.map((item) => {
-            const feeDrag = signedDecimalDelta(
-              item.netReturn,
-              item.grossReturn,
-            );
-            const hasExtraBounds =
-              item.coverageRatio !== null ||
-              item.grossReturn !== null ||
-              item.applicabilityBounds.minLiquidityNotional !== null ||
-              item.applicabilityBounds.maxCapacityNotional !== null ||
-              item.applicabilityBounds.regimeNotes.length > 0;
-            return (
-              <tr
-                key={`${item.objectRef.kind}:${item.objectRef.id}@${item.objectRef.version}#${item.objectRef.digest}`}
-              >
-                <td>{item.rank}</td>
-                <th scope="row">
-                  <div>
-                    <strong>{item.title}</strong>
-                  </div>
-                  <div>
-                    <code>
-                      {item.objectRef.kind}:{item.objectRef.id}@
-                      {item.objectRef.version}
-                    </code>
-                  </div>
-                  <div>
-                    <small>
-                      <code
-                        className="factor-digest-code"
-                        title={item.objectRef.digest}
-                      >
-                        {item.objectRef.digest}
-                      </code>
-                    </small>
-                  </div>
-                </th>
-                <td>
-                  {reviewStateLabels[item.reviewState] ?? item.reviewState}
-                </td>
-                <td>
-                  <MetricBarCell value={item.rankIc} maxMag={maxIc} />
-                </td>
-                <td>
-                  <MetricBarCell value={item.icir} maxMag={maxIcir} />
-                </td>
-                <td>
-                  <MetricBarCell value={item.netReturn} maxMag={maxNet} />
-                </td>
-                <td>
-                  <MetricBarCell
-                    value={item.turnover}
-                    maxMag={maxTurn}
-                    signed={false}
-                  />
-                </td>
-                <td>
-                  <MetricBarCell
-                    value={item.maxPairwiseCorr}
-                    maxMag={maxCorr}
-                    signed={false}
-                  />
-                </td>
-                <td className="factor-lb-bounds-cell">
-                  <div>
-                    {item.datasetWindow.start} 至 {item.datasetWindow.end} ·{' '}
-                    {item.applicabilityBounds.universeId}（
-                    {item.applicabilityBounds.horizonBars} 柱）
-                  </div>
-                  {hasExtraBounds && (
-                    <div className="factor-lb-bounds-sub">
-                      {item.coverageRatio !== null && (
-                        <span>
-                          覆盖率 <code>{item.coverageRatio}</code>
-                        </span>
-                      )}
-                      {item.grossReturn !== null && (
-                        <span>
-                          费前 <code>{item.grossReturn}</code>
-                          {feeDrag ? `（费蚀 ${feeDrag.text}）` : ''}
-                        </span>
-                      )}
-                      {item.applicabilityBounds.minLiquidityNotional !==
-                        null && (
-                        <span>
-                          流动性 ≥{' '}
-                          <code>
-                            {item.applicabilityBounds.minLiquidityNotional}
-                          </code>
-                        </span>
-                      )}
-                      {item.applicabilityBounds.maxCapacityNotional !==
-                        null && (
-                        <span>
-                          容量 ≤{' '}
-                          <code>
-                            {item.applicabilityBounds.maxCapacityNotional}
-                          </code>
-                        </span>
-                      )}
-                      {item.applicabilityBounds.regimeNotes.length > 0 && (
-                        <span className="factor-lb-regime">
-                          {item.applicabilityBounds.regimeNotes.join(' · ')}
-                        </span>
-                      )}
+        <table
+          className="result-table factor-rank-table"
+          aria-label="已发布因子综合评价排行"
+        >
+          <caption>已发布因子横截面综合排行（保留十进制精确值）</caption>
+          <thead>
+            <tr>
+              {renderSortHeader('rank', leaderboardColumns[0].label)}
+              <th scope="col">因子与 ObjectRef 版本摘要</th>
+              <th scope="col">审核状态</th>
+              {leaderboardColumns
+                .slice(1)
+                .map((col) => renderSortHeader(col.key, col.label))}
+              <th scope="col">样本窗与适用边界</th>
+              <th scope="col">血缘</th>
+            </tr>
+          </thead>
+          <tbody>
+            {sortedItems.map((item) => {
+              const feeDrag = signedDecimalDelta(
+                item.netReturn,
+                item.grossReturn,
+              );
+              const hasExtraBounds =
+                item.coverageRatio !== null ||
+                item.grossReturn !== null ||
+                item.applicabilityBounds.minLiquidityNotional !== null ||
+                item.applicabilityBounds.maxCapacityNotional !== null ||
+                item.applicabilityBounds.regimeNotes.length > 0;
+              return (
+                <tr
+                  key={`${item.objectRef.kind}:${item.objectRef.id}@${item.objectRef.version}#${item.objectRef.digest}`}
+                >
+                  <td>{item.rank}</td>
+                  <th scope="row">
+                    <div>
+                      <strong>{item.title}</strong>
                     </div>
-                  )}
-                </td>
-                <td>
-                  <Link to={objectRefHref(item.objectRef, 'factors')}>
-                    查看全血缘
-                  </Link>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+                    <div>
+                      <code>
+                        {item.objectRef.kind}:{item.objectRef.id}@
+                        {item.objectRef.version}
+                      </code>
+                    </div>
+                    <div>
+                      <small>
+                        <code
+                          className="factor-digest-code"
+                          title={item.objectRef.digest}
+                        >
+                          {item.objectRef.digest}
+                        </code>
+                      </small>
+                    </div>
+                  </th>
+                  <td>
+                    {reviewStateLabels[item.reviewState] ?? item.reviewState}
+                  </td>
+                  <td>
+                    <MetricBarCell
+                      value={item.rankIc}
+                      maxMag={maxIc}
+                      showRaw={showRaw}
+                    />
+                  </td>
+                  <td>
+                    <MetricBarCell
+                      value={item.icir}
+                      maxMag={maxIcir}
+                      showRaw={showRaw}
+                    />
+                  </td>
+                  <td>
+                    <MetricBarCell
+                      value={item.netReturn}
+                      maxMag={maxNet}
+                      showRaw={showRaw}
+                    />
+                  </td>
+                  <td>
+                    <MetricBarCell
+                      value={item.turnover}
+                      maxMag={maxTurn}
+                      signed={false}
+                      showRaw={showRaw}
+                    />
+                  </td>
+                  <td>
+                    <MetricBarCell
+                      value={item.maxPairwiseCorr}
+                      maxMag={maxCorr}
+                      signed={false}
+                      showRaw={showRaw}
+                    />
+                  </td>
+                  <td className="factor-lb-bounds-cell">
+                    <div>
+                      {item.datasetWindow.start} 至 {item.datasetWindow.end} ·{' '}
+                      {item.applicabilityBounds.universeId}（
+                      {item.applicabilityBounds.horizonBars} 柱）
+                    </div>
+                    {hasExtraBounds && (
+                      <div className="factor-lb-bounds-sub">
+                        {item.coverageRatio !== null && (
+                          <span>
+                            覆盖率 <code>{item.coverageRatio}</code>
+                          </span>
+                        )}
+                        {item.grossReturn !== null && (
+                          <span>
+                            费前 <code>{item.grossReturn}</code>
+                            {feeDrag ? `（费蚀 ${feeDrag.text}）` : ''}
+                          </span>
+                        )}
+                        {item.applicabilityBounds.minLiquidityNotional !==
+                          null && (
+                          <span>
+                            流动性 ≥{' '}
+                            <NotionalBoundBadge
+                              raw={
+                                item.applicabilityBounds.minLiquidityNotional
+                              }
+                            />
+                          </span>
+                        )}
+                        {item.applicabilityBounds.maxCapacityNotional !==
+                          null && (
+                          <span>
+                            容量 ≤{' '}
+                            <NotionalBoundBadge
+                              raw={item.applicabilityBounds.maxCapacityNotional}
+                            />
+                          </span>
+                        )}
+                        {item.applicabilityBounds.regimeNotes.length > 0 && (
+                          <span className="factor-lb-regime">
+                            {item.applicabilityBounds.regimeNotes.join(' · ')}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </td>
+                  <td>
+                    <Link to={objectRefHref(item.objectRef, 'factors')}>
+                      查看全血缘
+                    </Link>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
