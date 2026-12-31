@@ -49,12 +49,14 @@ export function StrategyPicker({
   value,
   onSelect,
   switching = false,
+  paperVersion = false,
   disabled = false,
 }: {
   catalog?: AccountStrategies;
   value?: StrategyIdentity;
   onSelect: (value?: StrategyIdentity) => void;
   switching?: boolean;
+  paperVersion?: boolean;
   disabled?: boolean;
 }) {
   const options = catalog?.strategies ?? [];
@@ -125,7 +127,7 @@ export function StrategyPicker({
       )}
       {choice ? (
         <StrategyDetails strategy={choice} />
-      ) : value && catalog ? (
+      ) : value && catalog && (!paperVersion || value.strategy_digest) ? (
         <p className="ac-alert" role="alert">
           指定版本或摘要未获核验，未选择其他版本。请重新核对审核记录。
         </p>

@@ -233,7 +233,9 @@ curl -fsS http://127.0.0.1:8090/api/v1/backtests/datasets
 
 运行 `pnpm test src/testing/integrations-web.test.tsx src/testing/operations-web.test.tsx src/testing/operations.test.tsx`。正式路由的接线用例使用生成客户端和模拟同源响应，候选与恢复边界另有显式注入的合成组件用例。
 
-在受管机核对「接口设置」顶部的三源说明和「管理生产机」入口。持有者在「连接与凭据」录入 Databento、ThetaData、IBKR，在「双通道与停单」核对 Paper 或 Live 账户。「账户与策略绑定」进入账户工作台。即使旧服务还返回授权期权或模拟行情抽样，「新建配置」也不再提供这两项。若有旧活动版本或凭据，按需停用旧集成或撤销旧凭据，刷新后确认清理项消失。[适配与兼容规则](src/api/README.md#u4-适配层)
+在受管机核对「接口设置」顶部的三源说明和「管理生产机」入口。持有者在「连接与凭据」录入 Databento、ThetaData 密钥。点击「接入 IBKR Paper / Live」直达「双通道与停单」，独立保存账户并核对自动只读建账结果。IBKR 参考行情另选已保存的通道。「账户与策略绑定」进入账户工作台。[从空账户开始](src/features/portfolio/README.md#从空账户开始)
+
+即使旧服务还返回授权期权或模拟行情抽样，「新建配置」也不再提供这两项。若有旧活动版本或凭据，按需停用旧集成或撤销旧凭据，刷新后确认清理项消失。[适配与兼容规则](src/api/README.md#u4-适配层)
 
 1. `/settings/integrations` 使用 web 管理员会话。按服务目录选择固定标的或部署配置槽，保存草稿并发起测试。只有当前候选的最近一次通过测试可启用。失败、收盘待验、权限失败和生产者 `adapter_unavailable` 保留既有活动版本。回滚使用服务返回的可回滚版本，web 生成新的活动版本。
 2. 替换凭据后，界面清空密码输入并只显示固定掩码、版本与轮换时间。写入结果不确定时先读取配置 revision、活动版本和最新测试，核对后再操作。

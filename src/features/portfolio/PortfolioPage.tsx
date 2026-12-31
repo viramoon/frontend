@@ -13,6 +13,7 @@ import { SymbolBadge } from '../../components/SymbolBadge';
 import { DataState, displayDataTime } from '../../components/TerminalStates';
 import { OperationError } from '../../domain/operations';
 import { PortfolioEquity } from './PortfolioEquity';
+import { IBKRSetupLink } from './IBKRSetupLink';
 import './portfolio.css';
 
 const AccountWorkspace = lazy(() => import('./AccountWorkspace'));
@@ -362,7 +363,10 @@ export function PortfolioPage({
       {snapshot.account_id && (
         <p className="portfolio-note">
           {snapshot.account_id} · {snapshot.source} · {snapshot.mode} ·{' '}
-          {snapshot.account_type} · 只读
+          {snapshot.account_type === 'unknown'
+            ? '性质待核实'
+            : snapshot.account_type}{' '}
+          · 只读
         </p>
       )}
       <p className="portfolio-note">
@@ -517,6 +521,7 @@ export function WebPortfolio() {
             detail="接入授权的只读账户来源后，权益、盈亏和持仓会显示在此。"
           />
           <div className="portfolio-heading">
+            <IBKRSetupLink />
             <Link to="/settings/integrations">查看接口与数据源配置 ↗</Link>
             <Link to="/system">查看系统与源水位 ↗</Link>
             <Link to="/portfolio?portfolio=replay">切合成回放预览 ↗</Link>

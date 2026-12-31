@@ -831,6 +831,44 @@ it('never offers an old connector when production status is unavailable', async 
   expect(unexpected).toEqual([]);
 });
 
+it.each([
+  [false, '未知'],
+  [true, '0'],
+] as const)(
+  'distinguishes missing Databento evidence from a verified empty roster (%s)',
+  async (known, label) => {
+    productionPage(() =>
+      Response.json({
+        ...hostSnapshot,
+        detail: {
+          ...hostSnapshot.detail,
+          symbols: 0,
+          symbols_known: known,
+          services: [{ component: 'databento', state: 'running' }],
+          coverage: [
+            {
+              product: 'databento',
+              first_day: '2025-01-02',
+              last_day: '2025-01-03',
+              completed: 1,
+              pending: 2,
+              gaps: 1,
+              blocked: 0,
+              archived: 1,
+            },
+          ],
+        },
+      }),
+    );
+    const panel = within(await screen.findByRole('region', { name: '生产机' }));
+    expect(await panel.findByText('Databento 采集')).toBeVisible();
+    expect(panel.getByText('名录标的')).toHaveTextContent('名录标的' + label);
+    expect(
+      panel.getByRole('row', { name: /Databento 股票与 ETF/ }),
+    ).toHaveTextContent('2025-01-02');
+  },
+);
+
 it('reports independent acquisition, archive retries and disk usage, then marks stale observations on refresh', async () => {
   const user = userEvent.setup();
   let snapshot = hostSnapshot;

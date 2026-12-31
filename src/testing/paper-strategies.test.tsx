@@ -985,6 +985,7 @@ it('renders all v2 evidence with exact metrics, then binds an explicitly selecte
       Response.json(path === root ? { items: [response.strategy] } : response),
     );
     const { select, download, change } = await inspectTemplate();
+    expect(screen.getByText(/包含指数参考，仅支持历史回放/)).toBeVisible();
     expect(download).toBeDisabled();
     const evidence = within(screen.getByRole('region', { name: '研究记录' }));
     expect(

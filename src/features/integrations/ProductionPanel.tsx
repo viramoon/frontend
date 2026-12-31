@@ -1,5 +1,5 @@
 import { guestBoardEnabled } from '../../api/guest';
-import { useQuery } from '@tanstack/react-query';
+import type { useProductionStatus } from '../../hooks/useProductionStatus';
 import { Link } from 'react-router-dom';
 import type {
   ProductionComponent,
@@ -7,13 +7,13 @@ import type {
   ProductionProduct,
   ProductionServiceState,
 } from '../../api/generated/types.gen';
-import type { WebIntegrationsAdapter } from '../../api/integrationsWeb';
 import { UtcTime } from '../../components/OperationsStates';
 import { gapSamples } from '../../domain/market/reference';
 import './production.css';
 
 const components: Record<ProductionComponent, string> = {
   gateway: 'IB Gateway',
+  databento: 'Databento 采集',
   terminal: 'Theta Terminal',
   drive: 'Google Drive',
   universe: '全市场名录',
@@ -39,6 +39,7 @@ const states: Record<ProductionServiceState, string> = {
 
 const products: Record<ProductionProduct, string> = {
   ibkr: 'IBKR 行情',
+  databento: 'Databento 股票与 ETF',
   theta: 'ThetaData 期权',
   flow: '期权流（成交流）',
   macro: '宏观与财报',
@@ -84,7 +85,13 @@ function Snapshot({
     <>
       <div className="production-summary">
         <div>
-          名录标的<strong>{count.format(detail.symbols)}</strong>
+          名录标的
+          <strong>
+            {detail.symbols_known === false ||
+            (detail.symbols_known == null && !detail.symbols)
+              ? '未知'
+              : count.format(detail.symbols)}
+          </strong>
         </div>
         <div>
           缓存用量 / 预算
@@ -342,16 +349,6 @@ export function productionManagementUrl(
   return null;
 }
 
-export function useProductionStatus(adapter: WebIntegrationsAdapter) {
-  return useQuery({
-    queryKey: ['u4', 'web', 'production'],
-    queryFn: ({ signal }) => adapter.production(signal),
-    refetchInterval: 30_000,
-    retry: false,
-    gcTime: 0,
-  });
-}
-
 export function ProductionPanel({
   snapshot,
 }: {
@@ -403,11 +400,17 @@ export function ProductionPanel({
                 {local ? '打开本机配置' : '管理生产机'}
               </a>
             )}
+            {manage && !local && (
+              <a href={manage + '#channels'}>接入 IBKR Paper / Live</a>
+            )}
             <Link to="/portfolio?portfolio=subaccounts&tab=bind">
               账户与策略绑定
             </Link>
           </div>
-          <p>在「连接与凭据」录入行情账号，在「采集与存储」选择产品和范围。</p>
+          <p>
+            在「连接与凭据」录入 Databento、ThetaData
+            密钥，在「采集与存储」选择产品和范围。
+          </p>
           <dl className="production-services production-sources">
             <div>
               <dt>美股与 ETF</dt>
@@ -441,8 +444,9 @@ export function ProductionPanel({
             </p>
           )}
           <p>
-            在「双通道与停单」选择 IBKR Paper 或 Live
-            账户，点击「只读检查」。检查不会开启交易。
+            在「双通道与停单」分别保存 IBKR Paper 或 Live
+            凭据。按提示完成手机验证，系统自动只读检查并建账。检查不会开启交易。
+            需要 IBKR 行情时另选行情通道。
             按账户绑定策略并设置交易开关，实盘还需本机授权和风控许可。
           </p>
           <p className="operations-source">

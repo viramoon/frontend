@@ -17,6 +17,7 @@ export const venues: Record<string, string> = {
   statement: '文件导入',
 };
 export const kinds: Record<string, string> = {
+  unknown: '性质待核实',
   spot: '现货',
   perpetual: '永续',
   margin: '保证金',

@@ -747,7 +747,9 @@ export function subaccountPrepareBindHref({
   if (subAccountId) params.set('subaccount', subAccountId);
   if (strategyId) params.set('bind_strategy', strategyId);
   if (version) params.set('bind_version', version);
-  if (digest) {
+  // A Paper revision digest identifies the document only. The private
+  // account catalog supplies independently approved execution plan digests.
+  if (digest && !paper) {
     params.set('bind_digest', digest.replace(/^sha256:/i, ''));
   }
   return `/portfolio?${params.toString()}`;

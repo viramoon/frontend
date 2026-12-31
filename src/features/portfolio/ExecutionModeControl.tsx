@@ -330,8 +330,8 @@ function ModeForm({
                 </p>
               )}
               <div className="ac-row">
-                {!standalone && (
-                  <a href="/manage/production/">打开生产机授权</a>
+                {!standalone && !replay && (
+                  <a href="/manage/production/#channels">打开生产机授权</a>
                 )}
                 <button
                   type="button"

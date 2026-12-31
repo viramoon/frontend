@@ -4175,7 +4175,7 @@ export type ProductPolicy = {
 
 export type ProductToken = string;
 
-export type ProductionComponent = 'gateway' | 'terminal' | 'drive' | 'universe' | 'radar' | 'ibkr' | 'theta' | 'options' | 'macro' | 'archive' | 'research';
+export type ProductionComponent = 'gateway' | 'databento' | 'terminal' | 'drive' | 'universe' | 'radar' | 'ibkr' | 'theta' | 'options' | 'macro' | 'archive' | 'research';
 
 export type ProductionCoverage = {
     archived: U64;
@@ -4202,9 +4202,13 @@ export type ProductionDetail = {
     services: Array<ProductionService>;
     storage: ProductionStorage;
     symbols: U32;
+    /**
+     * Absent on older hosts. False denotes unavailable evidence, never an empty roster.
+     */
+    symbols_known?: boolean | null;
 };
 
-export type ProductionProduct = 'ibkr' | 'theta' | 'flow' | 'macro';
+export type ProductionProduct = 'databento' | 'ibkr' | 'theta' | 'flow' | 'macro';
 
 export type ProductionResearchDispatcher = {
     active_colab_sessions: U32;

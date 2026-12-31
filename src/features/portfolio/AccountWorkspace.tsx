@@ -15,6 +15,7 @@ import { OperationError } from '../../domain/operations';
 import { AccountJournal, type Selection } from './AccountJournal';
 import { AccountHistory, Spark } from './AccountHistory';
 import { AccountAnalytics } from './AccountAnalytics';
+import { IBKRSetupLink } from './IBKRSetupLink';
 import { accountScope, cohorts } from './accountMath';
 import {
   Amount,
@@ -777,6 +778,7 @@ export default function AccountWorkspace({
                 detail="启用只读账户来源后，分账户余额和成交分析会显示在这里。"
               />
               <div className="ac-row">
+                {!replay && <IBKRSetupLink />}
                 <Link to="/settings/integrations">查看接口与数据源配置 ↗</Link>
                 <Link to="/system">查看系统与源水位 ↗</Link>
                 <Link to="/portfolio?portfolio=replay&view=accounts">
