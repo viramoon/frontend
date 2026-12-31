@@ -1,14 +1,9 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import {
-  checkAdminSession,
-  closeAdminSession,
-  openAdminSession,
-} from '../../api/adminWeb';
+import { useAdminLogin } from './useAdminLogin';
+import { checkAdminSession, closeAdminSession } from '../../api/adminWeb';
 import { guestBoardEnabled } from '../../api/guest';
 import type { Product } from '../../api/generated/types.gen';
-import { useOperation } from '../../components/OperationsStates';
-import { OperationError } from '../../domain/operations';
 import { useAdminSession } from '../../hooks/useAdminProduct';
 import { routeRegistry, terminalHref } from './registry';
 
@@ -55,7 +50,7 @@ export function SessionCapsule({ replay }: { replay: boolean }) {
   const [check, setCheck] = useState<'idle' | 'pending' | 'failed'>('idle');
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const { pending, error, message, run } = useOperation();
+  const { pending, error, login } = useAdminLogin('capsule');
   const products = session?.products;
   const signOut = session?.signOut;
   const state: CapsuleState =
@@ -111,20 +106,6 @@ export function SessionCapsule({ replay }: { replay: boolean }) {
     // Opening the capsule is an explicit request to see the grants. Replay
     // previews never verify on their own.
     if (next && !replay && state === 'unknown') verify();
-  }
-
-  function login(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const input = event.currentTarget.elements.namedItem(
-      'token',
-    ) as HTMLInputElement;
-    const token = input.value.trim();
-    input.value = '';
-    void run(async () => {
-      if (!token) throw new OperationError('invalid');
-      await openAdminSession(token);
-      await checkAdminSession();
-    }, '管理员会话已建立，正在按已获准能力解锁视图。');
   }
 
   const dashboard = terminalHref(routeRegistry.dashboard.path, location.search);
@@ -252,7 +233,7 @@ export function SessionCapsule({ replay }: { replay: boolean }) {
                 </form>
                 {error && <p role="alert">{error}</p>}
                 <p role="status" className="session-note">
-                  {pending ? '正在建立会话…' : message}
+                  {pending && '正在建立会话…'}
                 </p>
                 {!replay && (
                   <Link

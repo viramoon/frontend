@@ -1,13 +1,10 @@
-import { Fragment, type FormEvent, type ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { closeAdminSession, openAdminSession } from '../../api/adminWeb';
+import { useAdminLogin } from './useAdminLogin';
+import { closeAdminSession } from '../../api/adminWeb';
 import { useAdminProduct } from '../../hooks/useAdminProduct';
 import type { Product } from '../../api/generated/types.gen';
-import { OperationError } from '../../domain/operations';
-import {
-  OperationsReadState,
-  useOperation,
-} from '../../components/OperationsStates';
+import { OperationsReadState } from '../../components/OperationsStates';
 
 function replayGuidanceHref(
   pathname: string,
@@ -51,20 +48,7 @@ export function AdminProductAccess({
 }) {
   const access = useAdminProduct(product);
   const location = useLocation();
-  const { pending, error, message, run } = useOperation();
-
-  function login(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const input = event.currentTarget.elements.namedItem(
-      'token',
-    ) as HTMLInputElement;
-    const token = input.value.trim();
-    input.value = '';
-    void run(async () => {
-      if (!token) throw new OperationError('invalid');
-      await openAdminSession(token);
-    }, '会话请求已完成，请核对权限。');
-  }
+  const { pending, error, login } = useAdminLogin(product);
 
   if (!access.signOut && access.isSuccess) {
     if (access.data)
@@ -117,10 +101,13 @@ export function AdminProductAccess({
       ) : access.offline ? (
         <p role="status">网络离线，恢复连接后将重新核对管理员会话。</p>
       ) : !access.signOut && (access.isPending || access.isError) ? (
-        <OperationsReadState
-          failed={access.isError}
-          retry={() => void access.refetch()}
-        />
+        <>
+          {access.isError && error && <p role="alert">{error}</p>}
+          <OperationsReadState
+            failed={access.isError}
+            retry={() => void access.refetch()}
+          />
+        </>
       ) : (
         <div className="operations-card">
           {access.signOut === 'closed' && (
@@ -151,7 +138,7 @@ export function AdminProductAccess({
               {error}
             </p>
           )}
-          <div role="status">{pending ? '正在建立会话…' : message}</div>
+          <div role="status">{pending && '正在建立会话…'}</div>
           <div className="operations-rule-links">
             {!onSystemPage && <Link to="/system">查看系统与源水位 ↗</Link>}
             <Link to={replayHref}>切合成回放预览 ↗</Link>

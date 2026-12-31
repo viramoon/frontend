@@ -69,6 +69,13 @@
     border-color var(--progressive-transition),
     box-shadow var(--progressive-transition);
 }
+.guest-login {
+  margin-bottom: 20px;
+}
+.guest-login [role='status']:not(:empty) {
+  margin-top: 10px;
+  color: var(--warning);
+}
 .guest article:hover {
   border-color: var(--line-moon);
   box-shadow: var(--surface-elevate-shadow);

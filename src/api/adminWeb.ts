@@ -4,7 +4,11 @@ import {
   createSession,
   deleteSession,
 } from './generated/sdk.gen';
-import type { Capabilities, Product } from './generated/types.gen';
+import type {
+  Capabilities,
+  Product,
+  SessionCreated,
+} from './generated/types.gen';
 import { OperationError } from '../domain/operations';
 
 const sameOrigin = {
@@ -15,7 +19,7 @@ const sameOrigin = {
 
 export type SignOut = 'pending' | 'failed' | 'closed';
 type SessionChange =
-  | { kind: 'login' }
+  | { kind: 'login'; confirming: boolean }
   | { kind: 'recheck' }
   | { kind: 'logout'; status: SignOut };
 export type SessionEvent =
@@ -33,6 +37,7 @@ type AccessEvent =
 type Observer = (order: number, event: AccessEvent) => void;
 const observers = new Set<Observer>();
 let sequence = 0;
+let loginAttempt = 0;
 let pendingWrites = new AbortController();
 
 export function adminWriteSignal() {
@@ -172,17 +177,28 @@ export async function privateRequest<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
+async function fetchCapabilities(signal?: AbortSignal) {
+  const { data } = await capabilities({
+    ...sameOrigin,
+    signal: signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(10_000)])
+      : AbortSignal.timeout(10_000),
+  });
+  signal?.throwIfAborted();
+  if (
+    !Array.isArray(data.products) ||
+    data.products.some(
+      (product) => typeof product !== 'string' || !product.trim(),
+    )
+  )
+    throw new OperationError('unavailable');
+  return data;
+}
+
 async function readCapabilities(signal?: AbortSignal, product?: Product) {
   const order = ++sequence;
   try {
-    const { data } = await capabilities({
-      ...sameOrigin,
-      signal: signal
-        ? AbortSignal.any([signal, AbortSignal.timeout(10_000)])
-        : AbortSignal.timeout(10_000),
-    });
-    signal?.throwIfAborted();
-    if (!Array.isArray(data.products)) throw new OperationError('unavailable');
+    const data = await fetchCapabilities(signal);
     announce(order, { kind: 'check', data, product });
     return data;
   } catch (error) {
@@ -191,26 +207,72 @@ async function readCapabilities(signal?: AbortSignal, product?: Product) {
   }
 }
 
+export type LoginTarget = 'entry' | 'capsule' | Product;
+type LoginResult =
+  | { status: 'confirmed' | 'denied' | 'notKept'; products: Product[] }
+  | { status: 'refused' | 'unconfirmed' | 'cancelled' };
+let login: { attempt: number; result: Promise<LoginResult> } | undefined;
+
+// Focus, reopening the capsule and enabling a product after logout can all
+// trigger a second read. Share only verified grants, never a token or a
+// response that could be broadcast ahead of the login confirmation.
+async function readGrants(signal?: AbortSignal, product?: Product) {
+  const pending = login;
+  if (pending) {
+    const result = await pending.result;
+    signal?.throwIfAborted();
+    if (pending.attempt !== loginAttempt || !('products' in result))
+      throw new OperationError('unavailable');
+    return [...result.products];
+  }
+  const data = await readCapabilities(signal, product);
+  return data.subject === 'admin' ? [...data.products].sort() : [];
+}
+
 export async function hasAdminProduct(product: Product, signal?: AbortSignal) {
-  return privateRequest(async () => {
-    const data = await readCapabilities(signal, product);
-    return data.subject === 'admin' && data.products.includes(product);
-  });
+  return privateRequest(async () =>
+    (await readGrants(signal, product)).includes(product),
+  );
 }
 
-// Also used at the managed entry so it observes the same login generation
-// as page checks, without persisting or returning the CSRF token.
 export async function checkAdminSession(signal?: AbortSignal) {
-  return privateRequest(async () => {
-    const data = await readCapabilities(signal);
-    return data.subject === 'admin' ? [...data.products].sort() : [];
-  });
+  return privateRequest(() => readGrants(signal));
 }
 
-export async function openAdminSession(token: string) {
-  const order = ++sequence;
+export async function openAdminSession(
+  token: string,
+  target: LoginTarget,
+  signal: AbortSignal,
+) {
+  if (signal.aborted) return 'cancelled';
+  const attempt = ++loginAttempt;
+  const result = exchangeSession(token, target, signal, attempt);
+  login = { attempt, result };
+  // The next route checks its own grants even if this POST is still pending.
+  function release() {
+    if (login?.attempt === attempt) login = undefined;
+  }
+  signal.addEventListener('abort', release, { once: true });
   try {
-    await privateRequest(() =>
+    return (await result).status;
+  } finally {
+    signal.removeEventListener('abort', release);
+    release();
+  }
+}
+
+async function exchangeSession(
+  token: string,
+  target: LoginTarget,
+  signal: AbortSignal,
+  attempt: number,
+): Promise<LoginResult> {
+  const order = ++sequence;
+  const stale = () => signal.aborted || attempt !== loginAttempt;
+  let confirming = false;
+  let created: SessionCreated;
+  try {
+    const { data } = await privateRequest(() =>
       createSession({
         ...sameOrigin,
         auth: bearerAuth(token),
@@ -218,9 +280,61 @@ export async function openAdminSession(token: string) {
         signal: AbortSignal.timeout(10_000),
       }),
     );
+    created = data;
+    confirming = !stale();
+  } catch (cause) {
+    if (stale()) return { status: 'cancelled' };
+    return {
+      status:
+        cause instanceof OperationError && cause.code === 'forbidden'
+          ? 'refused'
+          : 'unconfirmed',
+    };
   } finally {
-    // A lost response may still have replaced the browser's cookie.
-    announce(order, { kind: 'login' });
+    // Even a lost response may have replaced the cookie. Clear the old view
+    // immediately. A successful exchange owns the single follow-up check.
+    if (!confirming && login?.attempt === attempt) login = undefined;
+    announce(order, { kind: 'login', confirming });
+  }
+  if (stale()) return { status: 'cancelled' };
+  const check = ++sequence;
+  let verified: Capabilities | undefined;
+  try {
+    const current = await fetchCapabilities(signal);
+    if (stale()) return { status: 'cancelled' };
+    if (current.subject === 'anonymous') {
+      verified = current;
+      return { status: 'notKept', products: [] };
+    }
+    if (
+      current.subject !== 'admin' ||
+      typeof created?.csrf_token !== 'string' ||
+      !created.csrf_token.trim() ||
+      current.csrf_token !== created.csrf_token
+    )
+      return { status: 'unconfirmed' };
+    verified = current;
+    return {
+      products: [...current.products].sort(),
+      status:
+        current.products.length &&
+        (target === 'entry' ||
+          target === 'capsule' ||
+          current.products.includes(target))
+          ? 'confirmed'
+          : 'denied',
+    };
+  } catch {
+    return { status: stale() ? 'cancelled' : 'unconfirmed' };
+  } finally {
+    // The managed entry navigates only once. Publishing its probe would
+    // also mount the private workspace at the previous guest URL.
+    if (target !== 'entry' && attempt === loginAttempt) {
+      if (signal.aborted) {
+        login = undefined;
+        recheckAdminSession();
+      } else announce(check, { kind: 'check', data: verified });
+    }
   }
 }
 
@@ -240,6 +354,8 @@ const logoutTimeout = 10_000;
 let logoutChannel: BroadcastChannel | undefined;
 let activeLogout: string | undefined;
 function locked(status: SignOut) {
+  ++loginAttempt;
+  login = undefined;
   try {
     if (status === 'closed') sessionStorage.removeItem(interrupted);
     else sessionStorage.setItem(interrupted, '1');
@@ -328,6 +444,7 @@ export async function adminMutationHeaders(
 ) {
   // A delayed capability response may belong to a view that has already
   // been revoked, even if the replacement session grants the same product.
+  if (login) throw new OperationError('forbidden');
   const owner = adminWriteSignal();
   const lifetime = signal ? AbortSignal.any([signal, owner]) : owner;
   const data = await readCapabilities(lifetime);
