@@ -84,6 +84,8 @@ function row(
   channel: string,
   value:
     | Pick<Extract<Event, { kind: 'snapshot' }>, 'kind' | 'payload'>
+    | Pick<Extract<Event, { kind: 'status' }>, 'kind' | 'payload'>
+    | Pick<Extract<Event, { kind: 'delta' }>, 'kind' | 'payload'>
     | Pick<Extract<Event, { kind: 'trade' }>, 'kind' | 'payload'>
     | Pick<Extract<Event, { kind: 'bar_closed' }>, 'kind' | 'payload'>,
   clocks?: { receive: string; available: string },
@@ -211,6 +213,35 @@ it('distinguishes a repeated snapshot from a conflicting position during histori
     seq: BigInt(later.event.seq),
   });
 });
+
+it.each(['degraded', 'disconnected'] as const)(
+  'requires a fresh snapshot after a %s status during historical replay',
+  (state) => {
+    const first = row(1, asOf, 'book', { kind: 'snapshot', payload: snapshot });
+    const lost = row(2, asOf, 'book', { kind: 'status', payload: { state } });
+    const connected = row(3, asOf, 'book', {
+      kind: 'status',
+      payload: { state: 'connected' },
+    });
+    const update = row(4, asOf, 'book', {
+      kind: 'delta',
+      payload: { updates: [{ side: 'bid', price, quantity: '2' }] },
+    });
+    const fresh = row(5, asOf, 'book', {
+      kind: 'snapshot',
+      payload: { bids: [], asks: snapshot.asks },
+    });
+    expect(foldBook([first, lost])).toBeUndefined();
+    expect(foldBook([first, lost, connected])).toBeUndefined();
+    expect(foldBook([first, lost, connected, update])).toBeUndefined();
+    expect(foldBook([first, lost, connected, update, fresh])).toMatchObject({
+      kind: 'snapshot',
+      seq: BigInt(fresh.event.seq),
+      bids: [],
+      asks: snapshot.asks,
+    });
+  },
+);
 
 const coverage = {
   after: '0',
@@ -1257,6 +1288,40 @@ it('discovers a sparse indexed instrument and reads just its selected histories'
     ),
   ).toBe(true);
   expect(unexpected).toEqual([]);
+});
+
+it('clears live depth and shared quotes as soon as the feed degrades', async () => {
+  mockWeb(true, false, rows, undefined, undefined, { indexed: true });
+  mount('/trading');
+  await screen.findByRole('table', { name: '场所订单簿' }, { timeout: 3000 });
+  const socket = MockSocket.opened.at(-1)!;
+  const connected = row(5, asOf, 'book', {
+    kind: 'status',
+    payload: { state: 'connected' },
+  });
+  const update = row(6, asOf, 'book', {
+    kind: 'delta',
+    payload: { updates: [{ side: 'bid', price, quantity: '42' }] },
+  });
+  const degraded = row(7, asOf, 'book', {
+    kind: 'status',
+    payload: { state: 'degraded' },
+  });
+  act(() => {
+    socket.onopen?.();
+    socket.frame({ type: 'checkpoint', after: '5' });
+    socket.frame(connected.event);
+    socket.frame(update.event);
+  });
+  expect(depth().getByText('42')).toBeVisible();
+  expect(
+    quotes().getByRole('table', { name: '场所最优报价' }),
+  ).toHaveTextContent('42');
+  act(() => socket.frame(degraded.event));
+  expect(depth().getByText('盘口失同步')).toBeVisible();
+  expect(depth().queryByRole('table')).toBeNull();
+  expect(quotes().getByText('暂无最优报价')).toBeVisible();
+  expect(socket.closed).toBe(true);
 });
 
 it('starts indexed live replay at the verified snapshot and clears the book on reset', async () => {

@@ -448,7 +448,7 @@ export function bookEvent(
   if (
     event.kind === 'gap' ||
     event.kind === 'correction' ||
-    (event.kind === 'status' && event.payload.state === 'disconnected')
+    (event.kind === 'status' && event.payload.state !== 'connected')
   )
     return { kind: 'unavailable', reason: '盘口失同步' };
   if (event.kind === 'snapshot')
