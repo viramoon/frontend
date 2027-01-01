@@ -275,20 +275,30 @@ function Summary({ view }: { view: View }) {
           先处理退出，再按下列顺序分配仓位。规则顺序与诊断摘要中的投票顺序一致。
         </p>
         <ol className="paper-legs">
-          {plan.legs.map((leg) => (
-            <li key={leg.id}>
-              <code>{leg.id}</code> · {leg.shares} 股
-              <p className="job-note">
-                止损 {leg.stopBps} bp · 移动止损 {leg.trailBps} bp · 止盈{' '}
-                {leg.takeBps} bp
-              </p>
-              <p className="job-note">
-                最长持有 {leg.hold} 分钟 · 冷却 {leg.cooldown} 分钟
-              </p>
-              <VoteRules label="入场" vote={leg.entry} />
-              <VoteRules label="退出" vote={leg.exit} />
-            </li>
-          ))}
+          {plan.legs.map((leg) => {
+            const legBig = BigInt(Math.max(0, leg.shares));
+            const capBig = BigInt(Math.max(1, r.maxShares));
+            const pct = Math.min(100, Number((legBig * 100n) / capBig));
+            return (
+              <li key={leg.id}>
+                <code>{leg.id}</code> · {leg.shares} 股
+                {r.maxShares > 0 && (
+                  <span className="paper-leg-meter" aria-hidden="true">
+                    <i style={{ width: `${pct}%` }} />
+                  </span>
+                )}
+                <p className="job-note">
+                  止损 {leg.stopBps} bp · 移动止损 {leg.trailBps} bp · 止盈{' '}
+                  {leg.takeBps} bp
+                </p>
+                <p className="job-note">
+                  最长持有 {leg.hold} 分钟 · 冷却 {leg.cooldown} 分钟
+                </p>
+                <VoteRules label="入场" vote={leg.entry} />
+                <VoteRules label="退出" vote={leg.exit} />
+              </li>
+            );
+          })}
         </ol>
       </details>
       <div className="paper-digest">

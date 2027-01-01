@@ -541,6 +541,22 @@ function PrivateStudies({
               </div>
             ))}
           </dl>
+          {items.length > 0 && (
+            <div className="study-posture-bar" aria-hidden="true">
+              {(Object.keys(groups) as (keyof typeof groups)[]).map((group) => {
+                const count = items.filter(
+                  (item) => item.group === group,
+                ).length;
+                return count > 0 ? (
+                  <span
+                    key={group}
+                    data-group={group}
+                    style={{ flexGrow: count }}
+                  />
+                ) : null;
+              })}
+            </div>
+          )}
           <div className="study-layout">
             <aside
               id="study-task-list"

@@ -573,17 +573,30 @@ function TrialView({
           表示没有符合条件的观测，长横线表示没有读数。
         </p>
         <ol className="ledger-flow">
-          {[
-            ['验证总期数', f.periods],
-            ['通过前提', f.passed_gates],
-            ['通过评分', f.passed_score],
-            ['实际建仓', f.funded],
-          ].map(([l, v]) => (
-            <li key={l}>
-              <small>{l}</small>
-              <strong>{v}</strong>
-            </li>
-          ))}
+          {(
+            [
+              ['验证总期数', f.periods],
+              ['通过前提', f.passed_gates],
+              ['通过评分', f.passed_score],
+              ['实际建仓', f.funded],
+            ] as const
+          ).map(([l, v], stageIdx) => {
+            const pct =
+              f.periods > 0
+                ? Math.min(100, Math.round((v * 100) / f.periods))
+                : 0;
+            return (
+              <li key={l} data-funnel-stage={stageIdx}>
+                <small>{l}</small>
+                <strong>{v}</strong>
+                {f.periods > 0 && (
+                  <span className="ledger-funnel-bar" aria-hidden="true">
+                    <i style={{ width: `${pct}%` }} />
+                  </span>
+                )}
+              </li>
+            );
+          })}
         </ol>
         <p className="lab-muted">
           {missing_signals === f.periods && f.periods > 0

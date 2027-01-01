@@ -69,6 +69,14 @@ function MarketItem({ t, observed }: { t: Transfer; observed: number }) {
   const ticket = transferSource(t);
   const stale = t.state === 'pending' && observed >= t.expires_at * 1000;
   const stamp = new Date(t.expires_at * 1000).toISOString();
+  const activeStage =
+    t.state === 'ready'
+      ? 4
+      : t.state === 'blocked'
+        ? 2
+        : t.verified > 0
+          ? 3
+          : 2;
   return (
     <li>
       <div className="lab-heading">
@@ -81,6 +89,26 @@ function MarketItem({ t, observed }: { t: Transfer; observed: number }) {
           {t.verified} / {t.required} 个核验项
         </span>
       </div>
+      <ol className="transfer-stepper" aria-hidden="true">
+        {(['登记', '补采', '核验', '交付'] as const).map((step, idx) => {
+          const stepNum = idx + 1;
+          const stepState =
+            t.state === 'ready'
+              ? 'done'
+              : t.state === 'blocked' && stepNum === 2
+                ? 'blocked'
+                : stepNum < activeStage
+                  ? 'done'
+                  : stepNum === activeStage
+                    ? 'active'
+                    : 'idle';
+          return (
+            <li key={step} data-step={stepState}>
+              {stepNum}. {step}
+            </li>
+          );
+        })}
+      </ol>
       <progress aria-label="行情核验进度" max={t.required} value={t.verified} />
       <p>
         {ticket?.unit && t.code === 'missing'
@@ -226,6 +254,8 @@ function Results({ data, observed }: { data: Feedback; observed: number }) {
           ...g.refs.map((r) => r.study),
         ].some((s) => s.toLocaleLowerCase().includes(phrase))),
   );
+  const healthTotal =
+    data.clear + data.resumed + data.pending + data.issue + data.blocked;
   return (
     <>
       <div className="feedback-counts">
@@ -236,6 +266,25 @@ function Results({ data, observed }: { data: Feedback; observed: number }) {
           </div>
         ))}
       </div>
+      {healthTotal > 0 && (
+        <div className="feedback-health-bar" aria-hidden="true">
+          {data.clear > 0 && (
+            <span data-health="clear" style={{ flexGrow: data.clear }} />
+          )}
+          {data.resumed > 0 && (
+            <span data-health="resumed" style={{ flexGrow: data.resumed }} />
+          )}
+          {data.pending > 0 && (
+            <span data-health="pending" style={{ flexGrow: data.pending }} />
+          )}
+          {data.issue > 0 && (
+            <span data-health="issue" style={{ flexGrow: data.issue }} />
+          )}
+          {data.blocked > 0 && (
+            <span data-health="blocked" style={{ flexGrow: data.blocked }} />
+          )}
+        </div>
+      )}
       <p className="lab-muted">
         {data.rounds} 轮研究 · {data.records} 条核查记录 · {data.clear} 项通过 ·{' '}
         {data.failures}{' '}

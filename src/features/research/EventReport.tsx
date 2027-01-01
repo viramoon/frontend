@@ -1,5 +1,9 @@
 import { meterPercent } from '../../domain/research/readings';
-import { signedDecimalDelta } from '../../domain/decimal';
+import {
+  decimalBarPercent,
+  maxDecimalMagnitude,
+  signedDecimalDelta,
+} from '../../domain/decimal';
 import {
   exclusions,
   templates,
@@ -16,14 +20,19 @@ function Counts({ counts }: { counts: EventCounts }) {
   const evalPct = meterPercent(counts.evaluated, total);
   return (
     <>
-      {evalPct !== null && (
+      {evalPct !== null && total > 0 && (
         <div className="study-visual-meter" aria-hidden="true">
           <div className="study-visual-meter-label">
-            <span>有效样本留存占比</span>
+            <span>有效样本留存 / 排除漏斗</span>
             <span>{evalPct}%</span>
           </div>
-          <div className="study-meter-track">
-            <span data-tone="good" style={{ width: `${evalPct}%` }} />
+          <div className="study-funnel-track">
+            {counts.evaluated > 0 && (
+              <span data-tone="good" style={{ flexGrow: counts.evaluated }} />
+            )}
+            {counts.excluded > 0 && (
+              <span data-tone="warn" style={{ flexGrow: counts.excluded }} />
+            )}
           </div>
         </div>
       )}
@@ -77,6 +86,10 @@ export function EventReport({
   const brierDelta = probability
     ? signedDecimalDelta(f.brier, f.baseline_brier)
     : null;
+  const hitScale = maxDecimalMagnitude([f.hit_rate, f.baseline_rate, '1']);
+  const brierScale = probability
+    ? maxDecimalMagnitude([f.brier, f.baseline_brier])
+    : '0';
   return (
     <section className="study-block" aria-label="事件验收报告">
       <div className="study-heading">
@@ -95,36 +108,88 @@ export function EventReport({
       {(hitLift || brierDelta) && (
         <div className="study-excess-strip">
           {hitLift && (
-            <span>
-              命中率相对基线差值：
-              <strong
-                data-tone={
-                  hitLift.sign > 0
-                    ? 'good'
-                    : hitLift.sign < 0
-                      ? 'down'
-                      : undefined
-                }
-              >
-                <code>{hitLift.text}</code>
-              </strong>
-            </span>
+            <div className="study-excess-item">
+              <span>
+                命中率相对基线差值：
+                <strong
+                  data-tone={
+                    hitLift.sign > 0
+                      ? 'good'
+                      : hitLift.sign < 0
+                        ? 'down'
+                        : undefined
+                  }
+                >
+                  <code>{hitLift.text}</code>
+                </strong>
+              </span>
+              <div className="study-paired-bars" aria-hidden="true">
+                <div className="study-paired-row">
+                  <span>策略</span>
+                  <div className="study-meter-track">
+                    <span
+                      data-tone={hitLift.sign >= 0 ? 'good' : 'down'}
+                      style={{
+                        width: `${decimalBarPercent(f.hit_rate, hitScale)}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+                <div className="study-paired-row">
+                  <span>基线</span>
+                  <div className="study-meter-track">
+                    <span
+                      style={{
+                        width: `${decimalBarPercent(f.baseline_rate, hitScale)}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
           )}
           {brierDelta && (
-            <span>
-              Brier 误差变化（越低越优）：
-              <strong
-                data-tone={
-                  brierDelta.sign < 0
-                    ? 'good'
-                    : brierDelta.sign > 0
-                      ? 'down'
-                      : undefined
-                }
-              >
-                <code>{brierDelta.text}</code>
-              </strong>
-            </span>
+            <div className="study-excess-item">
+              <span>
+                Brier 误差变化（越低越优）：
+                <strong
+                  data-tone={
+                    brierDelta.sign < 0
+                      ? 'good'
+                      : brierDelta.sign > 0
+                        ? 'down'
+                        : undefined
+                  }
+                >
+                  <code>{brierDelta.text}</code>
+                </strong>
+              </span>
+              {brierScale !== '0' && (
+                <div className="study-paired-bars" aria-hidden="true">
+                  <div className="study-paired-row">
+                    <span>策略</span>
+                    <div className="study-meter-track">
+                      <span
+                        data-tone={brierDelta.sign <= 0 ? 'good' : 'down'}
+                        style={{
+                          width: `${decimalBarPercent(f.brier, brierScale)}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                  <div className="study-paired-row">
+                    <span>基线</span>
+                    <div className="study-meter-track">
+                      <span
+                        style={{
+                          width: `${decimalBarPercent(f.baseline_brier, brierScale)}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
           )}
         </div>
       )}

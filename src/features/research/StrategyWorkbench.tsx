@@ -6,6 +6,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { DecisionSignalsDrawer } from '../../components/DecisionSignalsDrawer';
 import { ObjectRefCapsule } from '../../components/EntityPopover';
 import { ResearchLineageView } from '../../components/ResearchLineageView';
+import { fixedDecimal } from '../../domain/decimal';
 import {
   researchHref,
   researchNetworkMode,
@@ -1205,6 +1206,24 @@ function PlanPreview({
         </div>
         <div>
           <h3>组合配方</h3>
+          {plan.sleeves.length > 0 && (
+            <div className="sleeve-budget-bar" aria-hidden="true">
+              {plan.sleeves.map(({ recipe, budgetWeight }, idx) => {
+                const fixed = fixedDecimal(budgetWeight);
+                const grow =
+                  fixed && fixed.units > 0n
+                    ? Math.max(1, Number(fixed.units / 10n ** 15n))
+                    : 1;
+                return (
+                  <span
+                    key={recipe}
+                    data-sleeve-idx={idx % 4}
+                    style={{ flexGrow: grow }}
+                  />
+                );
+              })}
+            </div>
+          )}
           <ul className="research-rows">
             {plan.sleeves.map(({ recipe, budgetWeight, priority }) => (
               <li key={recipe}>

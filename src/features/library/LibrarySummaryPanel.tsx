@@ -191,6 +191,38 @@ export function LibrarySummaryPanel({
 
                 {summaryQuery.data.cards.length > 0 && (
                   <>
+                    {(() => {
+                      const totalCards = summaryQuery.data.cards.length;
+                      const readyCards = summaryQuery.data.cards.filter(
+                        (c) => c.studyReady,
+                      ).length;
+                      const reviewOnly = totalCards - readyCards;
+                      return (
+                        <div
+                          className="library-readiness-strip"
+                          aria-hidden="true"
+                        >
+                          <span>
+                            研究卡就绪度 · 可发起研究 <b>{readyCards}</b> /{' '}
+                            {totalCards}
+                          </span>
+                          <span className="library-readiness-bar">
+                            {readyCards > 0 && (
+                              <i
+                                data-ready="true"
+                                style={{ flexGrow: readyCards }}
+                              />
+                            )}
+                            {reviewOnly > 0 && (
+                              <i
+                                data-ready="false"
+                                style={{ flexGrow: reviewOnly }}
+                              />
+                            )}
+                          </span>
+                        </div>
+                      );
+                    })()}
                     <div
                       className="lineage-toolbar"
                       style={{ marginBottom: '0.5rem' }}

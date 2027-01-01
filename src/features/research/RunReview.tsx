@@ -18,16 +18,17 @@ import {
   type RunResult,
   type RunPerformance,
 } from '../../domain/research/adapter';
+import { signedDecimalDelta } from '../../domain/decimal';
 import { decimalDifference, monthlyReturns } from './reviewMath';
 import { runReviewQuery } from './runReviewQuery';
 import './run-review.css';
 
 const rows = [
-  { key: 'cagr', label: 'CAGR（%）' },
-  { key: 'volatility', label: '年化波动率（%）' },
-  { key: 'sharpe', label: 'Sharpe' },
-  { key: 'maxDrawdown', label: '最大回撤（%）' },
-  { key: 'turnover', label: '换手（%）' },
+  { key: 'cagr', label: 'CAGR（%）', lowerIsBetter: false },
+  { key: 'volatility', label: '年化波动率（%）', lowerIsBetter: true },
+  { key: 'sharpe', label: 'Sharpe', lowerIsBetter: false },
+  { key: 'maxDrawdown', label: '最大回撤（%）', lowerIsBetter: true },
+  { key: 'turnover', label: '换手（%）', lowerIsBetter: true },
 ] as const;
 
 function coverageCell(
@@ -310,14 +311,41 @@ export function RunComparison({
                     </td>
                   ))}
                 </tr>
-                {rows.map(({ key, label }) => (
-                  <tr key={key}>
-                    <th scope="row">{label}</th>
-                    {columns.map(({ id, performance }) => (
-                      <td key={id}>{performance?.[key] ?? '不可用'}</td>
-                    ))}
-                  </tr>
-                ))}
+                {rows.map(({ key, label, lowerIsBetter }) => {
+                  const baseVal = columns[0]?.performance?.[key] ?? null;
+                  return (
+                    <tr key={key}>
+                      <th scope="row">{label}</th>
+                      {columns.map(({ id, performance }, idx) => {
+                        const val = performance?.[key] ?? null;
+                        const delta =
+                          idx > 0 && val !== null && baseVal !== null
+                            ? signedDecimalDelta(val, baseVal)
+                            : null;
+                        const effectiveTone =
+                          delta === null || delta.sign === 0
+                            ? 'flat'
+                            : (lowerIsBetter ? delta.sign < 0 : delta.sign > 0)
+                              ? 'up'
+                              : 'down';
+                        return (
+                          <td key={id}>
+                            <span>{val ?? '不可用'}</span>
+                            {delta && (
+                              <small
+                                className="run-comp-delta"
+                                data-tone={effectiveTone}
+                                aria-hidden="true"
+                              >
+                                Δ {delta.text}
+                              </small>
+                            )}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

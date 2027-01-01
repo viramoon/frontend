@@ -117,6 +117,29 @@ export function DriveTaskDetails({ task }: { task: DriveTask }) {
         ) : (
           <p>尚无待核验分区计数，无法据此确认数据齐备。</p>
         )}
+        {(() => {
+          const totalScope =
+            p.instrumentCount ?? spec.symbol_count + spec.option_count;
+          const included = Math.max(0, totalScope - p.excluded);
+          return totalScope > 0 ? (
+            <div className="drive-inclusion-meter" aria-hidden="true">
+              <div className="study-visual-meter-label">
+                <span>范围纳入占比</span>
+                <span>
+                  {included} / {totalScope}
+                </span>
+              </div>
+              <div className="study-funnel-track">
+                {included > 0 && (
+                  <span data-tone="good" style={{ flexGrow: included }} />
+                )}
+                {p.excluded > 0 && (
+                  <span data-tone="warn" style={{ flexGrow: p.excluded }} />
+                )}
+              </div>
+            </div>
+          ) : null;
+        })()}
         <dl className="study-values drive-values">
           {p.instrumentCount !== undefined && (
             <div>
@@ -147,7 +170,7 @@ export function DriveTaskDetails({ task }: { task: DriveTask }) {
       <section className="study-block" aria-label="Colab 运行与回执">
         <div className="study-heading">
           <h4>Colab 运行与回执</h4>
-          <span>
+          <span className="drive-gpu-pill" data-tier={spec.hardware}>
             {spec.hardware} · 超时 {spec.timeout_seconds} 秒
           </span>
         </div>

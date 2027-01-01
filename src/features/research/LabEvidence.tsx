@@ -10,6 +10,11 @@ import { useViewportTiers } from '../../hooks/useViewportTiers';
 import { type ReactNode, useCallback, useId, useState } from 'react';
 import type { Exhibit, Model, Trial } from '../../api/labStudiesWeb';
 import {
+  decimalBarPercent,
+  decimalSign,
+  maxDecimalMagnitude,
+} from '../../domain/decimal';
+import {
   basisPointsText,
   metricText,
   pathPlot,
@@ -444,19 +449,40 @@ export function ValidationPath({
         按时间拆分验证期。各段列出区间收益和交易次数，便于检查收益是否集中在一小段。各段收益不能直接相加。
       </p>
       {t.segments.length ? (
-        <div className="ledger-segments">
-          {segments.map((s) => (
-            <div key={s.start_at ?? s.start}>
-              <small>
-                {s.start_at ?? s.start} 至 {s.end_at ?? s.end}
-              </small>
-              <strong title={s.total_return}>
-                {metricText(s.total_return)}
-              </strong>
-              <span>{s.trades} 笔交易</span>
+        (() => {
+          const segPeak = maxDecimalMagnitude(
+            segments.map((s) => s.total_return),
+          );
+          return (
+            <div className="ledger-segments">
+              {segments.map((s) => {
+                const sign = decimalSign(s.total_return);
+                const halfWidth =
+                  decimalBarPercent(s.total_return, segPeak) / 2;
+                return (
+                  <div key={s.start_at ?? s.start}>
+                    <small>
+                      {s.start_at ?? s.start} 至 {s.end_at ?? s.end}
+                    </small>
+                    <strong title={s.total_return}>
+                      {metricText(s.total_return)}
+                    </strong>
+                    <span
+                      className="ledger-zero"
+                      data-sign={sign ?? 'missing'}
+                      aria-hidden="true"
+                    >
+                      {sign !== null && sign !== 0 && (
+                        <span style={{ width: `${halfWidth}%` }} />
+                      )}
+                    </span>
+                    <span>{s.trades} 笔交易</span>
+                  </div>
+                );
+              })}
             </div>
-          ))}
-        </div>
+          );
+        })()
       ) : (
         <p>暂无分段结果。</p>
       )}
@@ -500,69 +526,90 @@ export function ModelSummary({
   return (
     <section className="lab-panel">
       <h3>{current ? '当前绑定模型' : '本轮模型快照'}</h3>
-      {models.map((m, i) => (
-        <div className="ledger-review" key={i}>
-          <div className="lab-heading">
-            <strong>
-              {m.id} · v{m.version} {m.architecture}
-            </strong>
-            <span
-              className={
-                'ledger-verdict ' +
-                (m.meets_threshold ? 'ledger-clear' : 'ledger-blocked')
-              }
-            >
-              {m.meets_threshold ? '达到验证阈值' : '未达到验证阈值'}
-            </span>
-          </div>
-          <p>
-            验证期 Huber 损失{' '}
-            <data value={m.validation_loss}>{m.validation_loss}</data> · 上限{' '}
-            <data value={m.loss_limit}>{m.loss_limit}</data>
-          </p>
-          <small>
-            {venues[m.venue]} ·{' '}
-            {m.strategy_id === null ||
-            !m.meets_threshold ||
-            m.venue === 'simulated_colab'
-              ? '仅供研究'
-              : '达标不代表已获执行授权'}
-          </small>
-          <details>
-            <summary>查看模型输入与输出用途</summary>
-            {m.object_ref && (
-              <Link to={objectRefHref(m.object_ref)}>
-                按摘要核对模型血缘 ↗
-              </Link>
-            )}
+      {models.map((m, i) => {
+        const lossScale = maxDecimalMagnitude([
+          m.validation_loss,
+          m.loss_limit,
+        ]);
+        const lossPct = decimalBarPercent(m.validation_loss, lossScale);
+        const limitPct = decimalBarPercent(m.loss_limit, lossScale);
+        return (
+          <div className="ledger-review" key={i}>
+            <div className="lab-heading">
+              <strong>
+                {m.id} · v{m.version} {m.architecture}
+              </strong>
+              <span
+                className={
+                  'ledger-verdict ' +
+                  (m.meets_threshold ? 'ledger-clear' : 'ledger-blocked')
+                }
+              >
+                {m.meets_threshold ? '达到验证阈值' : '未达到验证阈值'}
+              </span>
+            </div>
             <p>
-              训练与选模截至 {m.trained_through} ·{' '}
-              {m.strategy_id === null
-                ? '尚未关联策略'
-                : m.strategy_id + ' · v' + m.strategy_version}
+              验证期 Huber 损失{' '}
+              <data value={m.validation_loss}>{m.validation_loss}</data> · 上限{' '}
+              <data value={m.loss_limit}>{m.loss_limit}</data>
             </p>
-            <p>输入 {m.inputs.join('、') || '未披露'}</p>
-            {m.outputs.map((o, k) => (
-              <p key={k}>
-                <strong>{o.name}</strong> {role[o.role]} · {o.horizon} 期 ·{' '}
-                {o.unit || '未标单位'}
-                <br />
-                {m.effects?.some((e) => e.name === o.name)
-                  ? '仅用于本轮对照。'
-                  : outputUse(o)}
+            {lossScale !== '0' && (
+              <div className="model-loss-gauge" aria-hidden="true">
+                <span
+                  className="model-loss-fill"
+                  data-pass={m.meets_threshold ? 'true' : 'false'}
+                  style={{ width: `${lossPct}%` }}
+                />
+                <i
+                  className="model-loss-limit"
+                  style={{ left: `${limitPct}%` }}
+                />
+              </div>
+            )}
+            <small>
+              {venues[m.venue]} ·{' '}
+              {m.strategy_id === null ||
+              !m.meets_threshold ||
+              m.venue === 'simulated_colab'
+                ? '仅供研究'
+                : '达标不代表已获执行授权'}
+            </small>
+            <details>
+              <summary>查看模型输入与输出用途</summary>
+              {m.object_ref && (
+                <Link to={objectRefHref(m.object_ref)}>
+                  按摘要核对模型血缘 ↗
+                </Link>
+              )}
+              <p>
+                训练与选模截至 {m.trained_through} ·{' '}
+                {m.strategy_id === null
+                  ? '尚未关联策略'
+                  : m.strategy_id + ' · v' + m.strategy_version}
               </p>
-            ))}
-            {m.effects?.map((e) => (
-              <p key={e.name}>
-                <strong>研究对照 · {role[e.role]}</strong> {outputUse(e)}
-              </p>
-            ))}
-            <small>模型摘要</small>
-            <code>{m.digest}</code>
-          </details>
-          <LabDiagnostics model={m} />
-        </div>
-      ))}
+              <p>输入 {m.inputs.join('、') || '未披露'}</p>
+              {m.outputs.map((o, k) => (
+                <p key={k}>
+                  <strong>{o.name}</strong> {role[o.role]} · {o.horizon} 期 ·{' '}
+                  {o.unit || '未标单位'}
+                  <br />
+                  {m.effects?.some((e) => e.name === o.name)
+                    ? '仅用于本轮对照。'
+                    : outputUse(o)}
+                </p>
+              ))}
+              {m.effects?.map((e) => (
+                <p key={e.name}>
+                  <strong>研究对照 · {role[e.role]}</strong> {outputUse(e)}
+                </p>
+              ))}
+              <small>模型摘要</small>
+              <code>{m.digest}</code>
+            </details>
+            <LabDiagnostics model={m} />
+          </div>
+        );
+      })}
       <p className="lab-muted">
         Huber
         损失衡量预测误差，值越小越好。预测期表示输出面向未来多少期。手工神经网络参数不代表已训练模型，也不会授予执行权限。
@@ -574,13 +621,13 @@ export function ModelSummary({
 const colors = [
   'var(--accent-soft)',
   'var(--gold-bright)',
-  '#73b8f8',
-  '#f28a82',
-  '#be9aff',
-  '#54c384',
-  '#e6a1c6',
-  '#7dcad8',
-  '#c4cb85',
+  'var(--color-up)',
+  'var(--color-down)',
+  '#8fb8ee',
+  '#c7a6e8',
+  '#e7bc74',
+  '#76c8e5',
+  '#b8c794',
 ];
 function Series({ block: e }: { block: Exhibit }) {
   const viewport = useViewportTiers();
