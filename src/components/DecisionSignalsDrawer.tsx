@@ -1,4 +1,9 @@
 import type { DecisionSignalsReading } from '../domain/decisionSignals';
+import {
+  decimalBarPercent,
+  decimalSign,
+  maxDecimalMagnitude,
+} from '../domain/decimal';
 import { SymbolBadge } from './SymbolBadge';
 
 export type DecisionSignalsDrawerProps = {
@@ -157,80 +162,143 @@ export function DecisionSignalsDrawer({
                   当前已发布决策计划暂无信号条目。
                 </p>
               ) : (
-                <div className="result-table-wrap">
-                  <table className="result-table" aria-label="已发布决策信号表">
-                    <thead>
-                      <tr>
-                        <th>信号类别</th>
-                        <th>标的</th>
-                        <th>目标股数 (target_shares)</th>
-                        <th>信号纳秒时点</th>
-                        <th>配方 / 来源通道</th>
-                        <th>回放偏移 / 序号</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {reading.page.items.map((entry, idx) =>
-                        entry.kind === 'strategy_bundle' ? (
-                          <tr
-                            key={`bundle-${entry.instrumentId}-${entry.signalTs}-${entry.replayOffset}-${idx}`}
+                (() => {
+                  const peakShares = maxDecimalMagnitude(
+                    reading.page.items.map((item) => item.targetShares),
+                  );
+                  let longCount = 0;
+                  let shortCount = 0;
+                  let flatCount = 0;
+                  for (const item of reading.page.items) {
+                    const s = decimalSign(item.targetShares);
+                    if (s === null || s === 0) flatCount++;
+                    else if (s > 0) longCount++;
+                    else shortCount++;
+                  }
+                  const renderTargetShares = (targetShares: string) => {
+                    const s = decimalSign(targetShares);
+                    const tone =
+                      s === null || s === 0 ? 'flat' : s > 0 ? 'long' : 'short';
+                    const pct = decimalBarPercent(targetShares, peakShares);
+                    return (
+                      <div className="decision-share-cell" data-tone={tone}>
+                        <code>{targetShares}</code>
+                        {pct > 0 && (
+                          <span
+                            className="decision-share-bar"
+                            aria-hidden="true"
                           >
-                            <td>
-                              <code>strategy_bundle</code>
-                            </td>
-                            <td>
-                              <SymbolBadge instrument={entry.instrumentId} />
-                            </td>
-                            <td>
-                              <code>{entry.targetShares}</code>
-                            </td>
-                            <td>
-                              <code>{formatSignalNanos(entry.signalTs)}</code>
-                            </td>
-                            <td>
-                              {entry.session} · <code>{entry.recipe}</code>
-                              {entry.reason ? ` · ${entry.reason}` : ''}
-                            </td>
-                            <td>
-                              <code>offset={entry.replayOffset}</code>
-                            </td>
-                          </tr>
-                        ) : (
-                          <tr key={`sma-${entry.cursor}-${entry.seq}-${idx}`}>
-                            <td>
-                              <code>sma_crossover</code>
-                            </td>
-                            <td>
-                              <SymbolBadge instrument={entry.instrumentId} />
-                            </td>
-                            <td>
-                              <code>{entry.targetShares}</code>
-                            </td>
-                            <td>
-                              <code>{formatSignalNanos(entry.decisionTs)}</code>
-                              <div className="job-note">
-                                交易所: <code>{entry.exchangeTs} ns</code> ·
-                                首达: <code>{entry.firstAvailableTs} ns</code>
-                              </div>
-                            </td>
-                            <td>
-                              <code>
-                                {entry.source}/{entry.product}/{entry.channel}
-                              </code>{' '}
-                              · 许可 <code>{entry.license}</code>
-                            </td>
-                            <td>
-                              <code>
-                                epoch={entry.epoch} seq={entry.seq} offset=
-                                {entry.replayOffset}
-                              </code>
-                            </td>
-                          </tr>
-                        ),
-                      )}
-                    </tbody>
-                  </table>
-                </div>
+                            <i data-tone={tone} style={{ width: `${pct}%` }} />
+                          </span>
+                        )}
+                      </div>
+                    );
+                  };
+                  return (
+                    <>
+                      <div
+                        className="decision-signals-digest"
+                        aria-hidden="true"
+                      >
+                        <span>本页 {reading.page.items.length} 条</span>
+                        <span data-tone="long">多头目标 {longCount}</span>
+                        <span data-tone="short">空头目标 {shortCount}</span>
+                        <span data-tone="flat">平仓归零 {flatCount}</span>
+                      </div>
+                      <div className="result-table-wrap">
+                        <table
+                          className="result-table"
+                          aria-label="已发布决策信号表"
+                        >
+                          <thead>
+                            <tr>
+                              <th>信号类别</th>
+                              <th>标的</th>
+                              <th>目标股数 (target_shares)</th>
+                              <th>信号纳秒时点</th>
+                              <th>配方 / 来源通道</th>
+                              <th>回放偏移 / 序号</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {reading.page.items.map((entry, idx) =>
+                              entry.kind === 'strategy_bundle' ? (
+                                <tr
+                                  key={`bundle-${entry.instrumentId}-${entry.signalTs}-${entry.replayOffset}-${idx}`}
+                                >
+                                  <td>
+                                    <code>strategy_bundle</code>
+                                  </td>
+                                  <td>
+                                    <SymbolBadge
+                                      instrument={entry.instrumentId}
+                                    />
+                                  </td>
+                                  <td>
+                                    {renderTargetShares(entry.targetShares)}
+                                  </td>
+                                  <td>
+                                    <code>
+                                      {formatSignalNanos(entry.signalTs)}
+                                    </code>
+                                  </td>
+                                  <td>
+                                    {entry.session} ·{' '}
+                                    <code>{entry.recipe}</code>
+                                    {entry.reason ? ` · ${entry.reason}` : ''}
+                                  </td>
+                                  <td>
+                                    <code>offset={entry.replayOffset}</code>
+                                  </td>
+                                </tr>
+                              ) : (
+                                <tr
+                                  key={`sma-${entry.cursor}-${entry.seq}-${idx}`}
+                                >
+                                  <td>
+                                    <code>sma_crossover</code>
+                                  </td>
+                                  <td>
+                                    <SymbolBadge
+                                      instrument={entry.instrumentId}
+                                    />
+                                  </td>
+                                  <td>
+                                    {renderTargetShares(entry.targetShares)}
+                                  </td>
+                                  <td>
+                                    <code>
+                                      {formatSignalNanos(entry.decisionTs)}
+                                    </code>
+                                    <div className="job-note">
+                                      交易所: <code>{entry.exchangeTs} ns</code>{' '}
+                                      · 首达:{' '}
+                                      <code>{entry.firstAvailableTs} ns</code>
+                                    </div>
+                                  </td>
+                                  <td>
+                                    <code>
+                                      {entry.source}/{entry.product}/
+                                      {entry.channel}
+                                    </code>{' '}
+                                    · 许可 <code>{entry.license}</code>
+                                  </td>
+                                  <td>
+                                    <code>
+                                      epoch={entry.epoch} seq={entry.seq}{' '}
+                                      offset=
+                                      {entry.replayOffset}
+                                    </code>
+                                  </td>
+                                </tr>
+                              ),
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    </>
+                  );
+                })()
               )}
 
               {(cursorDepth > 0 || reading.page.nextCursor !== null) && (

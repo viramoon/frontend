@@ -114,3 +114,38 @@
   border-color: rgb(138 212 230 / 38%);
   color: var(--accent);
 }
+
+.calendar-skeleton {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.calendar-skeleton > span {
+  display: block;
+  min-height: 4.1rem;
+  border-radius: 0.38rem;
+  border: 1px solid var(--line-moon);
+  background: linear-gradient(
+    100deg,
+    var(--surface-record) 25%,
+    var(--surface-raised) 50%,
+    var(--surface-record) 75%
+  );
+  animation: lunar-breath-soft var(--lunar-breath);
+}
+
+@media (min-width: 1728px) {
+  .decision-calendar:not(.next-up) .calendar-events,
+  .decision-calendar:not(.next-up) .calendar-skeleton {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 0.55rem;
+  }
+}
+
+@media (min-width: 2440px) {
+  .decision-calendar:not(.next-up) .calendar-events,
+  .decision-calendar:not(.next-up) .calendar-skeleton {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

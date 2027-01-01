@@ -195,7 +195,39 @@ export function Heatmap({
           <Link to={interest(root, day)}>IBKR 持仓量时间轴 ↗</Link>
         </div>
       </header>
-      <nav className="hm-tabs" aria-label="期权研究视图">
+      <nav
+        className="hm-tabs"
+        aria-label="期权研究视图"
+        onKeyDown={(event) => {
+          if (
+            event.key !== 'ArrowRight' &&
+            event.key !== 'ArrowLeft' &&
+            event.key !== 'Home' &&
+            event.key !== 'End'
+          ) {
+            return;
+          }
+          const buttons = Array.from(
+            event.currentTarget.querySelectorAll<HTMLButtonElement>(
+              'button:not(:disabled)',
+            ),
+          );
+          const idx = buttons.indexOf(
+            document.activeElement as HTMLButtonElement,
+          );
+          if (idx < 0 || buttons.length < 2) return;
+          event.preventDefault();
+          const nextIdx =
+            event.key === 'Home'
+              ? 0
+              : event.key === 'End'
+                ? buttons.length - 1
+                : event.key === 'ArrowRight'
+                  ? (idx + 1) % buttons.length
+                  : (idx - 1 + buttons.length) % buttons.length;
+          buttons[nextIdx]?.focus();
+        }}
+      >
         {(Object.keys(views) as View[]).map((v) => (
           <button
             key={v}

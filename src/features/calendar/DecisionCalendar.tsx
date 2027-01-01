@@ -213,7 +213,14 @@ export function DecisionCalendar({
       </div>
       <FeedStatus data={data} />
       {data.loading ? (
-        <p role="status">正在读取事件…</p>
+        <>
+          <p role="status">正在读取事件…</p>
+          <div className="calendar-skeleton" aria-hidden="true">
+            <span />
+            <span />
+            <span />
+          </div>
+        </>
       ) : visible.length ? (
         <ol className="calendar-events">
           {visible.map((event, index) => {

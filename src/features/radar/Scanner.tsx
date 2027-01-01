@@ -7,6 +7,7 @@ import type {
   RadarRow,
   ScannerCode,
 } from '../../api/generated/types.gen';
+import { decimalBarPercent } from '../../domain/decimal';
 import {
   boards,
   boardStates,
@@ -264,10 +265,18 @@ export function Rank({ hit }: { hit: RadarHit }) {
 
 export function Move({ row }: { row: RadarRow }) {
   const pct = row.move_3m_pct;
-  return pct == null ? (
-    <>—</>
-  ) : (
-    <span className={tone(pct)}>{exact(pct, true)}%</span>
+  if (pct == null) return <>—</>;
+  const cls = tone(pct);
+  const barPct = decimalBarPercent(pct, '5');
+  return (
+    <span className="rd-move-cell">
+      <span className={cls}>{exact(pct, true)}%</span>
+      {barPct > 0 && (
+        <span className="rd-move-bar" aria-hidden="true">
+          <i className={cls} style={{ width: `${barPct}%` }} />
+        </span>
+      )}
+    </span>
   );
 }
 

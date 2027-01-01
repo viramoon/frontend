@@ -29,6 +29,7 @@
 - `SymbolBadge` 同时兼容完整 `InstrumentId`（如 `AAPL.XNAS`）与裸代号/期权根（如 `SPY`、`NVDA`），支持 `ArrowUp`/`ArrowDown`/`Home`/`End`/`Escape` 键盘导航，并在渐进浮层中提供默认自选与 10 项跨模块直达动作（`K 线主面板`、`交易盯盘`、`市场雷达`、`分钟空洞图`、`期权流水`、`GEX 敞口`、`期权热力图`、`0DTE 持仓对比`、`配置策略回测 (?view=strategy)`、`写入复盘日志`）。[标的组件](SymbolBadge.tsx)
 - `EntityPopover` 提供无 `src/api` 与 `src/features` 依赖的通用 `EntityCapsule`、`ObjectRefCapsule`（版本化投研对象胶囊）、`StrategyRefCapsule`（策略/Paper 版本核验与子账户准备绑定胶囊）及 `BacktestRunActions`（回测运行一键 K 线叠加与带参复盘预填），触发器支持 `ArrowDown/ArrowUp` 展开并聚焦首/末动作，浮层顶部带对象身份铭牌并在窄屏/粗指针下满足 `44px` 触控热区。[实体胶囊](EntityPopover.tsx)
 - `CausalLineageBar` 与 `ResearchLineageView` 以紧凑三段式脉络条（`上游输入 / 来源` → `当前聚焦对象` → `下游消费 / 去向`）串联投研证据链、资金风控与五桶归因链、数据采集供给链，默认不挤压首屏工作台；展开后渲染交互式「有向证据流拓扑图」（按跳数分组上游、锚定根与下游节点，节点在 `canDisplayLineageMetrics` 许可门禁通过时内联展示得分/折减/缺口微指标胶囊，悬停高亮相连有向边、为带权导轨路径叠加始源金流光并标注受限许可传染）、支持按类型/标的/主题/可见分区（`dev`/`holdout`）/质量/审核状态执行服务端目录筛选，以及受限行情授权下的点时 K 线与期权叠加。[因果脉络条](CausalLineageBar.tsx) · [投研全血缘](ResearchLineageView.tsx)
+- `DecisionSignalsDrawer` 为 `/trading` 与 `/strategies` 提供只读审批决策信号抽屉，保留完整 `target_shares` 原始十进制字符串的同时置顶多头/空头/平仓归零极性统计胶囊并绘制纯 `BigInt` 比例幅度微条。[决策信号抽屉](DecisionSignalsDrawer.tsx)
 
 ## 长序列与精确读数
 

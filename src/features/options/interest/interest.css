@@ -717,3 +717,35 @@
     font-size: 0.76rem;
   }
 }
+
+.oi-pc-head {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.oi-split-bar {
+  display: inline-flex;
+  width: 3.4rem;
+  max-width: 45%;
+  gap: 1px;
+  height: 4px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface-recessed);
+}
+
+.oi-split-bar > i {
+  display: block;
+  min-width: 2px;
+  height: 100%;
+}
+
+.oi-split-bar > i[data-leg='call'] {
+  background: var(--oi-call);
+}
+
+.oi-split-bar > i[data-leg='put'] {
+  background: var(--oi-put);
+}

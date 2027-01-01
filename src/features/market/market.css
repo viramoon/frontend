@@ -796,3 +796,119 @@
   height: 0.95rem;
   color: var(--market-accent);
 }
+
+.market-l1-spread {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.6rem;
+  margin: 0.35rem 0 0;
+  padding: 0.16rem 0.52rem;
+  border: 1px solid var(--line-moon);
+  border-radius: 999px;
+  background: var(--surface-recessed);
+  color: var(--market-weak);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.market-budget-bar {
+  display: flex;
+  gap: 2px;
+  height: 0.32rem;
+  margin-block: 0.25rem;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface-recessed);
+}
+
+.market-budget-bar > span {
+  display: block;
+  min-width: 3px;
+  height: 100%;
+}
+
+.market-budget-bar > span[data-part='stocks'] {
+  background: var(--accent);
+}
+
+.market-budget-bar > span[data-part='hot'] {
+  background: var(--gold-primordial);
+}
+
+.market-budget-bar > span[data-part='rotating'] {
+  background: var(--color-up);
+}
+
+.market-budget-bar > span[data-part='reserve'] {
+  background: rgb(184 210 236 / 26%);
+}
+
+.market-quota-meter {
+  height: 0.26rem;
+  margin-block: 0.22rem 0.35rem;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface-recessed);
+  border: 1px solid var(--line-moon);
+}
+
+.market-quota-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width var(--bar-grow-transition);
+}
+
+.market-quota-meter > span[data-warn='true'] {
+  background: var(--warning);
+}
+
+.market-trades-digest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.55rem;
+  margin-bottom: 0.45rem;
+  font-family: var(--mono);
+  font-size: 0.73rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.market-trades-digest > span {
+  padding: 0.1rem 0.46rem;
+  border: 1px solid var(--line-moon);
+  border-radius: 999px;
+  background: var(--surface-recessed);
+  color: var(--market-weak);
+}
+
+.market-trades-digest > span[data-tone='up'],
+.market-trades td[data-tick-tone='up'] {
+  color: var(--market-up);
+}
+
+.market-trades-digest > span[data-tone='down'],
+.market-trades td[data-tick-tone='down'] {
+  color: var(--market-down);
+}
+
+.market-trades td[data-qty-bar='true'] {
+  background: linear-gradient(
+    270deg,
+    rgb(138 212 230 / 16%) var(--bar-pct, 0%),
+    transparent var(--bar-pct, 0%)
+  );
+}
+
+@media (min-width: 2440px) {
+  .market-columns {
+    grid-template-columns: minmax(220px, 336px) minmax(0, 3.4fr) minmax(
+        320px,
+        1.35fr
+      );
+    gap: 1rem;
+  }
+}

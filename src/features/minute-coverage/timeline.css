@@ -175,3 +175,26 @@
     padding-block: 0.18rem;
   }
 }
+
+.mc-summary-bar {
+  display: flex;
+  gap: 2px;
+  height: 0.34rem;
+  margin-block: 0.55rem 0.65rem;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface-recessed);
+}
+
+.mc-summary-bar > span {
+  display: block;
+  min-width: 3px;
+  height: 100%;
+  background: var(--mc-swatch);
+}
+
+@media (min-width: 2440px) {
+  .mc-rows {
+    max-height: min(54rem, 68dvh);
+  }
+}

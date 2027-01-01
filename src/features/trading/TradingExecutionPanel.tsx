@@ -7,10 +7,15 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import { useContext, useState } from 'react';
+import { useContext, useState, type CSSProperties } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { readSubaccountOverview } from '../../api/subaccountsWeb';
 import { SymbolBadge } from '../../components/SymbolBadge';
+import {
+  decimalBarPercent,
+  decimalSign,
+  maxDecimalMagnitude,
+} from '../../domain/decimal';
 import {
   ENVIRONMENT_LABELS,
   EXTERNAL_UNASSIGNED_KEY,
@@ -347,26 +352,74 @@ function AuthorizedTradingExecutionBar() {
                 {projected.bucketNote ? (
                   <p>{projected.bucketNote}</p>
                 ) : (
-                  <table className="result-table">
-                    <thead>
-                      <tr>
-                        <th scope="col">归因分桶</th>
-                        <th scope="col">状态</th>
-                        <th scope="col">已实现净收益</th>
-                        <th scope="col">手续费</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {projected.buckets.map((b) => (
-                        <tr key={b.key}>
-                          <th scope="row">{b.label}</th>
-                          <td>{b.completenessBadge}</td>
-                          <td className="tr-exec-mono">{b.realizedDisplay}</td>
-                          <td className="tr-exec-mono">{b.feesDisplay}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                  (() => {
+                    const rawValues = projected.buckets.map((b) =>
+                      b.countsTowardRealizedPnl && b.isComplete
+                        ? b.realizedDisplay.split(' ')[0]
+                        : null,
+                    );
+                    const peakBucket = maxDecimalMagnitude(rawValues);
+                    return (
+                      <table className="result-table">
+                        <thead>
+                          <tr>
+                            <th scope="col">归因分桶</th>
+                            <th scope="col">状态</th>
+                            <th scope="col">已实现净收益</th>
+                            <th scope="col">手续费</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {projected.buckets.map((b, idx) => {
+                            const raw = rawValues[idx];
+                            const sign = decimalSign(raw);
+                            const tone =
+                              sign == null || sign === 0
+                                ? undefined
+                                : sign > 0
+                                  ? 'up'
+                                  : 'down';
+                            const pct = raw
+                              ? decimalBarPercent(raw, peakBucket)
+                              : 0;
+                            return (
+                              <tr key={b.key}>
+                                <th scope="row">{b.label}</th>
+                                <td>
+                                  <span
+                                    className="tr-bucket-status"
+                                    data-complete={
+                                      b.countsTowardRealizedPnl && b.isComplete
+                                        ? 'true'
+                                        : undefined
+                                    }
+                                  >
+                                    {b.completenessBadge}
+                                  </span>
+                                </td>
+                                <td
+                                  className="tr-exec-mono tr-bucket-pnl"
+                                  data-tone={tone}
+                                  style={
+                                    pct > 0
+                                      ? ({
+                                          '--bar-pct': `${pct}%`,
+                                        } as CSSProperties)
+                                      : undefined
+                                  }
+                                >
+                                  {b.realizedDisplay}
+                                </td>
+                                <td className="tr-exec-mono">
+                                  {b.feesDisplay}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    );
+                  })()
                 )}
               </div>
 

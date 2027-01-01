@@ -119,6 +119,28 @@ function ExposureCoverage({ reading }: { reading: ReadyExposure }) {
         {partial && <span className="terminal-badge delay">局部估算</span>}
       </header>
       <DataClassLabel kind="price-volume" />
+      {coverage.candidateContracts > 0 && (
+        <div
+          className="option-cov-meter"
+          data-partial={partial ? 'true' : undefined}
+          aria-hidden="true"
+        >
+          <span
+            style={{
+              width: `${Math.max(
+                0,
+                Math.min(
+                  100,
+                  Math.round(
+                    (coverage.validContracts * 100) /
+                      coverage.candidateContracts,
+                  ),
+                ),
+              )}%`,
+            }}
+          />
+        </div>
+      )}
       <dl className="option-facts option-grid-facts">
         <div>
           <dt>有效 / 候选合约</dt>

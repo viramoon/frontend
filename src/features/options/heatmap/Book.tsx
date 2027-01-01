@@ -168,6 +168,12 @@ function Matrix({
   rows,
   choose,
 }: MatrixProps) {
+  const [hoverCell, setHoverCell] = useState<{
+    strike: string;
+    expiry: string;
+    side: Side;
+    value: string | null;
+  } | null>(null);
   const tiles = rows.flat();
   const maximum = peak(tiles.map((t) => amount(t, metric, side)));
   const sign = directional(metric);
@@ -191,6 +197,13 @@ function Matrix({
         tiles.flatMap((t) => columns.map((col) => amount(t, metric, col.side))),
       )
     : maximum;
+  const fallbackValue = amount(active, metric, side);
+  const readout = hoverCell ?? {
+    strike: active.strike,
+    expiry: active.expiry,
+    side,
+    value: fallbackValue,
+  };
   return (
     <>
       <div className="hm-between hm-legend">
@@ -209,6 +222,20 @@ function Matrix({
           </small>
           <small>— 缺失</small>
         </div>
+      </div>
+      <div
+        className="hm-hover-readout"
+        aria-hidden="true"
+        data-hovered={hoverCell ? 'true' : undefined}
+      >
+        <span>
+          {hoverCell ? '检视' : '当前'} · 行权价 <b>{readout.strike}</b> × 到期{' '}
+          <b>{readout.expiry}</b> · {sideNames[readout.side]}
+        </span>
+        <strong>
+          {metrics[metric][0]}{' '}
+          {readout.value == null ? '缺失' : full(readout.value, sign)}
+        </strong>
       </div>
       <div
         className="hm-scroll hm-matrix"
@@ -249,7 +276,7 @@ function Matrix({
               ))}
             </tr>
           </thead>
-          <tbody>
+          <tbody onMouseLeave={() => setHoverCell(null)}>
             {rows.map((row, i) => {
               const k = row[0].strike,
                 isAtm = k === atm && !offsetATM;
@@ -296,6 +323,22 @@ function Matrix({
                           className={v == null ? 'hm-void' : ''}
                           title={label}
                           style={v == null ? undefined : color(z, sign)}
+                          onMouseEnter={() =>
+                            setHoverCell({
+                              strike: k,
+                              expiry: col.expiry,
+                              side: col.side,
+                              value: v ?? null,
+                            })
+                          }
+                          onFocus={() =>
+                            setHoverCell({
+                              strike: k,
+                              expiry: col.expiry,
+                              side: col.side,
+                              value: v ?? null,
+                            })
+                          }
                           onClick={() => choose(t, col.side)}
                           onKeyDown={(e) =>
                             move(e, i, j, rows.length, columns.length)

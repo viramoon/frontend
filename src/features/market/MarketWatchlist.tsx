@@ -352,7 +352,38 @@ export function MarketWatchlist({
             }
           />
         ) : (
-          <ul className="market-instruments">
+          <ul
+            className="market-instruments"
+            onKeyDown={(event) => {
+              if (
+                event.key !== 'ArrowDown' &&
+                event.key !== 'ArrowUp' &&
+                event.key !== 'Home' &&
+                event.key !== 'End'
+              ) {
+                return;
+              }
+              const items = Array.from(
+                event.currentTarget.querySelectorAll<HTMLButtonElement>(
+                  'button:not(:disabled)',
+                ),
+              );
+              const idx = items.indexOf(
+                document.activeElement as HTMLButtonElement,
+              );
+              if (idx < 0 || items.length < 2) return;
+              event.preventDefault();
+              const next =
+                event.key === 'Home'
+                  ? 0
+                  : event.key === 'End'
+                    ? items.length - 1
+                    : event.key === 'ArrowDown'
+                      ? (idx + 1) % items.length
+                      : (idx - 1 + items.length) % items.length;
+              items[next]?.focus();
+            }}
+          >
             {rows.map(({ id, instrument, reading, series, metrics }, index) => (
               <li key={id}>
                 <button

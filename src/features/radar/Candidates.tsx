@@ -1,3 +1,9 @@
+import {
+  decimalBarPercent,
+  decimalDivide,
+  decimalSubtract,
+  fixedDecimal,
+} from '../../domain/decimal';
 import { priceCoverage } from '../../domain/market/amounts';
 import { Fragment, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -29,16 +35,45 @@ function Rsi({ value }: { value?: string | null }) {
   if (!value) return <>—</>;
   const low = compareUnsigned(value, '30') <= 0;
   const high = compareUnsigned(value, '70') >= 0;
-  return low || high ? (
-    <span
-      className={low ? 'rd-blue' : 'rd-gold'}
-      title={low ? 'RSI ≤ 30' : 'RSI ≥ 70'}
-    >
-      {exact(value)} {low ? '↓' : '↑'}
+  const pct = decimalBarPercent(value, '100');
+  const zone = low ? 'low' : high ? 'high' : 'mid';
+  return (
+    <span className="rd-rsi-cell">
+      {low || high ? (
+        <span
+          className={low ? 'rd-blue' : 'rd-gold'}
+          title={low ? 'RSI ≤ 30' : 'RSI ≥ 70'}
+        >
+          {exact(value)} {low ? '↓' : '↑'}
+        </span>
+      ) : (
+        <span>{exact(value)}</span>
+      )}
+      <span className="rd-rsi-gauge" aria-hidden="true">
+        <i data-zone={zone} style={{ width: `${pct}%` }} />
+      </span>
     </span>
-  ) : (
-    <>{exact(value)}</>
   );
+}
+
+function rangeRatioPercent(
+  value: string | null | undefined,
+  low: string | null | undefined,
+  high: string | null | undefined,
+): number | null {
+  if (!value || !low || !high) return null;
+  const v = fixedDecimal(value);
+  const lo = fixedDecimal(low);
+  const hi = fixedDecimal(high);
+  if (!v || !lo || !hi) return null;
+  const span = decimalSubtract(hi, lo);
+  if (span.units <= 0n) return null;
+  const offset = decimalSubtract(v, lo);
+  if (offset.units <= 0n) return 0;
+  const ratio = decimalDivide(offset, span, 1, 2);
+  if (!ratio) return null;
+  const scaled = Number(ratio.units) / 10;
+  return Math.max(0, Math.min(100, scaled));
 }
 
 function Series({ row, link }: { row: RadarRow; link: RadarLink }) {
@@ -158,6 +193,8 @@ function Detail({
       </div>
     );
   const observed = page.theta !== 'disabled' && r.flow_at != null;
+  const closePos = d ? rangeRatioPercent(d.close, d.low_20, d.high_20) : null;
+  const maPos = d ? rangeRatioPercent(d.ma_20, d.low_20, d.high_20) : null;
   return (
     <div className="rd-expanded">
       <section>
@@ -165,22 +202,40 @@ function Detail({
           盘前参考 <small>{d?.as_of ?? '未就绪'}</small>
         </h3>
         {d ? (
-          <dl>
-            <RowDetail
-              label="收盘 / RSI 14"
-              value={exact(d.close) + ' / ' + exact(d.rsi)}
-            />
-            <RowDetail label="RSI 30 参考价" value={exact(d.oversold_at)} />
-            <RowDetail
-              label="距离 / ATR 14"
-              value={exact(d.distance_atr) + ' / ' + exact(d.atr)}
-            />
-            <RowDetail
-              label="20 日高 / 低"
-              value={exact(d.high_20) + ' / ' + exact(d.low_20)}
-            />
-            <RowDetail label="20 日均价" value={exact(d.ma_20)} />
-          </dl>
+          <>
+            <dl>
+              <RowDetail
+                label="收盘 / RSI 14"
+                value={exact(d.close) + ' / ' + exact(d.rsi)}
+              />
+              <RowDetail label="RSI 30 参考价" value={exact(d.oversold_at)} />
+              <RowDetail
+                label="距离 / ATR 14"
+                value={exact(d.distance_atr) + ' / ' + exact(d.atr)}
+              />
+              <RowDetail
+                label="20 日高 / 低"
+                value={exact(d.high_20) + ' / ' + exact(d.low_20)}
+              />
+              <RowDetail label="20 日均价" value={exact(d.ma_20)} />
+            </dl>
+            {closePos !== null && (
+              <div className="rd-range-meter" aria-hidden="true">
+                <div className="rd-range-track">
+                  {maPos !== null && (
+                    <span
+                      className="rd-range-ma"
+                      style={{ left: `${maPos}%` }}
+                    />
+                  )}
+                  <i
+                    className="rd-range-close"
+                    style={{ left: `${closePos}%` }}
+                  />
+                </div>
+              </div>
+            )}
+          </>
         ) : (
           <p>没有连续的日线参考值。常驻和异动标的仍可入池。</p>
         )}
