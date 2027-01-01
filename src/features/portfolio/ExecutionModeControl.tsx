@@ -13,6 +13,8 @@ import {
 import {
   ENVIRONMENT_LABELS,
   executionModeLabel,
+  isLiveGrantPersistent,
+  summarizeTradeAuthorization,
 } from '../../domain/subaccountAttribution';
 import { Indicator } from './AccountUI';
 import {
@@ -53,11 +55,14 @@ function ModeForm({
   const [mode, setMode] = useState<Mode>('disabled');
   const risk = sub ? sub.risk_profile : entity.risk_profile;
   const blocked = executionBlock(entity, sub, catalog, standalone);
+  const persistentLive = isLiveGrantPersistent(entity);
+  const authSummary = summarizeTradeAuthorization(entity);
   const [reference, setReference] = useState('');
   const [operator, setOperator] = useState('local_admin');
   const [ttl, setTtl] = useState('60');
   const [expiry, setExpiry] = useState('');
-  const needsGrant = standalone && entity.environment === 'live';
+  const needsGrant =
+    standalone && entity.environment === 'live' && !persistentLive;
   const binding = sub && childConfirmation(sub);
   const target =
     sub && binding ? { ...binding, sub_account_id: sub.sub_account_id } : null;
@@ -122,7 +127,9 @@ function ModeForm({
                 authorization.reference === permit.reference &&
                 authorization.issuedNs === permit.issuedNs &&
                 authorization.expiresNs === permit.expiresNs &&
-                (!authorization.expiresNs ||
+                authorization.persistent === permit.persistent &&
+                (authorization.persistent ||
+                  !authorization.expiresNs ||
                   BigInt(authorization.expiresNs) >
                     BigInt(Date.now()) * 1_000_000n),
             );
@@ -172,7 +179,7 @@ function ModeForm({
             executionModeLabel(sub ? mode : observed.execution_mode) +
             (enabling
               ? '。实际发单和成交请核对运行回执与账本。'
-              : '。未自动撤单或平仓。'),
+              : '。关闭后立即阻止新增委托，不会自动撤单或平仓，请单独核对已有挂单与持仓。'),
         );
       },
     );
@@ -198,8 +205,9 @@ function ModeForm({
       data-env={entity.environment}
     >
       <p className="ac-muted">
-        开启委托只改变所选目标。实体和子账户的开关须分别确认。Live
-        另需本机短期许可，重启后不会自动恢复。
+        开启委托只改变所选目标。实体和子账户的开关须分别确认。Paper 与 Live
+        交易授权独立保存；Live
+        持久交易授权无固定到期时间，登录会话过期不影响持久授权，重启或重连后恢复委托前仍须核验账号、风控与对账。
       </p>
       <div className="ac-mode-posture" aria-hidden="true">
         <span className="ac-mode-scope">
@@ -251,6 +259,7 @@ function ModeForm({
             <Indicator name="目标交易环境">
               {ENVIRONMENT_LABELS[entity.environment]}
             </Indicator>
+            <Indicator name="交易授权状态">{authSummary.authLabel}</Indicator>
             <Indicator name="脱敏实体账户别名">{id}</Indicator>
             <Indicator name="目标虚拟子账户">
               {sub?.sub_account_id ?? '实体账户级'}
@@ -302,6 +311,15 @@ function ModeForm({
                   {blocked}
                 </p>
               )}
+              {!blocked &&
+                standalone &&
+                entity.environment === 'live' &&
+                persistentLive && (
+                  <p role="status">
+                    当前 Live 通道已开启持久交易授权（无固定到期时间，无需填写 8
+                    小时有效时长或到期纳秒）。登录会话过期不影响持久交易授权。
+                  </p>
+                )}
               {!blocked && needsGrant && (
                 <div className="ac-filters">
                   <label>
@@ -354,9 +372,17 @@ function ModeForm({
               {!blocked && !standalone && (
                 <p role="status">
                   {permit
-                    ? '主机许可已核验 · ' +
-                      label +
-                      (permit.expiry ? ' · 到期 ' + permit.expiry : '')
+                    ? entity.environment === 'live' && permit.persistent
+                      ? '主机持久交易授权已核验 · ' +
+                        label +
+                        ' · 已开启（持久，无固定到期）'
+                      : permit.expiry
+                        ? '主机旧短期许可已核验 · ' +
+                          label +
+                          ' · 到期 ' +
+                          permit.expiry +
+                          '（不会静默升级为持久授权）'
+                        : '主机许可已核验 · ' + label
                     : permitQuery.isFetching
                       ? '正在核验主机许可…'
                       : '尚未核实本通道、账户与绑定的主机许可。'}
@@ -379,16 +405,21 @@ function ModeForm({
           )}
         </div>
       ) : (
-        <div className="ac-row">
-          <button
-            type="button"
-            className="ac-primary"
-            disabled={busy}
-            onClick={change}
-          >
-            确认切换为{executionModeLabel(mode)}
-          </button>
-        </div>
+        <>
+          <p className="ac-muted" role="note">
+            {authSummary.closeBoundaryNote}
+          </p>
+          <div className="ac-row">
+            <button
+              type="button"
+              className="ac-primary"
+              disabled={busy}
+              onClick={change}
+            >
+              确认切换为{executionModeLabel(mode)}
+            </button>
+          </div>
+        </>
       )}
     </div>
   );

@@ -7,10 +7,11 @@ import {
   type AccountStrategy,
   type StrategyIdentity,
 } from '../../domain/accountStrategies';
-import type {
-  DomainEntityAccount as Entity,
-  DomainRiskProfile,
-  DomainVirtualSubAccount as Child,
+import {
+  isLiveGrantPersistent,
+  type DomainEntityAccount as Entity,
+  type DomainRiskProfile,
+  type DomainVirtualSubAccount as Child,
 } from '../../domain/subaccountAttribution';
 import type {
   GatewayBindingRequest,
@@ -109,6 +110,8 @@ export function targetKey(entity: Entity, sub?: Child) {
     entity.execution_mode,
     entity.execution_enabled,
     entity.live_authorized,
+    entity.live_grant_persistent ?? null,
+    entity.live_grant_mode ?? null,
     sub?.sub_account_id,
     sub?.allocated_capital,
     riskKey(sub?.risk_profile),
@@ -284,6 +287,14 @@ export function executionBlock(
     entity.block_reasons.includes('initial_funding_unverified')
   )
     return '初始资金尚未核验，不能开启委托（只读券商估值不计入可分配本金）。';
+  if (entity.block_reasons.includes('live_authorization_account_changed'))
+    return '绑定账号已变更，原交易授权已失效，请重新核验并开启授权。';
+  if (entity.block_reasons.includes('live_authorization_profile_changed'))
+    return '父级风控档案已变更，原交易授权已失效，请重新核验并开启授权。';
+  if (entity.block_reasons.includes('reconcile_open_orders_required'))
+    return '存在未决订单，需先完成持仓与订单对账后才可恢复委托。';
+  if (entity.block_reasons.includes('live_authorization_expired'))
+    return '旧短期实盘许可已过期，需重新核验并开启持久交易授权。';
   if (
     !entity.risk_profile ||
     !/^[a-f0-9]{64}$/.test(entity.risk_profile.digest) ||
@@ -323,7 +334,7 @@ export function executionBlock(
       !entity.connection.preflight_passed ||
       !entity.connection.read_only_market_gateway)
   )
-    return '请核对 Live 独立临时许可和只读网关预检。';
+    return '请核对 Live 交易授权和只读网关预检。';
 }
 
 export function confirmationFor(
@@ -335,10 +346,13 @@ export function confirmationFor(
 ) {
   const risk = sub ? sub.risk_profile : entity.risk_profile;
   const child = sub && childConfirmation(sub);
+  const persistentLive = isLiveGrantPersistent(entity);
   requireCurrent(
     !executionBlock(entity, sub, catalog, standalone) &&
       risk &&
-      (entity.environment === 'live' ? !!reference : reference === null),
+      (entity.environment === 'live'
+        ? Boolean(reference) || (standalone && persistentLive)
+        : reference === null),
   );
   return {
     environment: entity.environment,
@@ -352,7 +366,8 @@ export function confirmationFor(
     max_daily_loss: risk.max_daily_loss,
     max_drawdown_bps: risk.max_drawdown_bps,
     live_grant_ref: reference,
-    // Web obtains the exact nanosecond expiry from the matching host grant.
+    // Persistent Live grants have no fixed expiry; legacy temporary grants
+    // receive exact nanosecond expiry from the host permit.
     expires_ns: null,
   };
 }

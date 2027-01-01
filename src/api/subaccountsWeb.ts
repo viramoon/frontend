@@ -80,6 +80,8 @@ export type BrokerReconciliationStatus =
   | 'discrepancy'
   | 'quarantined';
 
+export type LiveGrantMode = 'none' | 'temporary' | 'persistent';
+
 export type EntityReconciliationWithBrokerView = EntityReconciliationView & {
   internal_tree_status?: InternalTreeStatus | null;
   broker_reconciled?: boolean | null;
@@ -93,6 +95,8 @@ export type EntityAccountViewWithValuation = Omit<
   reconciliation: EntityReconciliationWithBrokerView;
   broker_valuation?: EntityBrokerValuationView | null;
   initial_funding?: EntityFundingVerificationView | null;
+  live_grant_persistent?: boolean;
+  live_grant_mode?: LiveGrantMode;
 };
 
 export type SubAccountOverviewWithValuation = Omit<
@@ -100,6 +104,17 @@ export type SubAccountOverviewWithValuation = Omit<
   'entities'
 > & {
   entities: Array<EntityAccountViewWithValuation>;
+};
+
+export type GatewaySetExecutionModeRequestWithPersistent = Omit<
+  GatewaySetExecutionModeRequest,
+  'confirmation'
+> & {
+  confirmation?:
+    | (NonNullable<GatewaySetExecutionModeRequest['confirmation']> & {
+        expires_ns?: number | null;
+      })
+    | null;
 };
 
 export class SubaccountControlError extends Error {
@@ -178,7 +193,15 @@ const ERROR_EXPLANATIONS: Record<string, string> = {
   stop_new_orders_active:
     '当前目标已停发新单。请核对停发范围、在途委托和审计记录（stop_new_orders_active）。',
   live_authorization_missing:
-    '实盘临时许可缺失或已失效，请核对主机通道和许可期限（live_authorization_missing）。',
+    '实盘交易授权或临时许可缺失或已失效，请核对主机通道并重新开启授权（live_authorization_missing）。',
+  live_authorization_expired:
+    '旧短期实盘许可已过期，需重新核验并开启持久交易授权（live_authorization_expired）。',
+  live_authorization_account_changed:
+    '绑定账号已变更，原交易授权已失效，请重新核验并开启授权（live_authorization_account_changed）。',
+  live_authorization_profile_changed:
+    '父级风控档案已变更，原交易授权已失效，请重新核验并开启授权（live_authorization_profile_changed）。',
+  reconcile_open_orders_required:
+    '存在未决订单，需先完成持仓与订单对账后才可恢复委托（reconcile_open_orders_required）。',
   missing_parent_risk_profile:
     '实体账户尚未绑定风控，请先核对并设置父级限额（missing_parent_risk_profile）。',
   missing_child_risk_profile:

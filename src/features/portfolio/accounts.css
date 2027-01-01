@@ -755,6 +755,25 @@
   gap: 0.7rem;
   min-width: 0;
 }
+.ac-auth-triad {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.7rem;
+  min-width: 0;
+}
+.ac-block-reason-list {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 0.28rem;
+  font-size: 0.8rem;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.ac-block-reason-list code {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
 .ac-recon-card {
   gap: 0.45rem;
   padding: 0.68rem 0.78rem;

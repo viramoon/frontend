@@ -25,8 +25,19 @@ type Slot = {
     accountId: string;
     reference: string;
     issuedNs: string;
-    expiresNs: string;
+    expiresNs?: string | null;
+    persistent?: boolean;
+    mode?: 'none' | 'temporary' | 'persistent';
   };
+};
+
+export type ChannelPermit = {
+  reference: string | null;
+  issuedNs: string | null;
+  expiresNs: string | null;
+  expiry: string | null;
+  persistent: boolean;
+  mode: 'temporary' | 'persistent';
 };
 
 export function currentPermit(
@@ -34,7 +45,7 @@ export function currentPermit(
   environment: string,
   accountId: string,
   nowMs = Date.now(),
-) {
+): ChannelPermit | null {
   if (
     slot?.configured !== true ||
     slot.armed !== true ||
@@ -44,7 +55,14 @@ export function currentPermit(
   )
     return null;
   if (environment === 'paper')
-    return { reference: null, expiry: null, issuedNs: null, expiresNs: null };
+    return {
+      reference: null,
+      expiry: null,
+      issuedNs: null,
+      expiresNs: null,
+      persistent: true,
+      mode: 'persistent',
+    };
   const grant = slot.liveGrant;
   if (
     environment !== 'live' ||
@@ -52,21 +70,46 @@ export function currentPermit(
     grant.accountId !== accountId ||
     typeof grant.reference !== 'string' ||
     typeof grant.issuedNs !== 'string' ||
-    typeof grant.expiresNs !== 'string' ||
     !/^grant-live-[a-f0-9]{32}$/.test(grant.reference) ||
-    !/^[0-9]{19}$/.test(grant.issuedNs) ||
-    !/^[0-9]{19}$/.test(grant.expiresNs)
+    !/^[0-9]{19}$/.test(grant.issuedNs)
+  )
+    return null;
+  if (grant.mode === 'none') return null;
+  const isPersistent = grant.persistent === true || grant.mode === 'persistent';
+  // Reject contradictory metadata and never silently upgrade temporary grants.
+  if (
+    (grant.mode === 'persistent' && grant.persistent === false) ||
+    (grant.mode === 'temporary' && grant.persistent === true) ||
+    (isPersistent && grant.expiresNs != null)
   )
     return null;
   const now = BigInt(nowMs) * 1000000n,
-    issued = BigInt(grant.issuedNs),
-    end = BigInt(grant.expiresNs);
-  if (issued > now || end <= now || end - issued > 28800000000000n) return null;
+    issued = BigInt(grant.issuedNs);
+  if (issued > now) return null;
+  if (isPersistent) {
+    return {
+      reference: grant.reference,
+      issuedNs: grant.issuedNs,
+      expiresNs: null,
+      expiry: null,
+      persistent: true,
+      mode: 'persistent',
+    };
+  }
+  if (
+    typeof grant.expiresNs !== 'string' ||
+    !/^[0-9]{19}$/.test(grant.expiresNs)
+  )
+    return null;
+  const end = BigInt(grant.expiresNs);
+  if (end <= now || end - issued > 28800000000000n) return null;
   return {
     reference: grant.reference,
     issuedNs: grant.issuedNs,
     expiresNs: grant.expiresNs,
     expiry: new Date(Number(end / 1000000n)).toISOString(),
+    persistent: false,
+    mode: 'temporary',
   };
 }
 
