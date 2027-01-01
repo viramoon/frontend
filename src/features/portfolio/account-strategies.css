@@ -171,7 +171,7 @@
   border-radius: 50%;
   background: var(--color-up);
   box-shadow: 0 0 6px rgb(95 212 179 / 55%);
-  animation: receipt-breathe var(--lunar-breath) infinite;
+  animation: receipt-breathe var(--lunar-breath);
 }
 
 @keyframes receipt-breathe {
@@ -220,6 +220,7 @@
   border: 1px solid var(--line-moon);
   background: var(--surface-recessed);
   font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
   font-size: 0.8rem;
   color: var(--ink);
 }
@@ -227,6 +228,7 @@
 .ac-stop-price {
   margin-top: 0.22rem;
   font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
   color: var(--muted);
 }
 

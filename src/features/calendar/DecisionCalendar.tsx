@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
   countdown,
@@ -35,12 +35,10 @@ function EventRow({
   event,
   now,
   compact,
-  utcDateHeader,
 }: {
   event: CalendarEvent;
   now: number;
   compact?: boolean;
-  utcDateHeader?: string;
 }) {
   const { starts_at: start } = event;
   const source = event.source.url?.startsWith('https://') ? (
@@ -52,11 +50,6 @@ function EventRow({
   );
   return (
     <li className="calendar-event-row" data-impact={event.impact}>
-      {utcDateHeader && (
-        <div className="calendar-date-divider" aria-hidden="true">
-          <span>{utcDateHeader} UTC</span>
-        </div>
-      )}
       <div className="calendar-event-title">
         <strong>{event.title}</strong>
         <span className="calendar-impact" data-impact={event.impact}>
@@ -227,17 +220,21 @@ export function DecisionCalendar({
             const utcDay = event.starts_at.slice(0, 10);
             const prevDay =
               index > 0 ? visible[index - 1]?.starts_at.slice(0, 10) : '';
+            const showDateHeader =
+              /^\d{4}-\d{2}-\d{2}$/.test(utcDay) && utcDay !== prevDay;
             return (
-              <EventRow
-                key={event.id}
-                event={event}
-                now={now}
-                utcDateHeader={
-                  /^\d{4}-\d{2}-\d{2}$/.test(utcDay) && utcDay !== prevDay
-                    ? utcDay
-                    : undefined
-                }
-              />
+              <Fragment key={event.id}>
+                {showDateHeader && (
+                  <li
+                    className="calendar-date-divider"
+                    role="presentation"
+                    aria-hidden="true"
+                  >
+                    <span>{utcDay} UTC</span>
+                  </li>
+                )}
+                <EventRow event={event} now={now} />
+              </Fragment>
             );
           })}
         </ol>

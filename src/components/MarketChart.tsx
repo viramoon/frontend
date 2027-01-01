@@ -56,6 +56,7 @@ function ExactValueTooltip({
   const comparisonBar = comparison?.bars.find(
     (row) => canvasTime(row.time) === canvasTime(bar.time),
   );
+  const hasMarkers = Boolean(markers && markers.length > 0);
   const activeMarkers = useMemo(() => {
     if (!markers?.length) return;
     const time = canvasTime(bar.time);
@@ -124,30 +125,38 @@ function ExactValueTooltip({
           </div>
         </dl>
       )}
-      {!!activeMarkers?.length && (
-        <ul className="market-chart-markers" aria-label="K 线标记">
-          {activeMarkers.map((marker) => (
-            <li key={marker.id}>
-              {marker.label} ·{' '}
-              <time dateTime={marker.time}>
-                {displayDataTime(marker.time, timeZone)}
-              </time>
-              {marker.price !== undefined && (
-                <>
-                  {' '}
-                  · 成交价 {marker.price} {currency}
-                </>
-              )}
-              {marker.quantity !== undefined && (
-                <>
-                  {' '}
-                  · 数量 {marker.quantity} {quantityUnit}
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+      {hasMarkers &&
+        (activeMarkers?.length ? (
+          <ul className="market-chart-markers" aria-label="K 线标记">
+            {activeMarkers.map((marker) => (
+              <li key={marker.id}>
+                {marker.label} ·{' '}
+                <time dateTime={marker.time}>
+                  {displayDataTime(marker.time, timeZone)}
+                </time>
+                {marker.price !== undefined && (
+                  <>
+                    {' '}
+                    · 成交价 {marker.price} {currency}
+                  </>
+                )}
+                {marker.quantity !== undefined && (
+                  <>
+                    {' '}
+                    · 数量 {marker.quantity} {quantityUnit}
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p
+            className="market-chart-markers market-chart-markers-empty"
+            aria-hidden="true"
+          >
+            当前柱无成交标记
+          </p>
+        ))}
     </div>
   );
 }
@@ -241,9 +250,10 @@ export function MarketChart({
   useEffect(() => removeView, []);
 
   const dprTier = viewport['data-dpr-tier'];
+  const viewportTier = viewport['data-viewport-tier'];
   useEffect(() => {
     active.current?.view.resize();
-  }, [dprTier]);
+  }, [dprTier, viewportTier]);
 
   useEffect(() => {
     const container = host.current;

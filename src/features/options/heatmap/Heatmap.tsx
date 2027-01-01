@@ -71,11 +71,14 @@ function Filters({
             aria-invalid={error}
           />
         </label>
-        <button className="hm-go">查询</button>
+        <button type="submit" className="hm-go">
+          查询
+        </button>
       </form>
       <div className="hm-chips" role="group" aria-label="常用期权根">
         {['SPY', 'QQQ', 'SPXW', 'VIX'].map((s) => (
           <button
+            type="button"
             key={s}
             aria-pressed={s === root}
             onClick={() => select({ ...selected, root: s })}
@@ -86,6 +89,7 @@ function Filters({
       </div>
       <div className="hm-chips hm-date">
         <button
+          type="button"
           title="前一工作日"
           aria-label="前一工作日"
           disabled={earlier < '2012-01-01'}
@@ -108,6 +112,7 @@ function Filters({
           }}
         />
         <button
+          type="button"
           title="后一工作日"
           aria-label="后一工作日"
           disabled={later > current}
@@ -142,6 +147,7 @@ export function Heatmap({
         <div className="hm-note hm-flex" role="alert">
           <span>需要管理员会话及 ThetaData 展示权限。已隐藏全部行情。</span>
           <button
+            type="button"
             onClick={() => {
               client.removeQueries({
                 queryKey: ['options-web', 'heatmap', 'live'],
@@ -230,6 +236,7 @@ export function Heatmap({
       >
         {(Object.keys(views) as View[]).map((v) => (
           <button
+            type="button"
             key={v}
             aria-current={v === view ? 'page' : undefined}
             onClick={() => select({ ...selected, view: v })}
@@ -251,6 +258,7 @@ export function Heatmap({
               自动刷新
             </label>
             <button
+              type="button"
               onClick={() =>
                 void client.refetchQueries({
                   queryKey: ['options-web', 'heatmap', 'live'],

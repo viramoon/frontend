@@ -6,7 +6,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { DecisionSignalsDrawer } from '../../components/DecisionSignalsDrawer';
 import { ObjectRefCapsule } from '../../components/EntityPopover';
 import { ResearchLineageView } from '../../components/ResearchLineageView';
-import { fixedDecimal } from '../../domain/decimal';
+import { decimalBarPercent, maxDecimalMagnitude } from '../../domain/decimal';
 import {
   researchHref,
   researchNetworkMode,
@@ -538,7 +538,7 @@ function CompileForm({
           <h2 id="strategy-compile-heading">
             {initial?.title ?? '编译策略配置'}
           </h2>
-          <span className="job-note" aria-label="策略提交流程进度">
+          <span className="job-note" role="group" aria-label="策略提交流程进度">
             步骤 {stepState}/3 ·{' '}
             {stepState === 1
               ? '① 选择或编辑 YAML'
@@ -1208,20 +1208,25 @@ function PlanPreview({
           <h3>组合配方</h3>
           {plan.sleeves.length > 0 && (
             <div className="sleeve-budget-bar" aria-hidden="true">
-              {plan.sleeves.map(({ recipe, budgetWeight }, idx) => {
-                const fixed = fixedDecimal(budgetWeight);
-                const grow =
-                  fixed && fixed.units > 0n
-                    ? Math.max(1, Number(fixed.units / 10n ** 15n))
-                    : 1;
-                return (
-                  <span
-                    key={recipe}
-                    data-sleeve-idx={idx % 4}
-                    style={{ flexGrow: grow }}
-                  />
+              {(() => {
+                const maxWeight = maxDecimalMagnitude(
+                  plan.sleeves.map((s) => s.budgetWeight),
                 );
-              })}
+                return plan.sleeves.map((s, idx) => (
+                  <span
+                    key={s.recipe}
+                    data-sleeve-idx={idx % 4}
+                    style={{
+                      flexGrow: Math.max(
+                        1,
+                        Math.round(
+                          decimalBarPercent(s.budgetWeight, maxWeight) * 10,
+                        ),
+                      ),
+                    }}
+                  />
+                ));
+              })()}
             </div>
           )}
           <ul className="research-rows">

@@ -318,7 +318,7 @@ export function OptionsFlow({
           />
         ) : (
           <>
-            <div className="option-filters" aria-label="流水筛选">
+            <div className="option-filters" role="group" aria-label="流水筛选">
               <label className="option-field">
                 记录类型
                 <select

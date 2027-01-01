@@ -126,6 +126,8 @@ export function MarketTerminal({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const chartPanel = useRef<HTMLElement>(null);
+  const chartToolsRef = useRef<HTMLDetailsElement>(null);
+  const chartToolsSummaryRef = useRef<HTMLElement>(null);
   const dialogId = useId();
   const detailsId = useId();
   const web = adapter.web;
@@ -317,6 +319,36 @@ export function MarketTerminal({
     if (instrument !== undefined && requestId === instrument && chartActive)
       chartPanel.current?.focus();
   }, [instrument, requestId, chartActive]);
+
+  useEffect(() => {
+    if (!chartActive) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return;
+      const tools = chartToolsRef.current;
+      if (!tools?.open) return;
+      if (tools.ownerDocument.querySelector('dialog[open]')) return;
+      event.preventDefault();
+      tools.open = false;
+      chartToolsSummaryRef.current?.focus();
+    }
+    function onPointerDown(event: PointerEvent) {
+      const tools = chartToolsRef.current;
+      if (!tools?.open) return;
+      if (
+        tools.ownerDocument.defaultView?.matchMedia?.('(max-width: 640px)')
+          .matches
+      )
+        return;
+      if (event.target instanceof Node && tools.contains(event.target)) return;
+      tools.open = false;
+    }
+    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [chartActive]);
 
   function closeDrawer() {
     if (dialogRef.current?.open) dialogRef.current.close();
@@ -807,8 +839,8 @@ export function MarketTerminal({
                   </button>
                 ))}
               </div>
-              <details className="market-chart-tools">
-                <summary>叠加与标记</summary>
+              <details ref={chartToolsRef} className="market-chart-tools">
+                <summary ref={chartToolsSummaryRef}>叠加与标记</summary>
                 <div className="market-chart-tools-popover">
                   {web && adapter.publishedHistory && (
                     <label className="market-field-label">

@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { extractReplayParams } from '../../domain/market/symbolNavigation';
 import {
   alertInvestigationLinks,
   validRuleIntervals,
@@ -20,6 +21,22 @@ import {
 } from '../../components/OperationsStates';
 import { ManualSilence, SilenceStatus } from './ManualSilence';
 
+function replayHref(path: string, search: string) {
+  const active = extractReplayParams(search);
+  if (!active.size) return path;
+  const [beforeHash, hash] = path.split('#', 2);
+  const [pathname, query] = beforeHash.split('?', 2);
+  const params = new URLSearchParams(query);
+  if (active.get('portfolio') === 'replay') {
+    const sub = params.get('portfolio');
+    if ((sub === 'accounts' || sub === 'subaccounts') && !params.has('view')) {
+      params.set('view', sub);
+    }
+  }
+  for (const [key, value] of active) params.set(key, value);
+  return `${pathname}?${params}${hash !== undefined ? `#${hash}` : ''}`;
+}
+
 function RuleCard({
   rule,
   adapter,
@@ -29,6 +46,7 @@ function RuleCard({
   adapter: NotificationsAdapter;
   refresh: () => Promise<unknown>;
 }) {
+  const { search } = useLocation();
   const { pending, error, message, run } = useOperation(refresh);
   const urgent = rule.severity === 'urgent';
   const title = `rule-${rule.id}`;
@@ -176,11 +194,14 @@ function RuleCard({
       <div role="status">{pending ? '正在更新…' : message}</div>
       <div className="operations-rule-links">
         {alertInvestigationLinks(rule.condition).map((item) => (
-          <Link key={`${item.to}:${item.label}`} to={item.to}>
+          <Link
+            key={`${item.to}:${item.label}`}
+            to={replayHref(item.to, search)}
+          >
             {item.label}
           </Link>
         ))}
-        <Link to="/alerts">查看活动告警 ↗</Link>
+        <Link to={replayHref('/alerts', search)}>查看活动告警 ↗</Link>
       </div>
     </section>
   );
@@ -372,6 +393,7 @@ export function Notifications({
   setTestKey: (key: string) => void;
   fixture?: boolean;
 }) {
+  const { search } = useLocation();
   const config = useQuery({
     queryKey: ['u4', fixture ? 'fixture' : 'web', 'notifications'],
     queryFn: ({ signal }) => adapter.read(signal),
@@ -382,10 +404,16 @@ export function Notifications({
       <div className="operations-header-row">
         <h1 id="notifications-title">通知设置</h1>
         <nav className="operations-nav-links" aria-label="通知关联页面">
-          <Link to="/alerts" className="operations-nav-link">
+          <Link
+            to={replayHref('/alerts', search)}
+            className="operations-nav-link"
+          >
             查看当前活动告警事件 ↗
           </Link>
-          <Link to="/system" className="operations-nav-link">
+          <Link
+            to={replayHref('/system', search)}
+            className="operations-nav-link"
+          >
             系统运行与邮件健康 ↗
           </Link>
         </nav>
@@ -396,7 +424,7 @@ export function Notifications({
         upstream={{
           stageLabel: '上游输入 / 来源',
           title: '采集源 · 回测 · 行情信号',
-          to: '/settings/integrations',
+          to: replayHref('/settings/integrations', search),
         }}
         focus={{
           stageLabel: '当前聚焦对象',
@@ -406,8 +434,10 @@ export function Notifications({
         downstream={{
           stageLabel: '下游消费 / 去向',
           title: '活动告警事件与 SMTP 投递',
-          to: '/alerts',
-          links: [{ label: '系统恢复水位 ↗', to: '/system' }],
+          to: replayHref('/alerts', search),
+          links: [
+            { label: '系统恢复水位 ↗', to: replayHref('/system', search) },
+          ],
         }}
       />
       {fixture && <FixtureNotice />}

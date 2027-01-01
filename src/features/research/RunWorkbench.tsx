@@ -755,7 +755,11 @@ function Result({
           </div>
           <div>
             <span>最大回撤</span>
-            <strong data-tone={perf.maxDrawdown ? 'down' : undefined}>
+            <strong
+              data-tone={
+                (decimalSign(perf.maxDrawdown) ?? 0) !== 0 ? 'down' : undefined
+              }
+            >
               {perf.maxDrawdown !== null
                 ? formatPercent(perf.maxDrawdown)
                 : '—'}

@@ -97,11 +97,110 @@
   border-color: var(--warning);
 }
 
+.options-terminal
+  :where(
+    button:not(.refresh):not(.flow-evidence-button):not(
+        .symbol-badge-trigger
+      ):not(.symbol-badge-primary):not(.entity-capsule-trigger):not(
+        .entity-capsule-primary
+      ):not(.oi-terminal button)
+  ),
+.option-panel
+  :where(
+    button:not(.refresh):not(.flow-evidence-button):not(
+        .symbol-badge-trigger
+      ):not(.symbol-badge-primary):not(.entity-capsule-trigger):not(
+        .entity-capsule-primary
+      ):not(.oi-terminal button)
+  ) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  background: var(--surface-raised);
+  color: var(--ink);
+  border: 1px solid var(--line-moon);
+  border-radius: var(--radius-xs, 6px);
+  padding: 0.42rem 0.78rem;
+  min-height: var(--touch-target-height, 2.2rem);
+  font-size: 0.82rem;
+  font-weight: 500;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.options-terminal
+  :where(
+    button:not(.refresh):not(.flow-evidence-button):not(
+        .symbol-badge-trigger
+      ):not(.symbol-badge-primary):not(.entity-capsule-trigger):not(
+        .entity-capsule-primary
+      ):not(.oi-terminal button):hover:not(:disabled)
+  ),
+.option-panel
+  :where(
+    button:not(.refresh):not(.flow-evidence-button):not(
+        .symbol-badge-trigger
+      ):not(.symbol-badge-primary):not(.entity-capsule-trigger):not(
+        .entity-capsule-primary
+      ):not(.oi-terminal button):hover:not(:disabled)
+  ) {
+  border-color: var(--accent);
+  color: var(--accent-soft);
+  box-shadow: 0 0 0 1px var(--accent-glow);
+}
+
+.options-terminal
+  :where(
+    button:not(.refresh):not(.flow-evidence-button):not(
+        .symbol-badge-trigger
+      ):not(.symbol-badge-primary):not(.entity-capsule-trigger):not(
+        .entity-capsule-primary
+      ):not(.oi-terminal button)[aria-pressed='true']
+  ),
+.option-panel
+  :where(
+    button:not(.refresh):not(.flow-evidence-button):not(
+        .symbol-badge-trigger
+      ):not(.symbol-badge-primary):not(.entity-capsule-trigger):not(
+        .entity-capsule-primary
+      ):not(.oi-terminal button)[aria-pressed='true']
+  ) {
+  background: var(--market-control-highlight);
+  color: var(--accent);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent-glow);
+}
+
+.options-terminal
+  :where(
+    button:not(.refresh):not(.flow-evidence-button):not(
+        .symbol-badge-trigger
+      ):not(.symbol-badge-primary):not(.entity-capsule-trigger):not(
+        .entity-capsule-primary
+      ):not(.oi-terminal button):disabled
+  ),
+.option-panel
+  :where(
+    button:not(.refresh):not(.flow-evidence-button):not(
+        .symbol-badge-trigger
+      ):not(.symbol-badge-primary):not(.entity-capsule-trigger):not(
+        .entity-capsule-primary
+      ):not(.oi-terminal button):disabled
+  ) {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .option-filters,
 .option-grid-facts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
   gap: 0.7rem 1rem;
+}
+
+.option-filters > :where(button, .backtest-actions) {
+  align-self: end;
 }
 
 .option-flow-presets,
@@ -182,9 +281,12 @@
 }
 
 .option-number,
-.option-inputs td {
+.option-inputs td,
+.option-facts dd,
+.option-result-table :is(td, tbody th),
+.option-panel .result-table :is(td, tbody th) {
   font-family: var(--mono);
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 .option-table-scroll {
@@ -422,4 +524,27 @@
 
 .option-cov-meter[data-partial='true'] > span {
   background: var(--warning);
+}
+
+@media (width < 1080px), (pointer: coarse) {
+  .options-terminal:not(.oi-terminal),
+  .option-panel:not(.oi-terminal *) {
+    --touch-target-height: 44px;
+  }
+
+  .option-selected-banner a {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .options-terminal :is(button, input, select, summary, a),
+  .option-panel :is(button, input, select, summary, a),
+  .option-chain-selectable-row,
+  .option-cov-meter > span {
+    animation: none;
+    transition: none;
+  }
 }

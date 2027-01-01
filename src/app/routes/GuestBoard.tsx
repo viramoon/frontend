@@ -306,7 +306,11 @@ function Account({ card, index }: { card: GuestCard; index: number }) {
         )}
       </div>
       {card.days.length > 0 && (
-        <div className="guest-heat-summary" aria-label="日收益率天数分布">
+        <div
+          className="guest-heat-summary"
+          role="group"
+          aria-label="日收益率天数分布"
+        >
           <span data-tone="gain">盈利 {gainDays} 日</span>
           <span data-tone="loss">亏损 {lossDays} 日</span>
           <span data-tone="flat">平盘 {flatDays} 日</span>
@@ -516,7 +520,9 @@ function Overview() {
     return (
       <p role="alert">
         公开内容暂不可用。
-        <button onClick={() => void result.refetch()}>重试</button>
+        <button type="button" onClick={() => void result.refetch()}>
+          重试
+        </button>
       </p>
     );
   const data = result.data;
@@ -581,6 +587,7 @@ export function GuestBoard({ logout }: { logout?: SignOut }) {
         <Link to="/">Fertile</Link>
         <Link to="/blog">博客</Link>
         <button
+          type="button"
           disabled={pending || logout === 'pending' || logout === 'failed'}
           aria-expanded={open && logout !== 'pending' && logout !== 'failed'}
           onClick={() => setOpen(!open)}
@@ -590,7 +597,9 @@ export function GuestBoard({ logout }: { logout?: SignOut }) {
       </header>
       {logout === 'pending' && <p role="status">正在安全退出…</p>}
       {logout === 'failed' && (
-        <button onClick={() => void closeAdminSession()}>重试安全退出</button>
+        <button type="button" onClick={() => void closeAdminSession()}>
+          重试安全退出
+        </button>
       )}
       {open && logout !== 'failed' && logout !== 'pending' && (
         <form className="guest-login" autoComplete="off" onSubmit={login}>
@@ -604,7 +613,9 @@ export function GuestBoard({ logout }: { logout?: SignOut }) {
               disabled={pending}
             />
           </label>
-          <button disabled={pending}>登录</button>
+          <button type="submit" disabled={pending}>
+            登录
+          </button>
           <p role="status">{pending ? '正在核对…' : error}</p>
         </form>
       )}
@@ -781,7 +792,9 @@ export function PublicationPage() {
     <main className="guest">
       <header>
         <a href="/dashboard">返回工作台</a>
-        <button onClick={() => void closeAdminSession()}>安全退出</button>
+        <button type="button" onClick={() => void closeAdminSession()}>
+          安全退出
+        </button>
       </header>
       {load.isPending ? (
         <p>正在核对可发布项目…</p>

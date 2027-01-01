@@ -439,10 +439,7 @@ export function Backtests() {
         </section>
       </div>
       {selected && (
-        <section
-          className="backtest-panel job-detail"
-          aria-labelledby="job-detail"
-        >
+        <section className="backtest-panel" aria-labelledby="job-detail">
           <h2 id="job-detail">作业 #{id} 结果</h2>
           {detail.isPending && <p role="status">正在读取作业状态…</p>}
           {detail.isError && (

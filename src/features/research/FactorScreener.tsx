@@ -1,7 +1,7 @@
 import { useViewportTiers } from '../../hooks/useViewportTiers';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useAdminSession } from '../../hooks/useAdminProduct';
 import { requestStatus, recheckAdminSession } from '../../api/adminWeb';
 import { HistogramReadings } from '../../components/ResearchReadings';
@@ -15,6 +15,7 @@ import {
   maxDecimalMagnitude,
   signedDecimalDelta,
 } from '../../domain/decimal';
+import { extractReplayParams } from '../../domain/market/symbolNavigation';
 import { watchlistLimit } from '../../domain/market/watchlist';
 import {
   researchNetworkMode,
@@ -32,6 +33,16 @@ import {
 } from '../../domain/research/lineage';
 import { compareDecimals } from './reviewMath';
 import './factor-screener.css';
+
+function replayHref(path: string, search: string) {
+  const active = extractReplayParams(search);
+  if (!active.size) return path;
+  const [beforeHash, hash] = path.split('#', 2);
+  const [pathname, query] = beforeHash.split('?', 2);
+  const params = new URLSearchParams(query);
+  for (const [key, value] of active) params.set(key, value);
+  return `${pathname}?${params}${hash !== undefined ? `#${hash}` : ''}`;
+}
 
 export const factorKey = ({ id, version }: Factor) => `${id}@${version}`;
 const freshnessLabel = { fresh: '新鲜', stale: '陈旧', unknown: '时效未知' };
@@ -204,9 +215,12 @@ function NotionalBoundBadge({ raw }: { raw: string }) {
 
 function FactorLeaderboard({
   items,
+  replay,
 }: {
   items: readonly FactorLeaderboardItem[];
+  replay: boolean;
 }) {
+  const { search } = useLocation();
   const [sort, setSort] = useState<LeaderboardSort>({
     key: 'rank',
     direction: 'ascending',
@@ -263,9 +277,7 @@ function FactorLeaderboard({
     <div className="factor-lb-section">
       {hasLongDecimals && (
         <div className="factor-lb-headbar">
-          <span className="factor-lb-headnote">
-            主读数统一收敛为 4 位统计量纲，次行保留原始十进制审计精度
-          </span>
+          <span>主读数统一收敛为 4 位统计量纲，次行保留原始十进制审计精度</span>
           <button
             type="button"
             className="factor-lb-raw-toggle"
@@ -425,7 +437,12 @@ function FactorLeaderboard({
                     )}
                   </td>
                   <td>
-                    <Link to={objectRefHref(item.objectRef, 'factors')}>
+                    <Link
+                      to={replayHref(
+                        objectRefHref(item.objectRef, 'factors', { replay }),
+                        search,
+                      )}
+                    >
                       查看全血缘
                     </Link>
                   </td>
@@ -565,7 +582,10 @@ export function FactorScreener({
             <>
               {snapshot.data.leaderboard &&
                 snapshot.data.leaderboard.length > 0 && (
-                  <FactorLeaderboard items={snapshot.data.leaderboard} />
+                  <FactorLeaderboard
+                    items={snapshot.data.leaderboard}
+                    replay={adapter.source === 'fixture'}
+                  />
                 )}
               <ScreenerResults
                 key={JSON.stringify([

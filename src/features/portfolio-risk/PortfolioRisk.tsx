@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import type { PortfolioSnapshot } from '../../api/generated/types.gen';
 import { readPortfolio } from '../../api/portfolioWeb';
@@ -11,6 +11,7 @@ import {
   decimalSign,
   formatCurrency,
 } from '../../domain/decimal';
+import { extractReplayParams } from '../../domain/market/symbolNavigation';
 import { OperationError } from '../../domain/operations';
 import {
   concentrationThreshold,
@@ -25,6 +26,22 @@ import {
   TwoTierPreOrderRisk,
 } from './TwoTierPreOrderRisk';
 import './portfolio-risk.css';
+
+function replayHref(path: string, search: string) {
+  const active = extractReplayParams(search);
+  if (!active.size) return path;
+  const [beforeHash, hash] = path.split('#', 2);
+  const [pathname, query] = beforeHash.split('?', 2);
+  const params = new URLSearchParams(query);
+  if (active.get('portfolio') === 'replay') {
+    const sub = params.get('portfolio');
+    if ((sub === 'accounts' || sub === 'subaccounts') && !params.has('view')) {
+      params.set('view', sub);
+    }
+  }
+  for (const [key, value] of active) params.set(key, value);
+  return `${pathname}?${params}${hash !== undefined ? `#${hash}` : ''}`;
+}
 
 const greekLabels = {
   delta: 'Delta',
@@ -232,7 +249,6 @@ function Drawdown({
                       y2={chartPaths.bottomY}
                     />
                     <path
-                      className="risk-underwater-area"
                       d={chartPaths.areaPath}
                       fill={`url(#${gradientId})`}
                     />
@@ -336,6 +352,7 @@ function RiskSnapshot({ snapshot }: { snapshot: PortfolioSnapshot }) {
 }
 
 export function PortfolioRisk() {
+  const { search: rawSearch } = useLocation();
   const [search, setSearch] = useSearchParams();
   const account = search.get('account') || undefined;
   const subaccount = search.get('subaccount') || undefined;
@@ -349,6 +366,9 @@ export function PortfolioRisk() {
 
   const switchMode = (next: 'snapshot' | 'preorder') => {
     const params: Record<string, string> = {};
+    for (const [key, value] of extractReplayParams(rawSearch)) {
+      params[key] = value;
+    }
     if (account) params.account = account;
     if (next === 'preorder') params.view = 'preorder';
     setSearch(params, { replace: true, preventScrollReset: true });
@@ -366,11 +386,18 @@ export function PortfolioRisk() {
   });
   const forbidden =
     result.error instanceof OperationError && result.error.code === 'forbidden';
-  const subaccountAdjustHref =
+  const subaccountAdjustHref = replayHref(
     '/portfolio?portfolio=subaccounts' +
-    (account ? '&account=' + encodeURIComponent(account) : '') +
-    (subaccount ? '&subaccount=' + encodeURIComponent(subaccount) : '') +
-    '&tab=bind';
+      (account ? '&account=' + encodeURIComponent(account) : '') +
+      (subaccount ? '&subaccount=' + encodeURIComponent(subaccount) : '') +
+      '&tab=bind',
+    rawSearch,
+  );
+  const accountsHref = replayHref(
+    '/portfolio?portfolio=accounts' +
+      (account ? '&account=' + encodeURIComponent(account) : ''),
+    rawSearch,
+  );
 
   return (
     <section className="portfolio-risk" aria-labelledby="portfolio-risk-title">
@@ -394,14 +421,7 @@ export function PortfolioRisk() {
             </button>
           </div>
           <Link to={subaccountAdjustHref}>子账户风控绑定 ↗</Link>
-          <Link
-            to={
-              '/portfolio?portfolio=accounts' +
-              (account ? '&account=' + encodeURIComponent(account) : '')
-            }
-          >
-            账户总览
-          </Link>
+          <Link to={accountsHref}>账户总览</Link>
         </div>
       </div>
 
@@ -414,9 +434,7 @@ export function PortfolioRisk() {
           stageLabel: '上游输入 / 来源',
           title: '实体与子账户核验本金',
           detail: '父子不重复累加 · external_unassigned 单列隔离',
-          to:
-            '/portfolio?portfolio=accounts' +
-            (account ? '&account=' + encodeURIComponent(account) : ''),
+          to: accountsHref,
         }}
         focus={{
           stageLabel: '当前聚焦对象',
@@ -431,7 +449,12 @@ export function PortfolioRisk() {
           title: '调整子账户绑定与五桶收益归因',
           detail: '信号/回测/仿真/Paper/Live 五桶严格分离',
           to: subaccountAdjustHref,
-          links: [{ label: '交易盯盘执行栏 ↗', to: '/trading' }],
+          links: [
+            {
+              label: '交易盯盘执行栏 ↗',
+              to: replayHref('/trading', rawSearch),
+            },
+          ],
         }}
       />
 
@@ -484,9 +507,17 @@ export function PortfolioRisk() {
                 detail="请在账户总览核对采集时间。可用快照会提供持仓、权重和净权益历史。"
               />
               <div className="risk-actions">
-                <Link to="/portfolio?portfolio=accounts">打开账户总览 ↗</Link>
-                <Link to="/system">查看系统与源水位 ↗</Link>
-                <Link to="/portfolio?portfolio=replay">切合成回放预览 ↗</Link>
+                <Link
+                  to={replayHref('/portfolio?portfolio=accounts', rawSearch)}
+                >
+                  打开账户总览 ↗
+                </Link>
+                <Link to={replayHref('/system', rawSearch)}>
+                  查看系统与源水位 ↗
+                </Link>
+                <Link to={replayHref('/portfolio?portfolio=replay', rawSearch)}>
+                  切合成回放预览 ↗
+                </Link>
               </div>
             </div>
           ) : (

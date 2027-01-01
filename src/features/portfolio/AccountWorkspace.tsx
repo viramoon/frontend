@@ -1,7 +1,7 @@
 import { quantityUnit, quoteValue, amountBasis } from './HoldingUnits';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import type {
   AccountOverview,
   AccountSummary,
@@ -20,6 +20,7 @@ import {
   formatCurrency,
   zeroDecimal,
 } from '../../domain/decimal';
+import { extractReplayParams } from '../../domain/market/symbolNavigation';
 import { OperationError } from '../../domain/operations';
 import { AccountJournal, type Selection } from './AccountJournal';
 import { AccountHistory, Spark } from './AccountHistory';
@@ -303,6 +304,27 @@ function AccountBalanceBar({ account: a }: { account: AccountSummary }) {
   );
 }
 
+function replayHref(
+  path: string,
+  search: string,
+  forcePortfolioReplay = false,
+) {
+  const active = extractReplayParams(search);
+  if (forcePortfolioReplay) active.set('portfolio', 'replay');
+  if (!active.size) return path;
+  const [beforeHash, hash] = path.split('#', 2);
+  const [pathname, query] = beforeHash.split('?', 2);
+  const params = new URLSearchParams(query);
+  if (active.get('portfolio') === 'replay') {
+    const sub = params.get('portfolio');
+    if ((sub === 'accounts' || sub === 'subaccounts') && !params.has('view')) {
+      params.set('view', sub);
+    }
+  }
+  for (const [key, value] of active) params.set(key, value);
+  return `${pathname}?${params}${hash !== undefined ? `#${hash}` : ''}`;
+}
+
 function Focus({
   account: a,
   replay,
@@ -310,6 +332,7 @@ function Focus({
   account: AccountSummary;
   replay?: AccountReplay;
 }) {
+  const { search } = useLocation();
   const [selection, change] = useState<Selection>({ kind: 'trade' });
   const ledger = useRef<HTMLDivElement>(null);
   const show = (s: Selection) => {
@@ -337,14 +360,20 @@ function Focus({
           a.cash != null && (
             <nav className="ac-row" aria-label="账户详情">
               <Link
-                to={
+                to={replayHref(
                   '/portfolio?portfolio=detail&account=' +
-                  encodeURIComponent(a.id)
-                }
+                    encodeURIComponent(a.id),
+                  search,
+                )}
               >
                 持仓与敞口
               </Link>
-              <Link to={'/portfolio/risk?account=' + encodeURIComponent(a.id)}>
+              <Link
+                to={replayHref(
+                  '/portfolio/risk?account=' + encodeURIComponent(a.id),
+                  search,
+                )}
+              >
                 组合风险 ↗
               </Link>
             </nav>
@@ -407,9 +436,20 @@ function Focus({
             <dl className="ac-strip">
               <Indicator name="累计已实现">
                 <Amount value={a.realized} exact tone />
+                {a.realized != null && a.realized.trim() !== '' && (
+                  <small className="ac-human-hint" aria-hidden="true">
+                    ≈ {formatCurrency(a.realized, a.currency, { signed: true })}
+                  </small>
+                )}
               </Indicator>
               <Indicator name="当前未实现">
                 <Amount value={a.unrealized} exact tone />
+                {a.unrealized != null && a.unrealized.trim() !== '' && (
+                  <small className="ac-human-hint" aria-hidden="true">
+                    ≈{' '}
+                    {formatCurrency(a.unrealized, a.currency, { signed: true })}
+                  </small>
+                )}
               </Indicator>
               <Indicator
                 name="估值期内损益"
@@ -421,6 +461,12 @@ function Focus({
                 }
               >
                 <Amount value={a.period_pnl} exact tone />
+                {a.period_pnl != null && a.period_pnl.trim() !== '' && (
+                  <small className="ac-human-hint" aria-hidden="true">
+                    ≈{' '}
+                    {formatCurrency(a.period_pnl, a.currency, { signed: true })}
+                  </small>
+                )}
               </Indicator>
               <Indicator name="估值期内收益率">
                 <Amount value={a.period_return_pct} unit="%" tone />
@@ -674,7 +720,9 @@ export default function AccountWorkspace({
     | typeof SubaccountControlCenter
     | typeof import('./SubaccountControlCenter').SubaccountControlCenter;
 }) {
+  const { search: rawSearch } = useLocation();
   const [search, setSearch] = useSearchParams();
+  const isReplay = Boolean(replay);
   const urlSubaccounts =
     search.get('portfolio') === 'subaccounts' ||
     search.get('view') === 'subaccounts';
@@ -765,7 +813,12 @@ export default function AccountWorkspace({
             <Link to="/portfolio">返回账户视图</Link>
           ) : (
             <>
-              <Link to="/portfolio?portfolio=replay&view=accounts">
+              <Link
+                to={replayHref(
+                  '/portfolio?portfolio=replay&view=accounts',
+                  rawSearch,
+                )}
+              >
                 多账户示例
               </Link>
               {tab === 'accounts' && (
@@ -823,13 +876,21 @@ export default function AccountWorkspace({
               stageLabel: '下游消费 / 去向',
               title: '虚拟子账户分配与双层事前风控',
               detail: '父子不重复累加 · 五桶收益归因',
-              to: replay
-                ? '/portfolio?portfolio=replay&view=subaccounts'
-                : '/portfolio?portfolio=subaccounts',
+              to: replayHref(
+                replay
+                  ? '/portfolio?portfolio=replay&view=subaccounts'
+                  : '/portfolio?portfolio=subaccounts',
+                rawSearch,
+                isReplay,
+              ),
               links: [
                 {
                   label: '送单前风控拦截审计 ↗',
-                  to: '/portfolio/risk?view=preorder',
+                  to: replayHref(
+                    '/portfolio/risk?view=preorder',
+                    rawSearch,
+                    isReplay,
+                  ),
                 },
               ],
             }}
@@ -852,9 +913,20 @@ export default function AccountWorkspace({
               />
               <div className="ac-row">
                 {!replay && <IBKRSetupLink />}
-                <Link to="/settings/integrations">查看接口与数据源配置 ↗</Link>
-                <Link to="/system">查看系统与源水位 ↗</Link>
-                <Link to="/portfolio?portfolio=replay&view=accounts">
+                <Link
+                  to={replayHref('/settings/integrations', rawSearch, isReplay)}
+                >
+                  查看接口与数据源配置 ↗
+                </Link>
+                <Link to={replayHref('/system', rawSearch, isReplay)}>
+                  查看系统与源水位 ↗
+                </Link>
+                <Link
+                  to={replayHref(
+                    '/portfolio?portfolio=replay&view=accounts',
+                    rawSearch,
+                  )}
+                >
                   切合成回放预览 ↗
                 </Link>
               </div>

@@ -228,6 +228,9 @@
 }
 
 .factor-lineage-anchor {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-target-height, 2rem);
   margin-left: auto;
   font-size: 0.85rem;
 }
@@ -254,7 +257,8 @@
 }
 
 .factor-spec-pill,
-.factor-round-chip {
+.factor-round-chip,
+.factor-verdict-chip {
   display: inline-flex;
   align-items: center;
   gap: 0.28rem;
@@ -267,12 +271,18 @@
 
 .factor-spec-pill[data-tone='good'],
 .factor-verdict-chip[data-tone='good'] {
-  color: var(--color-up, #5fd4b3);
+  color: var(--color-up);
   border-color: rgba(95, 212, 179, 0.35);
 }
 
 .factor-verdict-chip[data-tone='warn'] {
-  color: var(--warning, #e7bc74);
+  color: var(--warning);
+  border-color: rgb(231 188 116 / 38%);
+}
+
+.factor-spec-pill[data-tone='muted'],
+.factor-verdict-chip[data-tone='muted'] {
+  color: var(--muted);
 }
 
 .factor-governance-box {
@@ -377,11 +387,11 @@
 }
 
 .research-page [data-metric-tone='up'] {
-  color: var(--color-up, #5fd4b3);
+  color: var(--color-up);
 }
 
 .research-page [data-metric-tone='down'] {
-  color: var(--color-down, #e87d88);
+  color: var(--color-down);
 }
 
 .research-window,
@@ -401,12 +411,13 @@
 .factor-peer-link {
   display: inline-flex;
   align-items: center;
+  min-height: var(--touch-target-height, 2rem);
   gap: 0.25rem;
   padding: 0.2rem 0.55rem;
   border-radius: 999px;
   border: 1px solid var(--line);
   background: transparent;
-  color: var(--accent, #d6b56e);
+  color: var(--accent);
   font-size: 0.8rem;
   text-decoration: none;
   cursor: pointer;
@@ -445,18 +456,19 @@
 }
 
 .factor-spread-pill[data-sign='up'] {
-  color: var(--color-up, #5fd4b3);
+  color: var(--color-up);
   border-color: rgba(95, 212, 179, 0.36);
 }
 
 .factor-spread-pill[data-sign='down'] {
-  color: var(--color-down, #e87d88);
+  color: var(--color-down);
   border-color: rgba(232, 125, 136, 0.36);
 }
 
 .factor-quantile-bars {
   display: grid;
   gap: 0.36rem;
+  max-width: 76rem;
 }
 
 .factor-quantile-row {
@@ -472,34 +484,26 @@
   color: var(--muted);
 }
 
-.factor-quantile-tracks {
-  display: grid;
-  gap: 0.16rem;
-  background: rgba(255, 255, 255, 0.05);
-  border-radius: 0.25rem;
-  padding: 0.16rem;
-}
-
 .factor-quantile-bar-gross {
   height: 0.22rem;
   border-radius: 999px;
   background: rgba(214, 181, 110, 0.42);
-  transition: width var(--bar-grow-transition, 260ms ease);
+  transition: width var(--bar-grow-transition);
 }
 
 .factor-quantile-bar-net {
   height: 0.32rem;
   border-radius: 999px;
-  background: var(--chart-line-primary, #8ad4e6);
-  transition: width var(--bar-grow-transition, 260ms ease);
+  background: var(--chart-line-primary);
+  transition: width var(--bar-grow-transition);
 }
 
 .factor-quantile-bar-net[data-sign='up'] {
-  background: var(--color-up, #5fd4b3);
+  background: var(--color-up);
 }
 
 .factor-quantile-bar-net[data-sign='down'] {
-  background: var(--color-down, #e87d88);
+  background: var(--color-down);
 }
 
 .factor-quantile-drag {
@@ -687,13 +691,6 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .strategy-dag-card {
-    transition: none;
-    transform: none;
-  }
-}
-
 .factor-series-section {
   container: factor-series-host / inline-size;
   width: 100%;
@@ -804,7 +801,7 @@
   border-radius: 999px;
   border: 1px solid rgb(232 125 136 / 62%);
   box-shadow: inset 0 0 0 1px rgb(214 181 110 / 35%);
-  color: var(--color-down, #e87d88);
+  color: var(--color-down);
   font-size: 0.74rem;
 }
 
@@ -916,6 +913,13 @@
   transition:
     outline-color var(--progressive-transition),
     filter var(--progressive-transition);
+}
+
+@media (pointer: coarse) {
+  .corr-hm-cell {
+    min-height: 2.5rem;
+    min-width: 2.5rem;
+  }
 }
 
 .corr-hm-cell[data-triangle='lower'] {
@@ -1195,7 +1199,7 @@
 }
 
 .sleeve-budget-bar > span[data-sleeve-idx='3'] {
-  background: #92a4ee;
+  background: var(--badge-ink);
 }
 
 .run-human-badge,
@@ -1259,4 +1263,25 @@
     rgb(214 181 110 / 18%) var(--bar-pct, 0%),
     transparent var(--bar-pct, 0%)
   );
+}
+
+@media (width < 1080px), (pointer: coarse) {
+  .research-heading a,
+  .factor-report-meta > a,
+  .research-example-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--touch-target-height, 44px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .research-form .research-upload,
+  .factor-quantile-bar-gross,
+  .factor-quantile-bar-net,
+  .strategy-dag-card,
+  .corr-hm-cell {
+    transition: none;
+    transform: none;
+  }
 }

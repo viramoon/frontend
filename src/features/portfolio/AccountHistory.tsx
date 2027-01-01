@@ -371,7 +371,11 @@ function Calendar({
         <p className="ac-muted">等待首个估值点</p>
       )}
       <div className="ac-row ac-day-readout">
-        <time>{shown?.day}</time>
+        {shown ? (
+          <time dateTime={shown.day}>{shown.day}</time>
+        ) : (
+          <span className="ac-muted">—</span>
+        )}
         <Amount value={!shown?.gap ? shown?.pnl : null} exact tone />
         <Amount value={!shown?.gap ? shown?.return_pct : null} unit="%" tone />
       </div>

@@ -33,7 +33,7 @@
   padding: 0.48rem 0.7rem;
   max-width: 100%;
   min-width: 0;
-  min-height: 2.45rem;
+  min-height: var(--touch-target-height, 2.45rem);
 }
 .strategy-lab button {
   cursor: pointer;
@@ -95,7 +95,7 @@
 }
 .lab-layout {
   display: grid;
-  grid-template-columns: minmax(15rem, 20%) minmax(0, 1fr);
+  grid-template-columns: clamp(15rem, 18%, 22rem) minmax(0, 1fr);
   gap: var(--lab-gap);
   align-items: start;
 }
@@ -320,6 +320,7 @@
 }
 .lab-await dd {
   font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
   color: var(--accent-soft);
 }
 .lab-metrics {
@@ -341,12 +342,14 @@
 }
 .lab-metrics dd {
   font: 600 clamp(1rem, 1.45vw, 1.38rem) var(--mono);
+  font-variant-numeric: tabular-nums;
   margin-top: 0.42rem;
 }
 .lab-metrics div:nth-child(3n + 1) dd {
   color: var(--accent-soft);
 }
 .lab-distribution {
+  max-width: 78rem;
   margin: 0;
   padding-top: 0.8rem;
   border-top: 1px solid var(--line);
@@ -374,7 +377,7 @@
   text-align: left;
 }
 .lab-distribution caption {
-  font-family: var(--sans, sans-serif);
+  font-family: var(--font-sans);
   padding-bottom: 0.35rem;
 }
 .lab-band,
@@ -457,6 +460,26 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+@media (width < 1080px), (pointer: coarse) {
+  .strategy-lab
+    :where(
+      input,
+      button,
+      select,
+      summary,
+      .lab-switch a,
+      .ledger-nav a,
+      .lab-cross-bridge a
+    ) {
+    min-height: var(--touch-target-height, 44px);
+  }
+  .lab-top > a,
+  .lab-panel a:not(.ledger-progression-card):not(.ledger-trials a) {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--touch-target-height, 44px);
+  }
+}
 @media (width < 800px) {
   .lab-layout {
     grid-template-columns: minmax(0, 1fr);
@@ -469,9 +492,6 @@
   }
   .lab-list a {
     padding: 0.6rem;
-  }
-  .strategy-lab :where(input, button, select, .lab-switch a) {
-    min-height: 44px;
   }
   .lab-top {
     gap: 0.55rem;
@@ -602,6 +622,7 @@
 }
 .lab-cuts dd {
   color: var(--ink);
+  font-variant-numeric: tabular-nums;
 }
 @media (width < 440px) {
   .lab-changes :is(th, td),
@@ -645,12 +666,12 @@
 }
 
 .strategy-lab td[data-delta-tone='good'] {
-  color: var(--color-up, #5fd4b3);
+  color: var(--color-up);
   font-weight: 600;
 }
 
 .strategy-lab td[data-delta-tone='down'] {
-  color: var(--color-down, #e87d88);
+  color: var(--color-down);
   font-weight: 600;
 }
 

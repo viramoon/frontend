@@ -67,7 +67,7 @@
 
 .gap-spans-pill[data-gap-reason='market_closed'] .gap-spans-dot,
 .gap-spans-seg[data-gap-reason='market_closed'] {
-  background: #4e6688;
+  background: var(--state-muted, var(--muted));
 }
 
 .gap-spans-pill[data-gap-reason='settled_sparse'] .gap-spans-dot,
@@ -109,7 +109,7 @@
 .gap-spans-seg:hover,
 .gap-spans-seg[data-active='true'] {
   opacity: 1;
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 65%);
+  box-shadow: inset 0 0 0 1px var(--focus-ring);
 }
 
 .gap-spans-readout {
@@ -125,4 +125,10 @@
 
 .gap-spans-readout[data-pinned='true'] {
   color: var(--accent-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gap-spans-seg {
+    transition: none;
+  }
 }

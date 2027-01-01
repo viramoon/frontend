@@ -276,8 +276,13 @@ export function Tape({
         <div className="rd-inline">
           {!!history.length && (
             <>
-              <button onClick={() => setHistory([])}>回到最新</button>
-              <button onClick={() => setHistory(history.slice(0, -1))}>
+              <button type="button" onClick={() => setHistory([])}>
+                回到最新
+              </button>
+              <button
+                type="button"
+                onClick={() => setHistory(history.slice(0, -1))}
+              >
                 上一页
               </button>
             </>
@@ -287,7 +292,10 @@ export function Tape({
             {tape ? ' · ' + tape.rows.length + ' 条' : ''}
           </span>
           {next && (
-            <button onClick={() => setHistory([...history, next])}>
+            <button
+              type="button"
+              onClick={() => setHistory([...history, next])}
+            >
               更早大单
             </button>
           )}

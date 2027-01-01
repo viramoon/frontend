@@ -112,7 +112,7 @@ function RefLinks({
     refValue.kind === 'strategy_binding' ||
     refValue.kind === 'paper_strategy';
   return (
-    <div className="lineage-links" aria-label="跨页精确版本链接">
+    <div className="lineage-links" role="group" aria-label="跨页精确版本链接">
       {targets
         .filter(([page]) => page !== currentPage)
         .map(([page, label]) => (
@@ -1273,7 +1273,11 @@ function DirectedTopologyGraph({
       </div>
 
       {snapshot.edges.length > 0 && (
-        <div className="lineage-edge-strip" aria-label="有向边关系明细">
+        <div
+          className="lineage-edge-strip"
+          role="group"
+          aria-label="有向边关系明细"
+        >
           {snapshot.edges.slice(0, 12).map((edge, idx) => {
             const highlighted = activeEdges.has(idx);
             const fromKey = refKey(edge.from);

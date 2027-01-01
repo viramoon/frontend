@@ -150,7 +150,9 @@ export function ReadState({
         {label}读取失败。{message}
       </span>
       {status !== 401 && status !== 403 && (
-        <button onClick={() => void read.refetch()}>重试</button>
+        <button type="button" onClick={() => void read.refetch()}>
+          重试
+        </button>
       )}
     </div>
   );

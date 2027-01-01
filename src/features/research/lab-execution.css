@@ -1,6 +1,6 @@
 .lab-execution {
   display: grid;
-  gap: var(--lab-gap);
+  gap: var(--lab-gap, 1rem);
 }
 .lab-execution h2 {
   margin-bottom: 0.45rem;
@@ -8,7 +8,7 @@
 }
 .lab-execution-grid {
   display: grid;
-  gap: var(--lab-gap);
+  gap: var(--lab-gap, 1rem);
   grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
   align-items: start;
 }
@@ -35,6 +35,7 @@
 }
 .lab-facts dd {
   font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
 }
 .lab-facts code {
   color: var(--badge-ink);

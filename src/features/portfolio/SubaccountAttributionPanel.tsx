@@ -167,6 +167,7 @@ function TimelineChartAndTrace({
     <div
       {...viewport}
       className="ac-panel"
+      role="group"
       aria-label="开平仓信号与风控拦截追溯图表"
     >
       <div className="ac-row">

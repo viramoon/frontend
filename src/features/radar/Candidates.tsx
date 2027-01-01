@@ -422,6 +422,7 @@ export function Candidates({
                   <tr className={open ? 'rd-selected' : ''}>
                     <th scope="row">
                       <button
+                        type="button"
                         className="rd-expand"
                         aria-expanded={open}
                         aria-controls={open ? id : undefined}

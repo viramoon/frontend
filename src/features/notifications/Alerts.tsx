@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { extractReplayParams } from '../../domain/market/symbolNavigation';
 import {
   alertInvestigationLinks,
   type Alert,
@@ -19,6 +20,22 @@ import {
 } from '../../components/OperationsStates';
 import { DataState } from '../../components/TerminalStates';
 import { ManualSilence, SilenceStatus } from './ManualSilence';
+
+function replayHref(path: string, search: string) {
+  const active = extractReplayParams(search);
+  if (!active.size) return path;
+  const [beforeHash, hash] = path.split('#', 2);
+  const [pathname, query] = beforeHash.split('?', 2);
+  const params = new URLSearchParams(query);
+  if (active.get('portfolio') === 'replay') {
+    const sub = params.get('portfolio');
+    if ((sub === 'accounts' || sub === 'subaccounts') && !params.has('view')) {
+      params.set('view', sub);
+    }
+  }
+  for (const [key, value] of active) params.set(key, value);
+  return `${pathname}?${params}${hash !== undefined ? `#${hash}` : ''}`;
+}
 
 const inactiveLabels: Record<NonNullable<Alert['inactiveReason']>, string> = {
   backup_disabled: '异地备份已关闭',
@@ -82,6 +99,7 @@ function AlertCard({
     silencedUntil,
     deliveries,
   } = alert;
+  const { search } = useLocation();
   const { pending, error, message, run } = useOperation(refresh);
   const title = `alert-${id}`;
   const unverifiedBackup = condition === 'backup_stale' && active === null;
@@ -187,7 +205,10 @@ function AlertCard({
           </button>
         )}
         {links.map((item) => (
-          <Link key={`${item.to}:${item.label}`} to={item.to}>
+          <Link
+            key={`${item.to}:${item.label}`}
+            to={replayHref(item.to, search)}
+          >
             {item.label}
           </Link>
         ))}
@@ -258,6 +279,7 @@ function AlertTableRow({
     silencedUntil,
     deliveries,
   } = alert;
+  const { search } = useLocation();
   const { pending, error, message, run } = useOperation(refresh);
   const unverifiedBackup = condition === 'backup_stale' && active === null;
   const silence = adapter.silence;
@@ -345,7 +367,17 @@ function AlertTableRow({
               />
             </div>
           ) : (
-            <details className="operations-silence-popover">
+            <details
+              className="operations-silence-popover"
+              onKeyDown={(event) => {
+                if (event.key === 'Escape' && event.currentTarget.open) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  event.currentTarget.open = false;
+                  event.currentTarget.querySelector('summary')?.focus();
+                }
+              }}
+            >
               <summary>内联静默 ▾</summary>
               <div className="operations-silence-popover-body">
                 <ManualSilence
@@ -372,7 +404,10 @@ function AlertTableRow({
             确认告警
           </button>
           {links.map((item) => (
-            <Link key={`${item.to}:${item.label}`} to={item.to}>
+            <Link
+              key={`${item.to}:${item.label}`}
+              to={replayHref(item.to, search)}
+            >
               {item.label}
             </Link>
           ))}
@@ -451,6 +486,7 @@ export function Alerts({
   adapter: AlertsAdapter;
   fixture?: boolean;
 }) {
+  const { search } = useLocation();
   const [onlyUnacknowledged, setOnlyUnacknowledged] = useState(false);
   const [serverUnacknowledged, setServerUnacknowledged] = useState(false);
   const [category, setCategory] = useState<Category | 'all'>('all');
@@ -480,10 +516,16 @@ export function Alerts({
       <div className="operations-header-row">
         <h1 id="alerts-title">事件</h1>
         <nav className="operations-nav-links" aria-label="事件关联页面">
-          <Link to="/settings/notifications" className="operations-nav-link">
+          <Link
+            to={replayHref('/settings/notifications', search)}
+            className="operations-nav-link"
+          >
             配置通知规则与静默 ↗
           </Link>
-          <Link to="/system" className="operations-nav-link">
+          <Link
+            to={replayHref('/system', search)}
+            className="operations-nav-link"
+          >
             系统运行与恢复水位 ↗
           </Link>
         </nav>
@@ -495,8 +537,13 @@ export function Alerts({
           stageLabel: '上游输入 / 来源',
           title: '外部源连接与额度',
           detail: 'IBKR · ThetaData · Drive',
-          to: '/settings/integrations',
-          links: [{ label: '通知规则 ↗', to: '/settings/notifications' }],
+          to: replayHref('/settings/integrations', search),
+          links: [
+            {
+              label: '通知规则 ↗',
+              to: replayHref('/settings/notifications', search),
+            },
+          ],
         }}
         focus={{
           stageLabel: '当前聚焦对象',
@@ -506,10 +553,13 @@ export function Alerts({
         downstream={{
           stageLabel: '下游消费 / 去向',
           title: '源水位与空洞排查',
-          to: '/system',
+          to: replayHref('/system', search),
           links: [
-            { label: '分钟空洞图 ↗', to: '/market/coverage' },
-            { label: '市场雷达 ↗', to: '/market/radar' },
+            {
+              label: '分钟空洞图 ↗',
+              to: replayHref('/market/coverage', search),
+            },
+            { label: '市场雷达 ↗', to: replayHref('/market/radar', search) },
           ],
         }}
       />

@@ -24,9 +24,16 @@
   font-size: 1.15rem;
 }
 
-.calendar-heading select,
-.calendar-heading input {
+.calendar-heading :is(select, input) {
   min-height: var(--touch-target-height, 40px);
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 0.38rem;
+  background: var(--surface-input);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.85rem;
+  color-scheme: dark;
 }
 
 .calendar-events {
@@ -74,11 +81,12 @@
 }
 
 .calendar-date-divider {
+  grid-column: 1 / -1;
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  padding-bottom: 0.25rem;
-  margin-bottom: 0.12rem;
+  padding: 0.18rem 0.1rem 0.25rem;
+  margin-bottom: 0.05rem;
   border-bottom: 1px dashed var(--line);
   color: var(--gold-bright);
   font-family: var(--mono);
@@ -134,6 +142,19 @@
   animation: lunar-breath-soft var(--lunar-breath);
 }
 
+@media (width < 1080px), (pointer: coarse) {
+  .calendar-heading :is(select, input, a),
+  .calendar-source a {
+    min-height: 44px;
+  }
+
+  .calendar-heading a,
+  .calendar-source a {
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
 @media (min-width: 1728px) {
   .decision-calendar:not(.next-up) .calendar-events,
   .decision-calendar:not(.next-up) .calendar-skeleton {
@@ -147,5 +168,12 @@
   .decision-calendar:not(.next-up) .calendar-events,
   .decision-calendar:not(.next-up) .calendar-skeleton {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .calendar-skeleton > span {
+    animation: none;
+    transition: none;
   }
 }

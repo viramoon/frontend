@@ -92,17 +92,17 @@ export function SubaccountAuditLedgerPanel({
 
   return (
     <section
-      className="subaccount-panel"
+      className="ac-panel"
       aria-labelledby="subaccount-audit-ledger-heading"
     >
-      <div className="subaccount-section-header">
+      <div className="ac-row">
         <div>
           <h2 id="subaccount-audit-ledger-heading">控制与停单审计台账</h2>
-          <p className="subaccount-muted">
+          <p className="ac-muted">
             追加只读执行控制与三级停单治理台账（按幂等键与规范载荷摘要聚合；筛选器与当前执行管理目标完全解耦）。
           </p>
         </div>
-        <div className="subaccount-inline-actions">
+        <div className="ac-row">
           {!replay && open && (
             <button
               type="button"
@@ -123,9 +123,9 @@ export function SubaccountAuditLedgerPanel({
       </div>
 
       {open && (
-        <div className="subaccount-form-grid">
+        <div className="ac-audit-grid">
           <div
-            className="subaccount-filter-row"
+            className="ac-filters"
             role="group"
             aria-label="控制审计台账筛选"
           >
@@ -198,7 +198,7 @@ export function SubaccountAuditLedgerPanel({
           {!replay && auditQuery.isPending ? (
             <p role="status">正在读取控制与停单审计台账…</p>
           ) : !replay && auditQuery.isError ? (
-            <div className="subaccount-alert fault" role="alert">
+            <div className="ac-alert" role="alert">
               <p>
                 审计台账读取失败：
                 {auditQuery.error instanceof Error
@@ -210,7 +210,7 @@ export function SubaccountAuditLedgerPanel({
               </button>
             </div>
           ) : page && page.items.length === 0 ? (
-            <p role="status" className="subaccount-muted">
+            <p role="status" className="ac-muted">
               当前筛选条件下暂无控制与停单审计记录。
             </p>
           ) : page ? (
@@ -287,7 +287,7 @@ export function SubaccountAuditLedgerPanel({
               {(beforeStack.length > 0 ||
                 (page.next_before !== null &&
                   page.next_before !== undefined)) && (
-                <div className="subaccount-inline-actions">
+                <div className="ac-row ac-audit-actions">
                   {beforeStack.length > 0 && (
                     <button type="button" onClick={resetPagination}>
                       回到最新页

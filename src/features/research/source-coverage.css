@@ -108,7 +108,7 @@
 }
 
 .source-coverage-bar > span[data-source='ibkr_reference'] {
-  background: #8fb6ff;
+  background: var(--badge-ink);
 }
 
 .source-coverage-bar > span[data-source='drive_macro'] {

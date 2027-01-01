@@ -120,7 +120,7 @@ export function OptionsFlowSummaryPanel({
       {open && (
         <>
           <form className="option-filters" onSubmit={handleSubmit}>
-            <label>
+            <label className="option-field">
               标的代号
               <input
                 aria-label="汇总检索标的代号"
@@ -128,7 +128,7 @@ export function OptionsFlowSummaryPanel({
                 onChange={(event) => setInstrumentId(event.currentTarget.value)}
               />
             </label>
-            <label>
+            <label className="option-field">
               已确认的合约 ConId（必填）
               <input
                 aria-label="汇总检索 ConId"
@@ -138,7 +138,7 @@ export function OptionsFlowSummaryPanel({
                 onChange={(event) => setConIdText(event.currentTarget.value)}
               />
             </label>
-            <label>
+            <label className="option-field">
               汇总模式
               <select
                 aria-label="汇总检索模式"
@@ -155,7 +155,7 @@ export function OptionsFlowSummaryPanel({
                 <option value="verified">历史核验汇总 (verified)</option>
               </select>
             </label>
-            <label>
+            <label className="option-field">
               起始 UTC (from)
               <input
                 aria-label="汇总起始 UTC"
@@ -164,7 +164,7 @@ export function OptionsFlowSummaryPanel({
                 required
               />
             </label>
-            <label>
+            <label className="option-field">
               截止 UTC (until)
               <input
                 aria-label="汇总截止 UTC"
@@ -302,7 +302,7 @@ export function OptionsHistoryBatchPanel() {
       {open && (
         <>
           <form className="option-filters" onSubmit={handleSubmit}>
-            <label>
+            <label className="option-field">
               底层标的 ConId
               <input
                 aria-label="历史台账底层 ConId"
@@ -313,7 +313,7 @@ export function OptionsHistoryBatchPanel() {
                 required
               />
             </label>
-            <label>
+            <label className="option-field">
               起始纳秒 (start)
               <input
                 aria-label="历史台账起始纳秒"
@@ -322,7 +322,7 @@ export function OptionsHistoryBatchPanel() {
                 required
               />
             </label>
-            <label>
+            <label className="option-field">
               截止纳秒 (end)
               <input
                 aria-label="历史台账截止纳秒"
@@ -350,7 +350,10 @@ export function OptionsHistoryBatchPanel() {
                 <p>当前区间暂无已归档期权历史批次。</p>
               ) : (
                 <div className="result-table-wrap">
-                  <table aria-label="期权分钟历史批次表">
+                  <table
+                    className="result-table"
+                    aria-label="期权分钟历史批次表"
+                  >
                     <thead>
                       <tr>
                         <th>期权合约</th>

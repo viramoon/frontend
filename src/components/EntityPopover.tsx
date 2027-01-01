@@ -197,6 +197,7 @@ export function EntityCapsule({
           <div
             ref={menu}
             id={id}
+            role="group"
             className="entity-popover-menu"
             style={position}
             aria-label={ariaLabel}
@@ -456,7 +457,11 @@ export function BacktestRunActions({
   });
 
   return (
-    <div className="backtest-run-actions" aria-label="回测跨模块动作">
+    <div
+      className="backtest-run-actions"
+      role="group"
+      aria-label="回测跨模块动作"
+    >
       <Link className="entity-action-pill" to={dashboardOverlayHref}>
         在行情终端 K 线叠加成交 ↗
       </Link>

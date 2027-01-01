@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { SymbolBadge } from '../../components/SymbolBadge';
 import { associatedCash } from '../../domain/market/optionSeries';
 import { seriesIdentity } from '../../domain/market/reference';
+import { extractReplayParams } from '../../domain/market/symbolNavigation';
 import { extractTickerRoot } from '../../domain/market/watchlist';
 import { InterestLink } from './InterestLink';
 import { Chain, type SelectedOptionContract } from './web/Chain';
@@ -15,6 +16,15 @@ import {
 import { VenueDepth } from './web/VenueDepth';
 import './options.css';
 
+function terminalHref(path: string, search: string) {
+  const [pathname, query] = path.split('?', 2);
+  const replay = new URLSearchParams(query);
+  for (const [key, value] of extractReplayParams(search)) {
+    replay.set(key, value);
+  }
+  return replay.size ? `${pathname}?${replay}` : path;
+}
+
 export function WebOptions({
   page,
   embedded = false,
@@ -26,6 +36,7 @@ export function WebOptions({
   instrument?: string;
   initialContractId?: string;
 }) {
+  const { search } = useLocation();
   const [contractId, setContractId] = useState(initialContractId);
   const [selectedMeta, setSelectedMeta] = useState<SelectedOptionContract>();
   const [flowFormKey, setFlowFormKey] = useState(0);
@@ -101,12 +112,13 @@ export function WebOptions({
             <strong>{selectedMeta?.summary ?? `ConId #${contractId}`}</strong>
           </span>
           <Link
-            to={
+            to={terminalHref(
               `/options/flow?con_id=${encodeURIComponent(contractId)}` +
-              (associatedInstrument
-                ? `&instrument=${encodeURIComponent(associatedInstrument)}`
-                : '')
-            }
+                (associatedInstrument
+                  ? `&instrument=${encodeURIComponent(associatedInstrument)}`
+                  : ''),
+              search,
+            )}
           >
             查看该合约期权流水 ↗
           </Link>

@@ -369,7 +369,11 @@ function Minutes({ page }: { page: OptionPrintPage }) {
               </option>
             ))}
           </select>
-          <button aria-expanded={display} onClick={() => setDisplay(!display)}>
+          <button
+            type="button"
+            aria-expanded={display}
+            onClick={() => setDisplay(!display)}
+          >
             {display ? '收起分钟表' : '查看分钟表'}
           </button>
         </div>
@@ -548,6 +552,7 @@ function Minutes({ page }: { page: OptionPrintPage }) {
               </div>
               <div className="hm-flex hm-pager">
                 <button
+                  type="button"
                   disabled={slice === 0}
                   onClick={() => setSlice(slice - 30)}
                 >
@@ -558,6 +563,7 @@ function Minutes({ page }: { page: OptionPrintPage }) {
                   {minutes.length}
                 </small>
                 <button
+                  type="button"
                   disabled={slice + 30 >= minutes.length}
                   onClick={() => setSlice(slice + 30)}
                 >
@@ -625,6 +631,7 @@ export function ContractPanel({
           <div className="hm-chips" role="group" aria-label="选择明细合约">
             {(['C', 'P'] as const).map((r) => (
               <button
+                type="button"
                 key={r}
                 aria-pressed={r === right}
                 onClick={() => setRight(r)}

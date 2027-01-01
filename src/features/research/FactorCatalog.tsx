@@ -19,6 +19,7 @@ import {
   maxDecimalMagnitude,
   signedDecimalDelta,
 } from '../../domain/decimal';
+import { extractReplayParams } from '../../domain/market/symbolNavigation';
 import {
   researchNetworkMode,
   type Factor,
@@ -42,6 +43,16 @@ import { FactorScreener, FactorVersion, factorKey } from './FactorScreener';
 import { useStudyLink } from '../../hooks/useStudyLink';
 import { decimalDifference } from './reviewMath';
 import './research.css';
+
+function replayHref(path: string, search: string) {
+  const active = extractReplayParams(search);
+  if (!active.size) return path;
+  const [beforeHash, hash] = path.split('#', 2);
+  const [pathname, query] = beforeHash.split('?', 2);
+  const params = new URLSearchParams(query);
+  for (const [key, value] of active) params.set(key, value);
+  return `${pathname}?${params}${hash !== undefined ? `#${hash}` : ''}`;
+}
 
 const stateLabel: Record<FactorStateKind, string> = {
   research_only: '研究专用 · 只读',
@@ -98,7 +109,7 @@ export function FactorCatalog({ adapter }: { adapter: ResearchAdapter }) {
 function FactorContext({ adapter }: { adapter: ResearchAdapter }) {
   const viewport = useViewportTiers();
   const { target, follow, lost } = useStudyLink();
-  const { state } = useLocation();
+  const { state, search: rawSearch } = useLocation();
   const [choice, setChoice] = useState('');
   const [search] = useSearchParams();
   const urlObjectRef = requestedObjectRef(search);
@@ -127,11 +138,12 @@ function FactorContext({ adapter }: { adapter: ResearchAdapter }) {
         <header className="research-heading">
           <h1>因子</h1>
           <Link
-            to={
+            to={replayHref(
               adapter.source === 'fixture'
                 ? '/factors?research=replay'
-                : '/factors'
-            }
+                : '/factors',
+              rawSearch,
+            )}
           >
             返回因子目录
           </Link>
@@ -359,7 +371,7 @@ function FactorContext({ adapter }: { adapter: ResearchAdapter }) {
               selected={selected}
               choose={setChoice}
             />
-            <p className="research-entity-row">
+            <p>
               <ObjectRefCapsule
                 objectRef={
                   selected.objectRef ?? {
@@ -474,7 +486,11 @@ function FactorContext({ adapter }: { adapter: ResearchAdapter }) {
             </dl>
             {selected.parameters &&
               Object.keys(selected.parameters).length > 0 && (
-                <div className="factor-param-strip" aria-label="因子锁定参数">
+                <div
+                  className="factor-param-strip"
+                  role="group"
+                  aria-label="因子锁定参数"
+                >
                   <span className="factor-param-title">锁定计算参数</span>
                   {Object.entries(selected.parameters).map(([name, param]) => (
                     <span key={name} className="factor-spec-pill">
@@ -488,6 +504,7 @@ function FactorContext({ adapter }: { adapter: ResearchAdapter }) {
               selected.governanceHistory.length > 0 && (
                 <div
                   className="factor-governance-box"
+                  role="group"
                   aria-label="因子治理演进时间线"
                 >
                   <div className="factor-governance-head">
@@ -702,7 +719,7 @@ function CrossPhaseDecayOverview({
   };
 
   return (
-    <div className="research-window factor-cross-phase">
+    <div className="research-window">
       <div className="panel-heading">
         <div>
           <h3>跨阶段 Rank IC 衰减叠加</h3>
@@ -739,6 +756,7 @@ function Evaluation({
   allFactors: readonly Factor[];
   onChooseFactor: (key: string) => void;
 }) {
+  const { search: rawSearch } = useLocation();
   const [compareOpen, setCompareOpen] = useState(false);
   const [afterCursor, setAfterCursor] = useState<string | undefined>(undefined);
   const studyDataVersion = factor.studyReports?.length
@@ -949,9 +967,12 @@ function Evaluation({
           <div className="factor-report-meta">
             {report.data.objectRef && (
               <Link
-                to={objectRefHref(report.data.objectRef, 'factors', {
-                  replay: adapter.source === 'fixture',
-                })}
+                to={replayHref(
+                  objectRefHref(report.data.objectRef, 'factors', {
+                    replay: adapter.source === 'fixture',
+                  }),
+                  rawSearch,
+                )}
               >
                 固定此评价版本 ↗
               </Link>
@@ -963,7 +984,11 @@ function Evaluation({
                 : ''}
             </p>
             {report.data.peerFactors && report.data.peerFactors.length > 0 && (
-              <div className="factor-peer-strip" aria-label="对标冗余因子">
+              <div
+                className="factor-peer-strip"
+                role="group"
+                aria-label="对标冗余因子"
+              >
                 <small>冗余对标因子：</small>
                 {report.data.peerFactors.map((peer) => {
                   const key = `${peer.id}@${peer.version}`;
@@ -986,15 +1011,18 @@ function Evaluation({
                     <Link
                       key={key}
                       className="factor-peer-link"
-                      to={objectRefHref(
-                        {
-                          kind: 'factor_definition',
-                          id: peer.id,
-                          version: peer.version,
-                          digest: '',
-                        },
-                        'factors',
-                        { replay: adapter.source === 'fixture' },
+                      to={replayHref(
+                        objectRefHref(
+                          {
+                            kind: 'factor_definition',
+                            id: peer.id,
+                            version: peer.version,
+                            digest: '',
+                          },
+                          'factors',
+                          { replay: adapter.source === 'fixture' },
+                        ),
+                        rawSearch,
                       )}
                     >
                       <code>{key}</code> ↗
@@ -1139,6 +1167,7 @@ function QuantileSpreadVisual({
   return (
     <div
       className="factor-quantile-visual"
+      role="group"
       aria-label={`${phaseLabel[window.phase]} 分位单调性与费蚀分布`}
     >
       <div className="factor-quantile-visual-head">

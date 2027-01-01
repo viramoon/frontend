@@ -198,7 +198,8 @@
 .lib-article.lib-large {
   font-size: 1.22rem;
 }
-.lib-content:has(.lib-article) :is(h2, .lib-overline) {
+.lib-content:has(.lib-article)
+  :is(h2, .lib-overline, .lib-origin, .lib-links, .lib-card-anchor) {
   max-width: 74ch;
   margin-inline: auto;
 }
@@ -371,6 +372,7 @@
   font-size: 0.94rem;
 }
 .lib-trend {
+  max-width: 76rem;
   margin-top: 1.5rem;
   padding: 1rem;
   background: var(--chart-canvas-surface);
@@ -417,7 +419,7 @@
   accent-color: var(--chart-line-benchmark);
   margin: 0 0 0 3.5rem;
   width: calc(100% - 3.5rem);
-  min-height: 2.1rem;
+  min-height: var(--touch-target-height, 2.1rem);
   padding: 0;
   cursor: ew-resize;
 }
@@ -508,9 +510,6 @@
   }
   .lib-article {
     font-size: 1rem;
-  }
-  .lib-axis {
-    margin-left: 0;
   }
   .lib-trend {
     padding: 0.75rem;
@@ -645,6 +644,13 @@
   .lib-detail dl {
     grid-template-columns: minmax(0, 1fr);
     max-width: 100%;
+  }
+}
+@media (width < 1080px), (pointer: coarse) {
+  .lib-overline a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--touch-target-height, 44px);
   }
 }
 @media (prefers-reduced-motion: reduce) {

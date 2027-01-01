@@ -163,12 +163,17 @@ export function Controls({
       <div className="mc-period">
         <div>
           <button
+            type="button"
             disabled={!previous}
             onClick={() => previous && change(previous)}
           >
             ← 前一区间
           </button>
-          <button disabled={!next} onClick={() => next && change(next)}>
+          <button
+            type="button"
+            disabled={!next}
+            onClick={() => next && change(next)}
+          >
             后一区间 →
           </button>
         </div>
@@ -177,6 +182,7 @@ export function Controls({
             const from = shift(until, 1 - n);
             return (
               <button
+                type="button"
                 key={n}
                 aria-pressed={q.end === until && q.start === from}
                 onClick={() => change(range(q, from, until))}

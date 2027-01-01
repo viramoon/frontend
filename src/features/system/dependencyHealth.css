@@ -13,6 +13,7 @@
 }
 .connection-list {
   list-style: none;
+  max-width: 72rem;
   padding: 0;
   margin: 1rem 0;
   border-block: 1px solid var(--line);

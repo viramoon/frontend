@@ -8,6 +8,7 @@ import { readAlertsOverview } from '../../api/notificationsWeb';
 import { webRecovery } from '../../api/recoveryWeb';
 import { readResearchCapacity } from '../../api/researchLineageWeb';
 import { readSubaccountOverview } from '../../api/subaccountsWeb';
+import { formatStat } from '../../domain/decimal';
 import { dispatcherStatusLabels } from '../../domain/research/lineage';
 import { safeCount } from '../../features/dashboard/Dashboard';
 import { useCalendarView } from './CalendarView';
@@ -503,7 +504,7 @@ export default function FirstScreenAdminCards({
       : hasMarket
         ? '未授权投研'
         : '未授权行情/投研';
-  let researchText = researchReplay
+  let researchText: ReactNode = researchReplay
     ? '回放不读取正式算力'
     : hasResearch
       ? '读取中'
@@ -525,18 +526,20 @@ export default function FirstScreenAdminCards({
         card4Tone = 'fault';
         card4Badge = '算力回执异常';
       } else {
-        const cu = cap.dispatcher.remainingDailyCu ?? '未提供';
+        const rawCu = cap.dispatcher.remainingDailyCu;
+        const rawCuText = rawCu == null ? null : String(rawCu);
+        const cu = rawCuText !== null ? formatStat(rawCuText, 2) : '未提供';
+        const hasDistinctRawCu = rawCuText !== null && cu !== rawCuText;
         const nodes = safeCount(cap.dispatcher.onlineResearchNodes);
         const { status, lowCuAlert } = cap.dispatcher;
-        researchText = `CU ${cu} · 24h 节点 ${nodes} 台`;
+        let prefix = '';
         if (cap.state === 'stale') {
           card4Tone = 'warn';
           card4Badge = '算力快照过期';
-          researchText = '上次观测 ' + researchText;
+          prefix = '上次观测 ';
         } else if (cap.state !== 'current' || !cap.observedAt) {
           card4Tone = 'warn';
           card4Badge = '算力未知';
-          researchText = '缺少有效观测时间';
         } else if (lowCuAlert) {
           card4Tone = 'warn';
           card4Badge = 'Colab 低配额预警';
@@ -544,6 +547,20 @@ export default function FirstScreenAdminCards({
           card4Tone = status === 'running' ? 'good' : 'warn';
           card4Badge = `调度器${dispatcherStatusLabels[status] ?? '状态未知'}`;
         }
+        researchText =
+          cap.state !== 'stale' &&
+          (cap.state !== 'current' || !cap.observedAt) ? (
+            '缺少有效观测时间'
+          ) : rawCuText !== null ? (
+            <span title={rawCuText}>
+              {`${prefix}CU ${cu} · 24h 节点 ${nodes} 台`}
+              {hasDistinctRawCu && (
+                <small className="posture-raw-sub">{`（精确 ${rawCuText}）`}</small>
+              )}
+            </span>
+          ) : (
+            `${prefix}CU ${cu} · 24h 节点 ${nodes} 台`
+          );
       }
     }
   }

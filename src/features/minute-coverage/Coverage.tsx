@@ -1,7 +1,7 @@
 import { GapSpans } from '../../components/GapSpans';
 import { useViewportTiers } from '../../hooks/useViewportTiers';
 import { useLayoutEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   marketReadSignal,
@@ -21,6 +21,7 @@ import type {
 } from '../../api/generated/types.gen';
 import { CausalLineageBar } from '../../components/CausalLineageBar';
 import { UtcTime } from '../../components/OperationsStates';
+import { extractReplayParams } from '../../domain/market/symbolNavigation';
 import {
   futureExpiry,
   gapSamples,
@@ -43,6 +44,15 @@ import { Controls } from './Controls';
 import { Detail } from './Detail';
 import { Grid, startingMinute, Summary } from './Grid';
 import './coverage.css';
+
+function terminalHref(path: string, search: string) {
+  const [pathname, query] = path.split('?', 2);
+  const replay = new URLSearchParams(query);
+  for (const [key, value] of extractReplayParams(search)) {
+    replay.set(key, value);
+  }
+  return replay.size ? `${pathname}?${replay}` : path;
+}
 
 type Props = {
   query: Query;
@@ -421,6 +431,7 @@ export function Coverage({
   underlying,
 }: Props) {
   const [auto, setAuto] = useState(true);
+  const { search } = useLocation();
   const viewport = useViewportTiers();
   const [watermarksRequested, setWatermarksRequested] = useState(false);
   const mini = q.product === 'mini';
@@ -589,7 +600,7 @@ export function Coverage({
           stageLabel: '上游输入 / 来源',
           title: replay ? '合成回放样本源' : source,
           detail: mini ? '本地分钟账本与归档回执' : '外部源与三级水位',
-          to: '/settings/integrations',
+          to: terminalHref('/settings/integrations', search),
         }}
         focus={{
           stageLabel: '当前聚焦对象',
@@ -601,8 +612,8 @@ export function Coverage({
           title: '市场雷达与策略回测',
           to: radar,
           links: [
-            { label: '系统恢复水位 ↗', to: '/system' },
-            { label: '活动告警 ↗', to: '/alerts' },
+            { label: '系统恢复水位 ↗', to: terminalHref('/system', search) },
+            { label: '活动告警 ↗', to: terminalHref('/alerts', search) },
           ],
         }}
       />
@@ -644,6 +655,7 @@ export function Coverage({
               </button>
             )}
             <button
+              type="button"
               disabled={read.isFetching}
               onClick={() => void read.refetch()}
             >

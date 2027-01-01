@@ -186,3 +186,11 @@
   background: var(--surface-recessed);
   color: var(--muted);
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .market-book-imbalance-bid,
+  .market-book-imbalance-ask {
+    transition: none;
+    transform: none;
+  }
+}

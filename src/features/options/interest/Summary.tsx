@@ -14,6 +14,7 @@ import type {
   OptionExposureResponse,
 } from '../../../api/generated/types.gen';
 import { SymbolActionsContext } from '../../../components/symbolActions';
+import { fixedDecimal, formatCurrency } from '../../../domain/decimal';
 import {
   complete,
   direction,
@@ -223,6 +224,9 @@ function LiveGamma({
 }
 
 function Gamma({ data }: { data: GammaReading }) {
+  const validAbsolute =
+    data.absolute != null &&
+    fixedDecimal(data.absolute.trim().replace(/^\+/, '')) !== null;
   return (
     <>
       <div className="oi-focus-numbers">
@@ -237,6 +241,11 @@ function Gamma({ data }: { data: GammaReading }) {
         <div>
           <span>绝对 Gamma 敞口 (USD Δ / 1%)</span>
           <strong>{data.absolute ?? '—'}</strong>
+          {validAbsolute && (
+            <small className="oi-human-hint" aria-hidden="true">
+              ≈ {formatCurrency(data.absolute, 'USD')}
+            </small>
+          )}
         </div>
         <div>
           <span>Gamma 最大行权价</span>

@@ -13,7 +13,7 @@
   gap: 0.5rem 1rem;
 }
 
-.portfolio-heading a {
+.portfolio-heading > :is(h1, .terminal-badge) + a {
   margin-inline-start: auto;
 }
 
@@ -44,6 +44,11 @@
 
 .portfolio-note {
   overflow-wrap: anywhere;
+}
+
+.portfolio-equity-readout {
+  min-block-size: 1.75rem;
+  margin: 0;
 }
 
 .portfolio-note,
@@ -127,6 +132,38 @@
 
 .portfolio-panel-head h2 {
   margin: 0;
+}
+
+.portfolio-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--touch-target-height, 2rem);
+  padding: 0.28rem 0.72rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-recessed);
+  color: var(--accent-soft);
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition:
+    background-color 180ms var(--ease-lunar),
+    border-color 180ms var(--ease-lunar),
+    color 180ms var(--ease-lunar);
+}
+
+.portfolio-toggle-btn:hover,
+.portfolio-toggle-btn:focus-visible {
+  border-color: rgb(138 212 230 / 50%);
+  background: var(--surface-record);
+  color: var(--ink);
+}
+
+.portfolio-toggle-btn[aria-expanded='true'] {
+  border-color: rgb(138 212 230 / 55%);
+  background: var(--market-control-highlight);
+  color: var(--ink);
+  font-weight: 600;
 }
 
 .portfolio-metric-switch {
@@ -456,7 +493,17 @@
   }
 }
 
+@media (width < 1080px), (pointer: coarse) {
+  .portfolio-heading a,
+  .portfolio-note a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .portfolio-toggle-btn,
   .portfolio-metric-switch button,
   .portfolio-balance-seg,
   .portfolio-exposure-seg,

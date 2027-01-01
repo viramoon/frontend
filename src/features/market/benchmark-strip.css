@@ -130,3 +130,12 @@
 .benchmark-price small {
   color: var(--muted);
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .benchmark-tile,
+  .benchmark-tile[data-interactive='true']:hover,
+  .benchmark-tile[data-interactive='true']:focus-visible {
+    transition: none;
+    transform: none;
+  }
+}

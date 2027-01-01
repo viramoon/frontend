@@ -65,6 +65,17 @@ import {
   studiesHref,
   type StudyPage,
 } from './LabStudies';
+import { extractReplayParams } from '../../domain/market/symbolNavigation';
+
+function replayHref(path: string, search: string) {
+  const active = extractReplayParams(search);
+  if (!active.size) return path;
+  const [beforeHash, hash] = path.split('#', 2);
+  const [pathname, query] = beforeHash.split('?', 2);
+  const params = new URLSearchParams(query);
+  for (const [key, value] of active) params.set(key, value);
+  return `${pathname}?${params}${hash !== undefined ? `#${hash}` : ''}`;
+}
 
 const queryKey = ['research', 'web', 'strategy-lab'] as const;
 const kindLabel = { strategy: '策略', factor: '因子', document: '文档' };
@@ -144,6 +155,7 @@ function Experiment({
   compare?: LabRun;
   remember: (run: LabRun) => void;
 } & Actions) {
+  const [params] = useSearchParams();
   const positiveBest = s.best && positiveScore(s.best.validation_sharpe);
   const factors = s.factor_ids.map((id) => names.get(id)?.title ?? id);
   const editKey = draftKey(catalog, s, names);
@@ -340,7 +352,9 @@ function Experiment({
           {fromTrial && (
             <p className="lab-muted">
               已从研究试验载入参数。修改后须重新回测。{' '}
-              <Link to={fromTrial}>返回试验对照 ↗</Link>
+              <Link to={replayHref(fromTrial, params.toString())}>
+                返回试验对照 ↗
+              </Link>
             </p>
           )}
           {!ready && (
@@ -531,7 +545,12 @@ function Experiment({
         {run ? (
           <div className="lab-panel">
             <LabResults run={run} names={names} prior={compare} />
-            <Link to={executionHref(labRef('strategy', s))}>
+            <Link
+              to={replayHref(
+                executionHref(labRef('strategy', s)),
+                params.toString(),
+              )}
+            >
               核对策略执行与回执（历史单窗）→
             </Link>
             <section className="lab-activation">
@@ -687,7 +706,12 @@ function Workspace({
                     draft: t.result.config,
                     back,
                   });
-                  void navigate(labHref(labRef('strategy', s), s.object_ref));
+                  void navigate(
+                    replayHref(
+                      labHref(labRef('strategy', s), s.object_ref),
+                      params.toString(),
+                    ),
+                  );
                 }
               : undefined
           }
@@ -781,7 +805,10 @@ function Workspace({
               <Link
                 key={k}
                 aria-current={k === kind ? 'page' : undefined}
-                to={labHref(group[0].ref, group[0].item.object_ref)}
+                to={replayHref(
+                  labHref(group[0].ref, group[0].item.object_ref),
+                  params.toString(),
+                )}
                 onClick={() => setFilter('')}
               >
                 {kindLabel[k]} <small>{group.length}</small>
@@ -803,7 +830,10 @@ function Workspace({
             <Link
               key={n.ref}
               aria-current={n === selected ? 'page' : undefined}
-              to={labHref(n.ref, n.item.object_ref)}
+              to={replayHref(
+                labHref(n.ref, n.item.object_ref),
+                params.toString(),
+              )}
             >
               <strong>{n.item.title}</strong>
               <span>
@@ -829,14 +859,19 @@ function Workspace({
                 {kindLabel[kind]} · {selected.item.id} / v
                 {selected.item.version}
               </span>
-              <div className="lab-cross-bridge" aria-label="跨模块深链跳转">
+              <div
+                className="lab-cross-bridge"
+                role="group"
+                aria-label="跨模块深链跳转"
+              >
                 {selected.kind === 'factor' && (
                   <Link
-                    to={
+                    to={replayHref(
                       selected.item.object_ref
                         ? objectRefHref(selected.item.object_ref, 'factors')
-                        : `/factors?ref_kind=factor_definition&ref_id=${encodeURIComponent(selected.item.id)}&ref_version=${encodeURIComponent(selected.item.version)}`
-                    }
+                        : `/factors?ref_kind=factor_definition&ref_id=${encodeURIComponent(selected.item.id)}&ref_version=${encodeURIComponent(selected.item.version)}`,
+                      params.toString(),
+                    )}
                   >
                     在因子工作台核对 ↗
                   </Link>
@@ -844,30 +879,34 @@ function Workspace({
                 {selected.kind === 'strategy' && (
                   <>
                     <Link
-                      to={
+                      to={replayHref(
                         selected.item.object_ref
                           ? objectRefHref(
                               selected.item.object_ref,
                               'strategies',
                             )
-                          : '/strategies'
-                      }
+                          : '/strategies',
+                        params.toString(),
+                      )}
                     >
                       前往日线策略工作台 ↗
                     </Link>
                     <Link
-                      to={
+                      to={replayHref(
                         selected.item.object_ref
                           ? objectRefHref(selected.item.object_ref, 'backtests')
-                          : '/backtests?view=strategy'
-                      }
+                          : '/backtests?view=strategy',
+                        params.toString(),
+                      )}
                     >
                       前往配置回测工作台 ↗
                     </Link>
                   </>
                 )}
                 {selected.kind === 'document' && (
-                  <Link to="/research-library">前往研究资料库 ↗</Link>
+                  <Link to={replayHref('/research-library', params.toString())}>
+                    前往研究资料库 ↗
+                  </Link>
                 )}
               </div>
             </div>
@@ -887,7 +926,10 @@ function Workspace({
               {links.map(({ link, peer, outgoing }, i) => (
                 <Link
                   key={i}
-                  to={labHref(peer.ref, peer.item.object_ref)}
+                  to={replayHref(
+                    labHref(peer.ref, peer.item.object_ref),
+                    params.toString(),
+                  )}
                   onClick={() => setFilter('')}
                 >
                   <small>
@@ -926,7 +968,12 @@ function Workspace({
                 <>
                   <p className="lab-muted">
                     最近一次回测 ·{' '}
-                    <Link to={labHref(source.ref, source.item.object_ref)}>
+                    <Link
+                      to={replayHref(
+                        labHref(source.ref, source.item.object_ref),
+                        params.toString(),
+                      )}
+                    >
                       {source.item.title} v{source.item.version}
                     </Link>{' '}
                     ·{' '}
@@ -1092,19 +1139,22 @@ export default function StrategyLab() {
             <nav aria-label="实验室视图" className="ledger-nav">
               <Link
                 aria-current={!research && !feedback ? 'page' : undefined}
-                to="/strategies?library=lab"
+                to={replayHref('/strategies?library=lab', params.toString())}
               >
                 版本目录
               </Link>
               <Link
                 aria-current={research ? 'page' : undefined}
-                to={studiesHref()}
+                to={replayHref(studiesHref(), params.toString())}
               >
                 研究记录
               </Link>
               <Link
                 aria-current={feedback ? 'page' : undefined}
-                to="/strategies?library=lab&view=feedback"
+                to={replayHref(
+                  '/strategies?library=lab&view=feedback',
+                  params.toString(),
+                )}
               >
                 研究反馈
               </Link>
@@ -1117,16 +1167,19 @@ export default function StrategyLab() {
           !denied(query.error) &&
           (params.get('view') === 'execution' ? (
             <Link
-              to={
+              to={replayHref(
                 params.get('object')
                   ? labHref(params.get('object')!)
-                  : '/strategies?library=lab'
-              }
+                  : '/strategies?library=lab',
+                params.toString(),
+              )}
             >
               ← 返回研究目录
             </Link>
           ) : (
-            <Link to={executionHref()}>执行设置与回执（历史单窗）→</Link>
+            <Link to={replayHref(executionHref(), params.toString())}>
+              执行设置与回执（历史单窗）→
+            </Link>
           ))}
         {c?.dataset &&
           !feedback &&

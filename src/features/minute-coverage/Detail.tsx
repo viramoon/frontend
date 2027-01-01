@@ -218,6 +218,7 @@ export function Detail({
           </div>
           <div className="mc-step">
             <button
+              type="button"
               disabled={minute <= start}
               onClick={() => move(minute - 1)}
               aria-label="前一分钟"
@@ -241,6 +242,7 @@ export function Detail({
               }}
             />
             <button
+              type="button"
               disabled={minute >= end - 1}
               onClick={() => move(minute + 1)}
               aria-label="后一分钟"
@@ -277,6 +279,7 @@ export function Detail({
           {ranges.map((s) => (
             <li key={s.start}>
               <button
+                type="button"
                 onClick={() => move(s.start)}
                 aria-pressed={minute >= s.start && minute < s.end}
               >

@@ -62,6 +62,7 @@
   grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr));
   gap: 18px;
   margin-top: 16px;
+  min-width: 0;
 }
 .guest article,
 .guest form,
@@ -89,6 +90,9 @@
 .guest article:hover {
   border-color: var(--line-moon);
   box-shadow: var(--surface-elevate-shadow);
+}
+.guest table {
+  font-variant-numeric: tabular-nums;
 }
 .guest-card-head,
 .guest-section-head {
@@ -216,13 +220,20 @@
   font: 500 11.5px var(--mono);
   font-variant-numeric: tabular-nums;
 }
+.guest-heat-wrap,
+.guest .guest-heat {
+  overflow-x: auto;
+  min-width: 0;
+  max-width: 100%;
+}
 .guest .guest-heat {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(56px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(3.5rem, 1fr));
   gap: 4px;
+  padding-block: 2px;
 }
 .guest .guest-heat.compact {
-  grid-template-columns: repeat(auto-fill, minmax(18px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(1.35rem, 1fr));
   gap: 3px;
 }
 .guest-heat time {
@@ -466,6 +477,9 @@
 }
 @media (width < 1080px), (pointer: coarse) {
   .guest header a,
+  .guest-links a,
+  .guest-list a,
+  .guest-calendar a,
   .guest button,
   .guest details summary,
   .guest input:not([type='checkbox']) {
@@ -490,8 +504,15 @@
   .guest form,
   .guest fieldset,
   .guest-heat span,
-  .guest button {
+  .guest button,
+  .guest-links a {
     animation: none;
     transition: none;
+  }
+  .guest-heat span:hover,
+  .guest-heat span:focus-visible,
+  .guest-heat span[data-selected='true'],
+  .guest-links a:hover {
+    transform: none;
   }
 }

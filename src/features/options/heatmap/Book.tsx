@@ -52,6 +52,7 @@ function Pager({
   return (
     <div className="hm-chips hm-page" role="group" aria-label={label + '分页'}>
       <button
+        type="button"
         title={'上一组' + label}
         aria-label={'上一组' + label}
         disabled={offset === 0}
@@ -64,6 +65,7 @@ function Pager({
         {Math.min(count, offset + size)} / {count}
       </span>
       <button
+        type="button"
         title={'下一组' + label}
         aria-label={'下一组' + label}
         disabled={offset + size >= count}
@@ -99,7 +101,7 @@ function Center({ go }: { go: (v: string) => void }) {
         aria-invalid={invalid}
         onChange={() => setInvalid(false)}
       />
-      <button>定位</button>
+      <button type="submit">定位</button>
       {invalid && <span role="alert">请输入正数，最多三位小数。</span>}
     </form>
   );
@@ -289,7 +291,11 @@ function Matrix({
                 >
                   <th scope="row">
                     {isAtm && (
-                      <span title="最接近参考价" aria-label="最接近参考价">
+                      <span
+                        role="img"
+                        title="最接近参考价"
+                        aria-label="最接近参考价"
+                      >
                         ◆{' '}
                       </span>
                     )}
@@ -468,6 +474,7 @@ export function Book({ selected, select, mode, interest, coverage }: Props) {
               <div className="hm-chips" role="group" aria-label="合约方向">
                 {(['both', 'C', 'P'] as const).map((s) => (
                   <button
+                    type="button"
                     key={s}
                     aria-pressed={side === s}
                     onClick={() => {
@@ -484,7 +491,9 @@ export function Book({ selected, select, mode, interest, coverage }: Props) {
                   reset({ expiry_offset: params.expiry_offset, center })
                 }
               />
-              <button onClick={() => reset({})}>回到平值</button>
+              <button type="button" onClick={() => reset({})}>
+                回到平值
+              </button>
             </div>
             <div className="hm-flex">
               {zero && active && page.expiries.length > 1 && (
@@ -549,6 +558,7 @@ export function Book({ selected, select, mode, interest, coverage }: Props) {
               已选合约 {anchor.expiry} · {anchor.strike}{' '}
               已移出当前矩阵，保留原合约逐笔记录。
               <button
+                type="button"
                 onClick={() =>
                   setParams({
                     expiry_offset: params.expiry_offset,
@@ -558,7 +568,9 @@ export function Book({ selected, select, mode, interest, coverage }: Props) {
               >
                 定位原行权价
               </button>
-              <button onClick={() => reset({})}>取消固定</button>
+              <button type="button" onClick={() => reset({})}>
+                取消固定
+              </button>
             </div>
           )}
           {page.report && active ? (
@@ -598,12 +610,16 @@ export function Book({ selected, select, mode, interest, coverage }: Props) {
               <div className="hm-flex">
                 {zero && (
                   <button
+                    type="button"
                     onClick={() => select({ ...selected, view: 'chain' })}
                   >
                     查看完整链
                   </button>
                 )}
-                <button onClick={() => select({ ...selected, view: 'audit' })}>
+                <button
+                  type="button"
+                  onClick={() => select({ ...selected, view: 'audit' })}
+                >
                   查看采集核验
                 </button>
               </div>

@@ -11,6 +11,7 @@ import {
 import { marketRadar } from '../../api/generated/sdk.gen';
 import { CausalLineageBar } from '../../components/CausalLineageBar';
 import { DataBadges } from '../../components/TerminalStates';
+import { extractReplayParams } from '../../domain/market/symbolNavigation';
 import { ReadState } from './Common';
 import { Snapshot } from './Snapshot';
 import { Scanner } from './Scanner';
@@ -31,6 +32,15 @@ import {
 import './radar.css';
 import './scanner.css';
 
+function terminalHref(path: string, search: string) {
+  const [pathname, query] = path.split('?', 2);
+  const replay = new URLSearchParams(query);
+  for (const [key, value] of extractReplayParams(search)) {
+    replay.set(key, value);
+  }
+  return replay.size ? `${pathname}?${replay}` : path;
+}
+
 type Props = {
   selection: RadarSelection;
   link: RadarLink;
@@ -42,6 +52,7 @@ type Props = {
 
 export function RadarPanel(props: Props) {
   const { selection, link, replay, receipts } = props;
+  const { search } = useLocation();
   const view = selection.view ?? 'pool';
   // No private response, cursor or quote is stored in browser history.
   const [auto, setAuto] = useState(true);
@@ -108,8 +119,10 @@ export function RadarPanel(props: Props) {
         upstream={{
           stageLabel: '上游输入 / 来源',
           title: 'IBKR 行情线 · ThetaData 逐笔',
-          to: '/settings/integrations',
-          links: [{ label: '系统源水位 ↗', to: '/system' }],
+          to: terminalHref('/settings/integrations', search),
+          links: [
+            { label: '系统源水位 ↗', to: terminalHref('/system', search) },
+          ],
         }}
         focus={{
           stageLabel: '当前聚焦对象',
@@ -119,9 +132,9 @@ export function RadarPanel(props: Props) {
         downstream={{
           stageLabel: '下游消费 / 去向',
           title: '分钟空洞与期权微观分析',
-          to: props.coverage ?? '/market/coverage',
+          to: props.coverage ?? terminalHref('/market/coverage', search),
           links: [
-            { label: '活动告警 ↗', to: '/alerts' },
+            { label: '活动告警 ↗', to: terminalHref('/alerts', search) },
             ...(props.heatmap
               ? [
                   {
@@ -135,7 +148,30 @@ export function RadarPanel(props: Props) {
           ],
         }}
       />
-      <nav className="rd-tabs" aria-label="市场雷达视图">
+      <nav
+        className="rd-tabs"
+        aria-label="市场雷达视图"
+        onKeyDown={(event) => {
+          const tabs = Array.from(
+            event.currentTarget.querySelectorAll<HTMLAnchorElement>('a'),
+          );
+          if (!tabs.length) return;
+          const current = tabs.findIndex(
+            (tab) => tab === event.currentTarget.ownerDocument.activeElement,
+          );
+          if (current < 0) return;
+          const nextIndex: Record<string, number> = {
+            ArrowLeft: (current + tabs.length - 1) % tabs.length,
+            ArrowRight: (current + 1) % tabs.length,
+            Home: 0,
+            End: tabs.length - 1,
+          };
+          const target = nextIndex[event.key];
+          if (target === undefined) return;
+          event.preventDefault();
+          tabs[target]?.focus();
+        }}
+      >
         {(Object.keys(views) as View[]).map((v) => (
           <Link
             key={v}

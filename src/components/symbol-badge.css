@@ -106,9 +106,25 @@
   text-decoration: none;
 }
 
-@media (max-width: 1080px), (pointer: coarse) {
-  .symbol-badge > .symbol-badge-trigger,
+@media (width < 1080px), (pointer: coarse) {
+  .symbol-badge:not(table .symbol-badge) > :is(a, .symbol-badge-primary) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .symbol-badge:not(table .symbol-badge) > .symbol-badge-trigger {
+    min-width: 44px;
+    min-height: 44px;
+    flex-shrink: 0;
+  }
+  table .symbol-badge > .symbol-badge-trigger {
+    min-width: 2.25rem;
+    min-height: 2.25rem;
+    flex-shrink: 0;
+  }
   .symbol-menu > :is(button, a) {
+    display: flex;
+    align-items: center;
     min-height: 44px;
   }
 }

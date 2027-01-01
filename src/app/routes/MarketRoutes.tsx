@@ -60,7 +60,15 @@ function QuietDashboardMarket({
           ? '解锁上方态势舱的受限行情权限后，将在此加载实时 K 线、基准条带与自选行情。'
           : '待核对受限行情会话权限…'}
       </span>
-      <Link className="deck-inline-link" to={replayHref}>
+      <Link
+        className="deck-inline-link"
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          minHeight: 'var(--touch-target-height)',
+        }}
+        to={replayHref}
+      >
         查看合成回放终端 ↗
       </Link>
     </section>

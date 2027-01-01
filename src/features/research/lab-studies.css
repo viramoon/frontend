@@ -247,11 +247,12 @@
   cursor: pointer;
   color: var(--chart-muted-ink);
   font-size: 0.85rem;
-  min-height: 2.5rem;
+  min-height: var(--touch-target-height, 2.5rem);
 }
 .ledger .ledger-precision input {
   width: 1rem;
   height: 1rem;
+  min-height: 1rem;
   margin: 0;
   accent-color: var(--accent);
 }
@@ -291,7 +292,7 @@
 }
 .ledger-trace input[type='range'] {
   width: 100%;
-  min-height: 1.7rem;
+  min-height: var(--touch-target-height, 1.7rem);
   padding: 0;
   accent-color: var(--accent);
   cursor: ew-resize;
@@ -300,6 +301,9 @@
   stroke: var(--badge-border);
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
+}
+.ledger-trace.ledger-multi {
+  max-width: 78rem;
 }
 .ledger-multi svg {
   height: clamp(12rem, 26vw, 20rem);
@@ -352,12 +356,12 @@
   height: 100%;
   min-width: 1px;
   left: 50%;
-  background: var(--color-up, var(--accent));
+  background: var(--color-up);
 }
 .ledger-zero[data-sign='-1'] > span {
   left: auto;
   right: 50%;
-  background: var(--color-down, var(--alert-ink));
+  background: var(--color-down);
 }
 .ledger-zero[data-sign='missing'] {
   visibility: hidden;
@@ -487,7 +491,7 @@
 }
 
 .ledger-progression-card[data-verdict='retain'] .ledger-progression-status {
-  color: var(--color-up, #5fd4b3);
+  color: var(--color-up);
 }
 
 .ledger-progression-card[data-verdict='reject'] .ledger-progression-status,
@@ -520,13 +524,13 @@
 }
 
 .ledger-progression-delta[data-sign='1'] {
-  color: var(--color-up, #5fd4b3);
+  color: var(--color-up);
   border-color: rgb(95 212 179 / 40%);
   background: rgb(95 212 179 / 10%);
 }
 
 .ledger-progression-delta[data-sign='-1'] {
-  color: var(--color-down, #e87d88);
+  color: var(--color-down);
   border-color: rgb(232 125 136 / 40%);
   background: rgb(232 125 136 / 10%);
 }
@@ -540,6 +544,7 @@
 .diag-visual-card {
   display: grid;
   gap: 0.6rem;
+  max-width: 78rem;
   padding: 0.8rem 0.9rem;
   border-radius: 0.5rem;
   border: 1px solid var(--line);
@@ -619,14 +624,14 @@
   bottom: 0;
   border-radius: 999px;
   left: 50%;
-  background: var(--color-up, #5fd4b3);
-  transition: width var(--bar-grow-transition, 260ms ease);
+  background: var(--color-up);
+  transition: width var(--bar-grow-transition);
 }
 
 .diag-diverging-track[data-sign='-1'] > span {
   left: auto;
   right: 50%;
-  background: var(--color-down, #e87d88);
+  background: var(--color-down);
 }
 
 .diag-importance-val {
@@ -636,11 +641,11 @@
 }
 
 .diag-importance-val[data-sign='1'] {
-  color: var(--color-up, #5fd4b3);
+  color: var(--color-up);
 }
 
 .diag-importance-val[data-sign='-1'] {
-  color: var(--color-down, #e87d88);
+  color: var(--color-down);
 }
 
 .diag-cal-pills {
@@ -696,11 +701,11 @@
 }
 
 .diag-cal-bias[data-bias-sign='1'] {
-  color: var(--color-up, #5fd4b3);
+  color: var(--color-up);
 }
 
 .diag-cal-bias[data-bias-sign='-1'] {
-  color: var(--color-down, #e87d88);
+  color: var(--color-down);
 }
 
 .diag-cal-pin-tag {
@@ -719,7 +724,7 @@
 .diag-cal-axis {
   fill: var(--muted);
   font-family: var(--mono);
-  font-size: 8.5px;
+  font-size: 10px;
 }
 
 .ledger-horizon-cell {
@@ -735,15 +740,6 @@
   .diag-diverging-track {
     grid-column: 1 / -1;
     order: 3;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ledger-progression-card,
-  .diag-diverging-track > span,
-  .ledger-funnel-bar > i,
-  .model-loss-fill {
-    transition: none;
   }
 }
 
@@ -814,7 +810,7 @@
 
 .lab-generalization-strip > small {
   color: var(--muted);
-  font-family: var(--sans, inherit);
+  font-family: var(--font-sans);
 }
 
 .lab-generalization-strip > span {
@@ -830,7 +826,19 @@
   border-color: rgb(95 212 179 / 40%);
 }
 
-.lab-generalization-strip > span[data-tone='bad'] {
+.lab-generalization-strip > span[data-tone='down'] {
   color: var(--color-down);
   border-color: rgb(232 125 136 / 40%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ledger-progression-card {
+    transition: none;
+    transform: none;
+  }
+  .diag-diverging-track > span,
+  .ledger-funnel-bar > i,
+  .model-loss-fill {
+    transition: none;
+  }
 }
