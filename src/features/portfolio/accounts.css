@@ -610,7 +610,8 @@
   }
 }
 @container accounts-host (max-width: 650px) {
-  .ac-workspace .ac-badge {
+  .ac-workspace .ac-badge,
+  .ac-workspace .ac-unit {
     max-width: 100%;
     min-width: 0;
     white-space: normal;
@@ -711,7 +712,10 @@
 .ac-admin-box,
 .ac-precheck-card,
 .ac-trace-drawer,
-.ac-reconcile-block {
+.ac-reconcile-block,
+.ac-broker-valuation-box,
+.ac-funding-box,
+.ac-recon-card {
   display: grid;
   gap: 0.7rem;
   padding: 0.8rem;
@@ -719,6 +723,56 @@
   border-radius: 0.5rem;
   background: var(--surface-recessed);
   min-width: 0;
+}
+.ac-broker-valuation-box {
+  border-color: var(--line-moon);
+}
+.ac-broker-valuation-box[data-freshness='stale'],
+.ac-funding-box[data-verified='false'] {
+  border-color: var(--badge-stale-border);
+}
+.ac-broker-valuation-box[data-freshness='missing'] {
+  border-color: var(--alert-ink);
+}
+.ac-broker-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.45rem;
+  overflow-wrap: anywhere;
+}
+.ac-funding-reason {
+  color: var(--ink);
+  font-size: 0.84rem;
+  overflow-wrap: anywhere;
+}
+.ac-funding-reason code {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+.ac-recon-dual {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 0.7rem;
+  min-width: 0;
+}
+.ac-recon-card {
+  gap: 0.45rem;
+  padding: 0.68rem 0.78rem;
+  background: var(--surface-raised);
+}
+.ac-recon-card[data-status='zero_capital_placeholder'],
+.ac-recon-card[data-status='unverified_funding'],
+.ac-recon-card[data-status='pending_broker_snapshot'],
+.ac-recon-card[data-status='stale_broker_snapshot'] {
+  border-color: var(--badge-stale-border);
+}
+.ac-recon-card[data-status='imbalanced'],
+.ac-recon-card[data-status='discrepancy'],
+.ac-recon-card[data-status='quarantined'] {
+  border-color: var(--alert-ink);
+}
+.ac-amount[data-freshness='stale'] {
+  color: var(--warning);
 }
 .ac-stop-receipt ul,
 .ac-reconcile-block ul {

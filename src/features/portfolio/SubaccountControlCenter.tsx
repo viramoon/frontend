@@ -6,7 +6,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { adminWriteSignal, recheckAdminSession } from '../../api/adminWeb';
-import type { EntityAccountView } from '../../api/generated/types.gen';
 import { useStudyLink } from '../../hooks/useStudyLink';
 import { useAccountStrategies } from '../../hooks/useAccountStrategies';
 import type {
@@ -21,6 +20,7 @@ import {
   createSubaccountIdempotencyKey,
   normalizeSubaccountError,
   readSubaccountEntityDetail,
+  type EntityAccountViewWithValuation as EntityAccountView,
   type TimedEntityDetail as EntityAccountDetail,
   readSubaccountOverview,
   submitSubaccountAllocation,
@@ -53,7 +53,11 @@ import {
   validRiskAmounts,
   executionModeLabel,
   previewAllocationDraft,
+  summarizeBrokerValuation,
   summarizeEntityCapitalTree,
+  summarizeEntityReconciliation,
+  summarizeInitialFunding,
+  type ExactBrokerMoneyReading,
 } from '../../domain/subaccountAttribution';
 import { useAdminSession } from '../../hooks/useAdminProduct';
 import { Amount, Indicator, Stamp } from './AccountUI';
@@ -262,6 +266,53 @@ function AllocationPreviewBar({
   );
 }
 
+function formatLocalTimestamp(ms: number): string {
+  const dt = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const offsetMin = -dt.getTimezoneOffset();
+  const offsetSign = offsetMin >= 0 ? '+' : '-';
+  const absOffset = Math.abs(offsetMin);
+  const tz = `UTC${offsetSign}${pad(Math.floor(absOffset / 60))}:${pad(absOffset % 60)}`;
+  return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())} ${pad(dt.getHours())}:${pad(dt.getMinutes())}:${pad(dt.getSeconds())} ${tz}`;
+}
+
+function BrokerMoneyValue({
+  reading,
+  unit,
+  signedTone = false,
+}: {
+  reading: ExactBrokerMoneyReading;
+  unit: string;
+  signedTone?: boolean;
+}) {
+  if (reading.text == null) {
+    return (
+      <span className="ac-empty" data-state="missing">
+        缺失
+      </span>
+    );
+  }
+  const suffix = unit ? ` ${unit}` : '';
+  const signAttr = signedTone
+    ? (reading.sign ?? 0)
+    : reading.isNegative
+      ? -1
+      : 0;
+  const prefix = signedTone && reading.sign === 1 ? '+' : '';
+  return (
+    <span
+      className="ac-amount"
+      data-sign={signAttr}
+      data-freshness={reading.state}
+      title={`${reading.text}${suffix}`}
+    >
+      {prefix}
+      {reading.text}
+      {suffix}
+    </span>
+  );
+}
+
 function EntityCard({
   entity,
   catalog,
@@ -279,6 +330,9 @@ function EntityCard({
 }) {
   const { search } = useLocation();
   const tree = summarizeEntityCapitalTree(entity);
+  const brokerValuation = summarizeBrokerValuation(entity.broker_valuation);
+  const initialFunding = summarizeInitialFunding(entity);
+  const reconSummary = summarizeEntityReconciliation(entity, tree);
   const meters = computeRiskMeters(
     entity.risk_profile,
     entity.risk_utilization,
@@ -335,10 +389,234 @@ function EntityCard({
         </div>
       </div>
 
+      <section
+        className="ac-broker-valuation-box"
+        data-freshness={brokerValuation.freshness}
+        aria-label={`${entity.account_id} 券商只读估值与流动性`}
+      >
+        <div className="ac-row">
+          <div className="ac-row">
+            <h4>
+              {entity.connection.venue.toUpperCase()} 券商只读估值与流动性
+            </h4>
+            <span className="ac-unit">{brokerValuation.accountTypeLabel}</span>
+            <span className="ac-unit">
+              基币：{brokerValuation.baseCurrencyText}
+            </span>
+          </div>
+          <span
+            className="ac-badge"
+            data-state={brokerValuation.freshnessBadgeState}
+          >
+            新鲜度：{brokerValuation.freshnessLabel}
+          </span>
+        </div>
+
+        <p className="ac-muted ac-broker-meta">
+          <span>
+            快照时间：
+            {brokerValuation.asOfMs != null ? (
+              <>
+                <Stamp at={brokerValuation.asOfMs} /> UTC（本地{' '}
+                {formatLocalTimestamp(brokerValuation.asOfMs)}）
+              </>
+            ) : (
+              '缺失'
+            )}
+          </span>
+          {brokerValuation.maxAgeText && (
+            <span> · 有效期上限：{brokerValuation.maxAgeText}</span>
+          )}
+          <span>
+            {' '}
+            · 券商持仓：
+            {brokerValuation.positionCount != null
+              ? `${brokerValuation.positionCount} 笔`
+              : '缺失'}
+          </span>
+          <span>
+            {' '}
+            · 券商未结委托：
+            {brokerValuation.openOrderCount != null
+              ? `${brokerValuation.openOrderCount} 笔`
+              : '缺失'}
+          </span>
+        </p>
+
+        {brokerValuation.freshness === 'missing' && (
+          <p className="ac-alert" role="status">
+            当前缺失券商只读估值快照，以下估值与流动性字段按「缺失」展示，不按 0
+            处理。
+          </p>
+        )}
+        {brokerValuation.freshness === 'stale' && (
+          <p className="ac-alert" role="status">
+            券商快照已过期，以下金额为过期只读读数，不可当作实时净值或策略可分配本金。
+          </p>
+        )}
+        {!brokerValuation.complete &&
+          brokerValuation.missingFields.length > 0 && (
+            <p className="ac-alert" role="status">
+              券商快照字段不完整，缺口字段：
+              {brokerValuation.missingFields.map((f) => f.label).join('、')}
+            </p>
+          )}
+
+        <dl className="ac-strip">
+          <Indicator
+            name="净清算价值（NetLiquidation）"
+            caption={
+              brokerValuation.netLiquidation.text == null
+                ? '快照或字段缺失（不按 0 显示）'
+                : brokerValuation.netLiquidation.state === 'stale'
+                  ? '已过期只读净值 · 不计入可分配本金'
+                  : brokerValuation.netLiquidation.isZero
+                    ? '真实零值 · 仅作券商只读净值参考'
+                    : brokerValuation.netLiquidation.isNegative
+                      ? '负净清算价值 · 保留原始负号'
+                      : '券商只读净值 · 不计入可分配本金'
+            }
+          >
+            <BrokerMoneyValue
+              reading={brokerValuation.netLiquidation}
+              unit={brokerValuation.amountUnit}
+            />
+          </Indicator>
+          <Indicator
+            name="券商现金（TotalCashValue）"
+            caption={
+              brokerValuation.cashBalance.text == null
+                ? '字段缺失'
+                : brokerValuation.cashBalance.state === 'stale'
+                  ? '已过期只读读数'
+                  : brokerValuation.cashBalance.isNegative
+                    ? '负现金（保证金融资/借入）'
+                    : brokerValuation.cashBalance.isZero
+                      ? '真实零值'
+                      : '券商现金余额'
+            }
+          >
+            <BrokerMoneyValue
+              reading={brokerValuation.cashBalance}
+              unit={brokerValuation.amountUnit}
+            />
+          </Indicator>
+          <Indicator
+            name="已结算现金（SettledCash）"
+            caption={
+              brokerValuation.settledCash.text == null
+                ? '字段缺失'
+                : brokerValuation.settledCash.state === 'stale'
+                  ? '已过期只读读数'
+                  : brokerValuation.settledCash.isZero
+                    ? '真实零值'
+                    : '券商已结算现金'
+            }
+          >
+            <BrokerMoneyValue
+              reading={brokerValuation.settledCash}
+              unit={brokerValuation.amountUnit}
+            />
+          </Indicator>
+          <Indicator
+            name="可用资金（AvailableFunds）"
+            caption={
+              brokerValuation.availableFunds.text == null
+                ? '字段缺失'
+                : '只读流动性 · 不计入可分配本金'
+            }
+          >
+            <BrokerMoneyValue
+              reading={brokerValuation.availableFunds}
+              unit={brokerValuation.amountUnit}
+            />
+          </Indicator>
+          <Indicator
+            name="剩余流动性（ExcessLiquidity）"
+            caption={
+              brokerValuation.excessLiquidity.text == null
+                ? '字段缺失'
+                : '只读风控缓冲 · 不计入可分配本金'
+            }
+          >
+            <BrokerMoneyValue
+              reading={brokerValuation.excessLiquidity}
+              unit={brokerValuation.amountUnit}
+            />
+          </Indicator>
+          <Indicator
+            name="券商未实现盈亏（UnrealizedPnL）"
+            caption={
+              brokerValuation.unrealizedPnl.text == null
+                ? '字段缺失'
+                : brokerValuation.unrealizedPnl.state === 'stale'
+                  ? '已过期只读读数'
+                  : '券商账户浮动盈亏'
+            }
+          >
+            <BrokerMoneyValue
+              reading={brokerValuation.unrealizedPnl}
+              unit={brokerValuation.amountUnit}
+              signedTone
+            />
+          </Indicator>
+        </dl>
+
+        <p className="ac-muted">
+          券商只读估值与流动性仅供核对实际资产，独立于策略可分配已核验本金（
+          <code>verified_capital</code>
+          ）与执行预检，不改变子账户分配上限，也不开启交易。
+        </p>
+      </section>
+
+      <div
+        className="ac-funding-box"
+        role="region"
+        aria-label={`${entity.account_id} 初始资金核验状态`}
+        data-verified={initialFunding.verified}
+      >
+        <div className="ac-row">
+          <strong>初始资金核验（策略可分配本金门槛）</strong>
+          <span
+            className="ac-badge"
+            data-state={initialFunding.verified ? 'ready' : 'stale'}
+          >
+            {initialFunding.statusLabel}
+          </span>
+        </div>
+        {initialFunding.verified ? (
+          <p className="ac-muted">
+            {initialFunding.serverMessage ??
+              '已完成初始资金核验，策略可分配上限按下方已核验本金（verified_capital）执行。'}
+          </p>
+        ) : (
+          <>
+            <p className="ac-funding-reason">
+              {initialFunding.reasonLabel}
+              {initialFunding.reasonCode && (
+                <>
+                  {' '}
+                  <code>{initialFunding.reasonCode}</code>
+                </>
+              )}
+            </p>
+            {initialFunding.serverMessage &&
+              initialFunding.serverMessage !== initialFunding.reasonLabel && (
+                <p className="ac-muted">{initialFunding.serverMessage}</p>
+              )}
+            <p className="ac-muted">
+              未核验期间策略可分配已核验本金保持为 {entity.verified_capital}{' '}
+              {entity.currency}
+              ，不会把券商净清算价值、可用资金或剩余流动性计入分配额度。
+            </p>
+          </>
+        )}
+      </div>
+
       <dl className="ac-strip">
         <Indicator
           name="已核验本金"
-          caption="父级唯一总本金（不与子账户重复相加）"
+          caption="策略可分配已核验本金（独立于券商只读估值，不与子账户重复相加）"
         >
           <Amount
             value={entity.verified_capital}
@@ -382,18 +660,52 @@ function EntityCard({
         currency={entity.currency}
       />
 
+      <div
+        className="ac-recon-dual"
+        role="region"
+        aria-label={`${entity.account_id} 内部资金树与券商对账状态`}
+      >
+        <div
+          className="ac-recon-card"
+          data-status={reconSummary.internalTree.status}
+        >
+          <div className="ac-row">
+            <strong>内部资金树状态</strong>
+            <span
+              className="ac-badge"
+              data-state={reconSummary.internalTree.badgeState}
+            >
+              {reconSummary.internalTree.label}
+            </span>
+          </div>
+          <p className="ac-muted">{reconSummary.internalTree.detail}</p>
+        </div>
+        <div className="ac-recon-card" data-status={reconSummary.broker.status}>
+          <div className="ac-row">
+            <strong>券商对账状态</strong>
+            <span
+              className="ac-badge"
+              data-state={reconSummary.broker.badgeState}
+            >
+              {reconSummary.broker.label}
+            </span>
+          </div>
+          <p className="ac-muted">
+            {reconSummary.broker.detail
+              ? `对账明细：${reconSummary.broker.detail}`
+              : reconSummary.broker.reconciled
+                ? '已与券商最新回执核对一致，满足执行对账条件'
+                : '尚未与券商完成执行对账，保持执行拦截'}
+          </p>
+        </div>
+      </div>
+
       <div className="ac-row ac-muted">
         <span>
           父级风控：
           {entity.risk_profile
             ? `${entity.risk_profile.risk_profile_id}@v${entity.risk_profile.version} (${entity.risk_profile.digest.slice(0, 12)})`
             : '未绑定'}
-        </span>
-        <span>
-          资金树核验：
-          {tree.capitalPartitionBalanced
-            ? '逐分对齐（子账户分配 + 未分配留存 = 实体核验本金）'
-            : `分配本金不一致，请核对。子账户分配合计 ${tree.childrenAllocatedSum} ${entity.currency}`}
         </span>
         {entity.environment === 'live' && (
           <span>
@@ -476,13 +788,8 @@ function EntityCard({
             external_unassigned（外部手工交易及未归属余额 · 单列隔离）
           </strong>
           <span className="ac-unit">
-            对账状态：
-            {entity.reconciliation.clean &&
-            tree.capitalPartitionBalanced &&
-            tree.bookBalancesMatch &&
-            entity.reconciliation.invariant_holds
-              ? '逐分闭合'
-              : `待核查 (${entity.reconciliation.reason ?? '存在差异'})`}
+            内部：{reconSummary.internalTree.label} · 券商：
+            {reconSummary.broker.label}
           </span>
         </div>
         <p className="ac-muted">
@@ -696,6 +1003,7 @@ function OrderReconciliationTabs({
       ) : (
         matchingEntities.map((ent) => {
           const detail = detailsByEntity[ent.account_id];
+          const recon = summarizeEntityReconciliation(ent);
           return (
             <div key={ent.account_id} className="ac-reconcile-block">
               <div className="ac-row">
@@ -704,11 +1012,9 @@ function OrderReconciliationTabs({
                   {ent.currency})
                 </strong>
                 <span className="ac-muted">
-                  不变量核验：
-                  {ent.reconciliation.invariant_holds ? '一致' : '不一致'} ·
-                  账本洁净：{ent.reconciliation.clean ? '是' : '存在待核项'} ·
-                  外部未归属现金 {ent.reconciliation.external_unassigned_cash}{' '}
-                  {ent.currency}
+                  内部资金树：{recon.internalTree.label} · 券商对账：
+                  {recon.broker.label} · 外部未归属现金{' '}
+                  {ent.reconciliation.external_unassigned_cash} {ent.currency}
                 </span>
               </div>
               {Object.hasOwn(failedDetails, ent.account_id) ? (

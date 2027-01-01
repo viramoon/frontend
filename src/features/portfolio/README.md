@@ -23,7 +23,7 @@ Paper 账号以 DU 开头，后接英文字母或数字。Live 账号以 U 开�
 - 日期筛选含首尾 UTC 日，合约、策略和组合按完整代码筛选。选择持仓合约查看对应成交。金额用十进制文本和整数运算，图形仅将归一化坐标转为浮点值。紧凑读数保留精确值提示。选中账户余额对非空净权益与现金追加纯 `BigInt` 千分位 `≈` 辅助提示，并在首行余额下方展示现金、已用保证金与可用额度比例条；成交与资金明细在当页非空时置顶摘要条（平仓盈亏与组合归因按 `decimalSign` 统计盈利/亏损笔数及正负比例条，成交记录与 Paper 对账统计买入/卖出方向笔数，资金流水统计流入/流出笔数）。宽表可在各自区域内滚动。
 - `?portfolio=detail&account=<别名>`（及单账户视图）展示指定账户余额、现金和保证金（保留原精确读数，仅对非空金额附加 `≈` 千分位提示并展示有效正数现金/保证金结构条）、历史估值、持仓（置顶持仓数、多头/空头分布与最大绝对权重态势摘要带，权重与未实现盈亏单元格带 `--bar-pct` 背景微条，存在期权希腊值时支持渐进展开单仓位 `Delta`/`Gamma`/`Theta`/`Vega`/`Rho`）与按资产及行业分组的敞口（上方展示按 `abs(weight_pct)` 归一化的多段堆叠配置占比条）。风险链接沿用别名。该详情及风险页的原始净权益曲线包含现金转入和转出，评估交易表现请使用总览的调整口径。
 
-`?portfolio=subaccounts`（以及总览顶部的「虚拟子账户与委托管控」页签）置顶三段式「资金风控与五桶归因链」脉络条，通过 `GET /api/v1/accounts/subaccounts` 与 `GET /api/v1/accounts/subaccounts/{account_id}` 并排展示 Paper 与 Live 实体账户（本金栏下方展示已分配子账户、未分配留存现金与外部单列隔离三段资金树分区条，风险水位芯片在存在占用百分比时展示进度微条）、虚拟子账户定额/比例分配（精确预检通过时展示请求分配总额与剩余未分配本金对比条）、父子风控与已审核策略版本绑定（由 `portfolio` 授权，策略页可预填，选择版本不会自动开启委托）、四步渐进安全确认开启委托（Live 要求本机短期临时授权引用）、安全策略切换向导、Paper + Live 委托分摊对账、单列隔离的 `external_unassigned`、随时可见的三级一键「停止新增委托」、按需展开的只读「控制与停单审计台账」（`GET /api/v1/accounts/subaccounts/audit`，支持按实体账户、虚拟子账户、动作类型过滤与 `before` 游标回溯），以及独立查看对象五桶收益归因和开平仓/拦截追溯图表。所有持仓与成交标的接入 `SymbolBadge`，策略引用接入 `StrategyRefCapsule`，并与 `/portfolio/risk?view=preorder` 拦截审计双向互跳。写请求若返回 `504` 超时，界面强制先回读核实状态再以原 `Idempotency-Key` 对账重试。
+`?portfolio=subaccounts`（以及总览顶部的「虚拟子账户与委托管控」页签）置顶三段式「资金风控与五桶归因链」脉络条，通过 `GET /api/v1/accounts/subaccounts` 与 `GET /api/v1/accounts/subaccounts/{account_id}` 并排展示 Paper 与 Live 实体账户：每张管理员实体账户卡独立展示「IBKR 券商只读估值与流动性」区（按精确十进制字符串原样呈现 `NetLiquidation`、`TotalCashValue`、`SettledCash`、`AvailableFunds`、`ExcessLiquidity`、`UnrealizedPnL`、基币、账户性质、UTC 与本地快照时间及 `新鲜`/`已过期`/`缺失` 新鲜度徽章，严格区分缺失、过期与真实零值并保留负净值与负现金，缺口字段逐项提示）、「初始资金核验」区（未核验时显式区分保证金账户不符合美元现金建账条件 `account_type_not_cash` 与快照缺失/不全/过期等原因）以及分开呈现的「内部资金树状态」（`balanced` / `zero_capital_placeholder` / `imbalanced`）与「券商对账状态」（`reconciled` / `unverified_funding` / `pending_broker_snapshot` / `stale_broker_snapshot` / `discrepancy` / `quarantined`）。券商只读估值与流动性严格独立于策略可分配已核验本金（`verified_capital`）与执行预检，绝不计入子账户分配上限或自动开启交易。卡片同时保留已分配子账户、未分配留存现金与外部单列隔离三段资金树分区条、风险水位芯片（存在占用百分比时展示进度微条）、虚拟子账户定额/比例分配（精确预检通过时展示请求分配总额与剩余未分配本金对比条）、父子风控与已审核策略版本绑定（由 `portfolio` 授权，策略页可预填，选择版本不会自动开启委托）、四步渐进安全确认开启委托（Live 要求本机短期临时授权引用）、安全策略切换向导、Paper + Live 委托分摊对账、单列隔离的 `external_unassigned`、随时可见的三级一键「停止新增委托」、按需展开的只读「控制与停单审计台账」（`GET /api/v1/accounts/subaccounts/audit`，支持按实体账户、虚拟子账户、动作类型过滤与 `before` 游标回溯），以及独立查看对象五桶收益归因和开平仓/拦截追溯图表。所有持仓与成交标的接入 `SymbolBadge`，策略引用接入 `StrategyRefCapsule`，并与 `/portfolio/risk?view=preorder` 拦截审计双向互跳。写请求若返回 `504` 超时，界面强制先回读核实状态再以原 `Idempotency-Key` 对账重试。
 
 `?portfolio=replay`、`?portfolio=replay&view=accounts` 与 `?portfolio=replay&view=subaccounts` 分别加载固定的单账户、多账户账本及多账户虚拟子账户合成回放，无网络账户请求。开发和验收只用这些回放与测试构造的响应。[样本来源](../../../docs/data-guard.md#合成来源)
 
@@ -60,7 +60,7 @@ Paper 账号以 DU 开头，后接英文字母或数字。Live 账号以 U 开�
 
 旧链接只有策略标识和版本时，页面可以显示这两个字段供核对，必须从已审核目录重新选择完整摘要。旧 Paper 单窗不再作为新绑定或开启的后备入口。账户目录失败时隐藏旧回执，禁止新增策略、开始或完成换绑及开启委托。仍可查看历史记录和对账、降级、停发，或按最新待交接身份中止切换。请核对主机批准记录，刷新后再操作。
 
-[合成账户用例](../../testing/account-strategies.test.tsx)、[原工作台入口测试](../../testing/subaccounts-execution.test.tsx)与[阶段二视觉与精确数值回归](../../testing/stage2-visuals-decimal.test.tsx)覆盖完整摘要、修订、提交前重读、失效、拒绝与可视化隔离边界。
+[合成账户用例](../../testing/account-strategies.test.tsx)、[原工作台入口测试](../../testing/subaccounts-execution.test.tsx)、[券商只读估值与双对账用例](../../testing/broker-valuation-subaccounts.test.tsx)与[阶段二视觉与精确数值回归](../../testing/stage2-visuals-decimal.test.tsx)覆盖完整摘要、修订、提交前重读、失效、拒绝、Margin 估值/核验隔离与可视化边界。
 
 ## 净现金流与逐日归因
 
