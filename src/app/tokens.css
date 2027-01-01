@@ -29,6 +29,7 @@
   --gold-primordial: #d6b56e;
   --gold-bright: #ebd298;
   --gold-subtle: rgb(214 181 110 / 16%);
+  --line-gold: rgb(214 181 110 / 40%);
   --gold-hairline: linear-gradient(
     90deg,
     transparent,

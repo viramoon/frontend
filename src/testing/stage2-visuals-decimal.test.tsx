@@ -19,6 +19,7 @@ import {
   verifiedCombinationWeight,
 } from '../components/LineageMetrics';
 import { ResearchLineageView } from '../components/ResearchLineageView';
+import { ReadingTable } from '../components/ReadingTable';
 import {
   HistogramReadings,
   LossReadings,
@@ -2098,5 +2099,66 @@ describe('Stage 2 quantitative visualization layers preserve lossless audit ledg
     expect(container.querySelectorAll('.production-micro-meter')).toHaveLength(
       3,
     );
+  });
+
+  it('supports ReadingTable memory-only compact/expanded audit density toggle, page progress capsule, and keyboard ArrowLeft/ArrowRight/Home/End page stepping', () => {
+    const rows = Array.from({ length: 140 }, (_, i) => ({
+      idx: i + 1,
+      raw: `9007199254740993.${String(i).padStart(4, '0')}000000000001`,
+    }));
+    const { container, rerender } = render(
+      <ReadingTable
+        label="审计读数表"
+        rows={rows}
+        columns={[
+          { title: '序号', read: (r) => r.idx },
+          { title: '精确值', read: (r) => r.raw },
+        ]}
+      />,
+    );
+
+    const root = container.querySelector('.reading-table') as HTMLElement;
+    expect(root).not.toHaveAttribute('data-expanded');
+    expect(root).toHaveAttribute('data-page', '1');
+    expect(
+      container.querySelector('.reading-page-capsule')?.textContent,
+    ).toContain('页 1/3');
+
+    const toggleBtn = screen.getByRole('button', { name: '展开台账' });
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggleBtn);
+    expect(root).toHaveAttribute('data-expanded', 'true');
+    expect(screen.getByRole('button', { name: '收起台账' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    expect(localStorage.length + sessionStorage.length).toBe(0);
+
+    const pager = screen.getByRole('group', { name: '审计读数表分页' });
+    fireEvent.keyDown(pager, { key: 'ArrowRight' });
+    expect(root).toHaveAttribute('data-page', '2');
+    expect(
+      container.querySelector('.reading-page-capsule')?.textContent,
+    ).toContain('页 2/3');
+    fireEvent.keyDown(pager, { key: 'End' });
+    expect(root).toHaveAttribute('data-page', '3');
+    expect(screen.getByText(rows[139].raw)).toBeVisible();
+    fireEvent.keyDown(pager, { key: 'ArrowLeft' });
+    expect(root).toHaveAttribute('data-page', '2');
+    fireEvent.keyDown(pager, { key: 'Home' });
+    expect(root).toHaveAttribute('data-page', '1');
+    expect(screen.getByText(rows[0].raw)).toBeVisible();
+
+    rerender(
+      <ReadingTable
+        label="短审计表"
+        rows={rows.slice(0, 5)}
+        columns={[
+          { title: '序号', read: (r) => r.idx },
+          { title: '精确值', read: (r) => r.raw },
+        ]}
+      />,
+    );
+    expect(container.querySelector('.reading-density-btn')).toBeNull();
   });
 });

@@ -6,6 +6,8 @@
   grid-template-columns: minmax(0, 1fr);
 }
 .ac-workspace {
+  container: accounts-host / inline-size;
+  width: 100%;
   color: var(--ink);
   font-size: 0.9rem;
   line-height: 1.5;
@@ -583,7 +585,7 @@
   overflow-wrap: anywhere;
   color: var(--ink);
 }
-@media (max-width: 1140px) {
+@container accounts-host (max-width: 1080px) {
   .ac-split,
   .ac-analysis {
     grid-template-columns: minmax(0, 1fr);
@@ -600,7 +602,7 @@
     grid-column: 1/-1;
   }
 }
-@media (max-width: 680px) {
+@container accounts-host (max-width: 650px) {
   .ac-workspace .ac-badge {
     max-width: 100%;
     min-width: 0;
@@ -1120,7 +1122,7 @@
   }
 }
 
-@media (width >= 1728px) {
+@container accounts-host (min-width: 1560px) {
   .ac-entity-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
