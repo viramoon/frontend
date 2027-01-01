@@ -103,6 +103,11 @@ function storageSize(mib: number) {
     : size.format(mib / 1024) + ' GiB';
 }
 
+function boundedRatioPercent(used: number, cap: number): number {
+  if (!Number.isFinite(used) || !Number.isFinite(cap) || cap <= 0) return 0;
+  return Math.max(0, Math.min(100, Math.round((used / cap) * 100)));
+}
+
 function Snapshot({
   detail,
   stale,
@@ -116,6 +121,15 @@ function Snapshot({
     services,
     research_dispatcher: dispatcher,
   } = detail;
+  const cachePct = boundedRatioPercent(storage.used_mib, storage.budget_mib);
+  const diskUsedMib = Math.max(0, storage.total_mib - storage.free_mib);
+  const diskPct = boundedRatioPercent(diskUsedMib, storage.total_mib);
+  const colabPct = dispatcher
+    ? boundedRatioPercent(
+        dispatcher.active_colab_sessions,
+        dispatcher.max_colab_sessions,
+      )
+    : 0;
   return (
     <>
       <div className="production-summary">
@@ -133,12 +147,28 @@ function Snapshot({
           <strong>
             {storageSize(storage.used_mib)} / {storageSize(storage.budget_mib)}
           </strong>
+          {storage.budget_mib > 0 && (
+            <div className="production-micro-meter" aria-hidden="true">
+              <span
+                data-tone={cachePct >= 90 ? 'warn' : 'accent'}
+                style={{ width: `${cachePct}%` }}
+              />
+            </div>
+          )}
         </div>
         <div>
           磁盘可用 / 总容量
           <strong>
             {storageSize(storage.free_mib)} / {storageSize(storage.total_mib)}
           </strong>
+          {storage.total_mib > 0 && (
+            <div className="production-micro-meter" aria-hidden="true">
+              <span
+                data-tone={diskPct >= 88 ? 'warn' : 'calm'}
+                style={{ width: `${diskPct}%` }}
+              />
+            </div>
+          )}
         </div>
       </div>
       <p className="operations-source">
@@ -166,12 +196,22 @@ function Snapshot({
                 {states[dispatcher.status]}
               </dd>
             </div>
-            <div>
-              <dt>Colab 活跃 / 上限会话</dt>
-              <dd>
-                {count.format(dispatcher.active_colab_sessions)} /{' '}
-                {count.format(dispatcher.max_colab_sessions)}
-              </dd>
+            <div className="production-service-meter-item">
+              <div className="production-service-meter-row">
+                <dt>Colab 活跃 / 上限会话</dt>
+                <dd>
+                  {count.format(dispatcher.active_colab_sessions)} /{' '}
+                  {count.format(dispatcher.max_colab_sessions)}
+                </dd>
+              </div>
+              {dispatcher.max_colab_sessions > 0 && (
+                <div className="production-micro-meter" aria-hidden="true">
+                  <span
+                    data-tone={colabPct >= 100 ? 'warn' : 'gold'}
+                    style={{ width: `${colabPct}%` }}
+                  />
+                </div>
+              )}
             </div>
             <div>
               <dt>孤儿会话回收</dt>

@@ -211,6 +211,34 @@ function AlertCard({
   );
 }
 
+function compactDeliverySummary(deliveries: Alert['deliveries']): {
+  text: string;
+  tone: 'ok' | 'warn' | 'fault' | 'muted';
+} {
+  const latest = deliveries[0];
+  if (!latest) return { text: '暂无投递', tone: 'muted' };
+  const suffix =
+    latest.deferReason === 'quiet_hours'
+      ? ' · DND 延后'
+      : latest.deferReason
+        ? ' · 频控延后'
+        : latest.kind === 'outage_digest' || latest.status === 'summarized'
+          ? ' · 故障汇总'
+          : '';
+  if (latest.status === 'accepted')
+    return { text: `中继已收${suffix}`, tone: 'ok' };
+  if (latest.status === 'failed')
+    return { text: `投递失败${suffix}`, tone: 'fault' };
+  if (latest.status === 'summarized')
+    return { text: '已并入汇总', tone: 'warn' };
+  if (latest.status === 'suppressed')
+    return { text: '已按规则抑制', tone: 'muted' };
+  return {
+    text: `${latest.status === 'sending' ? '投递中' : '待投递'}${suffix}`,
+    tone: 'warn',
+  };
+}
+
 function AlertTableRow({
   alert,
   adapter,
@@ -228,11 +256,13 @@ function AlertTableRow({
     observedAt,
     acknowledgedAt,
     silencedUntil,
+    deliveries,
   } = alert;
   const { pending, error, message, run } = useOperation(refresh);
   const unverifiedBackup = condition === 'backup_stale' && active === null;
   const silence = adapter.silence;
   const links = alertInvestigationLinks(condition);
+  const deliveryBrief = compactDeliverySummary(deliveries);
 
   return (
     <tr>
@@ -253,6 +283,12 @@ function AlertTableRow({
           {alert.duplicateCount !== undefined && alert.duplicateCount > 0
             ? ` · 重复归并 ×${alert.duplicateCount}`
             : ''}
+        </span>
+        <span
+          className="operations-delivery-mini"
+          data-tone={deliveryBrief.tone}
+        >
+          投递：{deliveryBrief.text}
         </span>
       </td>
       <td>

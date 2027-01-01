@@ -78,12 +78,27 @@
   overflow-wrap: anywhere;
 }
 
-.portfolio-chart {
+.portfolio-chart,
+.portfolio-panel .analysis-chart-plot {
   height: clamp(12rem, 34vh, 21rem);
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 0.35rem;
+}
+
+.portfolio-human-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-inline-start: 0.55rem;
+  padding: 0.08rem 0.46rem;
+  border-radius: 999px;
+  border: 1px solid var(--line-moon);
+  background: var(--surface-recessed);
+  color: var(--accent-soft);
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.76rem;
 }
 
 .portfolio-table {
@@ -132,9 +147,9 @@
   font-size: 0.8rem;
   cursor: pointer;
   transition:
-    background-color var(--ui-transition),
-    border-color var(--ui-transition),
-    color var(--ui-transition);
+    background-color 180ms var(--ease-lunar),
+    border-color 180ms var(--ease-lunar),
+    color 180ms var(--ease-lunar);
 }
 
 .portfolio-metric-switch button[aria-pressed='true'] {
@@ -184,14 +199,27 @@
   background: rgb(214 181 110 / 11%);
 }
 
+.equity-cashflow-more {
+  color: var(--muted);
+  font-size: 0.73rem;
+}
+
 @media (min-height: 1050px) {
-  .portfolio-chart {
+  .portfolio-chart,
+  .portfolio-panel .analysis-chart-plot {
     height: clamp(16rem, 36dvh, 27rem);
   }
 }
 
 @media (min-height: 1380px) {
-  .portfolio-chart {
+  .portfolio-chart,
+  .portfolio-panel .analysis-chart-plot {
     height: clamp(20rem, 38dvh, 34rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .portfolio-metric-switch button {
+    transition: none;
   }
 }

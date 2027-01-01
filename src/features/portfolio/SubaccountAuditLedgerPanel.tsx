@@ -246,8 +246,13 @@ export function SubaccountAuditLedgerPanel({
                           </code>
                         </td>
                         <td>
-                          {OUTCOME_LABELS[item.outcome_status] ??
-                            item.outcome_status}
+                          <span
+                            className="ac-audit-outcome-pill"
+                            data-outcome={item.outcome_status}
+                          >
+                            {OUTCOME_LABELS[item.outcome_status] ??
+                              item.outcome_status}
+                          </span>
                         </td>
                         <td>
                           <code>

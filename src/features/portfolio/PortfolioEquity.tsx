@@ -115,6 +115,12 @@ export function PortfolioEquity({
                 <span className="portfolio-number">
                   {selected.equity} {currency}
                 </span>
+                {formatCurrency(selected.equity, currency) !==
+                  `${selected.equity} ${currency}` && (
+                  <span className="portfolio-human-badge" aria-hidden="true">
+                    ≈ {formatCurrency(selected.equity, currency)}
+                  </span>
+                )}
               </p>
               {cashflowEvents.length > 0 && (
                 <div className="equity-cashflow-strip" aria-hidden="true">
@@ -135,6 +141,11 @@ export function PortfolioEquity({
                       </span>
                     );
                   })}
+                  {cashflowEvents.length > 6 && (
+                    <span className="equity-cashflow-more">
+                      +{cashflowEvents.length - 6} 笔更早出入金见下表
+                    </span>
+                  )}
                 </div>
               )}
               <Suspense

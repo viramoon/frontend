@@ -52,6 +52,11 @@ export function StopOrderNotices({
                   <button
                     type="button"
                     disabled={state === 'checking'}
+                    data-active-step={
+                      state !== 'verified' && state !== 'checking'
+                        ? 'true'
+                        : undefined
+                    }
                     onClick={() => void verify(entry)}
                   >
                     {state === 'checking'
@@ -61,6 +66,7 @@ export function StopOrderNotices({
                   <button
                     type="button"
                     disabled={state !== 'verified'}
+                    data-active-step={state === 'verified' ? 'true' : undefined}
                     onClick={() => retry(entry)}
                   >
                     2. 以原幂等键对账重试

@@ -341,6 +341,7 @@ function HandoffForm({
           <section
             className="ac-precheck-card"
             aria-label="策略切换在途与残余仓位检查摘要"
+            data-env={entity.environment}
           >
             <strong>
               切换状态 · {sub.switch_state} · 修订 {sub.binding_revision}

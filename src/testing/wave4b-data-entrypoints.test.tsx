@@ -1169,7 +1169,8 @@ describe('Wave 4B · 新生成契约端点与未展示数据入口', () => {
           display_allowed: true,
           cross_device: false,
           hosted_colab: false,
-          expires_at_ns: 1798761600000000000,
+          expires_at_ns:
+            (Math.floor(Date.now() / 1000) + 86_400) * 1_000_000_000,
           revoked: false,
           revoked_reason: null,
         },

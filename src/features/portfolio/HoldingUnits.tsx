@@ -4,6 +4,7 @@ import type {
 } from '../../api/generated/types.gen';
 import { decimalMultiply, fixedDecimal, fixedText } from '../../domain/decimal';
 import { Amount, assets } from './AccountUI';
+import './account-strategies.css';
 
 export function quantityUnit(asset: string, declared?: string | null) {
   const shares = asset === 'stock' || asset === 'etf';
@@ -134,6 +135,11 @@ export function SubaccountHoldings({
                       ['future', 'fop'].includes(h.asset)
                         ? null
                         : h.market_value
+                    }
+                    emptyTitle={
+                      ['future', 'fop'].includes(h.asset)
+                        ? '期货与期货期权报价金额不计入现金权益市值'
+                        : '数据不可用'
                     }
                     exact
                   />

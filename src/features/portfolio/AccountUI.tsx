@@ -131,16 +131,18 @@ export function Amount({
   tone = false,
   exact = false,
   places = 2,
+  emptyTitle = '数据不可用',
 }: {
   value: MoneyValue;
   unit?: string;
   tone?: boolean;
   exact?: boolean;
   places?: number;
+  emptyTitle?: string;
 }) {
   if (value == null)
     return (
-      <span className="ac-empty" title="数据不可用">
+      <span className="ac-empty" title={emptyTitle}>
         —
       </span>
     );

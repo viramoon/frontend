@@ -12,6 +12,11 @@ import { readSubaccountOverview } from '../../api/subaccountsWeb';
 import { BoundStrategyRefCapsule } from '../../components/BoundStrategyRefCapsule';
 import { SymbolBadge } from '../../components/SymbolBadge';
 import { DataState } from '../../components/TerminalStates';
+import {
+  compareDecimals,
+  decimalBarPercent,
+  decimalSign,
+} from '../../domain/decimal';
 import { OperationError } from '../../domain/operations';
 import {
   ENVIRONMENT_LABELS,
@@ -182,36 +187,58 @@ export function RiskStopNewOrdersBar({
   );
 }
 
+function riskUtilizationTier(
+  pct: string | null,
+  breached: boolean,
+): 'calm' | 'warn' | 'breach' {
+  if (breached) return 'breach';
+  if (!pct) return 'calm';
+  if ((compareDecimals(pct, '100') ?? -1) >= 0) return 'breach';
+  if ((compareDecimals(pct, '80') ?? -1) >= 0) return 'warn';
+  return 'calm';
+}
+
 function MeterList({ meters }: { meters: readonly RiskMeterRow[] }) {
   return (
     <div className="risk-meter-grid">
-      {meters.map((m) => (
-        <div
-          key={m.key}
-          className="risk-meter-card"
-          data-breached={m.breached || undefined}
-        >
-          <div className="risk-row">
-            <strong>{m.label}</strong>
+      {meters.map((m) => {
+        const tier = riskUtilizationTier(m.utilizationPct, m.breached);
+        const widthPct =
+          m.utilizationPct !== null && (decimalSign(m.utilizationPct) ?? 0) > 0
+            ? decimalBarPercent(m.utilizationPct, '100')
+            : 0;
+        return (
+          <div
+            key={m.key}
+            className="risk-meter-card"
+            data-breached={m.breached || undefined}
+            data-tier={tier}
+          >
+            <div className="risk-row">
+              <strong>{m.label}</strong>
+              {m.utilizationPct !== null && (
+                <span className="risk-number" data-tier={tier}>
+                  占用 {m.utilizationPct}%
+                </span>
+              )}
+            </div>
+            <p className="risk-number">
+              已用 {m.usedText} / 限额 {m.limitText}
+            </p>
+            <small className="risk-note">剩余额度：{m.remainingText}</small>
             {m.utilizationPct !== null && (
-              <span className="risk-number">占用 {m.utilizationPct}%</span>
+              <div className="risk-progress" aria-hidden="true">
+                <span
+                  data-tier={tier}
+                  style={{
+                    width: `${widthPct}%`,
+                  }}
+                />
+              </div>
             )}
           </div>
-          <p className="risk-number">
-            已用 {m.usedText} / 限额 {m.limitText}
-          </p>
-          <small className="risk-note">剩余额度：{m.remainingText}</small>
-          {m.utilizationPct !== null && (
-            <div className="risk-progress" aria-hidden="true">
-              <span
-                style={{
-                  width: `${Math.min(100, Math.max(0, Number(m.utilizationPct) || 0))}%`,
-                }}
-              />
-            </div>
-          )}
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -419,6 +446,7 @@ export function TwoTierPreOrderRisk({
             <div
               className="risk-tier-box"
               aria-label="父级实体账户事前风控规则"
+              data-env={riskEntity.environment}
             >
               <div className="risk-row">
                 <h3>
@@ -482,6 +510,7 @@ export function TwoTierPreOrderRisk({
                       key={sub.sub_account_id}
                       className="risk-tier-box"
                       aria-label={`子账户 ${sub.sub_account_id} 事前风控`}
+                      data-env={riskEntity.environment}
                     >
                       <div className="risk-row">
                         <h4>
