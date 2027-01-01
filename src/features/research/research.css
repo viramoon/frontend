@@ -695,9 +695,16 @@
 }
 
 .factor-series-section {
+  container: factor-series-host / inline-size;
+  width: 100%;
   display: grid;
   gap: 0.6rem;
   min-width: 0;
+}
+
+.corr-matrix-panel {
+  container: corr-panel / inline-size;
+  width: 100%;
 }
 
 .factor-series-link-hint {
@@ -971,14 +978,14 @@
   color: var(--muted);
 }
 
-@media (width >= 1728px) {
+@container factor-series-host (min-width: 1120px) {
   .factor-series-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: start;
   }
 }
 
-@media (width >= 2440px) {
+@container corr-panel (min-width: 1480px) {
   .corr-matrix-shell {
     grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
     align-items: start;

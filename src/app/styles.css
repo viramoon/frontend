@@ -1521,14 +1521,96 @@ dd {
   max-width: 100%;
   font-variant-numeric: tabular-nums;
 }
+.reading-table-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem 0.75rem;
+  margin-block: 0.4rem;
+  min-width: 0;
+}
 .reading-pages {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: 0.4rem;
   align-items: center;
-  margin-block: 0.5rem;
-  font-size: 0.8rem;
+  min-width: 0;
+  font-size: 0.78rem;
   color: var(--muted);
+}
+.reading-pages button,
+.reading-density-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 1.95rem;
+  max-width: 100%;
+  padding: 0.22rem 0.62rem;
+  border: 1px solid var(--line-moon);
+  border-radius: 999px;
+  background: var(--surface-record);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.76rem;
+  line-height: 1.2;
+  cursor: pointer;
+  transition:
+    border-color var(--progressive-transition),
+    background-color var(--progressive-transition),
+    color var(--progressive-transition);
+}
+.reading-density-btn {
+  margin-inline-start: auto;
+  color: var(--accent-soft);
+}
+.reading-pages button:hover:not(:disabled),
+.reading-density-btn:hover:not(:disabled) {
+  border-color: var(--line-gold);
+  background: var(--surface-raised);
+}
+.reading-pages button:focus-visible,
+.reading-density-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.reading-pages button:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+.reading-page-capsule {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  padding: 0.14rem 0.48rem;
+  border: 1px solid var(--line-moon);
+  border-radius: 999px;
+  background: var(--surface-recessed);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  color: var(--accent-soft);
+}
+.reading-page-bar {
+  display: inline-block;
+  width: 2.4rem;
+  height: 0.22rem;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgb(184 210 236 / 14%);
+}
+.reading-page-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent), var(--gold-primordial));
+  transition: width var(--bar-grow-transition);
+}
+@media (max-width: 1080px), (pointer: coarse) {
+  .reading-pages button,
+  .reading-density-btn {
+    min-height: 44px;
+    padding-inline: 0.75rem;
+  }
 }
 .reading-table :is(td, th) {
   white-space: nowrap;
@@ -1538,31 +1620,52 @@ dd {
   border: 1px solid var(--line);
   border-radius: 0.42rem;
   background-color: var(--surface-recessed);
-  max-height: min(30rem, 62vh);
+  max-height: min(14.75rem, 38vh);
+  overscroll-behavior: contain;
   overflow: auto;
+  transition: max-height 220ms var(--ease-lunar);
+}
+.reading-table[data-expanded='true'] .result-table-wrap {
+  max-height: min(36rem, 72vh);
+}
+@media (prefers-reduced-motion: reduce) {
+  .reading-pages button,
+  .reading-density-btn,
+  .reading-page-bar > i,
+  .reading-table .result-table-wrap {
+    transition: none;
+  }
 }
 .reading-table .result-table {
   font-family: var(--mono);
-  font-size: 0.78rem;
+  font-size: 0.77rem;
+}
+.reading-table .result-table :is(th, td) {
+  padding: 0.36rem 0.56rem;
+  line-height: 1.38;
 }
 .reading-table .result-table caption {
-  padding: 0.4rem 0.65rem;
+  padding: 0.36rem 0.62rem;
   font-family: var(--font-sans, inherit);
-  font-size: 0.76rem;
+  font-size: 0.75rem;
   border-bottom: 1px solid var(--line);
   background: var(--surface-recessed);
 }
 .reading-table .result-table thead th {
   position: sticky;
   top: 0;
-  z-index: 1;
+  z-index: 2;
   background: var(--surface-raised);
   color: var(--muted);
   font-family: var(--font-sans, inherit);
-  font-size: 0.74rem;
+  font-size: 0.73rem;
+}
+.reading-table .result-table tbody th[scope='row'] {
+  background: var(--surface-record);
+  border-inline-end: 1px solid var(--line-moon);
 }
 .reading-table .result-table tbody tr:hover > :is(th, td) {
-  background: rgb(138 212 230 / 4%);
+  background: rgb(138 212 230 / 6%);
 }
 .result-table-wrap {
   min-width: 0;

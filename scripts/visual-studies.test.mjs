@@ -860,7 +860,49 @@ test('research containers follow the available 4K canvas and same-session DPR ch
       ),
       'inline-size',
     );
+    assert.equal(
+      await page
+        .locator('.studies')
+        .evaluate(
+          (el) =>
+            el.ownerDocument.defaultView.getComputedStyle(el).containerType,
+        ),
+      'inline-size',
+    );
+    assert.equal(
+      await page
+        .locator('.study-content')
+        .evaluate(
+          (el) =>
+            el.ownerDocument.defaultView.getComputedStyle(el).containerType,
+        ),
+      'inline-size',
+    );
+    assert.ok(
+      await page.evaluate(() =>
+        globalThis
+          .getComputedStyle(globalThis.document.documentElement)
+          .getPropertyValue('--line-gold')
+          .trim()
+          .includes('214'),
+      ),
+    );
     await page.locator('.study-pipeline').waitFor();
+    // Verify narrow container inside a 3840px 4K viewport collapses .study-layout to 1 column instead of misfiring viewport @media
+    const narrowColsAt4k = await page.locator('.studies').evaluate((el) => {
+      const prev = el.style.maxWidth;
+      el.style.maxWidth = '720px';
+      const layout = el.querySelector('.study-layout');
+      const cols = layout
+        ? el.ownerDocument.defaultView
+            .getComputedStyle(layout)
+            .gridTemplateColumns.trim()
+            .split(/\s+/).length
+        : 0;
+      el.style.maxWidth = prev;
+      return cols;
+    });
+    assert.equal(narrowColsAt4k, 1);
     const check = async (width, ratio, tier, dpr) => {
       await session.send('Emulation.setDeviceMetricsOverride', {
         width,
@@ -904,10 +946,32 @@ test('research containers follow the available 4K canvas and same-session DPR ch
     const chartWidth = await chart.evaluate((node) => node.clientWidth);
     assert.ok(chartWidth >= 2440 && chartWidth <= 3560, String(chartWidth));
     await page.getByText('净权益历史明细').click();
-    await page
-      .getByRole('region', { name: '净权益历史表' })
-      .getByText('200000.000000000000000001')
-      .waitFor();
+    const replayTableRegion = page.getByRole('region', {
+      name: '净权益历史表',
+    });
+    await replayTableRegion.getByText('200000.000000000000000001').waitFor();
+    const compactMaxH = await replayTableRegion.evaluate((el) =>
+      Number.parseFloat(
+        el.ownerDocument.defaultView.getComputedStyle(el).maxHeight,
+      ),
+    );
+    const expandBtn = page.getByRole('button', { name: '展开台账' });
+    if ((await expandBtn.count()) > 0) {
+      await expandBtn.click();
+      const expandedMaxH = await replayTableRegion.evaluate((el) =>
+        Number.parseFloat(
+          el.ownerDocument.defaultView.getComputedStyle(el).maxHeight,
+        ),
+      );
+      assert.ok(
+        expandedMaxH > compactMaxH,
+        `expected expanded maxHeight (${expandedMaxH}) > compact (${compactMaxH})`,
+      );
+      assert.equal(
+        await page.evaluate(() => sessionStorage.length + localStorage.length),
+        0,
+      );
+    }
     await session.send('Emulation.setDeviceMetricsOverride', {
       width: 375,
       height: 760,

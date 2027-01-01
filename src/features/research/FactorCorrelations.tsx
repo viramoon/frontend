@@ -403,7 +403,7 @@ export function FactorCorrelations({
   return (
     <section
       {...viewport}
-      className="backtest-panel research-stack"
+      className="backtest-panel research-stack corr-matrix-panel"
       aria-label="相关性矩阵"
     >
       <h2>因子相关性矩阵</h2>
