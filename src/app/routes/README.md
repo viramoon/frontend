@@ -40,6 +40,6 @@
 
 [页内子工作台](ContextSubBar.tsx)位于 `<main>` 顶部，只在策略（含 `/strategies/:id` 策略详情）、因子、回测、账户与组合、组合风险五个页面显示（可用胶囊链接支持 `ArrowLeft/ArrowRight/Home/End` 键盘横向切换，`< 640px` 窄屏收敛为带边缘渐隐提示的单行横滑胶囊条）。子视图仍由原查询参数决定，页面组件从地址读取当前子视图，因此前进、后退与分享链接保持一致。`/portfolio` 也接受 `?portfolio=accounts` 打开分账户看板，`/portfolio/risk` 的「希腊值敞口 / 事前风控审计」只由 `?view=preorder` 决定。
 
-[会话胶囊](SessionCapsule.tsx)挂在顶栏右侧，在所有页面可用（触发器支持 `ArrowDown` 打开并聚焦面板首项，受管管理员态提供无刷新 SPA 路由进入 `/settings/publication`）。它订阅共享的管理员会话状态，不在挂载时发起请求；打开胶囊时（非回放且状态未核对）才调用 `checkAdminSession`。退出调用与研究页相同的 `closeAdminSession`，失败时保持私有内容隐藏并提供重试。
+[会话胶囊](SessionCapsule.tsx)挂在顶栏右侧，在所有页面可用（触发器支持 `ArrowDown` 打开并聚焦面板首项，管理员态展示与服务端对齐的默认 60 分钟剩余有效期倒计时，受管管理员态提供无刷新 SPA 路由进入 `/settings/publication`）。它订阅共享的管理员会话状态，不在挂载时发起请求；打开胶囊时（非回放且状态未核对）才调用 `checkAdminSession`。有效交互（输入、点击、切页签/路由及受控同源 `postMessage` 心跳）由 [AdminSession](AdminSession.tsx) 与 [Audience](Audience.tsx) 通过 `useAdminSessionRenewal` 节流续期，仅后台轮询不续期并按服务端到期严格撤下私有视图、清空私有查询缓存与断开私有订阅。退出调用与研究页相同的 `closeAdminSession`，失败时保持私有内容隐藏并提供重试。
 
 [标的搜索](InstrumentSearch.tsx)在输入框下方提供 `screen`、`radar`、`gaps`、`heatmap`、`oi` 快捷命令胶囊（点击填入命令并聚焦输入框），并在标的列表下方提供可按关键词实时筛选的四域工作台页面速达网格（无匹配行情标的时支持 `ArrowUp` / `ArrowDown` 在速达链接间切换高亮并按 `Enter` 直达目标页面，未授权会话下保持零 `role="option"` 暴露，保留显式回放参数）。桌面端[主导航](TerminalNavigation.tsx)支持 `ArrowLeft` / `ArrowRight` 跨一级业务域切换与 `ArrowDown` 直入二级浮层链接巡航；窄屏 `< 1080px` 侧滑导航置顶四域胶囊速筛与搜页框，打开时默认展示全部 22 个页面链接。

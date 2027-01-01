@@ -62,7 +62,7 @@ Web 配置 `WEB_GUEST_BOARD_DIR`、`WEB_PRODUCTION_DIR` 或 `WEB_HOST_SETUP_DIR`
 
 `/strategies`（含 `/strategies/:id`）、`/factors`、`/backtests`、`/portfolio` 与 `/portfolio/risk` 在 `<main>` 顶部显示页内子工作台（L3），把原先只能靠查询参数打开的子视图（如 `?library=studies`、`?view=screener`、`?view=strategy`、`?portfolio=subaccounts`、`?view=preorder`）变成可见的胶囊链接（支持 `ArrowLeft/ArrowRight/Home/End` 横向键盘切换，`< 640px` 窄屏为带边缘渐隐提示的单行横滑胶囊条），并标出当前所在的业务域。合成回放下无法打开的私有子视图显示原因，不提供会失败的链接。
 
-顶栏右侧的全局会话胶囊在所有页面显示管理员会话状态与已获准能力，并提供无刷新「管理游客公开范围」链接与「安全退出管理员会话」（触发器支持 `ArrowDown` 进入面板）。胶囊只反映页面已经完成的能力核对；只有用户打开胶囊（实时模式且尚未核对）或在胶囊内登录时才读取 `/api/v1/me/capabilities`，因此首屏请求白名单不变，回放模式从不自动核对。
+顶栏右侧的全局会话胶囊在所有页面显示管理员会话状态、服务端对齐的剩余有效期倒计时（默认 60 分钟，优先同步 `GET /api/v1/me/capabilities` 的可选 `expires_in` 与响应头 `X-Admin-Session-Expires-In`）与已获准能力，并提供无刷新「管理游客公开范围」链接与「安全退出管理员会话」（触发器支持 `ArrowDown` 进入面板）。有效管理员会话内，输入、点击、切页签/路由及同源生产机管理心跳经节流调用 `PUT /api/v1/admin/session` 自动续期至至少 60 分钟；定时能力复核、生产机摘要与通道状态等后台轮询显式携带 `X-Fertile-Background-Poll: 1` 且绝不续期，空闲页面严格随服务端到期并清理内存 CSRF、私有查询缓存与私有流，且管理会话续期绝不延长实盘委托许可。胶囊只反映页面已经完成的能力核对；只有用户打开胶囊（实时模式且尚未核对）或在胶囊内登录时才读取 `/api/v1/me/capabilities`，因此首屏请求白名单不变，回放模式从不自动核对。
 
 视觉系统采用「月夜黄金时代」主题：[设计令牌](../src/app/tokens.css)定义深穹夜空底色、月华文字、冰青主交互色、始源淡金点睛（含 `--line-gold` 半透明始源金描边与 `--gold-hairline` 渐隐细线）与金融语义色。淡金只用于品牌铭牌、当前分组标记、1px 细线与授权锚点。`< 1080px` 窄屏与粗指针设备通过 `--touch-target-height: 44px` 统一抬升工具栏、筛选器与浮层动作热区（保留 `< 768px` 首屏折叠态势舱按钮与紧凑矩阵单元格高度以确保主 K 线首屏可见）。内部面板（因子双图序列、相关性矩阵、研究任务主从面板、算力面板、策略 DAG 与多账户管控台）统一以自身容器 `@container` 或 `ResizeObserver` 实测 `data-viewport-tier` 决定多列拆分，避免外层主从分栏收窄时误拆拥挤子列。品牌与一级标题使用 `--font-display` 古典衬线，价格、数量、时间戳、摘要与计数器使用等宽 `tabular-nums lining-nums`。浮层与折叠采用 180ms `cubic-bezier(0.16, 1, 0.3, 1)`，只变换透明度和位移；在线与告警指示点使用 2.8s 呼吸，`prefers-reduced-motion: reduce` 时全部关闭。图表画布颜色与令牌保持一致。
 

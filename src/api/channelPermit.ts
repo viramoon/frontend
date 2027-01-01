@@ -1,4 +1,8 @@
-import { adminMutationHeaders, privateOptions } from './adminWeb';
+import {
+  adminMutationHeaders,
+  backgroundPollHeaders,
+  privateOptions,
+} from './adminWeb';
 import { WebRequestError } from './index';
 import { client } from './generated/client.gen';
 
@@ -149,14 +153,20 @@ export async function readChannelPermit(
   child: (ChildConfirmation & { sub_account_id: string }) | null,
 ) {
   signal = AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
-  const headers = await adminMutationHeaders('portfolio', signal);
+  const headers = await adminMutationHeaders('portfolio', signal, {
+    background: true,
+  });
   const response = await client.post({
     ...privateOptions,
     url: '/manage/production/action',
     credentials: 'same-origin',
     redirect: 'error',
     signal,
-    headers: { ...headers, 'Content-Type': 'application/json' },
+    headers: {
+      ...headers,
+      ...backgroundPollHeaders,
+      'Content-Type': 'application/json',
+    },
     body: { action: 'status', args: {}, revision: '' },
   });
   const data = response.data as {

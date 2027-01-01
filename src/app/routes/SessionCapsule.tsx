@@ -38,6 +38,16 @@ const stateText: Record<CapsuleState, string> = {
   closed: '已退出',
 };
 
+function formatSessionRemaining(seconds: number): string {
+  if (seconds <= 0) return '已到期';
+  if (seconds < 60) return `${seconds} 秒`;
+  const totalMinutes = Math.ceil(seconds / 60);
+  if (totalMinutes <= 60) return `${totalMinutes} 分钟`;
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return minutes > 0 ? `${hours} 小时 ${minutes} 分钟` : `${hours} 小时`;
+}
+
 /**
  * Global session and capability capsule. It only reflects checks that pages
  * have already made; a capabilities read starts solely from an explicit user
@@ -47,6 +57,7 @@ export function SessionCapsule({ replay }: { replay: boolean }) {
   const session = useAdminSession();
   const location = useLocation();
   const [open, setOpen] = useState(false);
+  const [tick, setTick] = useState(() => Date.now());
   const [check, setCheck] = useState<'idle' | 'pending' | 'failed'>('idle');
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -69,6 +80,18 @@ export function SessionCapsule({ replay }: { replay: boolean }) {
                 : 'unknown';
 
   useEffect(() => setOpen(false), [location.key]);
+
+  useEffect(() => {
+    if (!open || state !== 'admin') return;
+    setTick(Date.now());
+    const timer = window.setInterval(() => setTick(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [open, state, session?.expiresAt]);
+
+  const remainingSeconds =
+    state === 'admin' && session?.expiresAt !== undefined
+      ? Math.max(0, Math.ceil((session.expiresAt - tick) / 1000))
+      : undefined;
 
   useEffect(() => {
     if (!open) return;
@@ -180,6 +203,14 @@ export function SessionCapsule({ replay }: { replay: boolean }) {
             </p>
             {state === 'admin' && (
               <>
+                {remainingSeconds !== undefined && (
+                  <p
+                    className="session-expiry"
+                    data-remaining-seconds={remainingSeconds}
+                  >
+                    会话剩余 {formatSessionRemaining(remainingSeconds)}
+                  </p>
+                )}
                 {guestBoardEnabled() && (
                   <Link
                     className="session-publication-link"
@@ -195,7 +226,7 @@ export function SessionCapsule({ replay }: { replay: boolean }) {
                   ))}
                 </ul>
                 <p className="session-note">
-                  私有视图按以上能力逐项点亮；退出后本页私有内容立即撤下。
+                  私有视图按以上能力逐项点亮；有效交互自动续期，后台轮询不续期，退出或过期后私有内容立即撤下，且不延长实盘委托许可。
                 </p>
                 <button
                   type="button"
