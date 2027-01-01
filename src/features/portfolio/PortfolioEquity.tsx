@@ -107,7 +107,7 @@ export function PortfolioEquity({
             </>
           ) : (
             <>
-              <p className="portfolio-note">
+              <p className="portfolio-note portfolio-equity-readout">
                 <time dateTime={selected.at}>
                   {displayDataTime(selected.at)}
                 </time>

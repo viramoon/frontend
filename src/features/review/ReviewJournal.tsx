@@ -1,11 +1,22 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { SymbolBadge } from '../../components/SymbolBadge';
+import { extractReplayParams } from '../../domain/market/symbolNavigation';
 import {
   parseDependencyObjectRef,
   objectRefHref,
 } from '../../domain/research/lineage';
 import './review-journal.css';
+
+function replayHref(path: string, search: string) {
+  const active = extractReplayParams(search);
+  if (!active.size) return path;
+  const [beforeHash, hash] = path.split('#', 2);
+  const [pathname, query] = beforeHash.split('?', 2);
+  const params = new URLSearchParams(query);
+  for (const [key, value] of active) params.set(key, value);
+  return `${pathname}?${params}${hash !== undefined ? `#${hash}` : ''}`;
+}
 
 const prefix = 'fertile.review-journal.v1.';
 const referenceLabels = {
@@ -126,23 +137,33 @@ function referenceFor(values: FormData) {
   return { kind, value, asOf: date.toISOString() };
 }
 
-function ReferenceView({ reference }: { reference: Reference }) {
+function ReferenceView({
+  reference,
+  search,
+}: {
+  reference: Reference;
+  search: URLSearchParams;
+}) {
   const { kind, value, asOf } = reference;
   if (!Object.hasOwn(referenceLabels, kind) || typeof value !== 'string')
     return null;
   const object = kind === 'object' ? parseDependencyObjectRef(value) : null;
-  const href = object
+  const baseHref = object
     ? objectRefHref(object)
     : kind === 'run' || kind === 'job'
       ? `/backtests?${kind}=${encodeURIComponent(value)}`
       : undefined;
+  const href = baseHref ? replayHref(baseHref, search.toString()) : undefined;
   return (
     <p className="review-reference">
       {referenceLabels[kind]} ·{' '}
       {href ? (
         <Link to={href}>{value}</Link>
       ) : kind === 'market' ? (
-        <SymbolBadge instrument={value} />
+        <SymbolBadge
+          instrument={value}
+          replay={search.get('market') === 'replay'}
+        />
       ) : (
         <code>{value}</code>
       )}
@@ -424,7 +445,9 @@ export function ReviewJournal() {
               </time>
             </header>
             <p className="review-note">{entry.note}</p>
-            {entry.reference && <ReferenceView reference={entry.reference} />}
+            {entry.reference && (
+              <ReferenceView reference={entry.reference} search={search} />
+            )}
           </article>
         ))}
       </section>

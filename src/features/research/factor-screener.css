@@ -207,16 +207,16 @@
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--chart-line-primary, #8ad4e6);
-  transition: width var(--bar-grow-transition, 260ms ease);
+  background: var(--chart-line-primary);
+  transition: width var(--bar-grow-transition);
 }
 
 .factor-micro-bar > span[data-sign='up'] {
-  background: var(--color-up, #5fd4b3);
+  background: var(--color-up);
 }
 
 .factor-micro-bar > span[data-sign='down'] {
-  background: var(--color-down, #e87d88);
+  background: var(--color-down);
 }
 
 .factor-micro-bar > span[data-sign='neutral'] {
@@ -293,4 +293,10 @@
 
 .factor-screener-balance > i[data-tone='down'] {
   background: var(--color-down);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .factor-micro-bar > span {
+    transition: none;
+  }
 }

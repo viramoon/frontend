@@ -198,7 +198,7 @@ export function ContextSubBar({ researchReplay }: { researchReplay: boolean }) {
     items.push({
       label: '策略实验室',
       query: '?library=lab',
-      href: '/strategies?library=lab',
+      href: terminalHref('/strategies?library=lab', search.toString()),
       current:
         path === routeRegistry.strategies.path &&
         search.get('library') === 'lab',

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
@@ -21,6 +22,7 @@ import {
   canDisplayLineageMetrics,
   verifiedCombinationWeight,
 } from '../components/LineageMetrics';
+import { MarketChart } from '../components/MarketChart';
 import { ResearchLineageView } from '../components/ResearchLineageView';
 import { ReadingTable } from '../components/ReadingTable';
 import { Blog, BlogPost } from '../features/blog/Blog';
@@ -3836,5 +3838,82 @@ describe('Stage 2 quantitative visualization layers preserve lossless audit ledg
       ),
     ).toHaveLength(4);
     opsView.unmount();
+  });
+
+  it('Wave E zero-flaw invariants: root --font-sans & reduced-motion tokens, MarketChart CLS=0 marker slot, and portfolio=replay subview links', () => {
+    const tokensCss = readFileSync('src/app/tokens.css', 'utf8');
+    expect(tokensCss).toContain('--font-sans:');
+    expect(tokensCss).toMatch(
+      /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*--progressive-transition:\s*0ms/,
+    );
+    expect(tokensCss).toMatch(
+      /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*--bar-grow-transition:\s*0ms/,
+    );
+
+    const sampleBars = [
+      {
+        time: '2026-11-18',
+        open: '100.00',
+        high: '102.00',
+        low: '99.50',
+        close: '101.25',
+        volume: '1200',
+      },
+      {
+        time: '2026-11-19',
+        open: '101.25',
+        high: '103.50',
+        low: '101.00',
+        close: '103.00',
+        volume: '1500',
+      },
+    ];
+
+    const plainChart = render(
+      <MarketChart bars={sampleBars} instrument="AAPL.XNAS" currency="USD" />,
+    );
+    expect(
+      plainChart.container.querySelector('.market-chart-markers'),
+    ).toBeNull();
+    plainChart.unmount();
+
+    const markedChart = render(
+      <MarketChart
+        bars={sampleBars}
+        instrument="AAPL.XNAS"
+        currency="USD"
+        markers={[
+          {
+            id: 'fill-1',
+            time: '2026-11-18T15:30:00Z',
+            barTime: '2026-11-18',
+            label: '买入开仓',
+            side: 'buy',
+            price: '100.50',
+            quantity: '10',
+          },
+        ]}
+      />,
+    );
+    // Default selected bar is the latest bar (2026-11-19), which has no marker; CLS=0 placeholder slot reserves height
+    expect(
+      markedChart.container.querySelector('.market-chart-markers-empty'),
+    ).not.toBeNull();
+    markedChart.unmount();
+
+    const portfolioView = render(
+      <MemoryRouter
+        initialEntries={['/portfolio?portfolio=replay&research=replay']}
+      >
+        <PortfolioPage snapshot={portfolioFixture} replay="1" />
+      </MemoryRouter>,
+    );
+    const subLink = portfolioView.container.querySelector(
+      'a[href*="view=subaccounts"]',
+    );
+    expect(subLink).not.toBeNull();
+    expect(subLink?.getAttribute('href')).toContain('portfolio=replay');
+    expect(subLink?.getAttribute('href')).toContain('research=replay');
+    portfolioView.unmount();
   });
 });

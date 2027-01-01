@@ -186,6 +186,7 @@ export function Review({ page, link }: Props) {
             <div className="rd-pills" role="group" aria-label="复盘明细筛选">
               {(['all', 'captured', 'missed'] as const).map((f) => (
                 <button
+                  type="button"
                   key={f}
                   aria-pressed={f === filter}
                   onClick={() => setFilter(f)}

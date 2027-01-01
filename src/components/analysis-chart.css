@@ -5,8 +5,29 @@
   margin: 0;
 }
 
+:where(:has(> .analysis-result)),
+.analysis-result {
+  container-type: inline-size;
+}
+
 .analysis-result {
   grid-template-columns: minmax(0, 1fr);
+}
+
+.analysis-result:has(> .analysis-chart + .analysis-chart)
+  > :is(h3, details, .job-note, .analysis-chart-credits, .chart-credits) {
+  grid-column: 1 / -1;
+}
+
+@container (min-width: 1480px) {
+  .analysis-result:has(> .analysis-chart + .analysis-chart) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .analysis-result
+    > :is(h3, details, .job-note, .analysis-chart-credits, .chart-credits) {
+    grid-column: 1 / -1;
+  }
 }
 
 .analysis-chart figcaption {
@@ -50,6 +71,7 @@
 .factor-histogram-visual {
   display: grid;
   gap: 0.42rem;
+  max-width: 76rem;
   margin-bottom: 0.65rem;
   padding: 0.68rem 0.8rem;
   border: 1px solid var(--line);
@@ -188,5 +210,11 @@
 @media (min-height: 1380px) {
   .analysis-chart-plot {
     height: clamp(18rem, 28dvh, 28rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .factor-histogram-bar {
+    transition: none;
   }
 }

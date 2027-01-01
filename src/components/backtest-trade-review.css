@@ -124,7 +124,7 @@
 
 .backtest-review-controls :is(input, select) {
   max-width: 100%;
-  min-height: 2.15rem;
+  min-height: var(--touch-target-height, 2.15rem);
   padding: 0.25rem 0.4rem;
   border: 1px solid var(--line);
   border-radius: 0.3rem;
@@ -156,5 +156,12 @@
 .backtest-review-readings dd {
   margin: 0.1rem 0 0;
   font-family: var(--mono);
+  font-variant-numeric: tabular-nums lining-nums;
   overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .backtest-excursion-bar > span {
+    transition: none;
+  }
 }

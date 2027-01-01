@@ -180,10 +180,17 @@
 .market-chart-markers {
   display: grid;
   gap: 0.3rem;
+  min-block-size: calc(0.75rem * 1.45);
   margin: 0;
   padding-inline-start: 1rem;
   font-size: 0.75rem;
+  line-height: 1.45;
   overflow-wrap: anywhere;
+}
+
+.market-chart-markers-empty {
+  padding-inline-start: 0;
+  color: var(--chart-muted-ink);
 }
 
 .market-chart-events {
@@ -208,7 +215,7 @@
 .market-chart-events button,
 .market-chart-events span {
   display: block;
-  min-height: 40px;
+  min-height: var(--touch-target-height, 40px);
   padding: 0.4rem 0.55rem;
   border: 1px solid var(--line);
   border-radius: 0.3rem;

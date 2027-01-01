@@ -280,7 +280,7 @@ export function AuditedRunReview({
           />
         )}
         {(cursors.length > 1 || page?.next_cursor != null) && (
-          <div className="backtest-actions" aria-label="成交分页">
+          <div className="backtest-actions" role="group" aria-label="成交分页">
             <button
               type="button"
               disabled={cursors.length === 1}

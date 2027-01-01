@@ -56,14 +56,6 @@
   color: var(--state-denied-ink);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .terminal-data-state-loading .terminal-data-state-symbol,
-  .terminal-live-dot,
-  .terminal-badge.freshness-live::before {
-    animation: none;
-  }
-}
-
 .terminal-empty-illustration {
   width: clamp(2.3rem, 7vw, 3.75rem);
   color: var(--accent-soft);
@@ -194,4 +186,12 @@
 .terminal-source-details dd {
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .terminal-data-state-loading .terminal-data-state-symbol,
+  .terminal-live-dot,
+  .terminal-badge.freshness-live::before {
+    animation: none;
+  }
 }

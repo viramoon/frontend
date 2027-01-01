@@ -1,12 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { statusOptions } from '../../api';
 import {
   readMarketStatusDetail,
   readSubscriptionLineBudget,
   readSystemReadiness,
 } from '../../api/systemProbesWeb';
+import { extractReplayParams } from '../../domain/market/symbolNavigation';
 import {
   type DriveBackup,
   type OperationsAdapter,
@@ -23,11 +24,26 @@ import {
 } from '../../components/OperationsStates';
 import { SymbolBadge } from '../../components/SymbolBadge';
 
+function replayHref(path: string, search: string) {
+  const active = extractReplayParams(search);
+  if (!active.size) return path;
+  const [beforeHash, hash] = path.split('#', 2);
+  const [pathname, query] = beforeHash.split('?', 2);
+  const params = new URLSearchParams(query);
+  for (const [key, value] of active) params.set(key, value);
+  return `${pathname}?${params}${hash !== undefined ? `#${hash}` : ''}`;
+}
+
 const coverageStatusLabels = {
   observed: '已观测',
   legacy: '旧版记录',
   missing: '缺失',
 } as const;
+
+function DriveAlertLink() {
+  const { search } = useLocation();
+  return <Link to={replayHref('/alerts', search)}>查看告警事件</Link>;
+}
 
 export function DriveWatermark({ backup }: { backup: DriveBackup }) {
   if (backup.state === 'disabled' || backup.state === 'unavailable') {
@@ -224,7 +240,7 @@ export function DriveWatermark({ backup }: { backup: DriveBackup }) {
           {!overdue && ageSeconds !== null && !degraded && !drillFailed && (
             <p>告警：web 报告恢复水位异常。</p>
           )}
-          <Link to="/alerts">查看告警事件</Link>
+          <DriveAlertLink />
         </div>
       )}
     </section>
@@ -321,6 +337,7 @@ export function SystemDetails({
   fixture?: boolean;
   read: OperationsAdapter['readSystem'];
 }) {
+  const { search } = useLocation();
   const details = useQuery({
     queryKey: ['u4', 'system'],
     queryFn: () => read(),
@@ -333,10 +350,16 @@ export function SystemDetails({
       <div className="operations-header-row">
         <h2 id="operations-system">运行与恢复</h2>
         <nav className="operations-nav-links" aria-label="系统关联页面">
-          <Link to="/settings/integrations" className="operations-nav-link">
+          <Link
+            to={replayHref('/settings/integrations', search)}
+            className="operations-nav-link"
+          >
             查看接口与生产机配置 ↗
           </Link>
-          <Link to="/alerts" className="operations-nav-link">
+          <Link
+            to={replayHref('/alerts', search)}
+            className="operations-nav-link"
+          >
             查看告警事件 ↗
           </Link>
         </nav>
@@ -348,7 +371,7 @@ export function SystemDetails({
           stageLabel: '上游输入 / 来源',
           title: '外部源连接与额度',
           detail: 'IBKR · ThetaData · Drive',
-          to: '/settings/integrations',
+          to: replayHref('/settings/integrations', search),
         }}
         focus={{
           stageLabel: '当前聚焦对象',
@@ -358,10 +381,10 @@ export function SystemDetails({
         downstream={{
           stageLabel: '下游消费 / 去向',
           title: '分钟空洞与告警巡检',
-          to: '/market/coverage',
+          to: replayHref('/market/coverage', search),
           links: [
-            { label: '活动告警 ↗', to: '/alerts' },
-            { label: '市场雷达 ↗', to: '/market/radar' },
+            { label: '活动告警 ↗', to: replayHref('/alerts', search) },
+            { label: '市场雷达 ↗', to: replayHref('/market/radar', search) },
           ],
         }}
       />
@@ -391,7 +414,9 @@ export function SystemDetails({
               ) : (
                 <p>暂无投递记录。</p>
               )}
-              <Link to="/settings/notifications">打开通知设置</Link>
+              <Link to={replayHref('/settings/notifications', search)}>
+                打开通知设置
+              </Link>
             </section>
           </div>
           <section aria-labelledby="quality-heading">
@@ -460,7 +485,10 @@ function ReadinessBreakdownSection() {
               </p>
               {query.data.checks.length > 0 ? (
                 <div className="result-table-wrap">
-                  <table aria-label="服务就绪探针分项表">
+                  <table
+                    className="result-table"
+                    aria-label="服务就绪探针分项表"
+                  >
                     <thead>
                       <tr>
                         <th>探针项</th>
@@ -555,7 +583,10 @@ function MarketStalenessSection() {
               </dl>
               {query.data.instruments.length > 0 ? (
                 <div className="result-table-wrap">
-                  <table aria-label="逐标的时效与陈旧度表">
+                  <table
+                    className="result-table"
+                    aria-label="逐标的时效与陈旧度表"
+                  >
                     <thead>
                       <tr>
                         <th>标的</th>
@@ -764,6 +795,7 @@ function SubscriptionBudgetSection() {
 }
 
 export function WebSystemDetails() {
+  const { search } = useLocation();
   // The overview owns polling even when the details finish loading later.
   const system = useQuery({ ...statusOptions(), enabled: false });
   const health = system.isSuccess ? system.data.notifications : undefined;
@@ -777,7 +809,7 @@ export function WebSystemDetails() {
           stageLabel: '上游输入 / 来源',
           title: '外部源连接与生产机配置',
           detail: 'IBKR · ThetaData · Drive',
-          to: '/settings/integrations',
+          to: replayHref('/settings/integrations', search),
         }}
         focus={{
           stageLabel: '当前聚焦对象',
@@ -786,10 +818,10 @@ export function WebSystemDetails() {
         downstream={{
           stageLabel: '下游消费 / 去向',
           title: '分钟空洞与告警巡检',
-          to: '/market/coverage',
+          to: replayHref('/market/coverage', search),
           links: [
-            { label: '活动告警 ↗', to: '/alerts' },
-            { label: '市场雷达 ↗', to: '/market/radar' },
+            { label: '活动告警 ↗', to: replayHref('/alerts', search) },
+            { label: '市场雷达 ↗', to: replayHref('/market/radar', search) },
           ],
         }}
       />
@@ -833,9 +865,13 @@ export function WebSystemDetails() {
           <p>{system.isPending ? '正在读取邮件状态…' : '邮件状态不可用'}</p>
         )}
         <div className="operations-inline-actions">
-          <Link to="/settings/notifications">打开通知设置</Link>
-          <Link to="/settings/integrations">查看接口与生产机配置 ↗</Link>
-          <Link to="/alerts">查看活动告警 ↗</Link>
+          <Link to={replayHref('/settings/notifications', search)}>
+            打开通知设置
+          </Link>
+          <Link to={replayHref('/settings/integrations', search)}>
+            查看接口与生产机配置 ↗
+          </Link>
+          <Link to={replayHref('/alerts', search)}>查看活动告警 ↗</Link>
         </div>
       </section>
     </>

@@ -245,13 +245,18 @@ function Table({ data }: { data: RadarOiWindow }) {
       )}
       {items.length > size && (
         <nav aria-label="OI 明细分页" className="rd-pad rd-inline">
-          <button disabled={!start} onClick={() => setOffset(start - size)}>
+          <button
+            type="button"
+            disabled={!start}
+            onClick={() => setOffset(start - size)}
+          >
             上一页
           </button>
           <span>
             {start + 1}–{Math.min(start + size, items.length)} / {items.length}
           </span>
           <button
+            type="button"
             disabled={start + size >= items.length}
             onClick={() => setOffset(start + size)}
           >

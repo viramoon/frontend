@@ -1,7 +1,7 @@
 import { Link, useSearchParams } from 'react-router-dom';
 import { PortfolioRisk } from '../../features/portfolio-risk/PortfolioRisk';
 import { AdminProductAccess } from './AdminProductAccess';
-import { routeRegistry } from './registry';
+import { routeRegistry, terminalHref } from './registry';
 
 export function PortfolioRiskRoute() {
   const [search] = useSearchParams();
@@ -16,9 +16,10 @@ export function PortfolioRiskRoute() {
         </p>
         <div className="risk-actions">
           <Link
-            to={
-              routeRegistry.portfolio.path + '?portfolio=replay&view=accounts'
-            }
+            to={terminalHref(
+              routeRegistry.portfolio.path + '?portfolio=replay&view=accounts',
+              search.toString(),
+            )}
           >
             返回合成账户
           </Link>

@@ -6,7 +6,7 @@ import { useStopOrders, useStopTarget } from '../../hooks/useStopOrders';
 import { StopOrderNotices } from '../../components/StopOrderNotices';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import type { EntityAccountView } from '../../api/generated/types.gen';
 import { readSubaccountOverview } from '../../api/subaccountsWeb';
 import { BoundStrategyRefCapsule } from '../../components/BoundStrategyRefCapsule';
@@ -22,6 +22,7 @@ import {
   zeroDecimal,
   type FixedDecimal,
 } from '../../domain/decimal';
+import { extractReplayParams } from '../../domain/market/symbolNavigation';
 import { OperationError } from '../../domain/operations';
 import {
   ENVIRONMENT_LABELS,
@@ -35,6 +36,22 @@ import {
   type SavedViewingPreset,
   type ViewingTargetSpec,
 } from '../../domain/subaccountAttribution';
+
+function replayHref(path: string, search: string) {
+  const active = extractReplayParams(search);
+  if (!active.size) return path;
+  const [beforeHash, hash] = path.split('#', 2);
+  const [pathname, query] = beforeHash.split('?', 2);
+  const params = new URLSearchParams(query);
+  if (active.get('portfolio') === 'replay') {
+    const sub = params.get('portfolio');
+    if ((sub === 'accounts' || sub === 'subaccounts') && !params.has('view')) {
+      params.set('view', sub);
+    }
+  }
+  for (const [key, value] of active) params.set(key, value);
+  return `${pathname}?${params}${hash !== undefined ? `#${hash}` : ''}`;
+}
 
 export function RiskStopNewOrdersBar({
   entities,
@@ -327,6 +344,7 @@ export function TwoTierPreOrderRisk({
   initialAccount?: string;
   initialSubaccount?: string;
 }) {
+  const { search } = useLocation();
   const queryClient = useQueryClient();
   const overviewQuery = useQuery({
     queryKey: ['portfolio-risk', 'web', 'subaccounts-overview'],
@@ -417,10 +435,15 @@ export function TwoTierPreOrderRisk({
           detail="接入实体账户并绑定父子风控规则后，剩余预算、支配核验与拦截审计将展示在此。"
         />
         <div className="risk-actions">
-          <Link to="/portfolio?portfolio=subaccounts">
+          <Link to={replayHref('/portfolio?portfolio=subaccounts', search)}>
             前往虚拟子账户分配与绑定 ↗
           </Link>
-          <Link to="/portfolio?portfolio=replay&view=subaccounts">
+          <Link
+            to={replayHref(
+              '/portfolio?portfolio=replay&view=subaccounts',
+              search,
+            )}
+          >
             切合成回放预览 ↗
           </Link>
         </div>
@@ -474,7 +497,11 @@ export function TwoTierPreOrderRisk({
     projected?.annotations[0];
 
   return (
-    <div className="portfolio-risk" aria-label="父子双层送单前风控与归因面板">
+    <div
+      className="portfolio-risk"
+      role="group"
+      aria-label="父子双层送单前风控与归因面板"
+    >
       <section className="risk-panel" aria-label="风控检查目标实体账户">
         <div className="risk-row">
           <div>
@@ -511,6 +538,7 @@ export function TwoTierPreOrderRisk({
           <>
             <div
               className="risk-tier-box"
+              role="group"
               aria-label="父级实体账户事前风控规则"
               data-env={riskEntity.environment}
             >
@@ -528,7 +556,10 @@ export function TwoTierPreOrderRisk({
                       : '未绑定父级风控'}
                   </span>
                   <Link
-                    to={`/portfolio?portfolio=subaccounts&account=${encodeURIComponent(riskEntity.account_id)}&tab=bind`}
+                    to={replayHref(
+                      `/portfolio?portfolio=subaccounts&account=${encodeURIComponent(riskEntity.account_id)}&tab=bind`,
+                      search,
+                    )}
                   >
                     调整父级风控 ↗
                   </Link>
@@ -559,6 +590,7 @@ export function TwoTierPreOrderRisk({
 
             <div
               className="risk-children-list"
+              role="group"
               aria-label="子级虚拟子账户事前风控列表"
             >
               {riskEntity.sub_accounts.length === 0 ? (
@@ -582,6 +614,7 @@ export function TwoTierPreOrderRisk({
                     <div
                       key={sub.sub_account_id}
                       className="risk-tier-box"
+                      role="group"
                       aria-label={`子账户 ${sub.sub_account_id} 事前风控`}
                       data-env={riskEntity.environment}
                     >
@@ -607,7 +640,10 @@ export function TwoTierPreOrderRisk({
                               : '继承父级约束'}
                           </span>
                           <Link
-                            to={`/portfolio?portfolio=subaccounts&account=${encodeURIComponent(riskEntity.account_id)}&subaccount=${encodeURIComponent(sub.sub_account_id)}&tab=bind`}
+                            to={replayHref(
+                              `/portfolio?portfolio=subaccounts&account=${encodeURIComponent(riskEntity.account_id)}&subaccount=${encodeURIComponent(sub.sub_account_id)}&tab=bind`,
+                              search,
+                            )}
                           >
                             调整绑定与风控 ↗
                           </Link>
@@ -681,16 +717,19 @@ export function TwoTierPreOrderRisk({
                   const iso = new Date(
                     Number(BigInt(entry.at_ns) / 1_000_000n),
                   ).toISOString();
-                  const adjustHref =
+                  const adjustHref = replayHref(
                     '/portfolio?portfolio=subaccounts' +
-                    (riskEntity?.account_id
-                      ? '&account=' + encodeURIComponent(riskEntity.account_id)
-                      : '') +
-                    (entry.sub_account_id
-                      ? '&subaccount=' +
-                        encodeURIComponent(entry.sub_account_id)
-                      : '') +
-                    '&tab=bind';
+                      (riskEntity?.account_id
+                        ? '&account=' +
+                          encodeURIComponent(riskEntity.account_id)
+                        : '') +
+                      (entry.sub_account_id
+                        ? '&subaccount=' +
+                          encodeURIComponent(entry.sub_account_id)
+                        : '') +
+                      '&tab=bind',
+                    search,
+                  );
                   return (
                     <tr key={`${entry.tracking_id ?? idx}-${entry.at_ns}`}>
                       <td className="risk-number">
@@ -981,7 +1020,11 @@ export function TwoTierPreOrderRisk({
             </div>
 
             {activeTrace && (
-              <div className="risk-tier-box" aria-label="风险页标注追溯详情">
+              <div
+                className="risk-tier-box"
+                role="group"
+                aria-label="风险页标注追溯详情"
+              >
                 <strong>
                   追溯详情：{activeTrace.kindLabel} ·{' '}
                   <SymbolBadge instrument={activeTrace.symbol} /> ·{' '}

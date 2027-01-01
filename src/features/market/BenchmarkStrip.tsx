@@ -137,6 +137,7 @@ export function BenchmarkStrip({
                 <>
                   <div
                     className="benchmark-price"
+                    role="group"
                     aria-label={`最新价 ${sample.price} ${sample.currency}`}
                   >
                     {sample.price} <small>{sample.currency}</small>

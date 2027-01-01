@@ -1,6 +1,6 @@
 import { guestBoardEnabled } from '../../api/guest';
 import type { useProductionStatus } from '../../hooks/useProductionStatus';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import type {
   ProductionComponent,
   ProductionCoverage,
@@ -10,7 +10,24 @@ import type {
 } from '../../api/generated/types.gen';
 import { UtcTime } from '../../components/OperationsStates';
 import { gapSamples } from '../../domain/market/reference';
+import { extractReplayParams } from '../../domain/market/symbolNavigation';
 import './production.css';
+
+function replayHref(path: string, search: string) {
+  const active = extractReplayParams(search);
+  if (!active.size) return path;
+  const [beforeHash, hash] = path.split('#', 2);
+  const [pathname, query] = beforeHash.split('?', 2);
+  const params = new URLSearchParams(query);
+  if (active.get('portfolio') === 'replay') {
+    const sub = params.get('portfolio');
+    if ((sub === 'accounts' || sub === 'subaccounts') && !params.has('view')) {
+      params.set('view', sub);
+    }
+  }
+  for (const [key, value] of active) params.set(key, value);
+  return `${pathname}?${params}${hash !== undefined ? `#${hash}` : ''}`;
+}
 
 const components: Record<ProductionComponent, string> = {
   gateway: 'IB Gateway',
@@ -126,6 +143,7 @@ function Snapshot({
   detail: ProductionDetail;
   stale: boolean;
 }) {
+  const { search } = useLocation();
   const {
     storage,
     coverage,
@@ -307,7 +325,10 @@ function Snapshot({
                       >
                         {firstGapSymbol ? (
                           <Link
-                            to={`/market/coverage?symbol=${encodeURIComponent(firstGapSymbol)}`}
+                            to={replayHref(
+                              `/market/coverage?symbol=${encodeURIComponent(firstGapSymbol)}`,
+                              search,
+                            )}
                           >
                             {count.format(row.gaps)}
                           </Link>
@@ -439,7 +460,10 @@ function Snapshot({
                             gapSymbols.map((sym) => (
                               <Link
                                 key={sym}
-                                to={`/market/coverage?symbol=${encodeURIComponent(sym)}`}
+                                to={replayHref(
+                                  `/market/coverage?symbol=${encodeURIComponent(sym)}`,
+                                  search,
+                                )}
                               >
                                 {sym}
                               </Link>
@@ -493,6 +517,7 @@ export function ProductionPanel({
 }: {
   snapshot: ReturnType<typeof useProductionStatus>;
 }) {
+  const { search } = useLocation();
   const data = snapshot.data;
   if (data?.state === 'unmanaged' || snapshot.isPending) return null;
   const manage =
@@ -521,6 +546,7 @@ export function ProductionPanel({
         )}
         <button
           type="button"
+          className="refresh"
           disabled={snapshot.isFetching}
           onClick={() => void snapshot.refetch()}
         >
@@ -542,7 +568,12 @@ export function ProductionPanel({
             {manage && !local && (
               <a href={manage + '#channels'}>接入 IBKR Paper / Live</a>
             )}
-            <Link to="/portfolio?portfolio=subaccounts&tab=bind">
+            <Link
+              to={replayHref(
+                '/portfolio?portfolio=subaccounts&tab=bind',
+                search,
+              )}
+            >
               账户与策略绑定
             </Link>
           </div>
@@ -617,9 +648,11 @@ export function ProductionPanel({
       )}
       {data && !snapshot.isError && (
         <div className="operations-actions">
-          <Link to="/system">系统运行与恢复水位 ↗</Link>
-          <Link to="/market/radar">查看市场雷达</Link>
-          <Link to="/strategies?library=studies">研究任务与结果</Link>
+          <Link to={replayHref('/system', search)}>系统运行与恢复水位 ↗</Link>
+          <Link to={replayHref('/market/radar', search)}>查看市场雷达</Link>
+          <Link to={replayHref('/strategies?library=studies', search)}>
+            研究任务与结果
+          </Link>
         </div>
       )}
     </section>

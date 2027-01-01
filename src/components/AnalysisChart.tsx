@@ -105,6 +105,7 @@ export function AnalysisChart({
     zeroLine,
     validationStart,
     hasValues,
+    viewport['data-viewport-tier'],
   ]);
 
   return (

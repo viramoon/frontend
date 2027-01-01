@@ -57,8 +57,21 @@
   margin: 0.15rem 0 0;
   font-variant-numeric: tabular-nums;
 }
+.lineage-catalog-filters {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.lineage-catalog-filters[open] {
+  display: grid;
+  gap: 0.5rem;
+}
+.lineage-catalog-filters summary {
+  cursor: pointer;
+  color: var(--accent-soft);
+  font-size: 0.85rem;
+}
 .lineage-code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   font-size: 0.82rem;
   word-break: break-all;
 }
@@ -95,6 +108,12 @@
   font-size: 0.85rem;
   min-width: 0;
   max-width: 100%;
+}
+.lineage-overlay-controls label:has(input[type='checkbox']) {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: var(--touch-target-height, 2.25rem);
 }
 .lineage-overlay-controls input,
 .lineage-overlay-controls select {
@@ -264,12 +283,13 @@ button.lineage-topo-node:focus-visible,
 }
 
 .lineage-topo-weight {
-  padding: 0.06rem 0.36rem;
+  padding: 0.06rem 0.34rem;
   border-radius: 999px;
   border: 1px solid var(--line-gold);
-  background: rgb(214 181 110 / 14%);
+  background: var(--gold-subtle);
   color: var(--gold-bright);
   font-family: var(--mono);
+  font-size: 0.7rem;
   font-variant-numeric: tabular-nums;
 }
 
@@ -359,18 +379,6 @@ button.lineage-topo-node:focus-visible,
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .lineage-topology-rail,
-  .lineage-topo-node,
-  .lineage-edge-pill {
-    transition: none;
-    transform: none;
-  }
-  .lineage-rail-path[data-weighted='true'] {
-    filter: none;
-  }
-}
-
 .series-panel {
   container-type: inline-size;
   margin: 1rem 0;
@@ -405,7 +413,7 @@ button.lineage-topo-node:focus-visible,
   font: inherit;
   font-size: 0.875rem;
   color: inherit;
-  background: var(--surface-raised, #101b2d);
+  background: var(--surface-raised);
   border: 1px solid var(--line);
   border-radius: 0.35rem;
   padding: 0.32rem 0.45rem;
@@ -416,9 +424,7 @@ button.lineage-topo-node:focus-visible,
   grid-template-columns: auto minmax(0, 1fr);
   gap: 0.25rem 0.4rem;
   margin-block: 0.5rem;
-  font:
-    0.78rem/1.25 ui-monospace,
-    monospace;
+  font: 0.78rem/1.25 var(--mono);
 }
 .series-iv,
 .series-domain {
@@ -498,14 +504,14 @@ button.lineage-topo-node:focus-visible,
 }
 .series-plot i,
 .series-plot circle {
-  color: var(--accent-cyan, #8ad4e6);
+  color: var(--accent);
   fill: currentColor;
   font-style: normal;
   transition: filter var(--progressive-transition);
 }
 .series-plot b,
 .series-plot path {
-  color: var(--warning, #d6b56e);
+  color: var(--warning);
   fill: currentColor;
   transition: filter var(--progressive-transition);
 }
@@ -543,7 +549,7 @@ button.lineage-topo-node:focus-visible,
   overflow-wrap: anywhere;
 }
 .series-hover-readout[data-pinned='true'] {
-  border-color: var(--line-gold, rgb(226 196 142 / 48%));
+  border-color: var(--line-gold);
   color: var(--gold-bright);
 }
 .series-idle-hint {
@@ -552,7 +558,7 @@ button.lineage-topo-node:focus-visible,
 .series-pin-tag {
   padding: 0.02rem 0.32rem;
   border-radius: 999px;
-  background: var(--gold-subtle, rgb(214 181 110 / 15%));
+  background: var(--gold-subtle);
   color: var(--gold-bright);
   font-size: 0.68rem;
 }
@@ -636,12 +642,29 @@ button.lineage-topo-node:focus-visible,
   color: var(--gold-bright);
   filter: drop-shadow(0 0 4px rgb(214 181 110 / 65%));
 }
-.lineage-topo-weight {
-  padding: 0.06rem 0.34rem;
-  border-radius: 999px;
-  border: 1px solid rgb(214 181 110 / 35%);
-  background: var(--gold-subtle);
-  color: var(--gold-bright);
-  font-family: var(--mono);
-  font-size: 0.7rem;
+
+@media (width < 1080px), (pointer: coarse) {
+  .lineage-links a,
+  .lineage-chips a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--touch-target-height);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lineage-topology-rail,
+  .lineage-topo-node,
+  .lineage-edge-pill,
+  .series-plot i,
+  .series-plot circle,
+  .series-plot b,
+  .series-plot path,
+  .lineage-rail-path {
+    transition: none;
+    transform: none;
+  }
+  .lineage-rail-path[data-weighted='true'] {
+    filter: none;
+  }
 }

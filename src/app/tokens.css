@@ -88,6 +88,8 @@
   --chart-line-primary: #8ad4e6;
 
   /* 字体排印与动效 */
+  --font-sans:
+    Inter, 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   --font-display:
     'Cinzel', 'Cormorant Garamond', 'Noto Serif SC', 'Songti SC', Georgia, serif;
   --ease-lunar: cubic-bezier(0.16, 1, 0.3, 1);
@@ -103,4 +105,11 @@
   --search-scrim: #070b14b8;
   --navigation-scrim: rgb(3 6 13 / 66%);
   --market-scrim: rgb(3 6 13 / 66%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --progressive-transition: 0ms;
+    --bar-grow-transition: 0ms;
+  }
 }

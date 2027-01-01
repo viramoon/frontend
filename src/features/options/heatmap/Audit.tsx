@@ -99,6 +99,7 @@ export function Audit({
           <div className="hm-chips" role="group" aria-label="核验区间">
             {[7, 30, 62].map((n) => (
               <button
+                type="button"
                 key={n}
                 aria-pressed={n === days}
                 onClick={() => setDays(n)}
@@ -222,6 +223,7 @@ export function Audit({
                         <tr key={s.session_date}>
                           <th>
                             <button
+                              type="button"
                               onClick={() =>
                                 select({
                                   ...selected,

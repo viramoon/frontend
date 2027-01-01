@@ -249,6 +249,18 @@ function RouterSymbolBadge({
         aria-label={`${label} 快捷操作`}
         aria-expanded={!!position}
         aria-controls={position ? id : undefined}
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            event.stopPropagation();
+            if (!position) open();
+            else {
+              menu.current
+                ?.querySelector<HTMLElement>('button:not(:disabled), a[href]')
+                ?.focus();
+            }
+          }
+        }}
         onClick={(event) => {
           event.stopPropagation();
           if (position) setPosition(undefined);
@@ -262,6 +274,7 @@ function RouterSymbolBadge({
           <div
             ref={menu}
             id={id}
+            role="group"
             className="symbol-menu"
             style={position}
             aria-label={`${label} 快捷操作`}

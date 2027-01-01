@@ -128,7 +128,7 @@
   }
 }
 
-@media (max-width: 960px), (pointer: coarse) {
+@media (width < 1080px), (pointer: coarse) {
   .market-workspace-controls button {
     min-block-size: 44px;
   }
@@ -184,5 +184,12 @@
 
   .flow-evidence-button {
     margin-inline-start: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .market-workspace-panel {
+    transition: none;
+    transform: none;
   }
 }

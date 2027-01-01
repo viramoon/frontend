@@ -333,7 +333,9 @@ export function Tape({
           {key && !active ? (
             <div className="hm-caution hm-flex" role="status">
               所选成交已不在当前页，请重新选取或翻页核对。
-              <button onClick={() => pick('')}>回到本页最新</button>
+              <button type="button" onClick={() => pick('')}>
+                回到本页最新
+              </button>
             </div>
           ) : active ? (
             <Compare row={active} {...{ selected, interest }} />
@@ -390,6 +392,7 @@ export function Tape({
                       >
                         <th>
                           <button
+                            type="button"
                             aria-pressed={r === active}
                             onClick={() => pick(id(r))}
                           >
@@ -456,12 +459,14 @@ export function Tape({
             </small>
             <div className="hm-flex">
               <button
+                type="button"
                 onClick={() => change(cursors.slice(0, -1))}
                 disabled={!cursors.length}
               >
                 较新成交
               </button>
               <button
+                type="button"
                 onClick={() => {
                   if (next) change([...cursors, next]);
                 }}

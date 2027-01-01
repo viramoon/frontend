@@ -47,6 +47,31 @@
   gap: 0.45rem;
 }
 
+:where(.stop-notice-actions button) {
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.3;
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+  background: var(--surface-input);
+  min-height: var(--touch-target-height, 2.15rem);
+  padding: 0.35rem 0.65rem;
+  cursor: pointer;
+  transition:
+    background-color var(--ui-transition, 180ms ease),
+    border-color var(--ui-transition, 180ms ease),
+    color var(--ui-transition, 180ms ease);
+}
+
+:where(.stop-notice-actions button:not(:disabled):hover) {
+  border-color: var(--accent);
+}
+
+:where(.stop-notice-actions button:disabled) {
+  cursor: default;
+  opacity: 0.5;
+}
+
 .stop-notice-actions button[data-active-step='true'] {
   border-color: rgb(231 188 116 / 65%);
   color: var(--gold-bright);
@@ -58,4 +83,16 @@
   button[data-active-step='true'] {
   border-color: rgb(95 212 179 / 58%);
   color: var(--verified-ink);
+}
+
+@media (width < 1080px), (pointer: coarse) {
+  :where(.stop-notice-actions button) {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where(.stop-notice-actions button) {
+    transition: none;
+  }
 }

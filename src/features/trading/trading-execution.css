@@ -151,3 +151,11 @@
     transparent var(--bar-pct, 0%)
   );
 }
+
+@media (width < 1080px), (pointer: coarse) {
+  .tr-exec-bar a {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+}

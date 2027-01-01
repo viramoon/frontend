@@ -27,6 +27,8 @@ import {
 } from '../domain/market/chart';
 
 const background = '#0b111e';
+const defaultMono =
+  "'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Consolas, monospace";
 const colors = { up: '#5fd4b3', down: '#e87d88', flat: '#9aaac2' };
 export const comparisonColor = '#d6b56e';
 
@@ -67,7 +69,7 @@ export function canvasTime(time: string) {
   return (Date.parse(time) / 1000) as UTCTimestamp;
 }
 
-function canvasBar(bar: ChartBar) {
+function canvasBar(bar: ChartBar, surface = background) {
   // Numeric conversion is restricted to canvas coordinates.
   const { time, volume, open, high, low, close } = bar;
   const direction = candleDirection(open, close);
@@ -79,7 +81,7 @@ function canvasBar(bar: ChartBar) {
       high: Number(high),
       low: Number(low),
       close: Number(close),
-      color: direction === 'down' ? background : color,
+      color: direction === 'down' ? surface : color,
       borderColor: color,
       wickColor: color,
     },
@@ -146,6 +148,43 @@ function chartIndicatorPoint(
   return value == null ? { time } : { time, value: Number(value) };
 }
 
+function readCanvasTokens(container: HTMLDivElement) {
+  const doc = container.ownerDocument;
+  const view = doc.defaultView;
+  const rootStyle = view?.getComputedStyle(doc.documentElement);
+  const theme =
+    view?.getComputedStyle(container) ?? getComputedStyle(container);
+  const token = (name: string) =>
+    theme.getPropertyValue(name).trim() ||
+    rootStyle?.getPropertyValue(name).trim() ||
+    '';
+  const rootPx = Number.parseFloat(rootStyle?.fontSize ?? '16') || 16;
+  const scale = Math.min(Math.max(rootPx / 16, 0.875), 1.5);
+  const fontSize = Math.round(12 * scale);
+  const fontFamily = token('--mono') || defaultMono;
+  const surface =
+    token('--chart-canvas-surface') || token('--paper') || background;
+  const textColor = token('--chart-muted-ink') || token('--muted') || '#b4c3d9';
+  const rawLine = token('--line');
+  const separatorColor = rawLine || '#22324d';
+  const scaleBorder = rawLine || '#2a3b58';
+  const gridColor = rawLine
+    ? /^#[0-9a-fA-F]{6}$/.test(rawLine)
+      ? `${rawLine}88`
+      : rawLine
+    : token('--chart-grid') || '#142036';
+  return {
+    theme,
+    fontSize,
+    fontFamily,
+    surface,
+    textColor,
+    separatorColor,
+    scaleBorder,
+    gridColor,
+  };
+}
+
 export function createMarketCanvas(
   container: HTMLDivElement,
   timeZone: DisplayTimeZone,
@@ -153,21 +192,27 @@ export function createMarketCanvas(
   comparison: ChartComparison | undefined,
   onSelect: (bars: readonly ChartBar[], index: number) => void,
 ) {
+  let tokens = readCanvasTokens(container);
   const chart = createChart(container, {
     autoSize: true,
     layout: {
       attributionLogo: false,
-      background: { type: ColorType.Solid, color: background },
-      textColor: '#b4c3d9',
-      panes: { separatorColor: '#22324d' },
+      background: { type: ColorType.Solid, color: tokens.surface },
+      textColor: tokens.textColor,
+      fontFamily: tokens.fontFamily,
+      fontSize: tokens.fontSize,
+      panes: { separatorColor: tokens.separatorColor },
     },
     grid: {
-      horzLines: { color: '#142036' },
-      vertLines: { color: '#142036' },
+      horzLines: { color: tokens.gridColor },
+      vertLines: { color: tokens.gridColor },
     },
     crosshair: { mode: CrosshairMode.Magnet },
-    leftPriceScale: { visible: Boolean(comparison), borderColor: '#2a3b58' },
-    rightPriceScale: { borderColor: '#2a3b58' },
+    leftPriceScale: {
+      visible: Boolean(comparison),
+      borderColor: tokens.scaleBorder,
+    },
+    rightPriceScale: { borderColor: tokens.scaleBorder },
     localization: {
       timeFormatter: (time: Time) =>
         typeof time === 'number'
@@ -175,7 +220,7 @@ export function createMarketCanvas(
           : String(time),
     },
     timeScale: {
-      borderColor: '#2a3b58',
+      borderColor: tokens.scaleBorder,
       timeVisible: true,
       tickMarkFormatter: chartTimes(timeZone),
     },
@@ -197,7 +242,7 @@ export function createMarketCanvas(
     const panes = [...new Set(indicators.map(({ pane }) => pane))]
       .filter((pane) => pane >= 2)
       .sort((a, b) => a - b);
-    const theme = getComputedStyle(container);
+    const { theme } = tokens;
     const overlays = [...indicators.entries()]
       .sort(([, a], [, b]) => a.pane - b.pane)
       .flatMap(([indicatorIndex, indicator]) =>
@@ -322,7 +367,7 @@ export function createMarketCanvas(
         snapshot = next;
         if (refresh === 'tail') {
           const index = next.bars.length - 1;
-          const row = canvasBar(next.bars[index]);
+          const row = canvasBar(next.bars[index], tokens.surface);
           positions.set(row.candle.time, index);
           candles.update(row.candle);
           volume.update(row.volume);
@@ -335,7 +380,7 @@ export function createMarketCanvas(
               ),
             );
         } else if (refresh === 'reset') {
-          const data = next.bars.map(canvasBar);
+          const data = next.bars.map((bar) => canvasBar(bar, tokens.surface));
           positions = new Map(
             data.map(({ candle }, index) => [candle.time, index]),
           );
@@ -437,6 +482,23 @@ export function createMarketCanvas(
         position(index);
       },
       resize() {
+        tokens = readCanvasTokens(container);
+        chart.applyOptions?.({
+          layout: {
+            background: { type: ColorType.Solid, color: tokens.surface },
+            textColor: tokens.textColor,
+            fontFamily: tokens.fontFamily,
+            fontSize: tokens.fontSize,
+            panes: { separatorColor: tokens.separatorColor },
+          },
+          grid: {
+            horzLines: { color: tokens.gridColor },
+            vertLines: { color: tokens.gridColor },
+          },
+          leftPriceScale: { borderColor: tokens.scaleBorder },
+          rightPriceScale: { borderColor: tokens.scaleBorder },
+          timeScale: { borderColor: tokens.scaleBorder },
+        });
         if (container.clientWidth > 0 && container.clientHeight > 0) {
           chart.resize(container.clientWidth, container.clientHeight);
         }

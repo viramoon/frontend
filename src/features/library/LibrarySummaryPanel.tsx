@@ -4,11 +4,22 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { requestStatus } from '../../api/adminWeb';
 import { readResearchLibrarySummary } from '../../api/researchLineageWeb';
 import { ResearchLineageView } from '../../components/ResearchLineageView';
+import { extractReplayParams } from '../../domain/market/symbolNavigation';
 import {
   objectRefHref,
   parseObjectRefParams,
 } from '../../domain/research/lineage';
 import { useResearchLineage } from '../../hooks/useResearchLineage';
+
+function replayHref(path: string, search: string) {
+  const active = extractReplayParams(search);
+  if (!active.size) return path;
+  const [beforeHash, hash] = path.split('#', 2);
+  const [pathname, query] = beforeHash.split('?', 2);
+  const params = new URLSearchParams(query);
+  for (const [key, value] of active) params.set(key, value);
+  return `${pathname}?${params}${hash !== undefined ? `#${hash}` : ''}`;
+}
 
 export function LibrarySummaryPanel({
   onOpenEntry,
@@ -16,6 +27,7 @@ export function LibrarySummaryPanel({
   onOpenEntry: (id: string) => void;
 }) {
   const [search] = useSearchParams();
+  const rawSearch = search.toString();
   const hasUrlRef = parseObjectRefParams(search) !== null;
   const [summaryOpen, setSummaryOpen] = useState(
     () => search.get('summary') === '1',
@@ -255,14 +267,17 @@ export function LibrarySummaryPanel({
                               ? card.cardDigest
                               : `sha256:${card.cardDigest}`,
                           };
-                          const studyPlanHref = objectRefHref(
-                            {
-                              kind: 'study_plan',
-                              id: card.researchId,
-                              version: `v${card.version}`,
-                              digest: '',
-                            },
-                            'strategies',
+                          const studyPlanHref = replayHref(
+                            objectRefHref(
+                              {
+                                kind: 'study_plan',
+                                id: card.researchId,
+                                version: `v${card.version}`,
+                                digest: '',
+                              },
+                              'strategies',
+                            ),
+                            rawSearch,
                           );
                           return (
                             <article

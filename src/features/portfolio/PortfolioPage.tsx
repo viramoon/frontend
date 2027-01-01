@@ -7,7 +7,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import type {
   PortfolioAssetClass,
   PortfolioDecimal,
@@ -28,10 +28,32 @@ import {
   maxDecimalMagnitude,
   zeroDecimal,
 } from '../../domain/decimal';
+import { extractReplayParams } from '../../domain/market/symbolNavigation';
 import { OperationError } from '../../domain/operations';
 import { PortfolioEquity } from './PortfolioEquity';
 import { IBKRSetupLink } from './IBKRSetupLink';
 import './portfolio.css';
+
+function replayHref(
+  path: string,
+  search: string,
+  forcePortfolioReplay = false,
+) {
+  const active = extractReplayParams(search);
+  if (forcePortfolioReplay) active.set('portfolio', 'replay');
+  if (!active.size) return path;
+  const [beforeHash, hash] = path.split('#', 2);
+  const [pathname, query] = beforeHash.split('?', 2);
+  const params = new URLSearchParams(query);
+  if (active.get('portfolio') === 'replay') {
+    const sub = params.get('portfolio');
+    if ((sub === 'accounts' || sub === 'subaccounts') && !params.has('view')) {
+      params.set('view', sub);
+    }
+  }
+  for (const [key, value] of active) params.set(key, value);
+  return `${pathname}?${params}${hash !== undefined ? `#${hash}` : ''}`;
+}
 
 const AccountWorkspace = lazy(() => import('./AccountWorkspace'));
 
@@ -167,14 +189,29 @@ function PortfolioHeader({
   replay?: string;
   account?: string | null;
 }) {
+  const { search } = useLocation();
   return (
     <header className="portfolio-heading">
       <h1 id="portfolio-title">账户与组合</h1>
       {replay ? (
         <>
           <p className="terminal-badge replay">合成回放 · 示例数据</p>
-          <Link to="/portfolio?portfolio=replay&view=accounts">多账户示例</Link>
-          <Link to="/portfolio?portfolio=replay&view=subaccounts">
+          <Link
+            to={replayHref(
+              '/portfolio?portfolio=replay&view=accounts',
+              search,
+              true,
+            )}
+          >
+            多账户示例
+          </Link>
+          <Link
+            to={replayHref(
+              '/portfolio?portfolio=replay&view=subaccounts',
+              search,
+              true,
+            )}
+          >
             虚拟子账户示例
           </Link>
           <Link to="/portfolio">返回账户视图</Link>
@@ -182,22 +219,26 @@ function PortfolioHeader({
       ) : (
         <>
           <Link
-            to={
+            to={replayHref(
               '/portfolio?portfolio=accounts' +
-              (account ? '&account=' + encodeURIComponent(account) : '')
-            }
+                (account ? '&account=' + encodeURIComponent(account) : ''),
+              search,
+            )}
           >
             账户总览
           </Link>
           <Link
-            to={
+            to={replayHref(
               '/portfolio?portfolio=subaccounts' +
-              (account ? '&account=' + encodeURIComponent(account) : '')
-            }
+                (account ? '&account=' + encodeURIComponent(account) : ''),
+              search,
+            )}
           >
             虚拟子账户与委托管控
           </Link>
-          <Link to="/portfolio?portfolio=replay">查看合成回放</Link>
+          <Link to={replayHref('/portfolio?portfolio=replay', search)}>
+            查看合成回放
+          </Link>
         </>
       )}
     </header>
@@ -567,17 +608,26 @@ export function PortfolioPage({
     exposure,
   } = snapshot;
   const viewport = useViewportTiers();
-  const subaccountsHref = replay
-    ? '/portfolio?portfolio=replay&view=subaccounts'
-    : '/portfolio?portfolio=subaccounts' +
-      (snapshot.account_id
-        ? '&account=' + encodeURIComponent(snapshot.account_id)
-        : '');
-  const riskHref =
+  const { search } = useLocation();
+  const isReplay = Boolean(replay);
+  const subaccountsHref = replayHref(
+    replay
+      ? '/portfolio?portfolio=replay&view=subaccounts'
+      : '/portfolio?portfolio=subaccounts' +
+          (snapshot.account_id
+            ? '&account=' + encodeURIComponent(snapshot.account_id)
+            : ''),
+    search,
+    isReplay,
+  );
+  const riskHref = replayHref(
     '/portfolio/risk' +
-    (snapshot.account_id
-      ? '?account=' + encodeURIComponent(snapshot.account_id)
-      : '');
+      (snapshot.account_id
+        ? '?account=' + encodeURIComponent(snapshot.account_id)
+        : ''),
+    search,
+    isReplay,
+  );
   return (
     <section
       {...viewport}
@@ -595,9 +645,13 @@ export function PortfolioPage({
           detail: snapshot.account_id
             ? `${snapshot.account_id} · ${snapshot.mode ?? '只读'}`
             : '只读账户快照',
-          to: replay
-            ? '/portfolio?portfolio=replay&view=accounts'
-            : '/portfolio?portfolio=accounts',
+          to: replayHref(
+            replay
+              ? '/portfolio?portfolio=replay&view=accounts'
+              : '/portfolio?portfolio=accounts',
+            search,
+            isReplay,
+          ),
         }}
         focus={{
           stageLabel: '当前聚焦对象',
@@ -613,7 +667,7 @@ export function PortfolioPage({
             { label: '组合希腊值与回撤 ↗', to: riskHref },
             {
               label: '送单前风控拦截审计 ↗',
-              to: '/portfolio/risk?view=preorder',
+              to: replayHref('/portfolio/risk?view=preorder', search, isReplay),
             },
           ],
         }}
@@ -735,6 +789,7 @@ export function PortfolioPage({
 }
 
 export function WebPortfolio() {
+  const { search: rawSearch } = useLocation();
   const [search] = useSearchParams();
   const view = search.get('portfolio');
   const account = search.get('account') || undefined;
@@ -795,9 +850,15 @@ export function WebPortfolio() {
             detail="请从账户总览选择账户并核对采集状态。"
           />
           <div className="portfolio-heading">
-            <Link to="/portfolio?portfolio=accounts">打开账户总览 ↗</Link>
-            <Link to="/system">查看系统与源水位 ↗</Link>
-            <Link to="/portfolio?portfolio=replay">切合成回放预览 ↗</Link>
+            <Link to={replayHref('/portfolio?portfolio=accounts', rawSearch)}>
+              打开账户总览 ↗
+            </Link>
+            <Link to={replayHref('/system', rawSearch)}>
+              查看系统与源水位 ↗
+            </Link>
+            <Link to={replayHref('/portfolio?portfolio=replay', rawSearch)}>
+              切合成回放预览 ↗
+            </Link>
           </div>
         </div>
       ) : (
@@ -809,9 +870,15 @@ export function WebPortfolio() {
           />
           <div className="portfolio-heading">
             <IBKRSetupLink />
-            <Link to="/settings/integrations">查看接口与数据源配置 ↗</Link>
-            <Link to="/system">查看系统与源水位 ↗</Link>
-            <Link to="/portfolio?portfolio=replay">切合成回放预览 ↗</Link>
+            <Link to={replayHref('/settings/integrations', rawSearch)}>
+              查看接口与数据源配置 ↗
+            </Link>
+            <Link to={replayHref('/system', rawSearch)}>
+              查看系统与源水位 ↗
+            </Link>
+            <Link to={replayHref('/portfolio?portfolio=replay', rawSearch)}>
+              切合成回放预览 ↗
+            </Link>
           </div>
         </div>
       )}

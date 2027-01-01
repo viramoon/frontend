@@ -5,7 +5,7 @@
 .feedback-transfers,
 .feedback-transfers li {
   display: grid;
-  gap: var(--lab-gap);
+  gap: var(--lab-gap, 1rem);
 }
 .lab-feedback-center h2 {
   font-size: 1.12rem;
@@ -37,7 +37,7 @@
   display: grid;
   align-items: start;
   grid-template-columns: minmax(0, 2fr) minmax(17rem, 1fr);
-  gap: var(--lab-gap);
+  gap: var(--lab-gap, 1rem);
 }
 .feedback-filters,
 .feedback-meta,
@@ -232,4 +232,18 @@
 .transfer-stepper > li[data-step='blocked'] {
   border-color: rgb(232 125 136 / 45%);
   color: var(--color-down);
+}
+
+@media (width < 1080px), (pointer: coarse) {
+  .feedback-entry a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--touch-target-height, 44px);
+  }
+}
+
+@media (max-width: 360px) {
+  .transfer-stepper {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

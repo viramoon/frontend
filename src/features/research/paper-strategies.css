@@ -47,9 +47,7 @@
 .paper-library textarea {
   resize: vertical;
   min-height: 10rem;
-  font:
-    0.875rem/1.5 ui-monospace,
-    monospace;
+  font: 0.875rem/1.5 var(--mono);
   tab-size: 2;
   white-space: pre;
   overflow: auto;

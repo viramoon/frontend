@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { extractReplayParams } from '../../domain/market/symbolNavigation';
 import type {
   Integration,
   IntegrationChange,
@@ -14,6 +15,22 @@ import {
   UtcTime,
   useOperation,
 } from '../../components/OperationsStates';
+
+function replayHref(path: string, search: string) {
+  const active = extractReplayParams(search);
+  if (!active.size) return path;
+  const [beforeHash, hash] = path.split('#', 2);
+  const [pathname, query] = beforeHash.split('?', 2);
+  const params = new URLSearchParams(query);
+  if (active.get('portfolio') === 'replay') {
+    const sub = params.get('portfolio');
+    if ((sub === 'accounts' || sub === 'subaccounts') && !params.has('view')) {
+      params.set('view', sub);
+    }
+  }
+  for (const [key, value] of active) params.set(key, value);
+  return `${pathname}?${params}${hash !== undefined ? `#${hash}` : ''}`;
+}
 
 function IntegrationCard({
   integration,
@@ -241,6 +258,7 @@ export function Integrations({
   adapter: IntegrationsAdapter;
   fixture?: boolean;
 }) {
+  const { search } = useLocation();
   const integrations = useQuery({
     queryKey: ['u4', 'integrations'],
     queryFn: adapter.list,
@@ -254,10 +272,16 @@ export function Integrations({
       <div className="operations-header-row">
         <h1 id="integrations-title">接口设置</h1>
         <nav className="operations-nav-links" aria-label="接口设置关联页面">
-          <Link to="/system" className="operations-nav-link">
+          <Link
+            to={replayHref('/system', search)}
+            className="operations-nav-link"
+          >
             查看系统运行与恢复水位 ↗
           </Link>
-          <Link to="/alerts" className="operations-nav-link">
+          <Link
+            to={replayHref('/alerts', search)}
+            className="operations-nav-link"
+          >
             查看活动告警 ↗
           </Link>
         </nav>
@@ -277,10 +301,13 @@ export function Integrations({
         downstream={{
           stageLabel: '下游消费 / 去向',
           title: '系统运行与采集水位',
-          to: '/system',
+          to: replayHref('/system', search),
           links: [
-            { label: '分钟空洞图 ↗', to: '/market/coverage' },
-            { label: '活动告警 ↗', to: '/alerts' },
+            {
+              label: '分钟空洞图 ↗',
+              to: replayHref('/market/coverage', search),
+            },
+            { label: '活动告警 ↗', to: replayHref('/alerts', search) },
           ],
         }}
       />

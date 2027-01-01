@@ -370,8 +370,15 @@
     padding-inline: 0.2rem;
   }
 }
-@media (pointer: coarse) {
-  .mc :is(button, input:not([type='checkbox']), select) {
+@media (width < 1080px), (pointer: coarse) {
+  .mc :is(button, button.mc-day, input:not([type='checkbox']), select) {
+    min-height: 44px;
+  }
+  .mc-header nav a,
+  .mc-refresh label,
+  .mc-subhead label {
+    display: inline-flex;
+    align-items: center;
     min-height: 44px;
   }
 }
@@ -530,22 +537,22 @@
 }
 
 .mc-ledger-chip[data-ledger='options'] {
-  border-color: rgb(169 184 240 / 48%);
-  background: rgb(169 184 240 / 13%);
-  color: #b7c5ff;
+  border-color: var(--market-selected-border);
+  background: var(--badge-surface);
+  color: var(--badge-ink);
 }
 
 .mc-badge[data-product='mini'] {
   color: var(--gold-bright);
-  border-color: rgb(214 181 110 / 55%);
-  background: rgb(214 181 110 / 14%);
+  border-color: var(--line-gold);
+  background: var(--gold-subtle);
   font-weight: 600;
 }
 
 .mc-badge[data-product='options'] {
-  color: #b7c5ff;
-  border-color: rgb(169 184 240 / 48%);
-  background: rgb(169 184 240 / 13%);
+  color: var(--badge-ink);
+  border-color: var(--market-selected-border);
+  background: var(--badge-surface);
 }
 
 .mc-badge[data-product='ibkr'] {
@@ -559,5 +566,5 @@
 }
 
 .mc[data-product='options'] .mc-summary {
-  border-top: 2px solid #9db0f7;
+  border-top: 2px solid var(--market-selected-border);
 }

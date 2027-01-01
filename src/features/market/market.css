@@ -162,6 +162,7 @@
 .market-instrument-price {
   align-items: flex-end;
   font-family: var(--mono);
+  font-variant-numeric: tabular-nums lining-nums;
   text-align: right;
 }
 
@@ -274,7 +275,7 @@
 
 .market-periods button {
   min-inline-size: 2.35rem;
-  min-block-size: 2.5rem;
+  min-block-size: var(--touch-target-height, 2.5rem);
   font-family: var(--mono);
 }
 
@@ -311,7 +312,7 @@
   border: 1px solid var(--line-gold, var(--market-selected-border));
   border-radius: 0.5rem;
   background: var(--surface-raised, var(--paper));
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.36);
+  box-shadow: 0 0.75rem 1.75rem var(--navigation-shadow);
 }
 
 .market-chart-tools-popover > label {
@@ -433,6 +434,7 @@
 .market-quote-price {
   color: var(--ink);
   font-family: var(--mono);
+  font-variant-numeric: tabular-nums lining-nums;
   font-size: 1.35rem;
   overflow-wrap: anywhere;
 }
@@ -475,6 +477,7 @@
 
 .market-depth td {
   font-family: var(--mono);
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 .market-drawer {
@@ -559,6 +562,7 @@
     margin: 0.15rem 0 0;
     color: var(--market-weak);
     font-family: var(--mono);
+    font-variant-numeric: tabular-nums lining-nums;
     font-size: 0.72rem;
   }
 
@@ -660,6 +664,7 @@
 .market-trades td,
 .market-readings dd {
   font-family: var(--mono);
+  font-variant-numeric: tabular-nums lining-nums;
   overflow-wrap: anywhere;
 }
 
@@ -679,7 +684,14 @@
   margin: 0;
 }
 
-@media (max-width: 960px), (pointer: coarse) {
+@media (width < 1080px), (pointer: coarse) {
+  .market-minute-link,
+  .market-quiet-gate .deck-inline-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
   .market-field-label:has(> input[type='checkbox']) {
     display: inline-flex;
     align-items: center;
@@ -787,6 +799,7 @@
   min-width: 0;
   color: var(--market-weak);
   font-family: var(--mono);
+  font-variant-numeric: tabular-nums lining-nums;
   font-size: 0.64rem;
   overflow-wrap: anywhere;
 }
@@ -910,5 +923,16 @@
         1.35fr
       );
     gap: 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-market-tick],
+  .market-drawer[open],
+  .market-drawer[open]::backdrop,
+  .market-quota-meter > span {
+    animation: none;
+    transition: none;
+    transform: none;
   }
 }

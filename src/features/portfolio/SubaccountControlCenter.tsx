@@ -4,7 +4,7 @@ import { useSubaccountDetails } from '../../hooks/useSubaccountDetails';
 import { SubaccountDetailErrors } from '../../components/SubaccountDetailErrors';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { adminWriteSignal, recheckAdminSession } from '../../api/adminWeb';
 import type { EntityAccountView } from '../../api/generated/types.gen';
 import { useStudyLink } from '../../hooks/useStudyLink';
@@ -40,6 +40,7 @@ import {
   formatCurrency,
   zeroDecimal,
 } from '../../domain/decimal';
+import { extractReplayParams } from '../../domain/market/symbolNavigation';
 import { OperationError } from '../../domain/operations';
 import {
   ENVIRONMENT_LABELS,
@@ -64,6 +65,27 @@ import {
   syntheticSubaccountDetails,
   syntheticSubaccountOverview,
 } from './subaccountSyntheticData';
+
+function replayHref(
+  path: string,
+  search: string,
+  forcePortfolioReplay = false,
+) {
+  const active = extractReplayParams(search);
+  if (forcePortfolioReplay) active.set('portfolio', 'replay');
+  if (!active.size) return path;
+  const [beforeHash, hash] = path.split('#', 2);
+  const [pathname, query] = beforeHash.split('?', 2);
+  const params = new URLSearchParams(query);
+  if (active.get('portfolio') === 'replay') {
+    const sub = params.get('portfolio');
+    if ((sub === 'accounts' || sub === 'subaccounts') && !params.has('view')) {
+      params.set('view', sub);
+    }
+  }
+  for (const [key, value] of active) params.set(key, value);
+  return `${pathname}?${params}${hash !== undefined ? `#${hash}` : ''}`;
+}
 
 // The explicit replay route never queries the holder projection.
 const replayCatalog: AccountStrategies = {
@@ -255,6 +277,7 @@ function EntityCard({
   isAdminSelected: boolean;
   onSelectAdminTarget: (entityId: string, subId: string) => void;
 }) {
+  const { search } = useLocation();
   const tree = summarizeEntityCapitalTree(entity);
   const meters = computeRiskMeters(
     entity.risk_profile,
@@ -301,7 +324,11 @@ function EntityCard({
             )}
           </span>
           <Link
-            to={`/portfolio/risk?view=preorder&account=${encodeURIComponent(entity.account_id)}`}
+            to={replayHref(
+              `/portfolio/risk?view=preorder&account=${encodeURIComponent(entity.account_id)}`,
+              search,
+              replay,
+            )}
           >
             父子事前风控 ↗
           </Link>
@@ -596,7 +623,11 @@ function EntityCard({
                         设为管理目标
                       </button>
                       <Link
-                        to={`/portfolio/risk?view=preorder&account=${encodeURIComponent(entity.account_id)}&subaccount=${encodeURIComponent(sub.sub_account_id)}`}
+                        to={replayHref(
+                          `/portfolio/risk?view=preorder&account=${encodeURIComponent(entity.account_id)}&subaccount=${encodeURIComponent(sub.sub_account_id)}`,
+                          search,
+                          replay,
+                        )}
                       >
                         拦截审计 ↗
                       </Link>
@@ -763,6 +794,7 @@ export function SubaccountControlCenter({
   initialAccount?: string;
   replay?: boolean;
 }) {
+  const { search: rawSearch } = useLocation();
   const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const session = useAdminSession();
@@ -1196,7 +1228,11 @@ export function SubaccountControlCenter({
   const cohorts = aggregateEntityCohorts(entities);
 
   return (
-    <div className="ac-workspace" aria-label="多账户与虚拟子账户管控工作台">
+    <div
+      className="ac-workspace"
+      role="group"
+      aria-label="多账户与虚拟子账户管控工作台"
+    >
       <PortfolioStopBar
         entities={entities}
         defaultAccountId={adminEntityId}
@@ -1212,9 +1248,13 @@ export function SubaccountControlCenter({
           stageLabel: '上游输入 / 来源',
           title: '实体本金不重复累加 & external_unassigned 隔离',
           detail: `${entities.length} 个实体账户 · 账本逐分核验`,
-          to: replay
-            ? '/portfolio?portfolio=replay&view=accounts'
-            : '/portfolio?portfolio=accounts',
+          to: replayHref(
+            replay
+              ? '/portfolio?portfolio=replay&view=accounts'
+              : '/portfolio?portfolio=accounts',
+            rawSearch,
+            replay,
+          ),
         }}
         focus={{
           stageLabel: '当前聚焦对象',
@@ -1227,14 +1267,23 @@ export function SubaccountControlCenter({
           stageLabel: '下游消费 / 去向',
           title: '父子双层事前风控拦截审计 & 五桶收益归因',
           detail: '信号/回测/仿真/Paper/Live 五桶严格分离',
-          to:
+          to: replayHref(
             '/portfolio/risk?view=preorder' +
-            (adminEntityId
-              ? '&account=' + encodeURIComponent(adminEntityId)
-              : ''),
+              (adminEntityId
+                ? '&account=' + encodeURIComponent(adminEntityId)
+                : ''),
+            rawSearch,
+            replay,
+          ),
           links: [
-            { label: '已登记策略库 ↗', to: '/strategies' },
-            { label: '交易页执行状态栏 ↗', to: '/trading' },
+            {
+              label: '已登记策略库 ↗',
+              to: replayHref('/strategies', rawSearch, replay),
+            },
+            {
+              label: '交易页执行状态栏 ↗',
+              to: replayHref('/trading', rawSearch, replay),
+            },
           ],
         }}
         expandLabel="展开资金分区与五桶隔离准则"
@@ -1265,9 +1314,18 @@ export function SubaccountControlCenter({
           />
           <div className="ac-row">
             {!replay && <IBKRSetupLink />}
-            <Link to="/settings/integrations">查看接口与数据源配置 ↗</Link>
-            <Link to="/system">查看系统与源水位 ↗</Link>
-            <Link to="/portfolio?portfolio=replay&view=subaccounts">
+            <Link to={replayHref('/settings/integrations', rawSearch, replay)}>
+              查看接口与数据源配置 ↗
+            </Link>
+            <Link to={replayHref('/system', rawSearch, replay)}>
+              查看系统与源水位 ↗
+            </Link>
+            <Link
+              to={replayHref(
+                '/portfolio?portfolio=replay&view=subaccounts',
+                rawSearch,
+              )}
+            >
               切合成回放预览 ↗
             </Link>
           </div>

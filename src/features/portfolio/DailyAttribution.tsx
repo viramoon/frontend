@@ -2,7 +2,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { readSubaccountEntityDetail } from '../../api/subaccountsWeb';
 import { OperationError } from '../../domain/operations';
 import { useAdminSession } from '../../hooks/useAdminProduct';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { ReadingTable } from '../../components/ReadingTable';
 import {
   validDailyAttribution,
@@ -369,6 +369,7 @@ export function DailyAttribution({
   target: ViewingTargetSpec;
 }) {
   const viewport = useViewportTiers();
+  const sectionRef = useRef<HTMLElement>(null);
   const [pinnedIdx, setPinnedIdx] = useState<number | null>(null);
   const days = detail.daily_attribution_series;
   const { entityId, subAccountId, fromDate, toDate, strategyVersion, symbol } =
@@ -387,6 +388,7 @@ export function DailyAttribution({
   return (
     <section
       {...viewport}
+      ref={sectionRef}
       aria-label="逐日五桶归因"
       className="daily-attr-section"
       tabIndex={-1}
@@ -416,8 +418,7 @@ export function DailyAttribution({
           setPinnedIdx((prev) => (prev === idx ? null : idx))
         }
         onFocusHost={() => {
-          const el = document.querySelector<HTMLElement>('.daily-attr-section');
-          el?.focus({ preventScroll: true });
+          sectionRef.current?.focus({ preventScroll: true });
         }}
       />
       <ReadingTable<AttributionDay>

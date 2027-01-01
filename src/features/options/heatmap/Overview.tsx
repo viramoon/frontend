@@ -203,7 +203,7 @@ export function Overview({
           <strong className="hm-up">{ratio(s.signed, s.trades)}</strong>
           <small>盘口缺失或无效 {full(s.missing)}</small>
         </div>
-        <button onClick={blocks}>
+        <button type="button" onClick={blocks}>
           <small>异常大单 ↗</small>
           <strong className="hm-gold">{full(s.unusual)}</strong>
           <small>去重后触发笔数</small>

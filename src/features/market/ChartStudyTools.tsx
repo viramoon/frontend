@@ -150,6 +150,7 @@ export function ChartStudyTools({
             无法读取指标目录{' '}
             <button
               type="button"
+              className="market-study-action"
               onClick={() => setRetry((value) => value + 1)}
             >
               重试

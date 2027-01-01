@@ -6,7 +6,8 @@
 .operations-section h2 {
   margin: 0 0 0.7rem;
 }
-.operations-source {
+.operations-source,
+.operations-note {
   color: var(--muted);
   font-size: 0.88rem;
 }
@@ -95,6 +96,7 @@
   padding: 0.12rem 0.4rem;
   color: var(--muted);
   font-size: 0.87rem;
+  font-variant-numeric: tabular-nums;
 }
 .operations-badge:is([data-status='verified'], [data-status='accepted']) {
   color: var(--verified-ink);
@@ -204,6 +206,10 @@
   width: 100%;
   border-collapse: collapse;
   font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+}
+.operations-card .result-table {
+  font-variant-numeric: tabular-nums;
 }
 .operations-table th,
 .operations-table td {
@@ -367,7 +373,7 @@
   background: var(--color-up);
 }
 .operations-broker-seg[data-part='reserve'] {
-  background: rgb(169 184 240 / 68%);
+  background: var(--chart-muted-ink);
 }
 .operations-option-confirm-track {
   height: 0.32rem;
@@ -431,6 +437,7 @@
 }
 .operations-alert-posture {
   display: grid;
+  max-width: 72rem;
   gap: 0.48rem;
   margin: 0.2rem 0 0.9rem;
   padding: 0.62rem 0.78rem;
@@ -519,6 +526,7 @@
 .operations-backup-chain,
 .operations-wal-pipeline {
   display: grid;
+  max-width: 64rem;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.34rem;
   margin: 0.45rem 0 0.72rem;
@@ -562,8 +570,12 @@
   background: rgb(231 188 116 / 12%);
   color: var(--warning);
 }
+.operations-section > #drive-backup {
+  max-width: 76rem;
+}
 .operations-rpo-meter {
   display: grid;
+  max-width: 64rem;
   gap: 0.24rem;
   margin: 0.35rem 0 0.5rem;
 }
@@ -598,17 +610,22 @@
 }
 @media (max-width: 1080px), (pointer: coarse) {
   .operations-actions :is(button, input:not([type='checkbox']), select, a),
+  .operations-actions label.operations-checkbox,
   .operations-inline-actions :is(button, a),
   .operations-nav-link,
   .operations-view-switch > button,
   .operations-silence-popover > summary,
   .operations-catalog-details > summary,
-  .operations-rule-links a {
+  .operations-rule-links a,
+  .operations-feedback a,
+  .operations-card > a {
     min-height: 44px;
   }
   .operations-actions a,
   .operations-inline-actions a,
   .operations-rule-links a,
+  .operations-feedback a,
+  .operations-card > a,
   .operations-catalog-details > summary {
     display: inline-flex;
     align-items: center;

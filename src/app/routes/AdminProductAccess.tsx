@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { terminalHref } from './registry';
 import { useAdminLogin } from './useAdminLogin';
 import { closeAdminSession } from '../../api/adminWeb';
 import { useAdminProduct } from '../../hooks/useAdminProduct';
@@ -140,7 +141,11 @@ export function AdminProductAccess({
           )}
           <div role="status">{pending && '正在建立会话…'}</div>
           <div className="operations-rule-links">
-            {!onSystemPage && <Link to="/system">查看系统与源水位 ↗</Link>}
+            {!onSystemPage && (
+              <Link to={terminalHref('/system', location.search)}>
+                查看系统与源水位 ↗
+              </Link>
+            )}
             <Link to={replayHref}>切合成回放预览 ↗</Link>
           </div>
         </div>

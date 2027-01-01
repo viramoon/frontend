@@ -24,7 +24,17 @@ import {
   type ViewingTargetSpec,
 } from '../../domain/subaccountAttribution';
 import { useAdminSession } from '../../hooks/useAdminProduct';
+import { extractReplayParams } from '../../domain/market/symbolNavigation';
 import './trading-execution.css';
+
+function terminalHref(path: string, search: string) {
+  const [pathname, query] = path.split('?', 2);
+  const replay = new URLSearchParams(query);
+  for (const [key, value] of extractReplayParams(search)) {
+    replay.set(key, value);
+  }
+  return replay.size ? `${pathname}?${replay}` : path;
+}
 
 export function TradingExecutionPanel() {
   const [search] = useSearchParams();
@@ -42,6 +52,8 @@ export function TradingExecutionPanel() {
 
 function AuthorizedTradingExecutionBar() {
   const [search] = useSearchParams();
+  const searchText = search.toString();
+  const portfolioReplay = search.get('portfolio') === 'replay';
   const queryClient = useQueryClient();
 
   const overviewQuery = useQuery({
@@ -158,16 +170,24 @@ function AuthorizedTradingExecutionBar() {
             {showTrace ? '收起归因与开平仓追溯' : '展开归因与开平仓追溯'}
           </button>
           <Link
-            to={
+            to={terminalHref(
               '/portfolio/risk?view=preorder' +
-              (effectiveStopEntity
-                ? '&account=' + encodeURIComponent(effectiveStopEntity)
-                : '')
-            }
+                (effectiveStopEntity
+                  ? '&account=' + encodeURIComponent(effectiveStopEntity)
+                  : ''),
+              searchText,
+            )}
           >
             父子风控与拦截审计 ↗
           </Link>
-          <Link to="/portfolio?portfolio=subaccounts">账户与委托管控 ↗</Link>
+          <Link
+            to={terminalHref(
+              `/portfolio?${portfolioReplay ? 'view' : 'portfolio'}=subaccounts`,
+              searchText,
+            )}
+          >
+            账户与委托管控 ↗
+          </Link>
         </div>
       </div>
 

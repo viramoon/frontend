@@ -43,8 +43,19 @@ import {
   requestedObjectRef,
   type ObjectRefView,
 } from '../../domain/research/lineage';
+import { extractReplayParams } from '../../domain/market/symbolNavigation';
 import type { ResearchAdapter } from '../../domain/research/adapter';
 import './study-plans.css';
+
+function replayHref(path: string, search: string) {
+  const active = extractReplayParams(search);
+  if (!active.size) return path;
+  const [beforeHash, hash] = path.split('#', 2);
+  const [pathname, query] = beforeHash.split('?', 2);
+  const params = new URLSearchParams(query);
+  for (const [key, value] of active) params.set(key, value);
+  return `${pathname}?${params}${hash !== undefined ? `#${hash}` : ''}`;
+}
 
 function message(error: unknown) {
   if (deniedStudyRead(error))
@@ -468,7 +479,9 @@ function PrivateStudies({
           </p>
         </div>
         <div className="study-buttons">
-          <Link to="/research-library">研究与战绩</Link>
+          <Link to={replayHref('/research-library', searchParams.toString())}>
+            研究与战绩
+          </Link>
           <button
             type="button"
             aria-expanded={capacityOpen}
@@ -626,23 +639,29 @@ function PrivateStudies({
                   <nav className="study-buttons" aria-label="研究关联">
                     {row.context.study && (
                       <Link
-                        to={
+                        to={replayHref(
                           '/strategies?' +
-                          new URLSearchParams({
-                            library: 'lab',
-                            view: 'research',
-                            study: row.context.study.id,
-                            number: String(row.context.study.round),
-                            plan_digest: row.plan.digest,
-                          })
-                        }
+                            new URLSearchParams({
+                              library: 'lab',
+                              view: 'research',
+                              study: row.context.study.id,
+                              number: String(row.context.study.round),
+                              plan_digest: row.plan.digest,
+                            }),
+                          searchParams.toString(),
+                        )}
                       >
                         核对课题 {row.context.study.id} 第{' '}
                         {row.context.study.round} 轮 ↗
                       </Link>
                     )}
                     {row.context.parent && (
-                      <Link to={planHref(row.context.parent)}>
+                      <Link
+                        to={replayHref(
+                          planHref(row.context.parent),
+                          searchParams.toString(),
+                        )}
+                      >
                         回看上一份计划 ↗
                       </Link>
                     )}

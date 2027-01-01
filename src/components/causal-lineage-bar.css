@@ -148,8 +148,12 @@
   }
 }
 
-@media (max-width: 1080px), (pointer: coarse) {
+@media (width < 1080px), (pointer: coarse) {
+  .causal-stage-main {
+    align-items: center;
+  }
   .causal-vein-toggle,
+  .causal-stage-main a,
   .causal-stage-links a {
     display: inline-flex;
     align-items: center;

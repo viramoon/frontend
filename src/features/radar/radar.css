@@ -372,6 +372,9 @@
 }
 .rd-pills > a,
 .rd-pills > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   color: var(--muted);
   background: transparent;
   padding: 0.32rem 0.68rem;
@@ -379,7 +382,7 @@
   line-height: 1.5;
   border: 1px solid transparent;
   border-radius: 0.38rem;
-  min-height: 0;
+  min-height: var(--touch-target-height, 2rem);
 }
 .rd-pills [aria-current],
 .rd-pills [aria-pressed='true'] {
@@ -1064,4 +1067,21 @@
     rgb(214 181 110 / 16%) var(--bar-pct, 0%),
     transparent var(--bar-pct, 0%)
   );
+}
+
+@media (width < 1080px), (pointer: coarse) {
+  .rd .rd-expand {
+    min-height: var(--touch-target-height, 44px);
+  }
+  .rd-tabs a,
+  .rd-back,
+  .rd-check,
+  .rd a:not(table a):not(.rd-board):not(.rd-overview > a) {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--touch-target-height, 44px);
+  }
+  .rd-tabs a {
+    justify-content: center;
+  }
 }

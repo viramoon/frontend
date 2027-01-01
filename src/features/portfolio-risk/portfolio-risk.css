@@ -180,6 +180,7 @@
 }
 
 .risk-underwater-chart {
+  max-width: 64rem;
   padding: 0.45rem 0.55rem;
   border: 1px solid var(--chart-border);
   border-radius: 0.42rem;
@@ -219,6 +220,7 @@
 }
 
 .risk-dd-depth-bar {
+  max-width: 64rem;
   height: 0.36rem;
   border-radius: 999px;
   background: var(--surface-recessed);
@@ -305,6 +307,7 @@
   flex-direction: row !important;
   align-items: center;
   gap: 0.4rem;
+  min-height: var(--touch-target-height, 2.15rem);
 }
 
 .risk-tier-box,
@@ -331,6 +334,7 @@
 
 .risk-capital-partition-bar {
   display: flex;
+  max-width: 68rem;
   height: 0.46rem;
   border-radius: 999px;
   background: var(--paper);
@@ -441,6 +445,18 @@
   overflow-x: auto;
   max-width: 100%;
   min-width: 0;
+}
+
+.portfolio-risk .result-table {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (width < 1080px), (pointer: coarse) {
+  .portfolio-risk a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

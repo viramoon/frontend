@@ -85,7 +85,7 @@ export function Table({
       aria-label={label}
       tabIndex={0}
     >
-      <table className="result-table">
+      <table className="result-table option-result-table">
         <thead>
           <tr>
             {headers.map((name) => (
