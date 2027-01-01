@@ -178,6 +178,18 @@ function ModeForm({
     );
   }
 
+  const currentRawMode = sub ? sub.execution_mode : entity.execution_mode;
+  const currentEnabled = sub ? sub.execution_enabled : entity.execution_enabled;
+  const currentToneMode: Mode =
+    currentRawMode === 'execution_enabled' && currentEnabled
+      ? 'execution_enabled'
+      : currentRawMode === 'signal_only' ||
+          (currentRawMode === 'execution_enabled' && !currentEnabled)
+        ? 'signal_only'
+        : 'disabled';
+  const currentLabel = executionModeLabel(currentRawMode, currentEnabled);
+  const targetLabel = executionModeLabel(mode);
+
   return (
     <div
       className="ac-admin-box ac-strategy"
@@ -189,6 +201,24 @@ function ModeForm({
         开启委托只改变所选目标。实体和子账户的开关须分别确认。Live
         另需本机短期许可，重启后不会自动恢复。
       </p>
+      <div className="ac-mode-posture" aria-hidden="true">
+        <span className="ac-mode-scope">
+          {sub
+            ? `子账户 ${sub.sub_account_id}（实体级：${executionModeLabel(entity.execution_mode, entity.execution_enabled)}）`
+            : `实体账户级 ${id}`}
+        </span>
+        <span className="ac-mode-capsule" data-mode={currentToneMode}>
+          当前生效：{currentLabel}
+        </span>
+        <span className="ac-mode-arrow">→</span>
+        <span
+          className="ac-mode-capsule"
+          data-mode={mode}
+          data-pending={currentToneMode !== mode ? 'true' : undefined}
+        >
+          待切换目标：{targetLabel}
+        </span>
+      </div>
       <div className="ac-toggle" role="group" aria-label="目标执行模式">
         {(
           [
@@ -200,6 +230,7 @@ function ModeForm({
           <button
             key={value}
             type="button"
+            data-mode-option={value}
             disabled={busy}
             aria-pressed={mode === value}
             onClick={() => setMode(value)}

@@ -24,8 +24,41 @@
   gap: 0.75rem 1rem;
 }
 
+.risk-metrics > div {
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--line-moon);
+  border-radius: 0.42rem;
+  background: var(--surface-recessed);
+  min-width: 0;
+}
+
+.risk-metrics > div[data-sign='pos'] {
+  border-top: 2px solid var(--color-up);
+  background:
+    linear-gradient(180deg, rgb(95 212 179 / 9%), transparent 58%),
+    var(--surface-recessed);
+}
+
+.risk-metrics > div[data-sign='neg'] {
+  border-top: 2px solid var(--color-down);
+  background:
+    linear-gradient(180deg, rgb(232 125 136 / 9%), transparent 58%),
+    var(--surface-recessed);
+}
+
+.risk-metrics > div[data-sign='zero'] {
+  border-top: 2px solid var(--accent);
+  background:
+    linear-gradient(180deg, var(--accent-glow), transparent 58%),
+    var(--surface-recessed);
+}
+
+.risk-metrics > div[data-sign='none'] {
+  border-top: 2px solid var(--line);
+}
+
 .risk-metrics dd {
-  margin-top: 0.25rem;
+  margin: 0.25rem 0 0;
 }
 
 .risk-metrics dd :is(small, time) {
@@ -39,6 +72,32 @@
   font-size: 0.85rem;
 }
 
+.risk-metrics dd small.risk-human-hint {
+  color: var(--accent-soft);
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.8rem;
+  opacity: 0.88;
+}
+
+.risk-greek-cov-bar {
+  display: block;
+  height: 0.28rem;
+  margin-top: 0.42rem;
+  border-radius: 999px;
+  background: var(--paper);
+  border: 1px solid var(--line-moon);
+  overflow: hidden;
+}
+
+.risk-greek-cov-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent), var(--gold-primordial));
+  transition: width var(--bar-grow-transition, 320ms ease);
+}
+
 .risk-number {
   overflow-wrap: anywhere;
   font-family: var(--mono);
@@ -48,24 +107,135 @@
 .risk-reading {
   color: var(--accent);
   font-size: 1.7rem;
+  margin: 0;
 }
 
 .risk-concentrated {
   display: grid;
-  gap: 0.4rem;
+  gap: 0.45rem;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .risk-concentrated li {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--line-moon);
+  border-inline-start: 2px solid var(--warning);
+  border-radius: 0.4rem;
+  background: var(--surface-raised);
+  min-width: 0;
+}
+
+.risk-concentrated li[data-sign='long'] {
+  border-inline-start-color: var(--gold-primordial);
+}
+
+.risk-concentrated li[data-sign='short'] {
+  border-inline-start-color: var(--color-down);
+}
+
+.risk-conc-head {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
   gap: 0.35rem 1rem;
-  padding: 0.55rem 0.65rem;
-  border-inline-start: 2px solid var(--warning);
-  background: var(--surface-raised);
+  min-width: 0;
+}
+
+.risk-conc-bar {
+  position: relative;
+  height: 0.42rem;
+  border-radius: 999px;
+  background: var(--surface-recessed);
+  border: 1px solid var(--line-moon);
+  overflow: visible;
+}
+
+.risk-conc-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent), var(--warning));
+  transition: width var(--bar-grow-transition, 320ms ease);
+}
+
+.risk-concentrated li[data-sign='short'] .risk-conc-fill {
+  background: linear-gradient(90deg, var(--warning), var(--color-down));
+}
+
+.risk-conc-threshold {
+  position: absolute;
+  top: -0.14rem;
+  bottom: -0.14rem;
+  left: 25%;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--gold-primordial);
+  box-shadow: 0 0 6px var(--gold-subtle);
+  pointer-events: none;
+}
+
+.risk-underwater-chart {
+  padding: 0.45rem 0.55rem;
+  border: 1px solid var(--chart-border);
+  border-radius: 0.42rem;
+  background: var(--chart-canvas-surface);
+  min-width: 0;
+}
+
+.risk-underwater-svg {
+  display: block;
+  width: 100%;
+  height: 3.5rem;
+  overflow: visible;
+}
+
+.risk-underwater-zero {
+  stroke: var(--gold-primordial);
+  stroke-opacity: 0.65;
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.risk-underwater-trough-line {
+  stroke: var(--color-down);
+  stroke-opacity: 0.28;
+  stroke-width: 1;
+  stroke-dasharray: 2 4;
+  vector-effect: non-scaling-stroke;
+}
+
+.risk-underwater-line {
+  stroke: var(--accent);
+  stroke-width: 1.65;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.risk-dd-depth-bar {
+  height: 0.36rem;
+  border-radius: 999px;
+  background: var(--surface-recessed);
+  border: 1px solid var(--line-moon);
+  overflow: hidden;
+}
+
+.risk-dd-depth-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent), var(--warning));
+  transition: width var(--bar-grow-transition, 320ms ease);
+}
+
+.risk-dd-depth-bar > span[data-state='deep'] {
+  background: linear-gradient(90deg, var(--warning), var(--color-down));
 }
 
 .risk-retry {
@@ -159,6 +329,47 @@
   box-shadow: inset 0 1px 0 rgb(214 181 110 / 24%);
 }
 
+.risk-capital-partition-bar {
+  display: flex;
+  height: 0.46rem;
+  border-radius: 999px;
+  background: var(--paper);
+  border: 1px solid var(--line-moon);
+  overflow: hidden;
+  min-width: 0;
+}
+
+.risk-capital-partition-seg {
+  display: block;
+  height: 100%;
+  min-width: 0;
+  transition:
+    width var(--bar-grow-transition, 320ms ease),
+    flex-grow var(--bar-grow-transition, 320ms ease);
+}
+
+.risk-capital-partition-seg[data-active='true']
+  + .risk-capital-partition-seg[data-active='true'] {
+  box-shadow: inset 1px 0 0 var(--surface-recessed);
+}
+
+.risk-capital-partition-seg[data-part='allocated'] {
+  background: var(--accent);
+}
+
+.risk-capital-partition-seg[data-part='unallocated'] {
+  background: var(--color-up);
+  opacity: 0.72;
+}
+
+.risk-capital-partition-seg[data-part='external'] {
+  background: var(--gold-primordial);
+}
+
+.risk-capital-partition-seg[data-part='external'][data-sign='neg'] {
+  background: var(--color-down);
+}
+
 .risk-alert {
   border-color: var(--badge-stale-border);
   background: var(--badge-stale-surface);
@@ -233,7 +444,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .risk-progress > span {
+  .risk-progress > span,
+  .risk-greek-cov-bar > i,
+  .risk-conc-fill,
+  .risk-dd-depth-bar > span,
+  .risk-capital-partition-seg {
     transition: none;
+    animation: none;
   }
 }

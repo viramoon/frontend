@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import type { PortfolioSnapshot } from '../../api/generated/types.gen';
@@ -5,12 +6,19 @@ import { readPortfolio } from '../../api/portfolioWeb';
 import { CausalLineageBar } from '../../components/CausalLineageBar';
 import { SymbolBadge } from '../../components/SymbolBadge';
 import { DataState, displayDataTime } from '../../components/TerminalStates';
+import {
+  decimalBarPercent,
+  decimalSign,
+  formatCurrency,
+} from '../../domain/decimal';
 import { OperationError } from '../../domain/operations';
 import {
   concentrationThreshold,
   summarizeDrawdowns,
   summarizeConcentration,
   summarizeGreeks,
+  underwaterDrawdownSeries,
+  type UnderwaterDrawdownSeries,
 } from './riskMath';
 import {
   RiskStopNewOrdersBar,
@@ -38,21 +46,38 @@ function Greeks({ positions }: Pick<PortfolioSnapshot, 'positions'>) {
             单合约希腊值乘以带方向的持仓合约数。部分覆盖时显示已覆盖持仓的净值。
           </p>
           <dl className="risk-metrics">
-            {metrics.map(({ key, value, covered }) => (
-              <div key={key}>
-                <dt>{greekLabels[key]}</dt>
-                <dd>
-                  {value === null ? (
-                    '不可用'
-                  ) : (
-                    <span className="risk-number">{value}</span>
-                  )}
-                  <small>
-                    覆盖 {covered} / {total} 个期权持仓
-                  </small>
-                </dd>
-              </div>
-            ))}
+            {metrics.map(({ key, value, covered }) => {
+              const sign =
+                value === null
+                  ? 'none'
+                  : (decimalSign(value) ?? 0) > 0
+                    ? 'pos'
+                    : (decimalSign(value) ?? 0) < 0
+                      ? 'neg'
+                      : 'zero';
+              return (
+                <div key={key} data-sign={sign}>
+                  <dt>{greekLabels[key]}</dt>
+                  <dd>
+                    {value === null ? (
+                      '不可用'
+                    ) : (
+                      <span className="risk-number">{value}</span>
+                    )}
+                    <small>
+                      覆盖 {covered} / {total} 个期权持仓
+                    </small>
+                    <span className="risk-greek-cov-bar" aria-hidden="true">
+                      <i
+                        style={{
+                          width: `${total > 0 ? Math.round((covered / total) * 100) : 0}%`,
+                        }}
+                      />
+                    </span>
+                  </dd>
+                </div>
+              );
+            })}
           </dl>
         </>
       ) : (
@@ -84,11 +109,29 @@ function Concentration({ positions }: Pick<PortfolioSnapshot, 'positions'>) {
           {concentrated.length > 0 ? (
             <ul className="risk-concentrated">
               {concentrated.map((position) => (
-                <li key={position.instrument_id}>
-                  <span className="risk-number">
-                    <SymbolBadge instrument={position.instrument_id} />
-                  </span>
-                  <span className="risk-number">{position.weight_pct}%</span>
+                <li
+                  key={position.instrument_id}
+                  data-sign={
+                    (decimalSign(position.weight_pct) ?? 0) < 0
+                      ? 'short'
+                      : 'long'
+                  }
+                >
+                  <div className="risk-conc-head">
+                    <span className="risk-number">
+                      <SymbolBadge instrument={position.instrument_id} />
+                    </span>
+                    <span className="risk-number">{position.weight_pct}%</span>
+                  </div>
+                  <div className="risk-conc-bar" aria-hidden="true">
+                    <span
+                      className="risk-conc-fill"
+                      style={{
+                        width: `${decimalBarPercent(position.weight_pct, '100')}%`,
+                      }}
+                    />
+                    <i className="risk-conc-threshold" />
+                  </div>
                 </li>
               ))}
             </ul>
@@ -101,11 +144,47 @@ function Concentration({ positions }: Pick<PortfolioSnapshot, 'positions'>) {
   );
 }
 
+function buildUnderwaterPaths(underwater: UnderwaterDrawdownSeries) {
+  const width = 240;
+  const topY = 5;
+  const plotHeight = 46;
+  const count = underwater.points.length;
+  const denom = Math.max(underwater.maxPermille, 1);
+  const coords = underwater.points.map((pt, index) => {
+    const x = Math.round((index * width * 10) / (count - 1)) / 10;
+    const y =
+      underwater.maxPermille === 0
+        ? topY
+        : Math.round((topY + (pt.lossPermille * plotHeight) / denom) * 10) / 10;
+    return `${x} ${y}`;
+  });
+  const linePath = `M ${coords.join(' L ')}`;
+  const areaPath = `${linePath} L ${width} ${topY} L 0 ${topY} Z`;
+  return { topY, bottomY: topY + plotHeight, linePath, areaPath };
+}
+
 function Drawdown({
   equity_history,
   currency,
 }: Pick<PortfolioSnapshot, 'equity_history' | 'currency'>) {
+  const gradientId = useId();
   const summary = summarizeDrawdowns(equity_history);
+  const underwater = underwaterDrawdownSeries(equity_history);
+  const maxPct = summary?.maximum.percent ?? '0';
+  const latestPct = summary?.latest.percent ?? '0';
+  const depthPct =
+    maxPct === '0' || latestPct === '0'
+      ? 0
+      : maxPct.startsWith('<')
+        ? latestPct.startsWith('<')
+          ? 100
+          : 0
+        : latestPct.startsWith('<')
+          ? Math.max(1, decimalBarPercent('0.0001', maxPct))
+          : decimalBarPercent(latestPct, maxPct);
+  const chartPaths =
+    underwater.points.length >= 2 ? buildUnderwaterPaths(underwater) : null;
+
   return (
     <section className="risk-panel" aria-labelledby="risk-drawdown">
       <h2 id="risk-drawdown">最大回撤</h2>
@@ -114,6 +193,71 @@ function Drawdown({
       ) : (
         <>
           <p className="risk-reading risk-number">{summary.maximum.percent}%</p>
+          {chartPaths && (
+            <div className="risk-underwater-chart" aria-hidden="true">
+              <svg
+                className="risk-underwater-svg"
+                viewBox="0 0 240 56"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                <defs>
+                  <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+                    <stop
+                      offset="0%"
+                      stopColor="var(--accent)"
+                      stopOpacity="0.16"
+                    />
+                    <stop
+                      offset="100%"
+                      stopColor="var(--color-down)"
+                      stopOpacity="0.4"
+                    />
+                  </linearGradient>
+                </defs>
+                <line
+                  className="risk-underwater-zero"
+                  x1="0"
+                  y1={chartPaths.topY}
+                  x2="240"
+                  y2={chartPaths.topY}
+                />
+                {underwater.maxPermille > 0 && (
+                  <>
+                    <line
+                      className="risk-underwater-trough-line"
+                      x1="0"
+                      y1={chartPaths.bottomY}
+                      x2="240"
+                      y2={chartPaths.bottomY}
+                    />
+                    <path
+                      className="risk-underwater-area"
+                      d={chartPaths.areaPath}
+                      fill={`url(#${gradientId})`}
+                    />
+                  </>
+                )}
+                <path
+                  className="risk-underwater-line"
+                  d={chartPaths.linePath}
+                  fill="none"
+                />
+              </svg>
+            </div>
+          )}
+          <div className="risk-dd-depth-bar" aria-hidden="true">
+            <span
+              data-state={
+                depthPct >= 80
+                  ? 'deep'
+                  : depthPct > 0
+                    ? 'underwater'
+                    : 'recovered'
+              }
+              style={{ width: `${depthPct}%` }}
+            />
+          </div>
           <dl className="risk-metrics">
             {summary.maximum.peak &&
               (
@@ -131,6 +275,11 @@ function Drawdown({
                         <span className="risk-number">
                           {point.equity} {currency}
                         </span>
+                        {point.equity && (
+                          <small className="risk-human-hint" aria-hidden="true">
+                            ≈ {formatCurrency(point.equity, currency)}
+                          </small>
+                        )}
                         <time className="risk-number" dateTime={point.at}>
                           {displayDataTime(point.at)}
                         </time>

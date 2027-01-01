@@ -61,6 +61,27 @@
 .connection-time {
   text-align: right;
 }
+.connection-latency-bar {
+  display: block;
+  width: 100%;
+  max-width: 5.2rem;
+  min-width: 3rem;
+  height: 3px;
+  margin: 0.24rem 0 0 auto;
+  border-radius: 999px;
+  background: var(--surface-recessed);
+  overflow: hidden;
+}
+.connection-latency-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-up);
+  transition: width var(--bar-grow-transition);
+}
+.connection-latency-bar > span[data-tone='warn'] {
+  background: var(--warning);
+}
 @container (max-width: 36rem) {
   .connection-row {
     grid-template-columns: 1fr auto;
@@ -69,5 +90,16 @@
     grid-column: 2;
     grid-row: 1;
     justify-self: end;
+  }
+}
+@media (max-width: 1080px), (pointer: coarse) {
+  .connection-header .refresh {
+    min-height: 44px;
+    padding-inline: 0.75rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .connection-latency-bar > span {
+    transition: none;
   }
 }

@@ -176,8 +176,84 @@
 .production-micro-meter > span[data-tone='warn'] {
   background: var(--warning);
 }
+.production-posture-bar {
+  display: flex;
+  gap: 2px;
+  height: 0.36rem;
+  margin-block: 0.55rem 0.25rem;
+  border-radius: 999px;
+  background: var(--surface-recessed);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.production-posture-bar > span {
+  display: block;
+  height: 100%;
+  min-width: 3px;
+  background: var(--muted);
+  transition: flex-grow var(--bar-grow-transition, 260ms ease);
+}
+.production-posture-bar > span[data-posture='running'] {
+  background: var(--color-up);
+}
+.production-posture-bar
+  > span:is([data-posture='starting'], [data-posture='recovering']) {
+  background: var(--accent);
+}
+.production-posture-bar > span[data-posture='waiting'] {
+  background: var(--gold-primordial);
+}
+.production-posture-bar
+  > span:is([data-posture='retrying'], [data-posture='unconfigured']) {
+  background: var(--warning);
+}
+.production-posture-bar > span[data-posture='attention'] {
+  background: var(--color-down);
+}
+.production-posture-bar > span[data-posture='disabled'] {
+  background: var(--line);
+}
+.production-posture-bar > span[data-posture='stale'] {
+  background: var(--badge-stale-border);
+  opacity: 0.72;
+}
+.production-cov-bar {
+  display: flex;
+  gap: 1px;
+  height: 0.32rem;
+  margin: 0 0 0.58rem;
+  border-radius: 999px;
+  background: var(--surface-recessed);
+  overflow: hidden;
+}
+.production-cov-bar > span {
+  display: block;
+  height: 100%;
+  min-width: 3px;
+  transition: flex-grow var(--bar-grow-transition, 260ms ease);
+}
+.production-cov-bar > span[data-part='completed'] {
+  background: var(--color-up);
+}
+.production-cov-bar > span[data-part='pending'] {
+  background: var(--accent);
+}
+.production-cov-bar > span[data-part='gaps'] {
+  background: var(--warning);
+}
+.production-cov-bar > span[data-part='blocked'] {
+  background: var(--color-down);
+}
+@media (max-width: 1080px), (pointer: coarse) {
+  .production-panel header button {
+    min-height: 44px;
+    padding-inline: 0.75rem;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  .production-micro-meter > span {
+  .production-micro-meter > span,
+  .production-posture-bar > span,
+  .production-cov-bar > span {
     transition: none;
   }
 }

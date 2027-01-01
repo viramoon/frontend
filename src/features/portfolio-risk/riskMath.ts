@@ -143,3 +143,52 @@ export function summarizeDrawdowns(history: readonly PortfolioEquityPoint[]) {
 export function maximumDrawdown(history: readonly PortfolioEquityPoint[]) {
   return summarizeDrawdowns(history)?.maximum ?? null;
 }
+
+export type UnderwaterDrawdownPoint = {
+  at: string;
+  lossPermille: number;
+};
+
+export type UnderwaterDrawdownSeries = {
+  points: UnderwaterDrawdownPoint[];
+  maxPermille: number;
+  latestPermille: number;
+};
+
+export function underwaterDrawdownSeries(
+  history: readonly PortfolioEquityPoint[],
+): UnderwaterDrawdownSeries {
+  let peak: Decimal | undefined;
+  const points: UnderwaterDrawdownPoint[] = [];
+  let maxPermille = 0;
+  let latestPermille = 0;
+
+  for (const point of history) {
+    const value = decimal(point.equity);
+    if (!value) continue;
+    if (!peak) {
+      if (value.integer > 0n) {
+        peak = value;
+        points.push({ at: point.at, lossPermille: 0 });
+      }
+      continue;
+    }
+
+    const scale = Math.max(value.scale, peak.scale);
+    const basis = atScale(peak, scale);
+    const close = atScale(value, scale);
+    const loss = close < basis ? basis - close : 0n;
+    const rawPermille = loss === 0n ? 0n : (loss * 1000n + basis / 2n) / basis;
+    const bounded =
+      rawPermille > 1000n ? 1000n : rawPermille < 0n ? 0n : rawPermille;
+    const lossPermille = Number(bounded);
+    points.push({ at: point.at, lossPermille });
+    if (lossPermille > maxPermille) maxPermille = lossPermille;
+    latestPermille = lossPermille;
+    if (close >= basis) {
+      peak = value;
+    }
+  }
+
+  return { points, maxPermille, latestPermille };
+}

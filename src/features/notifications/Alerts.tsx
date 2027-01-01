@@ -388,6 +388,62 @@ function AlertTableRow({
   );
 }
 
+function AlertPostureStrip({ items }: { items: readonly Alert[] }) {
+  let ongoingUrgent = 0;
+  let ongoingImportant = 0;
+  let unackedOngoing = 0;
+  let silenced = 0;
+  let urgentTotal = 0;
+  let importantTotal = 0;
+  let infoTotal = 0;
+
+  for (const item of items) {
+    const ongoing =
+      item.active === true && !oneTimeConditions.has(item.condition);
+    if (ongoing) {
+      if (item.severity === 'urgent') ongoingUrgent += 1;
+      if (item.severity === 'important') ongoingImportant += 1;
+      if (!item.acknowledgedAt) unackedOngoing += 1;
+    }
+    if (item.silencedUntil) silenced += 1;
+    if (item.severity === 'urgent') urgentTotal += 1;
+    else if (item.severity === 'important') importantTotal += 1;
+    else infoTotal += 1;
+  }
+
+  return (
+    <div className="operations-alert-posture" aria-hidden="true">
+      <div className="operations-alert-posture-metrics">
+        <span data-tone={ongoingUrgent > 0 ? 'fault' : 'muted'}>
+          持续紧急 <strong>{ongoingUrgent}</strong>
+        </span>
+        <span data-tone={ongoingImportant > 0 ? 'warn' : 'muted'}>
+          持续重要 <strong>{ongoingImportant}</strong>
+        </span>
+        <span data-tone={unackedOngoing > 0 ? 'accent' : 'muted'}>
+          待确认持续 <strong>{unackedOngoing}</strong>
+        </span>
+        <span data-tone={silenced > 0 ? 'gold' : 'muted'}>
+          已静默 <strong>{silenced}</strong>
+        </span>
+      </div>
+      <div className="operations-alert-bar">
+        {(
+          [
+            ['urgent', urgentTotal],
+            ['important', importantTotal],
+            ['informational', infoTotal],
+          ] as const
+        ).map(([sev, count]) =>
+          count > 0 ? (
+            <span key={sev} data-severity={sev} style={{ flexGrow: count }} />
+          ) : null,
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function Alerts({
   adapter,
   fixture = false,
@@ -518,42 +574,45 @@ export function Alerts({
             </div>
           </div>
           {visible.length ? (
-            viewMode === 'table' ? (
-              <div className="operations-table-scroll">
-                <table className="operations-table" aria-label="告警事件列表">
-                  <thead>
-                    <tr>
-                      <th scope="col">事件 / 类别</th>
-                      <th scope="col">级别 / 状态</th>
-                      <th scope="col">观察时间 / 确认</th>
-                      <th scope="col">静默状态与内联操作</th>
-                      <th scope="col">定位与确认</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {visible.map((alert) => (
-                      <AlertTableRow
-                        key={alert.id}
-                        alert={alert}
-                        adapter={adapter}
-                        refresh={alerts.refetch}
-                      />
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <div className="operations-grid">
-                {visible.map((alert) => (
-                  <AlertCard
-                    key={alert.id}
-                    alert={alert}
-                    adapter={adapter}
-                    refresh={alerts.refetch}
-                  />
-                ))}
-              </div>
-            )
+            <>
+              <AlertPostureStrip items={visible} />
+              {viewMode === 'table' ? (
+                <div className="operations-table-scroll">
+                  <table className="operations-table" aria-label="告警事件列表">
+                    <thead>
+                      <tr>
+                        <th scope="col">事件 / 类别</th>
+                        <th scope="col">级别 / 状态</th>
+                        <th scope="col">观察时间 / 确认</th>
+                        <th scope="col">静默状态与内联操作</th>
+                        <th scope="col">定位与确认</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {visible.map((alert) => (
+                        <AlertTableRow
+                          key={alert.id}
+                          alert={alert}
+                          adapter={adapter}
+                          refresh={alerts.refetch}
+                        />
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="operations-grid">
+                  {visible.map((alert) => (
+                    <AlertCard
+                      key={alert.id}
+                      alert={alert}
+                      adapter={adapter}
+                      refresh={alerts.refetch}
+                    />
+                  ))}
+                </div>
+              )}
+            </>
           ) : (
             <DataState kind="empty" title="没有符合条件的告警" />
           )}

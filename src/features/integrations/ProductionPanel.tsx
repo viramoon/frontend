@@ -108,6 +108,17 @@ function boundedRatioPercent(used: number, cap: number): number {
   return Math.max(0, Math.min(100, Math.round((used / cap) * 100)));
 }
 
+const postureOrder: readonly ProductionServiceState[] = [
+  'running',
+  'starting',
+  'recovering',
+  'waiting',
+  'retrying',
+  'attention',
+  'unconfigured',
+  'disabled',
+];
+
 function Snapshot({
   detail,
   stale,
@@ -174,6 +185,22 @@ function Snapshot({
       <p className="operations-source">
         进程存活与数据完整度独立核验：下方组件仅代表本机进程存活，实际历史完整度以各源三级数据水位、双副本归档回执与缺口积压为准。
       </p>
+      {services.length > 0 && (
+        <div className="production-posture-bar" aria-hidden="true">
+          {postureOrder.map((state) => {
+            const segmentCount = services.filter(
+              (item) => item.state === state,
+            ).length;
+            return segmentCount > 0 ? (
+              <span
+                key={state}
+                data-posture={stale ? 'stale' : state}
+                style={{ flexGrow: segmentCount }}
+              />
+            ) : null;
+          })}
+        </div>
+      )}
       <dl className="production-services">
         {services.map(({ component, state }) => (
           <div key={component}>
@@ -317,6 +344,8 @@ function Snapshot({
                 (row.product === 'databento' &&
                   (row.gaps > 0 || row.pending > 0 || row.blocked > 0));
               const gapSymbols = gapSamples(row.sample_gap_symbols, ib);
+              const covTotal =
+                row.completed + row.pending + row.gaps + row.blocked;
               return (
                 <article
                   key={row.product}
@@ -324,6 +353,26 @@ function Snapshot({
                   aria-label={`${products[row.product]}水位`}
                 >
                   <h3>{products[row.product]} · 水位与回补</h3>
+                  {!missingReceipt(row) && covTotal > 0 && (
+                    <div className="production-cov-bar" aria-hidden="true">
+                      {(
+                        [
+                          ['completed', row.completed],
+                          ['pending', row.pending],
+                          ['gaps', row.gaps],
+                          ['blocked', row.blocked],
+                        ] as const
+                      ).map(([part, value]) =>
+                        value > 0 ? (
+                          <span
+                            key={part}
+                            data-part={part}
+                            style={{ flexGrow: value }}
+                          />
+                        ) : null,
+                      )}
+                    </div>
+                  )}
                   <dl>
                     <div>
                       <dt>最新数据水位</dt>

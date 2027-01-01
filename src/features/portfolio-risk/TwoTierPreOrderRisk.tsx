@@ -14,8 +14,13 @@ import { SymbolBadge } from '../../components/SymbolBadge';
 import { DataState } from '../../components/TerminalStates';
 import {
   compareDecimals,
+  decimalAdd,
   decimalBarPercent,
   decimalSign,
+  fixedDecimal,
+  fixedText,
+  zeroDecimal,
+  type FixedDecimal,
 } from '../../domain/decimal';
 import { OperationError } from '../../domain/operations';
 import {
@@ -239,6 +244,67 @@ function MeterList({ meters }: { meters: readonly RiskMeterRow[] }) {
           </div>
         );
       })}
+    </div>
+  );
+}
+
+function absMagnitudeDecimal(raw: string | null | undefined): FixedDecimal {
+  if (!raw) return zeroDecimal;
+  const parsed = fixedDecimal(raw.trim().replace(/^\+/, ''));
+  if (!parsed) return zeroDecimal;
+  return {
+    units: parsed.units < 0n ? -parsed.units : parsed.units,
+    places: parsed.places,
+  };
+}
+
+function ParentCapitalPartitionBar({
+  allocatedCapital,
+  unallocatedCash,
+  externalUnassignedCash,
+}: {
+  allocatedCapital: string;
+  unallocatedCash: string;
+  externalUnassignedCash: string;
+}) {
+  const allocAbs = absMagnitudeDecimal(allocatedCapital);
+  const unallocAbs = absMagnitudeDecimal(unallocatedCash);
+  const extAbs = absMagnitudeDecimal(externalUnassignedCash);
+  const totalAbs = decimalAdd(decimalAdd(allocAbs, unallocAbs), extAbs);
+  const totalText = fixedText(totalAbs);
+  const hasTotal = totalAbs.units > 0n;
+
+  const segments = (
+    [
+      ['allocated', allocAbs, allocatedCapital],
+      ['unallocated', unallocAbs, unallocatedCash],
+      ['external', extAbs, externalUnassignedCash],
+    ] as const
+  ).map(([part, absDec, raw]) => {
+    const active = absDec.units > 0n;
+    const rawPct = hasTotal
+      ? decimalBarPercent(fixedText(absDec), totalText)
+      : 0;
+    const pct = active ? (rawPct > 0 ? rawPct : 0.5) : 0;
+    const sign = (decimalSign(raw) ?? 0) < 0 ? 'neg' : 'pos';
+    return { part, active, pct, sign };
+  });
+
+  return (
+    <div className="risk-capital-partition-bar" aria-hidden="true">
+      {segments.map((seg) => (
+        <span
+          key={seg.part}
+          className="risk-capital-partition-seg"
+          data-part={seg.part}
+          data-sign={seg.sign}
+          data-active={seg.active ? 'true' : 'false'}
+          style={{
+            width: `${seg.pct}%`,
+            flexGrow: seg.pct,
+          }}
+        />
+      ))}
     </div>
   );
 }
@@ -481,6 +547,13 @@ export function TwoTierPreOrderRisk({
                 {riskEntity.risk_profile?.emergency_disabled &&
                   ' · 紧急停用开关已激活'}
               </p>
+              <ParentCapitalPartitionBar
+                allocatedCapital={riskEntity.allocated_capital}
+                unallocatedCash={riskEntity.unallocated_cash}
+                externalUnassignedCash={
+                  riskEntity.reconciliation.external_unassigned_cash
+                }
+              />
               <MeterList meters={parentMeters} />
             </div>
 

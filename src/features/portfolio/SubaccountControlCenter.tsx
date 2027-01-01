@@ -30,6 +30,16 @@ import { CausalLineageBar } from '../../components/CausalLineageBar';
 import { BoundStrategyRefCapsule } from '../../components/BoundStrategyRefCapsule';
 import { SymbolBadge } from '../../components/SymbolBadge';
 import { DataState } from '../../components/TerminalStates';
+import {
+  compareDecimals,
+  decimalAdd,
+  decimalBarPercent,
+  decimalSign,
+  fixedDecimal,
+  fixedText,
+  formatCurrency,
+  zeroDecimal,
+} from '../../domain/decimal';
 import { OperationError } from '../../domain/operations';
 import {
   ENVIRONMENT_LABELS,
@@ -109,6 +119,126 @@ type PendingMutation = {
   readVerified: boolean;
   retry: (sameKey: string) => Promise<void>;
 };
+
+function CapitalTreeBar({
+  allocated,
+  unallocated,
+  external,
+  currency,
+}: {
+  allocated: string;
+  unallocated: string;
+  external: string;
+  currency: string;
+}) {
+  const rawParts = [
+    { key: 'allocated', label: '已分配', value: allocated },
+    { key: 'unallocated', label: '未分配', value: unallocated },
+    { key: 'external', label: '外部单列', value: external },
+  ] as const;
+  const posParts = rawParts.flatMap((part) => {
+    if (decimalSign(part.value) !== 1) return [];
+    const parsed = fixedDecimal(part.value.trim().replace(/^\+/, ''));
+    return parsed && parsed.units > 0n ? [{ ...part, parsed }] : [];
+  });
+  const total = posParts.reduce(
+    (acc, part) => decimalAdd(acc, part.parsed),
+    zeroDecimal,
+  );
+  const totalText = total.units > 0n ? fixedText(total) : null;
+  return (
+    <div className="ac-capital-tree-bar" aria-hidden="true">
+      {totalText !== null && (
+        <div className="ac-capital-tree-track">
+          {posParts.map((part) => {
+            const pct = decimalBarPercent(part.value, totalText);
+            return (
+              <span
+                key={part.key}
+                className="ac-capital-tree-seg"
+                data-part={part.key}
+                style={{ width: `${pct}%`, flexGrow: pct }}
+              />
+            );
+          })}
+        </div>
+      )}
+      <div className="ac-capital-tree-legend">
+        {rawParts.map((part) => (
+          <span
+            key={part.key}
+            className="ac-capital-tree-chip"
+            data-part={part.key}
+          >
+            <i />
+            {part.label} ≈ {formatCurrency(part.value, currency)}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function AllocationPreviewBar({
+  totalRequested,
+  remainingUnallocated,
+  currency,
+}: {
+  totalRequested: string;
+  remainingUnallocated: string;
+  currency: string;
+}) {
+  const reqFixed =
+    fixedDecimal(totalRequested.trim().replace(/^\+/, '')) ?? zeroDecimal;
+  const remFixed =
+    fixedDecimal(remainingUnallocated.trim().replace(/^\+/, '')) ?? zeroDecimal;
+  const capTotal = decimalAdd(
+    reqFixed.units > 0n ? reqFixed : zeroDecimal,
+    remFixed.units > 0n ? remFixed : zeroDecimal,
+  );
+  const capText = capTotal.units > 0n ? fixedText(capTotal) : null;
+  const reqPct =
+    capText && decimalSign(totalRequested) === 1
+      ? decimalBarPercent(totalRequested, capText)
+      : 0;
+  const remPct =
+    capText && decimalSign(remainingUnallocated) === 1
+      ? decimalBarPercent(remainingUnallocated, capText)
+      : 0;
+  return (
+    <div className="ac-alloc-preview-bar" aria-hidden="true">
+      {capText !== null && (
+        <div className="ac-alloc-preview-track">
+          {reqPct > 0 && (
+            <span
+              className="ac-alloc-preview-seg"
+              data-part="requested"
+              style={{ width: `${reqPct}%`, flexGrow: reqPct }}
+            />
+          )}
+          {remPct > 0 && (
+            <span
+              className="ac-alloc-preview-seg"
+              data-part="remaining"
+              style={{ width: `${remPct}%`, flexGrow: remPct }}
+            />
+          )}
+        </div>
+      )}
+      <div className="ac-alloc-preview-legend">
+        <span className="ac-alloc-preview-chip" data-part="requested">
+          <i />
+          分配后合计 {reqPct}%（≈ {formatCurrency(totalRequested, currency)}）
+        </span>
+        <span className="ac-alloc-preview-chip" data-part="remaining">
+          <i />
+          剩余未分配 {remPct}%（≈{' '}
+          {formatCurrency(remainingUnallocated, currency)}）
+        </span>
+      </div>
+    </div>
+  );
+}
 
 function EntityCard({
   entity,
@@ -218,6 +348,13 @@ function EntityCard({
         </Indicator>
       </dl>
 
+      <CapitalTreeBar
+        allocated={entity.allocated_capital}
+        unallocated={entity.unallocated_cash}
+        external={tree.externalUnassignedTotal}
+        currency={entity.currency}
+      />
+
       <div className="ac-row ac-muted">
         <span>
           父级风控：
@@ -274,6 +411,26 @@ function EntityCard({
             <strong className="ac-amount">
               已用 {m.usedText} / 限额 {m.limitText}
             </strong>
+            {m.utilizationPct !== null && (
+              <div
+                className="ac-meter-fill-track"
+                data-tone={
+                  m.breached || compareDecimals(m.utilizationPct, '100') !== -1
+                    ? 'danger'
+                    : compareDecimals(m.utilizationPct, '80') !== -1
+                      ? 'warn'
+                      : 'ok'
+                }
+                aria-hidden="true"
+              >
+                <span
+                  className="ac-meter-fill"
+                  style={{
+                    width: `${decimalBarPercent(m.utilizationPct, '100')}%`,
+                  }}
+                />
+              </div>
+            )}
             <small>
               剩余 {m.remainingText}
               {m.utilizationPct !== null ? `（占用 ${m.utilizationPct}%）` : ''}
@@ -1483,28 +1640,41 @@ export function SubaccountControlCenter({
                 </div>
 
                 {allocPreview && (
-                  <div
-                    className={allocPreview.valid ? 'ac-note' : 'ac-alert'}
-                    role={allocPreview.valid ? 'status' : 'alert'}
-                  >
-                    {allocPreview.valid ? (
-                      <>
-                        精确分配预检通过：分配后合计{' '}
-                        <strong>
-                          {allocPreview.totalRequested} {adminEntity.currency}
-                        </strong>{' '}
-                        · 预计剩余未分配本金{' '}
-                        <strong>
-                          {allocPreview.remainingUnallocated}{' '}
-                          {adminEntity.currency}
-                        </strong>{' '}
-                        · 新建子账户默认执行状态为「已关闭（execution_enabled =
-                        false）」。
-                      </>
-                    ) : (
-                      allocPreview.errorReason
-                    )}
-                  </div>
+                  <>
+                    <div
+                      className={allocPreview.valid ? 'ac-note' : 'ac-alert'}
+                      role={allocPreview.valid ? 'status' : 'alert'}
+                    >
+                      {allocPreview.valid ? (
+                        <>
+                          精确分配预检通过：分配后合计{' '}
+                          <strong>
+                            {allocPreview.totalRequested} {adminEntity.currency}
+                          </strong>{' '}
+                          · 预计剩余未分配本金{' '}
+                          <strong>
+                            {allocPreview.remainingUnallocated}{' '}
+                            {adminEntity.currency}
+                          </strong>{' '}
+                          · 新建子账户默认执行状态为「已关闭（execution_enabled
+                          = false）」。
+                        </>
+                      ) : (
+                        allocPreview.errorReason
+                      )}
+                    </div>
+                    {allocPreview.valid &&
+                      allocPreview.totalRequested !== null &&
+                      allocPreview.remainingUnallocated !== null && (
+                        <AllocationPreviewBar
+                          totalRequested={allocPreview.totalRequested}
+                          remainingUnallocated={
+                            allocPreview.remainingUnallocated
+                          }
+                          currency={adminEntity.currency}
+                        />
+                      )}
+                  </>
                 )}
 
                 <div className="ac-row">
