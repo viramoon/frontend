@@ -834,13 +834,48 @@ function ScreenerResults({
             </details>
           )}
           {rows.length > 0 ? (
-            <RankTable
-              rows={rows}
-              sort={sort}
-              onSort={changeSort}
-              currency={universe.tradedValueCurrency}
-              replay={replay}
-            />
+            <>
+              {(() => {
+                let posCount = 0;
+                let negCount = 0;
+                let freshCount = 0;
+                let staleCount = 0;
+                for (const row of rows) {
+                  const s = decimalSign(row.value);
+                  if (s === 1) posCount++;
+                  else if (s === -1) negCount++;
+                  if (row.freshness === 'fresh') freshCount++;
+                  else if (row.freshness === 'stale') staleCount++;
+                }
+                return (
+                  <div className="factor-screener-digest" aria-hidden="true">
+                    <span data-tone="up">正向信号 {posCount}</span>
+                    <span data-tone="down">负向信号 {negCount}</span>
+                    <span>新鲜行情 {freshCount}</span>
+                    {staleCount > 0 && (
+                      <span data-tone="warn">陈旧行情 {staleCount}</span>
+                    )}
+                    {posCount + negCount > 0 && (
+                      <span className="factor-screener-balance">
+                        {posCount > 0 && (
+                          <i data-tone="up" style={{ flexGrow: posCount }} />
+                        )}
+                        {negCount > 0 && (
+                          <i data-tone="down" style={{ flexGrow: negCount }} />
+                        )}
+                      </span>
+                    )}
+                  </div>
+                );
+              })()}
+              <RankTable
+                rows={rows}
+                sort={sort}
+                onSort={changeSort}
+                currency={universe.tradedValueCurrency}
+                replay={replay}
+              />
+            </>
           ) : (
             validMinimum &&
             !pending && (

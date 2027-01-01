@@ -347,6 +347,18 @@ export function ReviewJournal() {
         </div>
         {state.entries.length > 0 && (
           <div className="review-filter-bar">
+            <div className="review-category-bar" aria-hidden="true">
+              {(
+                ['market', 'run', 'job', 'object', 'fill', 'none'] as const
+              ).map((cat) => {
+                const count = state.entries.filter((e) =>
+                  cat === 'none' ? !e.reference : e.reference?.kind === cat,
+                ).length;
+                return count > 0 ? (
+                  <span key={cat} data-cat={cat} style={{ flexGrow: count }} />
+                ) : null;
+              })}
+            </div>
             <input
               type="search"
               className="review-filter-search"
@@ -370,16 +382,32 @@ export function ReviewJournal() {
                   ['fill', '模拟成交'],
                   ['none', '无关联'],
                 ] as const
-              ).map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={kindFilter === value}
-                  onClick={() => setKindFilter(value)}
-                >
-                  {label}
-                </button>
-              ))}
+              ).map(([value, label]) => {
+                const count =
+                  value === 'all'
+                    ? state.entries.length
+                    : state.entries.filter((e) =>
+                        value === 'none'
+                          ? !e.reference
+                          : e.reference?.kind === value,
+                      ).length;
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-label={label}
+                    aria-pressed={kindFilter === value}
+                    onClick={() => setKindFilter(value)}
+                  >
+                    <span>{label}</span>
+                    {count > 0 && (
+                      <small className="review-pill-count" aria-hidden="true">
+                        {count}
+                      </small>
+                    )}
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}

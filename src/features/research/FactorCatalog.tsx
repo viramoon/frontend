@@ -15,6 +15,7 @@ import { ResearchLineageView } from '../../components/ResearchLineageView';
 import {
   decimalBarPercent,
   decimalSign,
+  formatStat,
   maxDecimalMagnitude,
   signedDecimalDelta,
 } from '../../domain/decimal';
@@ -56,6 +57,16 @@ const governanceStepLabel: Record<FactorStateKind, string> = {
   observe_only: '观察期档',
   backtest_selectable: '回测准入档',
 };
+const governanceLadder: readonly {
+  state: FactorStateKind;
+  short: string;
+}[] = [
+  { state: 'research', short: '1. 候选研究' },
+  { state: 'out_of_sample_validation', short: '2. 样本外验证' },
+  { state: 'backtest_selectable', short: '3. 晋级准入' },
+  { state: 'observe_only', short: '4. 观察降级' },
+  { state: 'research_only', short: '5. 研究只读' },
+];
 const phaseLabel = {
   train: '训练',
   validation: '验证',
@@ -325,6 +336,24 @@ function FactorContext({ adapter }: { adapter: ResearchAdapter }) {
               <h2 id="factor-definition">因子定义</h2>
               <span className="job-status">{stateLabel[selected.state]}</span>
             </div>
+            <ol className="factor-stage-stepper" aria-hidden="true">
+              {governanceLadder.map((step, idx) => {
+                const activeIdx = governanceLadder.findIndex(
+                  (item) => item.state === selected.state,
+                );
+                const status =
+                  step.state === selected.state
+                    ? 'current'
+                    : activeIdx >= 0 && idx < activeIdx && activeIdx <= 2
+                      ? 'passed'
+                      : 'idle';
+                return (
+                  <li key={step.state} data-stage-status={status}>
+                    <span>{step.short}</span>
+                  </li>
+                );
+              })}
+            </ol>
             <FactorVersion
               factors={catalog.data}
               selected={selected}
@@ -975,6 +1004,7 @@ function Evaluation({
               </div>
             )}
           </div>
+          <FactorOosKpiStrip windows={report.data.windows} />
           <CrossPhaseDecayOverview windows={report.data.windows} />
           {report.data.windows.map((window) => (
             <EvaluationWindow
@@ -988,6 +1018,93 @@ function Evaluation({
         </>
       )}
     </section>
+  );
+}
+
+function FactorOosKpiStrip({ windows }: { windows: FactorReport['windows'] }) {
+  const focus =
+    windows.find((w) => w.phase === 'out_of_sample') ??
+    windows.find((w) => w.phase === 'validation') ??
+    windows[0];
+  if (!focus) return null;
+  const firstDecay = [...focus.decay].sort(
+    (a, b) => a.sessions - b.sessions,
+  )[0];
+  const firstQ = focus.quantiles[0];
+  const lastQ = focus.quantiles[focus.quantiles.length - 1];
+  const spread =
+    firstQ && lastQ && focus.quantiles.length >= 2
+      ? signedDecimalDelta(lastQ.netReturn, firstQ.netReturn)
+      : null;
+  const icSign = decimalSign(firstDecay?.rankIc ?? null);
+  const icirSign = decimalSign(firstDecay?.icir ?? null);
+
+  return (
+    <div className="factor-oos-strip" aria-hidden="true">
+      <div className="factor-oos-card" data-phase={focus.phase}>
+        <span>核心评估窗</span>
+        <strong>{phaseSeriesLabel[focus.phase]}</strong>
+        <small>
+          {focus.start} 至 {focus.end}
+        </small>
+      </div>
+      <div className="factor-oos-card">
+        <span>
+          首期限 Rank IC
+          {firstDecay ? ` (${firstDecay.sessions} 会话)` : ''}
+        </span>
+        <strong
+          data-tone={icSign === 1 ? 'up' : icSign === -1 ? 'down' : undefined}
+        >
+          {firstDecay?.rankIc !== null && firstDecay?.rankIc !== undefined
+            ? formatStat(firstDecay.rankIc, 4)
+            : '—'}
+        </strong>
+        <small>
+          覆盖率 {focus.coverage ? formatStat(focus.coverage, 4) : '—'}
+        </small>
+      </div>
+      <div className="factor-oos-card">
+        <span>首期限 ICIR</span>
+        <strong
+          data-tone={
+            icirSign === 1 ? 'up' : icirSign === -1 ? 'down' : undefined
+          }
+        >
+          {firstDecay?.icir !== null && firstDecay?.icir !== undefined
+            ? formatStat(firstDecay.icir, 4)
+            : '—'}
+        </strong>
+        <small>观测 {firstDecay?.observations ?? 0} 期</small>
+      </div>
+      <div className="factor-oos-card">
+        <span>
+          多空费后价差
+          {firstQ && lastQ && focus.quantiles.length >= 2
+            ? ` (${lastQ.name}−${firstQ.name})`
+            : ''}
+        </span>
+        <strong
+          data-tone={
+            spread
+              ? spread.sign > 0
+                ? 'up'
+                : spread.sign < 0
+                  ? 'down'
+                  : undefined
+              : undefined
+          }
+        >
+          {spread ? formatStat(spread.text, 4) : '—'}
+        </strong>
+        <small>
+          基准{' '}
+          {focus.benchmarkNetReturn !== null
+            ? formatStat(focus.benchmarkNetReturn, 4)
+            : '—'}
+        </small>
+      </div>
+    </div>
   );
 }
 
@@ -1006,6 +1123,18 @@ function QuantileSpreadVisual({
     window.benchmarkNetReturn,
   ]);
   if (maxMag === '0') return null;
+
+  const benchSign = decimalSign(window.benchmarkNetReturn);
+  const benchHalfPct =
+    benchSign === null
+      ? null
+      : decimalBarPercent(window.benchmarkNetReturn, maxMag) / 2;
+  const benchLeftPct =
+    benchHalfPct === null || benchSign === null
+      ? null
+      : benchSign >= 0
+        ? 50 + benchHalfPct
+        : 50 - benchHalfPct;
 
   return (
     <div
@@ -1031,31 +1160,46 @@ function QuantileSpreadVisual({
               费前价差：<code>{grossSpread.text}</code>
             </span>
           )}
+          {window.benchmarkNetReturn !== null && (
+            <span className="factor-spread-pill" data-sign="bench">
+              ◆ 等权基准刻度
+            </span>
+          )}
         </div>
       </div>
       <div className="factor-quantile-bars" aria-hidden="true">
         {window.quantiles.map((q) => {
           const netSign = decimalSign(q.netReturn);
+          const grossSign = decimalSign(q.grossReturn);
           const feeDrag = signedDecimalDelta(q.netReturn, q.grossReturn);
+          const netHalf = decimalBarPercent(q.netReturn, maxMag) / 2;
+          const grossHalf = decimalBarPercent(q.grossReturn, maxMag) / 2;
           return (
             <div key={q.name} className="factor-quantile-row">
               <span className="factor-quantile-label">{q.name}</span>
-              <div className="factor-quantile-tracks">
-                <div
-                  className="factor-quantile-bar-gross"
-                  style={{
-                    width: `${decimalBarPercent(q.grossReturn, maxMag)}%`,
-                  }}
-                />
-                <div
-                  className="factor-quantile-bar-net"
-                  data-sign={
-                    netSign === 1 ? 'up' : netSign === -1 ? 'down' : 'flat'
-                  }
-                  style={{
-                    width: `${decimalBarPercent(q.netReturn, maxMag)}%`,
-                  }}
-                />
+              <div className="factor-q-diverging">
+                {grossHalf > 0 && grossSign !== null && (
+                  <div
+                    className="factor-quantile-bar-gross"
+                    data-sign={grossSign >= 0 ? 'up' : 'down'}
+                    style={{ width: `${grossHalf}%` }}
+                  />
+                )}
+                {netHalf > 0 && netSign !== null && (
+                  <div
+                    className="factor-quantile-bar-net"
+                    data-sign={
+                      netSign === 1 ? 'up' : netSign === -1 ? 'down' : 'flat'
+                    }
+                    style={{ width: `${netHalf}%` }}
+                  />
+                )}
+                {benchLeftPct !== null && (
+                  <i
+                    className="factor-q-bench"
+                    style={{ left: `${benchLeftPct}%` }}
+                  />
+                )}
               </div>
               <span className="factor-quantile-drag">
                 {feeDrag ? `费蚀 ${feeDrag.text}` : ''}

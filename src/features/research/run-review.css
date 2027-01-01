@@ -70,3 +70,25 @@
 .trade-review :focus-visible {
   outline-offset: 3px;
 }
+
+.run-comp-delta {
+  display: inline-block;
+  margin-inline-start: 0.42rem;
+  padding: 0.06rem 0.38rem;
+  border-radius: 999px;
+  border: 1px solid var(--line-moon);
+  background: var(--surface-recessed);
+  font-size: 0.74rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.run-comp-delta[data-tone='up'] {
+  color: var(--color-up);
+  border-color: rgb(95 212 179 / 40%);
+}
+
+.run-comp-delta[data-tone='down'] {
+  color: var(--color-down);
+  border-color: rgb(232 125 136 / 40%);
+}

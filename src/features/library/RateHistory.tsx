@@ -5,25 +5,48 @@ import type {
   LibraryTable,
 } from '../../api/generated/types.gen';
 import { missingCell } from '../../api/libraryWeb';
-import { compareDecimals } from '../../domain/decimal';
+import { compareDecimals, signedDecimalDelta } from '../../domain/decimal';
 import { choiceLabels } from './tableValues';
 
 type Point = { day: string; value: string; percent: number };
 function Plot({ points, name }: { points: Point[]; name: string }) {
   const viewport = useViewportTiers();
   const [selected, pick] = useState<number>();
-  const active =
+  const [hovered, setHovered] = useState<number>();
+  const sliderIndex =
     selected === undefined
       ? points.length - 1
       : Math.min(selected, points.length - 1);
+  const active =
+    hovered === undefined ? sliderIndex : Math.min(hovered, points.length - 1);
   const x = (i: number) => (i * 600) / (points.length - 1);
   const y = (p: Point) => 120 - 1.2 * p.percent;
   const focus = points[active];
+  const sliderFocus = points[sliderIndex];
+  const stripPct = (s: string) => s.slice(0, -1).replaceAll(',', '');
+  const spanDelta =
+    points.length >= 2
+      ? signedDecimalDelta(stripPct(focus.value), stripPct(points[0].value))
+      : null;
   return (
     <div {...viewport} className="lib-history">
-      <div className="lib-focus">
+      <div
+        className="lib-focus"
+        data-hovered={hovered !== undefined ? 'true' : undefined}
+      >
         <span>{focus.day}</span>
         <strong>{focus.value}</strong>
+        {spanDelta && (
+          <small
+            className="lib-focus-delta"
+            data-sign={
+              spanDelta.sign > 0 ? 'up' : spanDelta.sign < 0 ? 'down' : 'flat'
+            }
+            aria-hidden="true"
+          >
+            较首期 {spanDelta.text} pp
+          </small>
+        )}
       </div>
       <div className="lib-plot">
         <div aria-hidden="true">
@@ -36,6 +59,7 @@ function Plot({ points, name }: { points: Point[]; name: string }) {
           preserveAspectRatio="none"
           role="img"
           aria-label={name + '按日期排列'}
+          onMouseLeave={() => setHovered(undefined)}
         >
           {[0, 60, 120].map((v) => (
             <line
@@ -70,16 +94,31 @@ function Plot({ points, name }: { points: Point[]; name: string }) {
             r="4"
             fill="var(--chart-line-benchmark)"
           />
+          {points.map((p, idx) => (
+            <circle
+              key={p.day}
+              className="lib-hit-dot"
+              cx={x(idx)}
+              cy={y(p)}
+              r="12"
+              fill="transparent"
+              onMouseEnter={() => setHovered(idx)}
+              onClick={() => pick(idx)}
+            />
+          ))}
         </svg>
       </div>
       <input
         type="range"
         aria-label={name + '观察日'}
-        aria-valuetext={focus.day + ' ' + focus.value}
+        aria-valuetext={sliderFocus.day + ' ' + sliderFocus.value}
         min={0}
         max={points.length - 1}
-        value={active}
-        onChange={(e) => pick(Number(e.target.value))}
+        value={sliderIndex}
+        onChange={(e) => {
+          setHovered(undefined);
+          pick(Number(e.target.value));
+        }}
       />
       <div className="lib-axis">
         <span>{points[0].day}</span>

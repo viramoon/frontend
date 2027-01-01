@@ -39,30 +39,50 @@ export function ActivePlanBindings({
       data-binding-count={active.length}
     >
       <div className="capacity-slot-grid">
-        {active.map((r, idx) => (
-          <div
-            key={`${r.digest}-${r.tier}-${idx}`}
-            className="capacity-slot-card"
-            data-tier={r.tier}
-          >
-            <div className="capacity-slot-head">
-              <span className="capacity-slot-tier">档位 {r.tier}</span>
-              <span className="capacity-slot-shards">
-                活跃分片 · {r.shards}
-              </span>
-            </div>
-            <Link
-              className="capacity-slot-link"
-              to={planHref(r.digest)}
-              title={r.digest}
+        {active.map((r, idx) => {
+          const remainMs = Math.max(0, r.expires * 1000 - now);
+          const remainMin = Math.max(1, Math.ceil(remainMs / 60_000));
+          const leasePct = Math.min(
+            100,
+            Math.max(4, Math.round((remainMs / 3_600_000) * 100)),
+          );
+          const expiringSoon = remainMs < 10 * 60_000;
+          return (
+            <div
+              key={`${r.digest}-${r.tier}-${idx}`}
+              className="capacity-slot-card"
+              data-tier={r.tier}
             >
-              计划 {r.digest.slice(0, 12)}…{r.digest.slice(-6)}
-            </Link>
-            <small className="capacity-slot-expiry">
-              租约截至 {utc(r.expires)}
-            </small>
-          </div>
-        ))}
+              <div className="capacity-slot-head">
+                <span className="capacity-slot-tier">档位 {r.tier}</span>
+                <span className="capacity-slot-shards">
+                  活跃分片 · {r.shards}
+                </span>
+              </div>
+              <Link
+                className="capacity-slot-link"
+                to={planHref(r.digest)}
+                title={r.digest}
+              >
+                计划 {r.digest.slice(0, 12)}…{r.digest.slice(-6)}
+              </Link>
+              <div className="capacity-lease-meter" aria-hidden="true">
+                <div className="capacity-lease-bar">
+                  <span
+                    data-tone={expiringSoon ? 'warn' : 'ok'}
+                    style={{ width: `${leasePct}%` }}
+                  />
+                </div>
+                <small data-tone={expiringSoon ? 'warn' : undefined}>
+                  余约 {remainMin} 分钟
+                </small>
+              </div>
+              <small className="capacity-slot-expiry">
+                租约截至 {utc(r.expires)}
+              </small>
+            </div>
+          );
+        })}
       </div>
       <ReadingTable
         label={label + '明细'}

@@ -1,9 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
-import { useId, useState } from 'react';
+import { useId, useState, type CSSProperties } from 'react';
 import { WebRequestError } from '../../api';
 import { SymbolBadge } from '../../components/SymbolBadge';
 import { displayDataTime } from '../../components/TerminalStates';
 import { useSymbolActions } from '../../components/symbolActions';
+import {
+  decimalAdd,
+  decimalBarPercent,
+  fixedDecimal,
+  fixedText,
+  maxDecimalMagnitude,
+  zeroDecimal,
+} from '../../domain/decimal';
 import { watchlistLimit } from '../../domain/market/watchlist';
 import { OperationError } from '../../domain/operations';
 import {
@@ -133,6 +141,21 @@ function CandidatesRead({
     return <p className="job-note">此策略版本尚未发布候选池。</p>;
 
   const { asOf, candidates, freshness } = result.data;
+  const entryCount = candidates.filter((c) => c.signal === 'entry').length;
+  const holdCount = candidates.length - entryCount;
+  const peakScore = maxDecimalMagnitude(candidates.map((c) => c.score));
+  const peakWeight = maxDecimalMagnitude(candidates.map((c) => c.targetWeight));
+  let sumWeight = zeroDecimal;
+  let hasAnyWeight = false;
+  for (const c of candidates) {
+    if (c.targetWeight !== null) {
+      const parsed = fixedDecimal(c.targetWeight);
+      if (parsed) {
+        sumWeight = decimalAdd(sumWeight, parsed);
+        hasAnyWeight = true;
+      }
+    }
+  }
   return (
     <>
       <p className="job-note">
@@ -142,6 +165,11 @@ function CandidatesRead({
       </p>
       {candidates.length ? (
         <>
+          <div className="candidate-posture-strip" aria-hidden="true">
+            <span data-signal="entry">新入选 {entryCount}</span>
+            <span data-signal="hold">续持有 {holdCount}</span>
+            {hasAnyWeight && <span>权重小计 {fixedText(sumWeight)}</span>}
+          </div>
           <div className="result-table-wrap">
             <table className="result-table" aria-label="入选与持有标的">
               <thead>
@@ -154,19 +182,48 @@ function CandidatesRead({
               </thead>
               <tbody>
                 {candidates.map(
-                  ({ instrument, signal, score, targetWeight }) => (
-                    <tr key={instrument}>
-                      <th scope="row">
-                        <SymbolBadge
-                          instrument={instrument}
-                          replay={source === 'fixture' || undefined}
-                        />
-                      </th>
-                      <td>{signal === 'entry' ? '入选' : '持有'}</td>
-                      <td>{score ?? '不可用'}</td>
-                      <td>{targetWeight ?? '不可用'}</td>
-                    </tr>
-                  ),
+                  ({ instrument, signal, score, targetWeight }) => {
+                    const scorePct = decimalBarPercent(score, peakScore);
+                    const weightPct = decimalBarPercent(
+                      targetWeight,
+                      peakWeight,
+                    );
+                    return (
+                      <tr key={instrument}>
+                        <th scope="row">
+                          <SymbolBadge
+                            instrument={instrument}
+                            replay={source === 'fixture' || undefined}
+                          />
+                        </th>
+                        <td>{signal === 'entry' ? '入选' : '持有'}</td>
+                        <td
+                          data-score-bar={scorePct > 0 ? 'true' : undefined}
+                          style={
+                            scorePct > 0
+                              ? ({
+                                  '--bar-pct': `${scorePct}%`,
+                                } as CSSProperties)
+                              : undefined
+                          }
+                        >
+                          {score ?? '不可用'}
+                        </td>
+                        <td
+                          data-weight-bar={weightPct > 0 ? 'true' : undefined}
+                          style={
+                            weightPct > 0
+                              ? ({
+                                  '--bar-pct': `${weightPct}%`,
+                                } as CSSProperties)
+                              : undefined
+                          }
+                        >
+                          {targetWeight ?? '不可用'}
+                        </td>
+                      </tr>
+                    );
+                  },
                 )}
               </tbody>
             </table>

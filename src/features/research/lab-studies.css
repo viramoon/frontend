@@ -740,7 +740,97 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ledger-progression-card,
-  .diag-diverging-track > span {
+  .diag-diverging-track > span,
+  .ledger-funnel-bar > i,
+  .model-loss-fill {
     transition: none;
   }
+}
+
+.ledger-funnel-bar {
+  display: block;
+  width: 100%;
+  height: 0.32rem;
+  margin-top: 0.25rem;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgb(255 255 255 / 8%);
+}
+
+.ledger-funnel-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent-soft), var(--color-up));
+  transition: width 220ms var(--ease-lunar);
+}
+
+.model-loss-gauge {
+  position: relative;
+  width: 100%;
+  max-width: 24rem;
+  height: 0.46rem;
+  border-radius: 999px;
+  background: var(--surface-recessed);
+  border: 1px solid var(--line);
+  overflow: visible;
+}
+
+.model-loss-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--color-up);
+  transition: width 220ms var(--ease-lunar);
+}
+
+.model-loss-fill[data-pass='false'] {
+  background: var(--color-down);
+}
+
+.model-loss-limit {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: var(--gold-primordial);
+}
+
+.lab-generalization-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.75rem;
+  padding: 0.46rem 0.72rem;
+  border-radius: 0.42rem;
+  border: 1px solid var(--line);
+  background: var(--surface-recessed);
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.78rem;
+}
+
+.lab-generalization-strip > small {
+  color: var(--muted);
+  font-family: var(--sans, inherit);
+}
+
+.lab-generalization-strip > span {
+  padding: 0.08rem 0.44rem;
+  border-radius: 999px;
+  border: 1px solid var(--line-moon);
+  background: var(--surface-raised);
+  color: var(--muted);
+}
+
+.lab-generalization-strip > span[data-tone='good'] {
+  color: var(--color-up);
+  border-color: rgb(95 212 179 / 40%);
+}
+
+.lab-generalization-strip > span[data-tone='bad'] {
+  color: var(--color-down);
+  border-color: rgb(232 125 136 / 40%);
 }

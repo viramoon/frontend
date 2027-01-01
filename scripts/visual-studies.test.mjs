@@ -888,6 +888,11 @@ test('research containers follow the available 4K canvas and same-session DPR ch
       ),
     );
     await page.locator('.study-pipeline').waitFor();
+    await page.locator('.study-posture-bar > [data-group]').waitFor();
+    assert.equal(
+      await page.locator('.studies').locator('form,select,textarea').count(),
+      0,
+    );
     // Verify narrow container inside a 3840px 4K viewport collapses .study-layout to 1 column instead of misfiring viewport @media
     const narrowColsAt4k = await page.locator('.studies').evaluate((el) => {
       const prev = el.style.maxWidth;

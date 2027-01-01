@@ -84,8 +84,35 @@ import { Candidates } from '../features/radar/Candidates';
 import { Prints } from '../features/radar/Prints';
 import { replayAlerts, replayRadar } from '../features/radar/fixture';
 import { DecisionSignalsDrawer } from '../components/DecisionSignalsDrawer';
+import { LibrarySummaryPanel } from '../features/library/LibrarySummaryPanel';
+import { RateHistory } from '../features/library/RateHistory';
+import { DriveTaskDetails } from '../features/research/DriveTaskDetails';
+import { EventReport } from '../features/research/EventReport';
+import { FactorCatalog } from '../features/research/FactorCatalog';
+import { FactorScreener } from '../features/research/FactorScreener';
+import { fixtureResearch } from '../features/research/fixtureAdapter';
+import {
+  bundles,
+  factors as catalogFactors,
+} from '../features/research/fixtures/catalog';
+import { ModelSummary } from '../features/research/LabEvidence';
+import { LabFeedback } from '../features/research/LabFeedback';
+import { LabResults } from '../features/research/LabResults';
+import { PaperStrategies } from '../features/research/PaperStrategies';
+import { RunWorkbench } from '../features/research/RunWorkbench';
+import { StrategyCandidates } from '../features/research/StrategyCandidates';
+import { StrategyWorkbench } from '../features/research/StrategyWorkbench';
+import { StudyPlans } from '../features/research/StudyPlans';
 import { WebSystemDetails } from '../features/system/SystemDetails';
-import { freshV4Example } from './studyFixture';
+import {
+  driveEntry,
+  driveSpec,
+  eventStudy,
+  freshV4Example,
+  literalTable,
+  observation,
+  pairedRate,
+} from './studyFixture';
 
 afterEach(() => {
   cleanup();
@@ -1704,6 +1731,14 @@ describe('Stage 2 quantitative visualization layers preserve lossless audit ledg
       expect(progCards).toHaveLength(2);
       fireEvent.mouseEnter(progCards[1]);
       expect(progCards[0]).toHaveAttribute('data-lineage-linked', 'true');
+      expect(container.querySelector('.review-category-bar')).not.toBeNull();
+      expect(
+        container.querySelectorAll('.review-pill-count').length,
+      ).toBeGreaterThan(0);
+      expect(container.querySelectorAll('.ledger-funnel-bar')).toHaveLength(4);
+      expect(
+        container.querySelectorAll('.ledger-segments .ledger-zero').length,
+      ).toBeGreaterThan(0);
     } finally {
       localStorage.clear();
     }
@@ -2879,5 +2914,697 @@ describe('Stage 2 quantitative visualization layers preserve lossless audit ledg
     oiBars[activeBarIdx].focus();
     fireEvent.keyDown(oiBars[activeBarIdx], { key: 'ArrowLeft' });
     expect(document.activeElement).toBe(oiBars[activeBarIdx - 1]);
+  });
+
+  it('covers Phase II Wave C FactorCatalog/Screener, EventReport/DriveTask/Capacity/StudyPlans/Library/RateHistory, Strategy/Candidates/Run/Paper/Review, and LabFeedback/ModelSummary/Generalization visuals', async () => {
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: 0 } },
+    });
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const rawUrl =
+          typeof input === 'string'
+            ? input
+            : input instanceof URL
+              ? input.href
+              : input.url;
+        const { pathname } = new URL(rawUrl, 'http://localhost');
+        if (pathname === '/api/v1/me/capabilities') {
+          return Response.json({
+            subject: 'admin',
+            products: ['strategy_research', 'backtest_submission'],
+            csrf_token: 'synthetic',
+          });
+        }
+        if (pathname === '/api/v1/research/library/summary') {
+          return Response.json({
+            version: 2,
+            as_of: '2026-11-19T00:00:00Z',
+            published_at: '2026-11-19T01:00:00Z',
+            document_count: 1,
+            table_count: 1,
+            card_count: 2,
+            source_count: 1,
+            documents: [],
+            tables: [],
+            sources: [],
+            cards: [
+              {
+                research_id: 'card-ready',
+                version: 1,
+                template: 'prediction-audit-v1',
+                hypothesis: '可发起研究假设',
+                card_digest: 'sha256:' + 'a'.repeat(64),
+                study_ready: true,
+                documents: [],
+                tables: [],
+              },
+              {
+                research_id: 'card-draft',
+                version: 1,
+                template: 'prediction-audit-v1',
+                hypothesis: '历史仅阅读假设',
+                card_digest: 'sha256:' + 'b'.repeat(64),
+                study_ready: false,
+                documents: [],
+                tables: [],
+              },
+            ],
+          });
+        }
+        if (pathname === '/api/v1/backtests/worker-status') {
+          return Response.json({
+            queued_count: 1,
+            running_count: 3,
+            running_leased_count: 2,
+            running_unleased_count: 1,
+            observed_at: '2026-11-19T12:00:00Z',
+          });
+        }
+        if (pathname === '/api/v1/strategy-lab/feedback') {
+          return Response.json({
+            schema: 'lab-feedback.v1',
+            rounds: 1,
+            records: 2,
+            failures: 1,
+            blocked: 0,
+            clear: 2,
+            resumed: 1,
+            issue: 1,
+            pending: 0,
+            group_count: 2,
+            transfer_count: 1,
+            groups: [
+              {
+                id: 'b'.repeat(64),
+                category: 'data',
+                status: 'issue',
+                priority: 3,
+                occurrences: 1,
+                studies: 1,
+                refs: [
+                  {
+                    kind: 'sdk',
+                    study: 'trend-study',
+                    round: 1,
+                    linked: true,
+                  },
+                ],
+                observation: '观察期偏短',
+                impact: '对长周期解释受限',
+                follow_up: '补充时期后复查',
+                code: 'short.window',
+                reproduce: '查看观察期',
+                workaround: '缩短窗口',
+              },
+              {
+                id: 'c'.repeat(64),
+                category: 'framework',
+                status: 'resumed',
+                priority: 4,
+                occurrences: 1,
+                studies: 1,
+                refs: [
+                  {
+                    kind: 'interruption',
+                    study: 'trend-study',
+                    round: 1,
+                    linked: false,
+                  },
+                ],
+                observation: '研究已暂停过',
+                impact: '无法计算',
+                follow_up: '检查进度',
+                code: 'io.pause',
+                reproduce: '',
+                workaround: '',
+              },
+            ],
+            transfers: [
+              {
+                request: 'd'.repeat(64),
+                state: 'pending',
+                code: 'missing',
+                required: 4,
+                verified: 2,
+                expires_at: 4_000_000_000,
+              },
+            ],
+          });
+        }
+        return Response.json({ items: [] });
+      }) as typeof fetch,
+    );
+
+    // 1. Cluster 6: FactorCatalog (5-stage stepper, 4-card OOS strip, zero-axis diverging quantile bar + gold benchmark tick) & FactorScreener digest
+    const cluster6 = render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/factors?research=replay']}>
+          <FactorCatalog adapter={fixtureResearch} />
+          <FactorScreener
+            adapter={fixtureResearch}
+            factors={catalogFactors}
+            selected={catalogFactors[0]}
+            choose={vi.fn()}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => {
+      expect(
+        cluster6.container.querySelectorAll('.factor-stage-stepper > li'),
+      ).toHaveLength(5);
+      expect(
+        cluster6.container.querySelectorAll('.factor-oos-card'),
+      ).toHaveLength(4);
+    });
+    expect(
+      cluster6.container.querySelectorAll('.factor-q-diverging').length,
+    ).toBeGreaterThan(0);
+    expect(
+      cluster6.container.querySelectorAll('.factor-q-bench').length,
+    ).toBeGreaterThan(0);
+    await waitFor(() => {
+      expect(
+        cluster6.container.querySelector('.factor-screener-digest'),
+      ).not.toBeNull();
+      expect(
+        cluster6.container.querySelector('.factor-screener-balance'),
+      ).not.toBeNull();
+    });
+    cluster6.unmount();
+
+    // 2. Cluster 7: EventReport (paired bars without raw text duplication + 2-part funnel outside dl.study-metrics), DriveTaskDetails, ActivePlanBindings, StudyPlans, LibrarySummaryPanel, RateHistory
+    const evSpec = eventStudy();
+    const evFinding = {
+      ...observation(),
+      brier: '0.1800',
+      baseline_brier: '0.2400',
+    };
+    const nowSec = Math.floor(Date.now() / 1000);
+    const rateData = literalTable();
+    const driveRaw = driveEntry('RUNNING_COLAB', 'none', '4/4/0', {
+      ...driveSpec,
+      hardware: 'A100',
+      symbol_count: 4,
+      option_count: 2,
+    });
+
+    const cluster7 = render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/research-library?summary=1']}>
+          <EventReport
+            spec={evSpec as Parameters<typeof EventReport>[0]['spec']}
+            p={{
+              status: 'complete',
+              revision: 1,
+              synced_at: nowSec,
+              reason: 'none',
+              accepted: [5],
+              pending: [],
+              sessions: [],
+              attempts: 2,
+              failures: 0,
+              duplicates: 0,
+              conflicts: 0,
+              permission: 'generated',
+              paper: 'unknown',
+              coverage: 'unknown',
+              verdict: 'simulation',
+              resource_trend: 'unknown',
+              report: 'a'.repeat(64),
+              event_finding: evFinding,
+            }}
+          />
+          <DriveTaskDetails
+            task={{
+              kind: 'drive',
+              plan: {
+                digest: driveRaw.plan.digest,
+                spec: {
+                  ...driveSpec,
+                  hardware: 'A100',
+                  symbol_count: 4,
+                  option_count: 2,
+                },
+              },
+              priority: 1000,
+              progress: {
+                status: 'RUNNING_COLAB',
+                reason: 'none',
+                synced_at: nowSec,
+                verified: 4,
+                required: 4,
+                excluded: 1,
+                report: 'e'.repeat(64),
+              },
+            }}
+          />
+          <ActivePlanBindings
+            label="节点绑定测试"
+            rows={[
+              {
+                digest: 'f'.repeat(64),
+                tier: 'A100',
+                shards: 2,
+                expires: nowSec + 5 * 60,
+              },
+            ]}
+            validUntil={(nowSec + 600) * 1000}
+          />
+          <StudyPlans
+            factors={fixtureResearch.listFactors}
+            library={{
+              list: async () => ({
+                keys: [driveRaw.plan.digest],
+                entries: [
+                  {
+                    kind: 'drive',
+                    plan: {
+                      digest: driveRaw.plan.digest,
+                      spec: driveSpec,
+                    },
+                    priority: 1000,
+                    progress: {
+                      status: 'DISCOVERED',
+                      reason: 'none',
+                      synced_at: nowSec,
+                      verified: 0,
+                      required: 0,
+                      excluded: 0,
+                      report: '',
+                    },
+                  },
+                ],
+              }),
+            }}
+          />
+          <LibrarySummaryPanel onOpenEntry={vi.fn()} />
+          <RateHistory
+            table={
+              rateData.tables[0] as Parameters<typeof RateHistory>[0]['table']
+            }
+            columns={
+              rateData.sources[1].columns as Parameters<
+                typeof RateHistory
+              >[0]['columns']
+            }
+            rows={rateData.tables[0].rows.slice(4, 8)}
+            days={
+              new Map(
+                rateData.tables[0].rows.slice(4, 8).map((r) => [r[0], r[0]]),
+              )
+            }
+            date={0}
+            group={1}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(
+      cluster7.container.querySelectorAll('.study-paired-bars'),
+    ).toHaveLength(2);
+    expect(screen.getAllByText(pairedRate)).toHaveLength(1);
+    expect(
+      cluster7.container.querySelector('.study-funnel-track'),
+    ).not.toBeNull();
+    expect(
+      cluster7.container.querySelector('dl.study-metrics .study-funnel-track'),
+    ).toBeNull();
+    expect(
+      cluster7.container.querySelector('.drive-inclusion-meter'),
+    ).not.toBeNull();
+    expect(
+      cluster7.container.querySelector('.drive-gpu-pill[data-tier="A100"]')
+        ?.textContent,
+    ).toContain('A100 · 超时');
+    expect(
+      cluster7.container.querySelector(
+        '.capacity-lease-meter [data-tone="warn"]',
+      ),
+    ).not.toBeNull();
+
+    await waitFor(() => {
+      expect(
+        cluster7.container.querySelector('.study-posture-bar'),
+      ).not.toBeNull();
+      expect(
+        cluster7.container.querySelector('.library-readiness-strip')
+          ?.textContent,
+      ).toContain('可发起研究 1 / 2');
+    });
+
+    const hitDots = cluster7.container.querySelectorAll('.lib-hit-dot');
+    expect(hitDots).toHaveLength(4);
+    fireEvent.mouseEnter(hitDots[3]);
+    expect(
+      cluster7.container
+        .querySelector('.lib-focus')
+        ?.getAttribute('data-hovered'),
+    ).toBe('true');
+    expect(cluster7.container.querySelector('.lib-focus-delta')).not.toBeNull();
+    cluster7.unmount();
+
+    // 3. Cluster 8: StrategyWorkbench (.sleeve-budget-bar), StrategyCandidates (.candidate-posture-strip), RunWorkbench (.worker-queue-bar, .run-kpi-strip, .run-human-badge, .run-excess-pill, .run-comp-delta), PaperStrategies (.paper-leg-meter)
+    const targetPlan = bundles[1].plan;
+    const baseReq = {
+      revision: targetPlan.revision,
+      datasetId: 'ds-1',
+      start: '2025-01-01',
+      end: '2025-12-31',
+    };
+    const mkRunDetail = (
+      id: string,
+      finalEquity: string,
+      sharpe: string,
+      maxDrawdown: string,
+    ) => ({
+      id,
+      request: baseReq,
+      status: 'succeeded' as const,
+      result: {
+        reviewAvailable: false,
+        currency: 'USD',
+        finalEquity,
+        benchmark: { title: '等权基准', finalEquity: '100000.00' },
+        performance: {
+          start: '2025-01-02',
+          end: '2025-12-30',
+          riskFree: '0%',
+          returnPct: '12.50',
+          cagr: '12.50',
+          volatility: '10.00',
+          sharpe,
+          maxDrawdown,
+          turnover: '45.00',
+        },
+        equity: [],
+        ledger: [],
+        manifest: {
+          planVersion: 'v1',
+          engine: 'nautilus',
+          snapshotSha256: 'a'.repeat(64),
+          universe: 'SP500',
+          calendar: 'XNYS',
+          timezone: 'America/New_York',
+          warmupSessions: 20,
+          priceBasis: 'adj_close',
+          accountKind: 'cash' as const,
+          commissionBps: '2.5',
+          slippageBps: '2.5',
+        },
+      },
+    });
+    const runAdapter = {
+      ...fixtureResearch,
+      source: 'web' as const,
+      workerStatus: async () => ({
+        queuePresent: true,
+        queued: 1,
+        running: 3,
+        leasedRunning: 2,
+        unleasedRunning: 1,
+        asOf: '2026-11-19T12:00:00Z',
+      }),
+      listRuns: async () => [
+        { id: 'run-a', request: baseReq, status: 'succeeded' as const },
+        { id: 'run-b', request: baseReq, status: 'succeeded' as const },
+      ],
+      run: async (id: string) =>
+        id === 'run-a'
+          ? mkRunDetail('run-a', '112500.00', '1.20', '8.00')
+          : mkRunDetail('run-b', '118000.00', '1.55', '5.50'),
+    };
+    const mockSubmission = {
+      pending: undefined,
+      submitting: false,
+      checking: false,
+      error: undefined,
+      submit: vi.fn(),
+      checkPending: vi.fn(),
+      retryPending: vi.fn(),
+      clearPending: vi.fn(),
+    } as unknown as Parameters<typeof RunWorkbench>[0]['submission'];
+
+    const paperRev = {
+      id: 'paper.alpha',
+      version: '1.0.0',
+      contentSha256: 'c'.repeat(64),
+      title: '分钟双腿策略',
+      instrument: 'SPY.ARCA',
+      asset: 'etf' as const,
+      factors: 1,
+      sleeves: 2,
+      warmup: 10,
+      maxShares: 4,
+      maxPositionUsd: '50000.00',
+      verifiedAt: Date.now(),
+    };
+    const paperPreview = {
+      revision: paperRev,
+      canonical: '{}',
+      sessionEntries: 4,
+      flattenMinutes: 5,
+      drawdownBps: 40,
+      openDelay: 0,
+      minVolume: '100',
+      rangeBps: 25,
+      gapBps: 50,
+      legs: [
+        {
+          id: 'leg-fast',
+          shares: 1,
+          entry: { atLeast: 1, rules: [] },
+          exit: { atLeast: 1, rules: [] },
+          stopBps: 15,
+          trailBps: 20,
+          takeBps: 60,
+          hold: 30,
+          cooldown: 5,
+        },
+        {
+          id: 'leg-core',
+          shares: 4,
+          entry: { atLeast: 1, rules: [] },
+          exit: { atLeast: 1, rules: [] },
+          stopBps: 20,
+          trailBps: 30,
+          takeBps: 90,
+          hold: 60,
+          cooldown: 5,
+        },
+      ],
+    };
+
+    const cluster8 = render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter
+          initialEntries={[
+            `/strategies/${encodeURIComponent(targetPlan.revision.id)}?version=${encodeURIComponent(targetPlan.revision.version)}&run=run-a`,
+          ]}
+        >
+          <StrategyWorkbench
+            adapter={fixtureResearch}
+            routeId={targetPlan.revision.id}
+            submission={mockSubmission}
+          />
+          <StrategyCandidates
+            adapter={fixtureResearch}
+            strategy={{
+              kind: 'backtest',
+              ...bundles[0].plan.revision,
+              title: bundles[0].plan.title,
+            }}
+          />
+          <RunWorkbench adapter={runAdapter} submission={mockSubmission} />
+          <PaperStrategies
+            library={{
+              list: async () => [paperRev],
+              read: async () => paperPreview,
+              validate: async () => paperPreview,
+              register: async () => paperRev,
+            }}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const previewBtn = await screen.findByRole('button', {
+      name: '预览登记版本',
+    });
+    await waitFor(() => {
+      expect(previewBtn).not.toBeDisabled();
+    });
+    fireEvent.click(previewBtn);
+
+    await waitFor(() => {
+      expect(
+        cluster8.container.querySelectorAll('.sleeve-budget-bar > span').length,
+      ).toBeGreaterThan(0);
+      expect(
+        cluster8.container.querySelector('.candidate-posture-strip'),
+      ).not.toBeNull();
+      expect(
+        cluster8.container.querySelectorAll('.run-kpi-strip > div'),
+      ).toHaveLength(4);
+    });
+    expect(
+      cluster8.container.querySelector('.run-human-badge')?.textContent,
+    ).toContain('112,500.00 USD');
+    expect(
+      cluster8.container.querySelector('.run-excess-pill[data-tone="up"]')
+        ?.textContent,
+    ).toContain('较基准');
+
+    fireEvent.click(screen.getByRole('button', { name: '展开队列态势' }));
+    await waitFor(() => {
+      expect(
+        cluster8.container.querySelectorAll('.worker-queue-bar > span'),
+      ).toHaveLength(3);
+    });
+
+    const compareBoxes = cluster8.container.querySelectorAll<HTMLInputElement>(
+      'input[type="checkbox"][aria-label*="加入比较"]',
+    );
+    expect(compareBoxes).toHaveLength(2);
+    fireEvent.click(compareBoxes[0]);
+    fireEvent.click(compareBoxes[1]);
+    await waitFor(() => {
+      const deltas = cluster8.container.querySelectorAll('.run-comp-delta');
+      expect(deltas.length).toBeGreaterThan(0);
+    });
+    expect(
+      cluster8.container.querySelectorAll('.run-comp-delta[data-tone="up"]')
+        .length,
+    ).toBeGreaterThanOrEqual(2);
+
+    const viewPaperBtn = await screen.findByRole('button', {
+      name: '查看 paper.alpha@1.0.0',
+    });
+    fireEvent.click(viewPaperBtn);
+    await waitFor(() => {
+      expect(
+        cluster8.container.querySelectorAll('.paper-leg-meter > i'),
+      ).toHaveLength(2);
+    });
+    cluster8.unmount();
+
+    // 4. Cluster 9: LabFeedback (.feedback-health-bar + 4-stage .transfer-stepper), ModelSummary (.model-loss-gauge), LabResults (.lab-generalization-strip)
+    const cluster9 = render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter
+          initialEntries={['/strategies?library=lab&view=feedback']}
+        >
+          <LabFeedback revoke={vi.fn()} />
+          <ModelSummary
+            models={[
+              {
+                id: 'mlp_alpha',
+                version: '1',
+                digest: 'a'.repeat(64),
+                trained_through: '2025-09-30',
+                architecture: 'MLP-2x32',
+                venue: 'hosted_colab',
+                meets_threshold: true,
+                validation_loss: '0.1120',
+                loss_limit: '0.1500',
+                strategy_id: 'trend',
+                strategy_version: '3',
+                inputs: ['f_mom'],
+                outputs: [
+                  {
+                    name: 'ret_5d',
+                    role: 'score',
+                    limit: '0.5',
+                    horizon: 5,
+                    unit: 'bps',
+                  },
+                ],
+              },
+            ]}
+          />
+          <LabResults
+            showCurve={false}
+            names={new Map()}
+            run={{
+              strategy_id: 'trend',
+              version: '3',
+              run_id: '9'.repeat(64),
+              config: {
+                mode: 'linear',
+                weights: ['0.5'],
+                threshold: '0.1',
+                gates: ['0'],
+                neural: {
+                  weights: [['1']],
+                  bias: ['0'],
+                  output: ['1'],
+                  output_bias: '0',
+                  activation: 'tanh',
+                },
+                sizing: 'fixed_percent',
+                amount: '1000',
+                percent: '0.1',
+                stop_loss: '0.05',
+                initial_cash: '100000',
+                cost_bps: '5',
+              },
+              training_periods: 120,
+              validation_periods: 40,
+              validation_sharpe: '1.35',
+              metrics: {
+                sharpe: '1.15',
+                annual_return: '0.09',
+                max_drawdown: '0.08',
+                p95_drawdown: '0.04',
+                total_return: '0.06',
+                trades: 12,
+              },
+              validation_metrics: {
+                sharpe: '1.35',
+                annual_return: '0.11',
+                max_drawdown: '0.06',
+                p95_drawdown: '0.03',
+                total_return: '0.04',
+                trades: 4,
+              },
+              factors: [],
+            }}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => {
+      expect(
+        cluster9.container.querySelector('.feedback-health-bar'),
+      ).not.toBeNull();
+      expect(
+        cluster9.container.querySelectorAll('.transfer-stepper > li'),
+      ).toHaveLength(4);
+    });
+    expect(
+      cluster9.container.querySelector(
+        '.model-loss-gauge .model-loss-fill[data-pass="true"]',
+      ),
+    ).not.toBeNull();
+    expect(
+      cluster9.container.querySelector('.model-loss-gauge .model-loss-limit'),
+    ).not.toBeNull();
+    const genStrip = cluster9.container.querySelector(
+      '.lab-generalization-strip',
+    );
+    expect(genStrip?.textContent).toContain('样本外泛化差');
+    expect(genStrip?.textContent).toContain('Sharpe Δ');
+    expect(
+      cluster9.container.querySelector(
+        'div[aria-label="全期与验证段回测指标"] table .lab-generalization-strip',
+      ),
+    ).toBeNull();
+    cluster9.unmount();
   });
 });

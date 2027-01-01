@@ -126,3 +126,67 @@
   max-width: 76ch;
   line-height: 1.72;
 }
+
+.review-category-bar {
+  display: flex;
+  gap: 2px;
+  width: 100%;
+  height: 0.36rem;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface-raised);
+}
+
+.review-category-bar > span[data-cat='market'] {
+  background: var(--accent-soft);
+}
+
+.review-category-bar > span[data-cat='run'] {
+  background: var(--color-up);
+}
+
+.review-category-bar > span[data-cat='job'] {
+  background: var(--gold-primordial);
+}
+
+.review-category-bar > span[data-cat='object'] {
+  background: #92a4ee;
+}
+
+.review-category-bar > span[data-cat='fill'] {
+  background: #c7a6e8;
+}
+
+.review-category-bar > span[data-cat='none'] {
+  background: var(--state-muted, #5c6b82);
+}
+
+.review-filter-pills button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+}
+
+.review-pill-count {
+  padding: 0.04rem 0.36rem;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 8%);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 1728px) {
+  .review-journal {
+    grid-template-columns: minmax(22rem, 30rem) minmax(0, 1fr);
+    align-items: start;
+    gap: 1.2rem;
+  }
+  .review-journal > .page-heading {
+    grid-column: 1 / -1;
+  }
+  .review-form {
+    position: sticky;
+    top: 4.5rem;
+  }
+}

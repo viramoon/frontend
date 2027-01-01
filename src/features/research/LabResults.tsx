@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import {
   barWidths,
   labHref,
+  labMetricDelta,
   metricText,
   positiveScore,
   sameValue,
@@ -39,6 +40,15 @@ export function LabResults({
     ...run.validation_metrics,
     sharpe: run.validation_sharpe,
   };
+  const sharpeGen = v
+    ? labMetricDelta(m.sharpe, v.sharpe, 'ratio', false)
+    : null;
+  const annualGen = v
+    ? labMetricDelta(m.annual_return, v.annual_return, 'percent', false)
+    : null;
+  const ddGen = v
+    ? labMetricDelta(m.max_drawdown, v.max_drawdown, 'percent', true)
+    : null;
   return (
     <>
       <div className="lab-heading">
@@ -61,54 +71,70 @@ export function LabResults({
         />
       )}
       {v ? (
-        <div
-          className="lab-table-scroll"
-          role="region"
-          aria-label="全期与验证段回测指标"
-          tabIndex={0}
-        >
-          <table className="lab-periods">
-            <thead>
-              <tr>
-                <th>指标</th>
-                <th>全期</th>
-                <th>验证段</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(
-                [
-                  ['Sharpe', 'sharpe'],
-                  ['年化收益', 'annual_return'],
-                  ['累计收益', 'total_return'],
-                  ['最大回撤', 'max_drawdown'],
-                  ['P95 回撤', 'p95_drawdown'],
-                  ['交易笔数', 'trades'],
-                ] as const
-              ).map(([name, field]) => (
-                <tr key={field}>
-                  <th scope="row">{name}</th>
-                  {[m, v].map((metrics, index) => (
-                    <td key={index}>
-                      {field === 'trades' ? (
-                        metrics.trades
-                      ) : field === 'sharpe' ? (
-                        <data
-                          value={metrics.sharpe ?? ''}
-                          title={metrics.sharpe ?? ''}
-                        >
-                          {metricText(metrics.sharpe, false)}
-                        </data>
-                      ) : (
-                        <Percent value={metrics[field]} />
-                      )}
-                    </td>
-                  ))}
+        <>
+          {(sharpeGen || annualGen || ddGen) && (
+            <div className="lab-generalization-strip" aria-hidden="true">
+              <small>样本外泛化差 (验证 − 全期)</small>
+              {sharpeGen && (
+                <span data-tone={sharpeGen.tone}>
+                  Sharpe Δ {sharpeGen.text}
+                </span>
+              )}
+              {annualGen && (
+                <span data-tone={annualGen.tone}>年化 Δ {annualGen.text}</span>
+              )}
+              {ddGen && <span data-tone={ddGen.tone}>回撤 Δ {ddGen.text}</span>}
+            </div>
+          )}
+          <div
+            className="lab-table-scroll"
+            role="region"
+            aria-label="全期与验证段回测指标"
+            tabIndex={0}
+          >
+            <table className="lab-periods">
+              <thead>
+                <tr>
+                  <th>指标</th>
+                  <th>全期</th>
+                  <th>验证段</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {(
+                  [
+                    ['Sharpe', 'sharpe'],
+                    ['年化收益', 'annual_return'],
+                    ['累计收益', 'total_return'],
+                    ['最大回撤', 'max_drawdown'],
+                    ['P95 回撤', 'p95_drawdown'],
+                    ['交易笔数', 'trades'],
+                  ] as const
+                ).map(([name, field]) => (
+                  <tr key={field}>
+                    <th scope="row">{name}</th>
+                    {[m, v].map((metrics, index) => (
+                      <td key={index}>
+                        {field === 'trades' ? (
+                          metrics.trades
+                        ) : field === 'sharpe' ? (
+                          <data
+                            value={metrics.sharpe ?? ''}
+                            title={metrics.sharpe ?? ''}
+                          >
+                            {metricText(metrics.sharpe, false)}
+                          </data>
+                        ) : (
+                          <Percent value={metrics[field]} />
+                        )}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       ) : (
         <>
           <dl className="lab-metrics">

@@ -13,6 +13,13 @@ import {
 import { ResearchLineageView } from '../../components/ResearchLineageView';
 import { SymbolBadge } from '../../components/SymbolBadge';
 import {
+  decimalSign,
+  formatCurrency,
+  formatPercent,
+  formatRatio,
+  signedDecimalDelta,
+} from '../../domain/decimal';
+import {
   researchHref,
   researchNetworkMode,
   type ResearchAdapter,
@@ -393,6 +400,28 @@ function StrategyWorkerStatusPanel({
                 <span>无租约/过期运行：{data.unleasedRunning}</span>
                 <span>观测时间：{data.asOf}</span>
               </div>
+              {data.queued + data.running > 0 && (
+                <div className="worker-queue-bar" aria-hidden="true">
+                  {data.leasedRunning > 0 && (
+                    <span
+                      data-part="leased"
+                      style={{ flexGrow: data.leasedRunning }}
+                    />
+                  )}
+                  {data.unleasedRunning > 0 && (
+                    <span
+                      data-part="unleased"
+                      style={{ flexGrow: data.unleasedRunning }}
+                    />
+                  )}
+                  {data.queued > 0 && (
+                    <span
+                      data-part="queued"
+                      style={{ flexGrow: data.queued }}
+                    />
+                  )}
+                </div>
+              )}
               {data.unleasedRunning > 0 && (
                 <p role="alert" className="job-message">
                   孤儿无租约作业告警：当前有 {data.unleasedRunning}{' '}
@@ -643,6 +672,11 @@ function Result({
     : undefined;
   const manifest = result.manifest;
   const account = review.data?.account_kind ?? manifest.accountKind;
+  const humanFinal = formatCurrency(result.finalEquity, result.currency);
+  const excessEquity = result.benchmark
+    ? signedDecimalDelta(result.finalEquity, result.benchmark.finalEquity)
+    : null;
+  const perf = result.performance;
   return (
     <>
       <div className="result-lead">
@@ -651,6 +685,29 @@ function Result({
           <p className="pnl-reading">
             <strong className="pnl-value">{result.finalEquity}</strong>
             <span className="currency">{result.currency}</span>
+            {humanFinal !== `${result.finalEquity} ${result.currency}` && (
+              <small className="run-human-badge" aria-hidden="true">
+                ≈ {humanFinal}
+              </small>
+            )}
+            {excessEquity && (
+              <small
+                className="run-excess-pill"
+                data-tone={
+                  excessEquity.sign > 0
+                    ? 'up'
+                    : excessEquity.sign < 0
+                      ? 'down'
+                      : 'flat'
+                }
+                aria-hidden="true"
+              >
+                较基准{' '}
+                {formatCurrency(excessEquity.text, result.currency, {
+                  signed: true,
+                })}
+              </small>
+            )}
           </p>
         </div>
         {result.benchmark && (
@@ -664,6 +721,54 @@ function Result({
           </dl>
         )}
       </div>
+      {perf && (
+        <div className="run-kpi-strip" aria-hidden="true">
+          <div>
+            <span>年化复合 (CAGR)</span>
+            <strong
+              data-tone={
+                decimalSign(perf.cagr) === 1
+                  ? 'up'
+                  : decimalSign(perf.cagr) === -1
+                    ? 'down'
+                    : undefined
+              }
+            >
+              {perf.cagr !== null
+                ? formatPercent(perf.cagr, { signed: true })
+                : '—'}
+            </strong>
+          </div>
+          <div>
+            <span>夏普比率 (Sharpe)</span>
+            <strong
+              data-tone={
+                decimalSign(perf.sharpe) === 1
+                  ? 'up'
+                  : decimalSign(perf.sharpe) === -1
+                    ? 'down'
+                    : undefined
+              }
+            >
+              {perf.sharpe !== null ? formatRatio(perf.sharpe) : '—'}
+            </strong>
+          </div>
+          <div>
+            <span>最大回撤</span>
+            <strong data-tone={perf.maxDrawdown ? 'down' : undefined}>
+              {perf.maxDrawdown !== null
+                ? formatPercent(perf.maxDrawdown)
+                : '—'}
+            </strong>
+          </div>
+          <div>
+            <span>年化换手</span>
+            <strong>
+              {perf.turnover !== null ? formatPercent(perf.turnover) : '—'}
+            </strong>
+          </div>
+        </div>
+      )}
       {isAuditedReview && (
         <BacktestReviewNotice
           query={review}
