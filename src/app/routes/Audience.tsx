@@ -9,6 +9,7 @@ import {
   type SignOut,
 } from '../../api/adminWeb';
 import { guestBoardEnabled } from '../../api/guest';
+import { useAdminSessionRenewal } from '../../hooks/useAdminSessionRenewal';
 import { GuestBoard, PublicationPage } from './GuestBoard';
 
 const Workspace = lazy(async () => ({
@@ -20,7 +21,14 @@ export function Audience() {
   const client = useQueryClient();
   const [view, setView] = useState<'guest' | 'holder' | 'pending'>('pending');
   const [generation, setGeneration] = useState(0);
+  const [expiresAt, setExpiresAt] = useState<number | undefined>();
   const [logout, setLogout] = useState<SignOut | undefined>(interruptedLogout);
+  // PublicationPage renders outside AppRoutes/AdminSession, so handle
+  // interaction renewal and idle expiry here while on /settings/publication.
+  useAdminSessionRenewal(
+    view === 'holder' && pathname === '/settings/publication',
+    expiresAt,
+  );
   useEffect(() => {
     let current: typeof view = 'pending';
     let locked = interruptedLogout();
@@ -38,9 +46,10 @@ export function Audience() {
     function hide() {
       pending?.abort();
       listener.suspend();
+      setExpiresAt(undefined);
       enter('guest');
     }
-    function verify() {
+    function verify(background = true) {
       if (locked || !navigator.onLine) {
         hide();
         return;
@@ -48,28 +57,38 @@ export function Audience() {
       pending?.abort();
       pending = new AbortController();
       // Successful and failed checks both notify the observer, in request order.
-      void checkAdminSession(pending.signal).catch(() => undefined);
+      void checkAdminSession(pending.signal, { background }).catch(
+        () => undefined,
+      );
     }
     const listener = observeAdminSession((event) => {
-      if (event.kind === 'logout') {
+      if (event.kind === 'expiry') {
+        setExpiresAt(event.expiresAt);
+      } else if (event.kind === 'logout') {
         locked = event.status;
         setLogout(locked);
         hide();
+      } else if (event.kind === 'expired') {
+        hide();
       } else if (event.kind === 'check' && !locked) {
-        enter(event.holder && event.products?.length ? 'holder' : 'guest');
-      } else if (event.kind === 'recheck') verify();
+        const next =
+          event.holder && event.products?.length ? 'holder' : 'guest';
+        setExpiresAt(next === 'holder' ? event.expiresAt : undefined);
+        enter(next);
+      } else if (event.kind === 'recheck') verify(true);
     });
     const stopLogout = observeLogout();
-    verify();
+    verify(true);
     const timer = window.setInterval(() => {
-      if (current === 'holder') verify();
+      if (current === 'holder') verify(true);
     }, 10000);
     const restore = (event: PageTransitionEvent) => {
       if (event.persisted) window.location.reload();
     };
+    const revalidate = () => verify(true);
     window.addEventListener('offline', hide);
-    window.addEventListener('online', verify);
-    window.addEventListener('focus', verify);
+    window.addEventListener('online', revalidate);
+    window.addEventListener('focus', revalidate);
     window.addEventListener('pageshow', restore);
     window.addEventListener('pagehide', hide);
     return () => {
@@ -78,8 +97,8 @@ export function Audience() {
       listener.stop();
       window.clearInterval(timer);
       window.removeEventListener('offline', hide);
-      window.removeEventListener('online', verify);
-      window.removeEventListener('focus', verify);
+      window.removeEventListener('online', revalidate);
+      window.removeEventListener('focus', revalidate);
       window.removeEventListener('pageshow', restore);
       window.removeEventListener('pagehide', hide);
     };

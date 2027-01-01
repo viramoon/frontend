@@ -1,5 +1,6 @@
 import {
   adminMutationHeaders,
+  backgroundPollHeaders,
   privateOptions,
   privateRequest,
   requestStatus,
@@ -179,6 +180,7 @@ export const webIntegrations: WebIntegrationsAdapter = {
     privateRequest(async () => {
       const { data, response } = await productionStatus({
         ...privateOptions,
+        headers: backgroundPollHeaders,
         signal,
       });
       return {

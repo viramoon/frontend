@@ -539,6 +539,12 @@ a {
   font-weight: 600;
   letter-spacing: 0.04em;
 }
+.session-expiry {
+  color: var(--gold-bright);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums lining-nums;
+}
 .session-grants {
   display: flex;
   flex-wrap: wrap;

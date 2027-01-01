@@ -9,6 +9,7 @@ export type Session = {
   // Opaque, in-memory identity shared across view resets for one login.
   loginScope?: object;
   products?: Product[];
+  expiresAt?: number;
   offline: boolean;
   failed?: boolean;
   signOut?: SignOut;
@@ -28,7 +29,9 @@ export function useAdminProduct(product: Product, enabled = true) {
     // Keep the observer mounted across logout. Re-enabling a stale query
     // would race (or repeat) the confirmation owned by the login form.
     queryFn: ({ signal }) =>
-      session?.signOut ? false : hasAdminProduct(product, signal),
+      session?.signOut
+        ? false
+        : hasAdminProduct(product, signal, { background: true }),
     enabled,
     staleTime: 0,
     gcTime: 0,

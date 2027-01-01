@@ -3,11 +3,21 @@ import {
   QueryClientContext,
   type QueryKey,
 } from '@tanstack/react-query';
-import { useContext, useLayoutEffect, useState, type ReactNode } from 'react';
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { useInRouterContext, useLocation } from 'react-router-dom';
 import { statusOptions } from '../../api';
 import { guestBoardEnabled } from '../../api/guest';
 import {
+  adminSessionExpiresAt,
   checkAdminSession,
+  notifyAdminSessionActivity,
   observeAdminSession,
   observeLogout,
   observeOperationalEvents,
@@ -22,6 +32,7 @@ import {
   AdminSessionContext,
   type Session,
 } from '../../hooks/useAdminProduct';
+import { useAdminSessionRenewal } from '../../hooks/useAdminSessionRenewal';
 
 function privateQuery({
   queryKey: [group, source, part],
@@ -38,17 +49,41 @@ function privateQuery({
       source === 'web') ||
     group === 'options-web' ||
     group === 'market-calendar' ||
+    group === 'private' ||
     (group === 'backtest-review' && part === 'bars')
   );
 }
 
+function RouterActivityBridge({ active }: { active: boolean }) {
+  const { pathname, search, hash } = useLocation();
+  const routeKey = `${pathname}${search}${hash}`;
+  const previous = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!active) {
+      previous.current = routeKey;
+      return;
+    }
+    if (previous.current !== undefined && previous.current !== routeKey) {
+      notifyAdminSessionActivity();
+    }
+    previous.current = routeKey;
+  }, [active, routeKey]);
+  return null;
+}
+
 export function AdminSession({ children }: { children: ReactNode }) {
   const client = useContext(QueryClientContext);
+  const inRouter = useInRouterContext();
   const [session, setSession] = useState<Session>(() => ({
     generation: 0,
+    expiresAt: adminSessionExpiresAt(),
     offline: !onlineManager.isOnline(),
     signOut: interruptedLogout(),
   }));
+  const activeHolder = Boolean(
+    session.products?.length && !session.signOut && !session.offline,
+  );
+  useAdminSessionRenewal(activeHolder, session.expiresAt);
   useLayoutEffect(() => {
     if (!client) return;
     let signOut: SignOut | undefined = interruptedLogout();
@@ -57,6 +92,7 @@ export function AdminSession({ children }: { children: ReactNode }) {
       current?: Product,
       failed = false,
       loginScope?: object,
+      expiresAt?: number,
     ) => {
       // Removing a query cancels its retryer, including requests whose
       // underlying adapter does not consume the abort signal.
@@ -78,13 +114,26 @@ export function AdminSession({ children }: { children: ReactNode }) {
         loginScope,
         offline: !onlineManager.isOnline(),
         products,
+        expiresAt: products?.length ? expiresAt : undefined,
         failed,
         signOut,
       }));
     };
     const receive = (event: SessionEvent) => {
+      if (event.kind === 'expiry') {
+        setSession((previous) =>
+          previous.expiresAt === event.expiresAt
+            ? previous
+            : { ...previous, expiresAt: event.expiresAt },
+        );
+        return;
+      }
       if (event.kind === 'logout') {
         signOut = event.status;
+        replace([]);
+        return;
+      }
+      if (event.kind === 'expired') {
         replace([]);
         return;
       }
@@ -99,6 +148,7 @@ export function AdminSession({ children }: { children: ReactNode }) {
           event.product,
           !event.products,
           event.loginScope,
+          event.expiresAt,
         );
       } else {
         if (event.kind === 'login') {
@@ -107,11 +157,22 @@ export function AdminSession({ children }: { children: ReactNode }) {
           if (reopening) {
             // A lost POST may still have set a cookie. The mounted product
             // query still sees the closed session until the next render.
-            void checkAdminSession().catch(() => undefined);
+            void checkAdminSession(undefined, { background: true }).catch(
+              () => undefined,
+            );
             return;
           }
         }
-        void client.invalidateQueries({ queryKey: accessKey });
+        const activeAccess = client
+          .getQueryCache()
+          .findAll({ queryKey: accessKey, type: 'active' });
+        if (activeAccess.length > 0) {
+          void client.invalidateQueries({ queryKey: accessKey });
+        } else if (event.kind === 'recheck') {
+          void checkAdminSession(undefined, { background: true }).catch(
+            () => undefined,
+          );
+        }
       }
     };
     const subscription = observeAdminSession(receive);
@@ -180,6 +241,7 @@ export function AdminSession({ children }: { children: ReactNode }) {
   }, [client]);
   return (
     <AdminSessionContext.Provider value={session}>
+      {inRouter && <RouterActivityBridge active={activeHolder} />}
       {children}
     </AdminSessionContext.Provider>
   );
