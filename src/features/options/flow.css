@@ -215,3 +215,88 @@
     padding-inline: 0.3rem;
   }
 }
+
+.flow-balance-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.6rem;
+  margin-bottom: 0.5rem;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.flow-balance-strip > span:not(.flow-balance-meter) {
+  padding: 0.1rem 0.48rem;
+  border: 1px solid var(--line-moon);
+  border-radius: 999px;
+  background: var(--surface-recessed);
+  color: var(--muted);
+}
+
+.flow-balance-strip > span[data-dir='buy'] {
+  color: var(--color-up);
+  border-color: rgb(95 212 179 / 34%);
+}
+
+.flow-balance-strip > span[data-dir='sell'] {
+  color: var(--color-down);
+  border-color: rgb(232 125 136 / 38%);
+}
+
+.flow-balance-meter {
+  display: inline-flex;
+  flex: 1 1 5rem;
+  max-width: 10rem;
+  gap: 2px;
+  height: 0.28rem;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface-recessed);
+}
+
+.flow-balance-meter > i {
+  display: block;
+  min-width: 3px;
+  height: 100%;
+}
+
+.flow-balance-meter > i[data-dir='buy'] {
+  background: var(--color-up);
+}
+
+.flow-balance-meter > i[data-dir='sell'] {
+  background: var(--color-down);
+}
+
+.flow-dir-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.08rem 0.44rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-recessed);
+  font-size: 0.76rem;
+}
+
+.flow-dir-pill[data-dir='buy'] {
+  color: var(--color-up);
+  border-color: rgb(95 212 179 / 38%);
+  background: rgb(95 212 179 / 10%);
+}
+
+.flow-dir-pill[data-dir='sell'] {
+  color: var(--color-down);
+  border-color: rgb(232 125 136 / 42%);
+  background: rgb(232 125 136 / 10%);
+}
+
+.flow-cell-premium[data-prem-bar='true'] {
+  background: linear-gradient(
+    270deg,
+    rgb(214 181 110 / 15%) var(--bar-pct, 0%),
+    transparent var(--bar-pct, 0%)
+  );
+  border-radius: 0.25rem;
+}

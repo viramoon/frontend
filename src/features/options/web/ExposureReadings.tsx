@@ -88,6 +88,28 @@ export function ExposureReadings({
         {coverage.valid_contracts} / {coverage.candidate_contracts} ·{' '}
         {coverage.universe_complete ? '合约集合完整' : '合约集合未齐'}
       </p>
+      {coverage.candidate_contracts > 0 && (
+        <div
+          className="option-cov-meter"
+          data-partial={coverage.partial ? 'true' : undefined}
+          aria-hidden="true"
+        >
+          <span
+            style={{
+              width: `${Math.max(
+                0,
+                Math.min(
+                  100,
+                  Math.round(
+                    (coverage.valid_contracts * 100) /
+                      coverage.candidate_contracts,
+                  ),
+                ),
+              )}%`,
+            }}
+          />
+        </div>
+      )}
       <p>
         OI 基准日 {coverage.open_interest_dates.join('、') || '日期未证实'} ·
         日期未证实合约 {coverage.unconfirmed_open_interest_dates} · 有效 OI /

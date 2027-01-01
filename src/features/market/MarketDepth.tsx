@@ -1,6 +1,13 @@
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import { DetailPanelData } from '../../components/PanelDataClass';
 import {
+  decimalDivide,
+  decimalSubtract,
+  fixedDecimal,
+  fixedText,
+  formatBps,
+} from '../../domain/decimal';
+import {
   includesDetailTime,
   type DetailDateRange,
 } from '../../domain/market/detailRange';
@@ -69,6 +76,24 @@ export function useMarketDepth(source?: BookSource) {
   return { state, advance: store.advance, next: store.nextReplay() };
 }
 
+function computeL1SpreadInfo(
+  bids: readonly Level[],
+  asks: readonly Level[],
+): { spreadText: string; bpsText: string | null } | null {
+  if (bids.length === 0 || asks.length === 0) return null;
+  const bid = fixedDecimal(bids[0].price);
+  const ask = fixedDecimal(asks[0].price);
+  if (!bid || !ask || bid.units <= 0n) return null;
+  const diff = decimalSubtract(ask, bid);
+  if (diff.units < 0n) return null;
+  const spreadText = fixedText(diff);
+  const bpsFixed = decimalDivide(diff, bid, 6, 4);
+  return {
+    spreadText,
+    bpsText: bpsFixed ? formatBps(fixedText(bpsFixed)) : null,
+  };
+}
+
 export function DepthTable({
   bids,
   asks,
@@ -84,33 +109,44 @@ export function DepthTable({
   label: string;
   flash: boolean;
 }) {
+  const l1Spread = computeL1SpreadInfo(bids, asks);
   return (
-    <table aria-label={label}>
-      <thead>
-        <tr>
-          <th scope="col">方向</th>
-          <th scope="col">价格（{currency}）</th>
-          <th scope="col">数量（{unit}）</th>
-        </tr>
-      </thead>
-      <tbody>
-        {(['bid', 'ask'] as const).map((side) =>
-          (side === 'bid' ? bids : asks).map(({ price, quantity }, index) => (
-            <tr key={`${side}/${index}`}>
-              <th scope="row">
-                {side === 'bid' ? '买' : '卖'} {index + 1}
-              </th>
-              <td>
-                <MarketTick value={price} flash={flash} />
-              </td>
-              <td>
-                <MarketTick value={quantity} flash={flash} />
-              </td>
-            </tr>
-          )),
-        )}
-      </tbody>
-    </table>
+    <>
+      <table aria-label={label}>
+        <thead>
+          <tr>
+            <th scope="col">方向</th>
+            <th scope="col">价格（{currency}）</th>
+            <th scope="col">数量（{unit}）</th>
+          </tr>
+        </thead>
+        <tbody>
+          {(['bid', 'ask'] as const).map((side) =>
+            (side === 'bid' ? bids : asks).map(({ price, quantity }, index) => (
+              <tr key={`${side}/${index}`}>
+                <th scope="row">
+                  {side === 'bid' ? '买' : '卖'} {index + 1}
+                </th>
+                <td>
+                  <MarketTick value={price} flash={flash} />
+                </td>
+                <td>
+                  <MarketTick value={quantity} flash={flash} />
+                </td>
+              </tr>
+            )),
+          )}
+        </tbody>
+      </table>
+      {l1Spread && (
+        <p className="market-l1-spread" aria-hidden="true">
+          <span>
+            价差 {l1Spread.spreadText} {currency}
+          </span>
+          {l1Spread.bpsText && <span>{l1Spread.bpsText}</span>}
+        </p>
+      )}
+    </>
   );
 }
 
@@ -210,9 +246,30 @@ export function MarketBudget({
 }) {
   if (budget === undefined) return <p>正在读取券商线路额度</p>;
   if (budget === 'unavailable') return <p>券商线路额度待接入</p>;
+  const partsSum =
+    Math.max(0, budget.stocks) +
+    Math.max(0, budget.hotOptions) +
+    Math.max(0, budget.rotating) +
+    Math.max(0, budget.reserve);
   return (
     <>
       <p>IBKR L1 预算 {budget.total} 行</p>
+      {partsSum > 0 && (
+        <div className="market-budget-bar" aria-hidden="true">
+          {budget.stocks > 0 && (
+            <span data-part="stocks" style={{ flexGrow: budget.stocks }} />
+          )}
+          {budget.hotOptions > 0 && (
+            <span data-part="hot" style={{ flexGrow: budget.hotOptions }} />
+          )}
+          {budget.rotating > 0 && (
+            <span data-part="rotating" style={{ flexGrow: budget.rotating }} />
+          )}
+          {budget.reserve > 0 && (
+            <span data-part="reserve" style={{ flexGrow: budget.reserve }} />
+          )}
+        </div>
+      )}
       <p>
         股票常驻 {budget.stocks} · 热点期权 {budget.hotOptions} · 期权轮换{' '}
         {budget.rotating} · 余量 {budget.reserve}
@@ -266,9 +323,27 @@ export function WebSubscriptionBudget({
   return (
     <>
       {quota ? (
-        <p>
-          Web 订阅 {quota.active}/{quota.limit} · 可用 {quota.available}
-        </p>
+        <>
+          <p>
+            Web 订阅 {quota.active}/{quota.limit} · 可用 {quota.available}
+          </p>
+          {quota.limit > 0 && (
+            <div className="market-quota-meter" aria-hidden="true">
+              <span
+                data-warn={quota.available === 0 ? 'true' : undefined}
+                style={{
+                  width: `${Math.max(
+                    0,
+                    Math.min(
+                      100,
+                      Math.round((quota.active * 100) / quota.limit),
+                    ),
+                  )}%`,
+                }}
+              />
+            </div>
+          )}
+        </>
       ) : (
         <p>暂无 Web 订阅额度读数</p>
       )}

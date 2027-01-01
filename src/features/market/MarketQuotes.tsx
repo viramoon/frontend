@@ -1,4 +1,9 @@
 import {
+  compareDecimals,
+  decimalBarPercent,
+  maxDecimalMagnitude,
+} from '../../domain/decimal';
+import {
   DataClassLabel,
   DetailPanelData,
 } from '../../components/PanelDataClass';
@@ -28,7 +33,7 @@ import {
   type WebMarketControls,
 } from '../../domain/market/marketData';
 import { MarketTick } from './MarketTick';
-import type { ComponentProps } from 'react';
+import type { CSSProperties, ComponentProps } from 'react';
 
 export function Change({ quote }: { quote: Partial<MarketQuote> }) {
   if (!quote.direction || !quote.change) return null;
@@ -271,6 +276,22 @@ export function TradePrints({
     if (utc < first.slice(0, -1)) first = time;
     if (utc > last.slice(0, -1)) last = time;
   }
+  const peakQty = prints?.length
+    ? maxDecimalMagnitude(prints.map((p) => p.quantity))
+    : '0';
+  const newestFirst =
+    Boolean(prints && prints.length >= 2) &&
+    prints![0].time.slice(0, -1) >
+      prints![prints!.length - 1].time.slice(0, -1);
+  const tones = (prints ?? []).map(({ price }, idx, arr) => {
+    const prior = newestFirst ? arr[idx + 1] : arr[idx - 1];
+    if (!prior) return 'flat' as const;
+    const cmp = compareDecimals(price, prior.price);
+    return cmp == null || cmp === 0 ? 'flat' : cmp > 0 ? 'up' : 'down';
+  });
+  const upTicks = tones.filter((t) => t === 'up').length;
+  const downTicks = tones.filter((t) => t === 'down').length;
+
   return (
     <section className="market-panel market-trades" aria-label="已成交记录">
       <h2>已成交记录</h2>
@@ -294,6 +315,14 @@ export function TradePrints({
                 </>
               )}
             </p>
+            <div className="market-trades-digest" aria-hidden="true">
+              <span>共 {prints.length} 笔</span>
+              <span data-tone="up">上跳 {upTicks}</span>
+              <span data-tone="down">下跳 {downTicks}</span>
+              <span>
+                峰值量 {peakQty} {instrument.quantityUnit}
+              </span>
+            </div>
             <table aria-label="逐笔成交">
               <thead>
                 <tr>
@@ -303,17 +332,30 @@ export function TradePrints({
                 </tr>
               </thead>
               <tbody>
-                {prints.map(({ id, time, price, quantity }) => (
-                  <tr key={id}>
-                    <td>
-                      <time dateTime={time}>
-                        {displayDataTime(time, timeZone)}
-                      </time>
-                    </td>
-                    <td>{price}</td>
-                    <td>{quantity}</td>
-                  </tr>
-                ))}
+                {prints.map(({ id, time, price, quantity }, idx) => {
+                  const tickTone = tones[idx];
+                  const barPct = decimalBarPercent(quantity, peakQty);
+                  return (
+                    <tr key={id}>
+                      <td>
+                        <time dateTime={time}>
+                          {displayDataTime(time, timeZone)}
+                        </time>
+                      </td>
+                      <td data-tick-tone={tickTone}>{price}</td>
+                      <td
+                        data-qty-bar={barPct > 0 ? 'true' : undefined}
+                        style={
+                          barPct > 0
+                            ? ({ '--bar-pct': `${barPct}%` } as CSSProperties)
+                            : undefined
+                        }
+                      >
+                        {quantity}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </>

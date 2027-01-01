@@ -130,6 +130,7 @@ export function Summary({ data }: { data: MinuteCoverage }) {
     ['待采或异常', total.open, '未排程、等待或异常', 'error'],
     ['明确零成交', total.zero, '零量零笔，不补价格', 'zero'],
   ] as const;
+  const partTotal = total.bars + total.zero + total.empty + total.open;
   return (
     <section className="mc-summary" aria-label="所选区间统计">
       <div className="mc-facts">
@@ -144,6 +145,22 @@ export function Summary({ data }: { data: MinuteCoverage }) {
           </div>
         ))}
       </div>
+      {partTotal > 0 && (
+        <div className="mc-summary-bar" aria-hidden="true">
+          {total.bars > 0 && (
+            <span className="mc-bar" style={{ flexGrow: total.bars }} />
+          )}
+          {total.zero > 0 && (
+            <span className="mc-zero" style={{ flexGrow: total.zero }} />
+          )}
+          {total.empty > 0 && (
+            <span className="mc-empty" style={{ flexGrow: total.empty }} />
+          )}
+          {total.open > 0 && (
+            <span className="mc-error" style={{ flexGrow: total.open }} />
+          )}
+        </div>
+      )}
       <p>
         本区间 {days.length} 个交易日，已过{' '}
         {total.total.toLocaleString('en-US')} 分钟
@@ -287,7 +304,7 @@ export function Grid({ days, selected, minute, pick, future }: Props) {
         {!view.length && (
           <p className="mc-note">所选区间没有符合条件的缺口。</p>
         )}
-        {view.map((d) => {
+        {view.map((d, rowIdx) => {
           const totals = counts([d]);
           const id = d.session_date;
           const current = selected.session_date === id;
@@ -314,6 +331,17 @@ export function Grid({ days, selected, minute, pick, future }: Props) {
                 totals.total +
                 ' 分钟'
               }
+              onKeyDown={(e) => {
+                if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+                const nextIdx = e.key === 'ArrowDown' ? rowIdx + 1 : rowIdx - 1;
+                if (nextIdx < 0 || nextIdx >= view.length) return;
+                e.preventDefault();
+                setHover(undefined);
+                pick(view[nextIdx]);
+                const buttons =
+                  rows.current?.querySelectorAll<HTMLButtonElement>('.mc-day');
+                buttons?.[nextIdx]?.focus();
+              }}
               onMouseMove={(e) => {
                 const t = plot(e);
                 setHover(t === undefined ? undefined : { date: id, minute: t });

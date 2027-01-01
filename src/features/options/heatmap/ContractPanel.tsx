@@ -1,5 +1,9 @@
+import {
+  decimalBarPercent,
+  maxDecimalMagnitude,
+} from '../../../domain/decimal';
 import { cellCoverage, priceCoverage } from '../../../domain/market/amounts';
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import type {
   OptionCell,
@@ -69,23 +73,38 @@ function Bilateral({ active, metric }: { active: Tile; metric: Metric }) {
         </tr>
       </thead>
       <tbody>
-        {bilateral.map((m) => (
-          <tr
-            key={m}
-            data-metric={m}
-            className={m === metric ? 'is-current' : ''}
-          >
-            <th scope="row">{metrics[m][0]}</th>
-            {(['C', 'P'] as const).map((side) => (
-              <td
-                key={side}
-                title={full(single(active[side], m), directional(m))}
-              >
-                {compact(single(active[side], m), directional(m))}
-              </td>
-            ))}
-          </tr>
-        ))}
+        {bilateral.map((m) => {
+          const cVal = single(active.C, m);
+          const pVal = single(active.P, m);
+          const rowPeak = maxDecimalMagnitude([cVal, pVal]);
+          return (
+            <tr
+              key={m}
+              data-metric={m}
+              className={m === metric ? 'is-current' : ''}
+            >
+              <th scope="row">{metrics[m][0]}</th>
+              {(['C', 'P'] as const).map((legSide) => {
+                const rawVal = legSide === 'C' ? cVal : pVal;
+                const barPct = decimalBarPercent(rawVal, rowPeak);
+                return (
+                  <td
+                    key={legSide}
+                    data-leg={barPct > 0 ? legSide : undefined}
+                    style={
+                      barPct > 0
+                        ? ({ '--bar-pct': `${barPct}%` } as CSSProperties)
+                        : undefined
+                    }
+                    title={full(rawVal, directional(m))}
+                  >
+                    {compact(rawVal, directional(m))}
+                  </td>
+                );
+              })}
+            </tr>
+          );
+        })}
       </tbody>
     </table>
   );
@@ -211,10 +230,40 @@ function History({ page }: { page: OptionPrintPage }) {
             className="hm-bars"
             role="group"
             aria-label="可查看每日公布持仓量"
+            onKeyDown={(event) => {
+              if (
+                event.key !== 'ArrowLeft' &&
+                event.key !== 'ArrowRight' &&
+                event.key !== 'Home' &&
+                event.key !== 'End'
+              ) {
+                return;
+              }
+              const buttons = Array.from(
+                event.currentTarget.querySelectorAll<HTMLButtonElement>(
+                  'button',
+                ),
+              );
+              const curIdx = history.findIndex((h) => h === selected);
+              if (curIdx < 0 || buttons.length < 2) return;
+              event.preventDefault();
+              const nextIdx =
+                event.key === 'Home'
+                  ? 0
+                  : event.key === 'End'
+                    ? buttons.length - 1
+                    : event.key === 'ArrowRight'
+                      ? Math.min(buttons.length - 1, curIdx + 1)
+                      : Math.max(0, curIdx - 1);
+              setDay(history[nextIdx]?.session_date);
+              buttons[nextIdx]?.focus();
+            }}
           >
             {history.map((h) => (
               <button
                 key={h.session_date}
+                type="button"
+                tabIndex={h === selected ? 0 : -1}
                 title={h.session_date + ' · OI ' + full(h.cell.oi)}
                 aria-label={h.session_date + ' 持仓量 ' + full(h.cell.oi)}
                 aria-pressed={h === selected}

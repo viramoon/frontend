@@ -822,3 +822,42 @@
 .hm-compare tr[data-metric='eod_volume'] th {
   border-inline-start-color: var(--gold-primordial);
 }
+
+.hm-compare td[data-leg='C'] {
+  background: linear-gradient(
+    270deg,
+    rgb(95 212 179 / 15%) var(--bar-pct, 0%),
+    transparent var(--bar-pct, 0%)
+  );
+}
+
+.hm-compare td[data-leg='P'] {
+  background: linear-gradient(
+    90deg,
+    rgb(232 125 136 / 15%) var(--bar-pct, 0%),
+    transparent var(--bar-pct, 0%)
+  );
+}
+
+.hm-hover-readout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  min-height: 2rem;
+  margin-bottom: 0.4rem;
+  padding: 0.28rem 0.65rem;
+  border: 1px solid var(--line-moon);
+  border-radius: 0.4rem;
+  background: var(--surface-recessed);
+  font-family: var(--mono);
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.hm-hover-readout b,
+.hm-hover-readout strong {
+  color: var(--ink);
+}

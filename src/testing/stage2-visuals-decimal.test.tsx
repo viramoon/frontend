@@ -66,8 +66,24 @@ import { TrialReadings } from '../features/research/TrialReadings';
 import { ReviewJournal } from '../features/review/ReviewJournal';
 import { DecisionCalendar } from '../features/calendar/DecisionCalendar';
 import { BenchmarkStrip } from '../features/market/BenchmarkStrip';
+import { DepthTable, MarketBudget } from '../features/market/MarketDepth';
+import { TradePrints } from '../features/market/MarketQuotes';
+import { MarketWatchlist } from '../features/market/MarketWatchlist';
 import { OrderBookLadder } from '../features/market/OrderBookLadder';
+import {
+  Grid as CoverageGrid,
+  Summary as CoverageSummary,
+} from '../features/minute-coverage/Grid';
+import { sample as sampleCoverage } from '../features/minute-coverage/fixture';
+import { FlowTable } from '../features/options/FlowTable';
 import { GammaStrikePlot } from '../features/options/GammaDistribution';
+import { Heatmap } from '../features/options/heatmap/Heatmap';
+import { Summary as InterestSummary } from '../features/options/interest/Summary';
+import { replayInterest } from '../features/options/interest/fixture';
+import { Candidates } from '../features/radar/Candidates';
+import { Prints } from '../features/radar/Prints';
+import { replayAlerts, replayRadar } from '../features/radar/fixture';
+import { DecisionSignalsDrawer } from '../components/DecisionSignalsDrawer';
 import { WebSystemDetails } from '../features/system/SystemDetails';
 import { freshV4Example } from './studyFixture';
 
@@ -2449,5 +2465,419 @@ describe('Stage 2 quantitative visualization layers preserve lossless audit ledg
     ) as HTMLElement;
     expect(freshFill).not.toBeNull();
     expect(freshFill.style.width).toBe('75%');
+  });
+
+  it('covers Phase II Wave B TradePrints polarity/quantity bars, DepthTable L1 spread bps, MarketBudget 4-part bar, Watchlist keyboard rows, DecisionSignalsDrawer polarity, Radar RSI/20d-range/prints bars, MinuteCoverage summary & ArrowDown, Calendar skeleton, and Options Flow/Interest/Heatmap interactivity', async () => {
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    // 1. Cluster 3: TradePrints, DepthTable, MarketBudget, MarketWatchlist, DecisionSignalsDrawer
+    const instrument = {
+      id: 'AAPL.XNAS',
+      symbol: 'AAPL',
+      name: 'Apple Synthetic',
+      venue: 'XNAS',
+      product: 'Equity',
+      currency: 'USD',
+      quantityUnit: '股',
+      timeZone: 'America/New_York' as const,
+      kind: 'nasdaq' as const,
+    };
+    const instrument2 = {
+      ...instrument,
+      id: 'MSFT.XNAS',
+      symbol: 'MSFT',
+      name: 'Microsoft Synthetic',
+    };
+    const readyReading = {
+      availability: 'ready' as const,
+      instrument: 'AAPL.XNAS',
+      venue: 'XNAS',
+      product: 'Equity',
+      currency: 'USD',
+      source: 'Synth',
+      asOf: '2026-11-18T12:15:00Z',
+      tradesAvailableFrom: '2026-11-18',
+      quote: {
+        price: '185.25',
+        bid: { price: '185.20', quantity: '100' },
+        ask: { price: '185.30', quantity: '120' },
+      },
+      trades: [
+        {
+          id: 't-new',
+          time: '2026-11-18T12:14:58Z',
+          price: '185.30',
+          quantity: '200',
+        },
+        {
+          id: 't-mid',
+          time: '2026-11-18T12:14:51Z',
+          price: '185.10',
+          quantity: '50',
+        },
+        {
+          id: 't-old',
+          time: '2026-11-18T12:14:40Z',
+          price: '185.20',
+          quantity: '100',
+        },
+      ],
+    };
+
+    const cluster3 = render(
+      <MemoryRouter>
+        <TradePrints
+          reading={readyReading}
+          instrument={instrument}
+          timeZone="UTC"
+          detailRange={{ start: '', end: '' }}
+        />
+        <DepthTable
+          bids={[{ price: '200.00', quantity: '10' }]}
+          asks={[{ price: '200.10', quantity: '15' }]}
+          currency="USD"
+          unit="股"
+          label="L1 最优报价"
+          flash={false}
+        />
+        <MarketBudget
+          budget={{
+            total: 100,
+            stocks: 9,
+            hotOptions: 16,
+            rotating: 45,
+            reserve: 30,
+          }}
+        />
+        <MarketWatchlist
+          instruments={[instrument, instrument2]}
+          prefs={{
+            selected: 'AAPL.XNAS',
+            saved: ['AAPL.XNAS', 'MSFT.XNAS'],
+            replayGroups: {},
+            onlySaved: false,
+            period: '1h',
+            timeZone: 'UTC',
+            cryptoMarket: 'hyperliquid-perp',
+            pinned: [],
+          }}
+          query=""
+          saveDisabled={false}
+          readQuote={(inst) => ({ ...readyReading, instrument: inst.id })}
+          readRadar={() => undefined}
+          onQueryChange={vi.fn()}
+          onSelect={vi.fn()}
+          onPreferencesChange={vi.fn()}
+        />
+        <DecisionSignalsDrawer
+          available
+          replay={false}
+          open
+          granted
+          checkingAccess={false}
+          loading={false}
+          errorMessage={null}
+          cursorDepth={0}
+          limit={20}
+          onToggle={vi.fn()}
+          onSetLimit={vi.fn()}
+          onNextPage={vi.fn()}
+          onResetFirstPage={vi.fn()}
+          onRefresh={vi.fn()}
+          reading={{
+            state: 'published',
+            page: {
+              planSha256: 'a'.repeat(64),
+              schemaVersion: 1,
+              nextCursor: null,
+              access: {
+                license: 'internal',
+                recordLocal: true,
+                deriveNonDisplay: true,
+                redistribute: false,
+              },
+              items: [
+                {
+                  kind: 'strategy_bundle',
+                  instrumentId: 'AAPL.XNAS',
+                  targetShares: '400',
+                  signalTs: '1763467200000000000',
+                  replayOffset: '1',
+                  session: '2026-11-18',
+                  recipe: 'alpha@1',
+                  reason: 'momentum_up',
+                },
+                {
+                  kind: 'strategy_bundle',
+                  instrumentId: 'MSFT.XNAS',
+                  targetShares: '-100',
+                  signalTs: '1763467200000000000',
+                  replayOffset: '2',
+                  session: '2026-11-18',
+                  recipe: 'alpha@1',
+                  reason: 'hedge_short',
+                },
+                {
+                  kind: 'strategy_bundle',
+                  instrumentId: 'SPY.ARCA',
+                  targetShares: '0',
+                  signalTs: '1763467200000000000',
+                  replayOffset: '3',
+                  session: '2026-11-18',
+                  recipe: 'alpha@1',
+                  reason: 'flatten',
+                },
+              ],
+            },
+          }}
+        />
+      </MemoryRouter>,
+    );
+
+    // TradePrints newest-first: t-new (185.30 vs 185.10 -> up, 200/200 -> 100%), t-mid (185.10 vs 185.20 -> down, 50/200 -> 25%), t-old (flat, 100/200 -> 50%)
+    expect(
+      cluster3.container.querySelector('.market-trades-digest')?.textContent,
+    ).toContain('共 3 笔');
+    expect(
+      cluster3.container.querySelector('.market-trades-digest')?.textContent,
+    ).toContain('上跳 1');
+    expect(
+      cluster3.container.querySelector('.market-trades-digest')?.textContent,
+    ).toContain('下跳 1');
+    const printRows = cluster3.container.querySelectorAll(
+      'table[aria-label="逐笔成交"] tbody tr',
+    );
+    expect(printRows).toHaveLength(3);
+    expect(printRows[0].children[1]).toHaveAttribute('data-tick-tone', 'up');
+    expect(printRows[1].children[1]).toHaveAttribute('data-tick-tone', 'down');
+    expect(printRows[2].children[1]).toHaveAttribute('data-tick-tone', 'flat');
+    expect(printRows[0].children[2].getAttribute('style')).toContain(
+      '--bar-pct: 100%',
+    );
+    expect(printRows[1].children[2].getAttribute('style')).toContain(
+      '--bar-pct: 25%',
+    );
+
+    // DepthTable L1 spread: 200.10 - 200.00 = 0.10 USD -> 5 bp
+    const l1Spread = cluster3.container.querySelector('.market-l1-spread');
+    expect(l1Spread?.textContent).toContain('价差 0.10 USD');
+    expect(l1Spread?.textContent).toContain('5 bp');
+
+    // MarketBudget 4-part bar
+    expect(
+      cluster3.container.querySelectorAll('.market-budget-bar > span'),
+    ).toHaveLength(4);
+
+    // MarketWatchlist ArrowDown / ArrowUp row focus
+    const watchBtns = Array.from(
+      cluster3.container.querySelectorAll<HTMLButtonElement>(
+        '.market-instruments button',
+      ),
+    );
+    expect(watchBtns).toHaveLength(2);
+    watchBtns[0].focus();
+    fireEvent.keyDown(watchBtns[0], { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(watchBtns[1]);
+    fireEvent.keyDown(watchBtns[1], { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(watchBtns[0]);
+
+    // DecisionSignalsDrawer polarity digest + target_shares bar keeping <code> exact text
+    const sigDigest =
+      cluster3.container.querySelector('.decision-signals-digest')
+        ?.textContent ?? '';
+    expect(sigDigest).toContain('多头目标 1');
+    expect(sigDigest).toContain('空头目标 1');
+    expect(sigDigest).toContain('平仓归零 1');
+    expect(
+      cluster3.container.querySelectorAll('.decision-share-bar').length,
+    ).toBe(2);
+    cluster3.unmount();
+
+    // 2. Cluster 4: Radar Candidates (RSI gauge + 20d range track), Radar Prints, MinuteCoverage Summary & Grid ArrowDown, Calendar skeleton
+    const radarPage = replayRadar({ scope: 'premarket', offset: 0, limit: 5 });
+    const alertsPage = replayAlerts({ session_date: '2026-11-19' });
+    const covSample = sampleCoverage({
+      symbol: 'SPY',
+      start: '2026-11-16',
+      end: '2026-11-19',
+      detail: '2026-11-19',
+    });
+    const pickDay = vi.fn();
+
+    const cluster4 = render(
+      <MemoryRouter>
+        <Candidates
+          page={radarPage}
+          selection={{ view: 'pool', scope: 'premarket', offset: 0 }}
+          link={() => '/market/radar?market=replay'}
+        />
+        <Prints
+          rows={alertsPage.rows.slice(0, 4)}
+          link={() => '/market/radar?market=replay&view=tape'}
+        />
+        <CoverageSummary data={covSample} />
+        <CoverageGrid
+          future={false}
+          days={covSample.days}
+          selected={covSample.days[0]}
+          minute={570}
+          pick={pickDay}
+        />
+        <DecisionCalendar
+          data={{ loading: true, watching: [], events: [] }}
+          fixedNow={Date.parse('2026-11-18T10:00:00Z')}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(
+      cluster4.container.querySelectorAll('.rd-rsi-gauge > i').length,
+    ).toBeGreaterThan(0);
+    const firstExpand = cluster4.container.querySelector(
+      'section[aria-label="候选标的"] tbody button.rd-expand',
+    ) as HTMLButtonElement;
+    fireEvent.click(firstExpand);
+    expect(cluster4.container.querySelector('.rd-range-track')).not.toBeNull();
+
+    // Prints digest stays outside ScrollTable while keeping exact 4 rows and 8 headers
+    expect(
+      cluster4.container.querySelector('.rd-prints-digest')?.textContent,
+    ).toContain('本页 4 笔');
+    const printsTable = screen.getByRole('table', { name: '大单成交明细' });
+    expect(printsTable.querySelectorAll('thead th')).toHaveLength(8);
+    expect(printsTable.querySelectorAll('tbody tr')).toHaveLength(4);
+    expect(
+      printsTable.querySelectorAll('td.rd-bright[data-prem-bar="true"]').length,
+    ).toBeGreaterThan(0);
+
+    // MinuteCoverage 4-part summary bar & ArrowDown day navigation
+    expect(cluster4.container.querySelector('.mc-summary-bar')).not.toBeNull();
+    const dayBtns = Array.from(
+      cluster4.container.querySelectorAll<HTMLButtonElement>('.mc-day'),
+    );
+    expect(dayBtns.length).toBeGreaterThanOrEqual(2);
+    dayBtns[0].focus();
+    fireEvent.keyDown(dayBtns[0], { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(dayBtns[1]);
+    expect(pickDay).toHaveBeenCalledWith(covSample.days[1]);
+
+    // Calendar loading skeleton
+    expect(
+      cluster4.container.querySelectorAll('.calendar-skeleton > span'),
+    ).toHaveLength(3);
+    cluster4.unmount();
+
+    // 3. Cluster 5: FlowTable balance strip & direction pills, InterestSummary inline Call/Put split bar, Heatmap tabs/readout/62-day OI bar keyboard stepping
+    const interestReading = await replayInterest(
+      {
+        symbol: 'SPY',
+        expiry: '2026-11-19',
+        session_date: '2026-11-19',
+        compare_date: '2026-11-18',
+      },
+      new AbortController().signal,
+    );
+
+    const cluster5 = render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <FlowTable
+            label="期权流水测试"
+            entries={[
+              {
+                id: 'fl-1',
+                time: '2026-11-19T14:35:00Z',
+                contract: 'SPY 610 C',
+                kind: 'Sweep',
+                direction: '主动买入 (Buy)',
+                premium: '240000.00',
+                status: '已核验',
+                evidence: <p>证据 1</p>,
+              },
+              {
+                id: 'fl-2',
+                time: '2026-11-19T14:36:00Z',
+                contract: 'SPY 605 P',
+                kind: 'Block',
+                direction: '主动卖出 (Sell)',
+                premium: '60000.00',
+                status: '已核验',
+                evidence: <p>证据 2</p>,
+              },
+            ]}
+          />
+          <InterestSummary window={interestReading.window} />
+          <Heatmap
+            replay
+            selected={{ root: 'SPXW', day: '2026-11-19', view: 'chain' }}
+            select={vi.fn()}
+            radarHref="/market/radar?market=replay"
+            interest={() => '/options/interest?market=replay'}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(
+      cluster5.container.querySelector('.flow-balance-strip')?.textContent,
+    ).toContain('买方/偏多 1');
+    expect(
+      cluster5.container.querySelectorAll('.flow-dir-pill[data-dir]'),
+    ).toHaveLength(2);
+    const premCells = cluster5.container.querySelectorAll(
+      'td.flow-cell-premium[data-prem-bar="true"]',
+    );
+    expect(premCells).toHaveLength(2);
+    expect(premCells[0].getAttribute('style')).toContain('--bar-pct: 100%');
+    expect(premCells[1].getAttribute('style')).toContain('--bar-pct: 25%');
+
+    // InterestSummary inline split bar inside .oi-pc-head
+    expect(
+      cluster5.container.querySelectorAll('.oi-pc-head .oi-split-bar > i'),
+    ).toHaveLength(2);
+
+    // Heatmap view tabs ArrowRight focus, exact 21*8 = 168 matrix buttons, hover readout, bilateral leg bars, and 62-day OI history bar ArrowLeft stepping
+    const hmNav = screen.getByRole('navigation', { name: '期权研究视图' });
+    const hmTabBtns = within(hmNav).getAllByRole('button');
+    hmTabBtns[0].focus();
+    fireEvent.keyDown(hmTabBtns[0], { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(hmTabBtns[1]);
+
+    const hmGrid = await screen.findByRole('table', {
+      name: '未平仓量热力图',
+    });
+    const matrixBtns =
+      hmGrid.querySelectorAll<HTMLButtonElement>('tbody button');
+    expect(matrixBtns).toHaveLength(21 * 8);
+    expect(
+      cluster5.container.querySelector('.hm-hover-readout'),
+    ).not.toBeNull();
+    fireEvent.mouseEnter(matrixBtns[2]);
+    expect(
+      cluster5.container
+        .querySelector('.hm-hover-readout')
+        ?.getAttribute('data-hovered'),
+    ).toBe('true');
+    expect(
+      cluster5.container.querySelectorAll('.hm-compare td[data-leg]').length,
+    ).toBeGreaterThan(0);
+
+    const oiBars = await waitFor(() => {
+      const bars =
+        cluster5.container.querySelectorAll<HTMLButtonElement>(
+          '.hm-bars button',
+        );
+      expect(bars.length).toBeGreaterThan(2);
+      return bars;
+    });
+    const activeBarIdx = Array.from(oiBars).findIndex(
+      (btn) => btn.tabIndex === 0,
+    );
+    expect(activeBarIdx).toBeGreaterThan(0);
+    oiBars[activeBarIdx].focus();
+    fireEvent.keyDown(oiBars[activeBarIdx], { key: 'ArrowLeft' });
+    expect(document.activeElement).toBe(oiBars[activeBarIdx - 1]);
   });
 });

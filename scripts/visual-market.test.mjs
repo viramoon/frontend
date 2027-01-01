@@ -2284,6 +2284,16 @@ test('option heatmap follows the contract, checks all four books and opens audit
         const grid = page.getByRole('table', { name: '未平仓量热力图' });
         await grid.waitFor();
         assert.equal(await grid.locator('tbody button').count(), 21 * 8);
+        const hoverReadout = page.locator('.hm-hover-readout');
+        await hoverReadout.waitFor();
+        const boxBeforeHover = await hoverReadout.boundingBox();
+        await grid.locator('tbody button').nth(2).hover();
+        const boxAfterHover = await hoverReadout.boundingBox();
+        assert.ok(
+          boxBeforeHover &&
+            boxAfterHover &&
+            Math.abs(boxAfterHover.height - boxBeforeHover.height) <= 1,
+        );
         const selected = grid.locator('[aria-pressed=true]');
         await selected.focus();
         await selected.press('ArrowRight');

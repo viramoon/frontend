@@ -344,3 +344,82 @@
 .option-custom-depth-form .option-field {
   flex: 1 1 10rem;
 }
+
+.option-depth-balance {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.7rem;
+  font-family: var(--mono);
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.option-depth-bid-label,
+.option-table th[data-depth-side='bids'] {
+  color: var(--color-up);
+}
+
+.option-depth-ask-label,
+.option-table th[data-depth-side='asks'] {
+  color: var(--color-down);
+}
+
+.option-depth-meter {
+  display: inline-flex;
+  flex: 1 1 8rem;
+  gap: 2px;
+  height: 0.3rem;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface-recessed);
+}
+
+.option-depth-meter > i {
+  display: block;
+  height: 100%;
+}
+
+.option-depth-meter > i[data-side='bids'] {
+  background: var(--color-up);
+}
+
+.option-depth-meter > i[data-side='asks'] {
+  background: var(--color-down);
+}
+
+.option-table td[data-depth-side='bids'] {
+  background: linear-gradient(
+    270deg,
+    rgb(95 212 179 / 15%) var(--bar-pct, 0%),
+    transparent var(--bar-pct, 0%)
+  );
+}
+
+.option-table td[data-depth-side='asks'] {
+  background: linear-gradient(
+    270deg,
+    rgb(232 125 136 / 15%) var(--bar-pct, 0%),
+    transparent var(--bar-pct, 0%)
+  );
+}
+
+.option-cov-meter {
+  height: 0.28rem;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface-recessed);
+  border: 1px solid var(--line-moon);
+}
+
+.option-cov-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-up);
+  transition: width var(--bar-grow-transition);
+}
+
+.option-cov-meter[data-partial='true'] > span {
+  background: var(--warning);
+}

@@ -2365,3 +2365,60 @@ dd {
   background: rgb(232 125 136 / 14%);
   color: var(--color-down);
 }
+
+.decision-signals-digest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.55rem;
+  font-family: var(--mono);
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.decision-signals-digest > span {
+  padding: 0.12rem 0.5rem;
+  border: 1px solid var(--line-moon);
+  border-radius: 999px;
+  background: var(--surface-recessed);
+  color: var(--muted);
+}
+
+.decision-signals-digest > span[data-tone='long'],
+.decision-share-cell[data-tone='long'] > code {
+  color: var(--color-up);
+}
+
+.decision-signals-digest > span[data-tone='short'],
+.decision-share-cell[data-tone='short'] > code {
+  color: var(--color-down);
+}
+
+.decision-share-cell {
+  display: grid;
+  gap: 0.18rem;
+  min-width: 4.5rem;
+}
+
+.decision-share-bar {
+  display: block;
+  height: 0.22rem;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface-recessed);
+}
+
+.decision-share-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+
+.decision-share-bar > i[data-tone='long'] {
+  background: var(--color-up);
+}
+
+.decision-share-bar > i[data-tone='short'] {
+  background: var(--color-down);
+}

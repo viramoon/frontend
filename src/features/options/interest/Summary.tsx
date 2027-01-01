@@ -56,6 +56,18 @@ export function Summary({ window }: { window: InterestWindow }) {
   const change = total(delta);
   const rate = matchedRate(window);
   const pc = ratio(current);
+  const callsBig =
+    last?.calls && /^\d+$/.test(last.calls) ? BigInt(last.calls) : 0n;
+  const putsBig =
+    last?.puts && /^\d+$/.test(last.puts) ? BigInt(last.puts) : 0n;
+  const totalBig = callsBig + putsBig;
+  const hasSplit = totalBig > 0n;
+  const callsGrow = hasSplit
+    ? Math.max(callsBig > 0n ? 1 : 0, Number((callsBig * 1000n) / totalBig))
+    : 0;
+  const putsGrow = hasSplit
+    ? Math.max(putsBig > 0n ? 1 : 0, Number((putsBig * 1000n) / totalBig))
+    : 0;
   return (
     <section className="oi-summary" aria-label="持仓量概览">
       <div>
@@ -96,7 +108,19 @@ export function Summary({ window }: { window: InterestWindow }) {
         </small>
       </div>
       <div>
-        <span>Put / Call</span>
+        <span className="oi-pc-head">
+          Put / Call
+          {hasSplit && (
+            <span className="oi-split-bar" aria-hidden="true">
+              {callsGrow > 0 && (
+                <i data-leg="call" style={{ flexGrow: callsGrow }} />
+              )}
+              {putsGrow > 0 && (
+                <i data-leg="put" style={{ flexGrow: putsGrow }} />
+              )}
+            </span>
+          )}
+        </span>
         <strong>{pc ?? '—'}</strong>
         <small>
           {pc
