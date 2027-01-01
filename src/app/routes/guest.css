@@ -355,17 +355,64 @@
 }
 .guest dl div {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
   border-top: 1px solid var(--line);
-  padding: 6px 4px;
+  padding: 6px 6px;
+  border-radius: 4px;
+}
+.guest dl div.guest-ledger-row[data-bar-tone='gain'] {
+  background: linear-gradient(
+    90deg,
+    transparent calc(100% - var(--bar-pct, 0%)),
+    rgb(95 212 179 / 13%) calc(100% - var(--bar-pct, 0%))
+  );
+}
+.guest dl div.guest-ledger-row[data-bar-tone='loss'] {
+  background: linear-gradient(
+    90deg,
+    transparent calc(100% - var(--bar-pct, 0%)),
+    rgb(232 125 136 / 14%) calc(100% - var(--bar-pct, 0%))
+  );
 }
 .guest dd {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 4px 8px;
   margin: 0;
   font-family: var(--mono);
   font-variant-numeric: tabular-nums;
 }
+.guest-pnl-human,
+.guest-trade-summary-pill,
+.guest-pub-budget-pill {
+  padding: 1px 7px;
+  border: 1px solid var(--line-moon);
+  border-radius: 999px;
+  background: var(--surface-recessed);
+  color: var(--muted);
+  font: 500 11px var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.guest-pub-meters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.guest-pub-budget-pill[data-warn='true'] {
+  border-color: var(--warning);
+  color: var(--warning);
+}
 .guest details summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
   cursor: pointer;
   color: var(--accent);
   font-size: 14px;
@@ -391,7 +438,7 @@
 }
 .guest button:hover,
 .guest button:focus-visible {
-  border-color: var(--accent);
+  border-color: var(--line-gold, var(--accent));
   background: var(--surface-raised);
 }
 .guest button.guest-view-toggle {
@@ -419,15 +466,32 @@
 }
 @media (width < 1080px), (pointer: coarse) {
   .guest header a,
-  .guest button:not(.guest-view-toggle),
+  .guest button,
+  .guest details summary,
   .guest input:not([type='checkbox']) {
     display: inline-flex;
     align-items: center;
+    min-height: 44px;
+  }
+  .guest form label:has(> input[type='checkbox']) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     min-height: 44px;
   }
 }
 @media (max-width: 480px) {
   .guest dl div {
     flex-wrap: wrap;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .guest article,
+  .guest form,
+  .guest fieldset,
+  .guest-heat span,
+  .guest button {
+    animation: none;
+    transition: none;
   }
 }

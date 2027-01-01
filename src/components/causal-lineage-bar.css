@@ -148,6 +148,15 @@
   }
 }
 
+@media (max-width: 1080px), (pointer: coarse) {
+  .causal-vein-toggle,
+  .causal-stage-links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .causal-vein-deep {
     animation: none;

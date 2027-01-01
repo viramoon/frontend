@@ -78,7 +78,7 @@
   border: 1px solid var(--line);
   border-radius: 0.42rem;
   background: var(--surface-input);
-  min-height: 2.2rem;
+  min-height: var(--touch-target-height, 2.2rem);
   padding: 0.42rem 0.68rem;
   min-width: 0;
 }
@@ -630,7 +630,7 @@
     font-size: 0.9rem;
   }
   .ac-workspace :is(button, select, input) {
-    min-height: 2.6rem;
+    min-height: 44px;
   }
   .ac-workspace th button {
     max-width: 7rem;

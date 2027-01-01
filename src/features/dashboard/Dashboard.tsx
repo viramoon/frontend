@@ -9,6 +9,7 @@ import {
   type BacktestSummary,
 } from '../../api';
 import { DataState } from '../../components/TerminalStates';
+import { decimalSign, formatCurrency } from '../../domain/decimal';
 
 const utcFormat = new Intl.DateTimeFormat('zh-CN', {
   timeZone: 'UTC',
@@ -216,6 +217,37 @@ function Services({
         heading={heading}
         value={market.fresh ? '新鲜' : '待恢复'}
         ok={market.fresh}
+        footer={
+          Number.isSafeInteger(market.instrument_count) &&
+          Number.isSafeInteger(market.stale_count) &&
+          market.instrument_count > 0 ? (
+            <div className="status-fresh-bar" aria-hidden="true">
+              <span
+                className="status-fresh-fill"
+                data-tone={
+                  market.fresh && market.stale_count === 0 ? 'good' : 'warn'
+                }
+                style={{
+                  width: `${Math.max(
+                    0,
+                    Math.min(
+                      100,
+                      Math.round(
+                        (Math.max(
+                          0,
+                          market.instrument_count -
+                            Math.max(0, market.stale_count),
+                        ) *
+                          100) /
+                          market.instrument_count,
+                      ),
+                    ),
+                  )}%`,
+                }}
+              />
+            </div>
+          ) : null
+        }
       >
         <Row label="采集状态">{market.state}</Row>
         <Row label="数据源">{market.source ?? '暂无'}</Row>
@@ -233,13 +265,27 @@ function Services({
 }
 
 function Sample({ data }: { data: BacktestSummary }) {
+  const sign = decimalSign(data.pnl);
+  const tone =
+    sign == null || sign === 0 ? 'neutral' : sign > 0 ? 'up' : 'down';
+  const humanPnl = formatCurrency(data.pnl, undefined, { signed: true });
+  const showHumanBadge =
+    humanPnl !== '—' && humanPnl !== data.pnl && humanPnl !== `+${data.pnl}`;
+
   return (
     <div className="sample-grid">
       <div className="pnl-panel">
         <div className="metric-label">回测盈亏</div>
         <div className="pnl-reading">
-          <span className="pnl-value">{data.pnl}</span>
+          <span className="pnl-value" data-tone={tone}>
+            {data.pnl}
+          </span>
           <span className="currency">{data.currency}</span>
+          {showHumanBadge && (
+            <span className="pnl-human-badge" data-tone={tone}>
+              约 {humanPnl}
+            </span>
+          )}
         </div>
         <div className="generated-at">
           生成时间 <StatusTimestamp value={data.generated_at} />

@@ -89,7 +89,7 @@
 }
 
 .review-filter-pills button {
-  min-height: 2.35rem;
+  min-height: var(--touch-target-height, 2.35rem);
   padding: 0.24rem 0.68rem;
   border-radius: 999px;
   border: 1px solid var(--line);

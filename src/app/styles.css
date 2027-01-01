@@ -1165,6 +1165,50 @@ dd {
   line-height: 1.16;
   letter-spacing: -0.065em;
 }
+.pnl-value[data-tone='up'] {
+  color: var(--color-up);
+}
+.pnl-value[data-tone='down'] {
+  color: var(--color-down);
+}
+.pnl-human-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.14rem 0.52rem;
+  border: 1px solid var(--line-moon);
+  border-radius: 999px;
+  background: var(--surface-recessed);
+  color: var(--accent-soft);
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.pnl-human-badge[data-tone='up'] {
+  border-color: rgb(95 212 179 / 36%);
+  color: var(--color-up);
+}
+.pnl-human-badge[data-tone='down'] {
+  border-color: rgb(232 125 136 / 42%);
+  color: var(--color-down);
+}
+.status-fresh-bar {
+  margin-top: 0.6rem;
+  height: 0.28rem;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface-recessed);
+  border: 1px solid var(--line-moon);
+}
+.status-fresh-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-up);
+  transition: width var(--bar-grow-transition);
+}
+.status-fresh-fill[data-tone='warn'] {
+  background: var(--warning);
+}
 .currency {
   font-family: var(--mono);
   font-size: 0.9rem;
@@ -1189,15 +1233,29 @@ dd {
   font-size: 0.95rem;
 }
 .feedback {
-  padding: 1.65rem;
+  position: relative;
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  padding: 1.5rem 1.65rem;
   color: var(--muted);
-  line-height: 1.5;
+  line-height: 1.55;
 }
 .fault {
-  border-left: 3px solid var(--warning);
+  border-color: rgb(232 125 136 / 42%);
+  border-left: 3px solid var(--color-down);
+  background:
+    var(--gold-hairline) top / 100% 1px no-repeat,
+    linear-gradient(90deg, rgb(232 125 136 / 9%), transparent 58%),
+    var(--surface-raised);
+  box-shadow: var(--surface-elevate-shadow);
+}
+.fault strong,
+.fault .terminal-title {
+  color: var(--ink);
 }
 .fault strong {
-  color: var(--warning);
+  color: var(--alert-ink);
 }
 .error-detail {
   display: block;
@@ -2071,6 +2129,40 @@ dd {
 .posture-badge[data-tone='fault'] .posture-dot {
   animation: lunar-breath var(--lunar-breath);
 }
+.posture-skeleton-card {
+  min-height: 9.25rem;
+  border-color: var(--line-moon);
+  background: linear-gradient(
+    100deg,
+    var(--surface-record) 25%,
+    var(--surface-raised) 50%,
+    var(--surface-record) 75%
+  );
+  animation: lunar-breath-soft var(--lunar-breath);
+}
+.posture-micro-meter {
+  height: 0.24rem;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface-recessed);
+  border: 1px solid var(--line-moon);
+}
+.posture-micro-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-up);
+  transition: width var(--bar-grow-transition);
+}
+.posture-micro-meter > span[data-tone='warn'] {
+  background: var(--warning);
+}
+.posture-micro-meter > span[data-tone='fault'] {
+  background: var(--color-down);
+}
+.posture-micro-meter > span[data-tone='locked'] {
+  background: var(--muted);
+}
 .posture-metrics {
   display: grid;
   gap: 0.22rem;
@@ -2098,7 +2190,7 @@ dd {
   flex-wrap: wrap;
   gap: 0.45rem;
   padding-top: 0.32rem;
-  border-top: 1px solid rgb(34 50 77 / 65%);
+  border-top: 1px solid var(--line);
   font-size: 0.76rem;
 }
 .posture-actions a,

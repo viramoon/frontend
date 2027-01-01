@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { WebRequestError } from '../../api';
@@ -12,13 +13,30 @@ import './blog.css';
 const publicRead = { credentials: 'omit', cache: 'no-store' } as const;
 const pageSize = 20;
 
-function Byline({ post }: { post: BlogPostSummary }) {
+function estimateReadMeta(text: string): { chars: number; minutes: number } {
+  const chars = [...text.trim()].length;
+  return { chars, minutes: Math.max(1, Math.ceil(chars / 420)) };
+}
+
+function Byline({
+  post,
+  charSource,
+}: {
+  post: BlogPostSummary;
+  charSource?: string;
+}) {
+  const meta = charSource ? estimateReadMeta(charSource) : null;
   return (
     <p className="blog-byline">
       <span>{post.author}</span>
       <time dateTime={post.published_at}>
         {displayDataTime(post.published_at)}
       </time>
+      {meta && meta.chars > 0 && (
+        <span className="blog-read-meta" aria-hidden="true">
+          {meta.chars} 字 · 约 {meta.minutes} 分钟
+        </span>
+      )}
     </p>
   );
 }
@@ -74,7 +92,7 @@ export function Blog() {
                       {post.title}
                     </Link>
                   </h2>
-                  <Byline post={post} />
+                  <Byline post={post} charSource={post.summary} />
                   <p>{post.summary}</p>
                 </article>
               </li>
@@ -103,6 +121,7 @@ export function Blog() {
 
 export function BlogPost() {
   const { slug = '' } = useParams();
+  const [readPct, setReadPct] = useState(0);
   const read = useQuery({
     ...getBlogPostOptions({ ...publicRead, path: { slug } }),
     staleTime: 0,
@@ -112,6 +131,31 @@ export function BlogPost() {
     read.error instanceof WebRequestError &&
     read.error.status === 404 &&
     read.error.code === 'blog_post_not_found';
+
+  useEffect(() => {
+    if (!read.data) return;
+    const updateProgress = () => {
+      const root = document.documentElement;
+      const scrollable = root.scrollHeight - window.innerHeight;
+      if (scrollable <= 0) {
+        setReadPct(100);
+        return;
+      }
+      setReadPct(
+        Math.max(
+          0,
+          Math.min(100, Math.round((window.scrollY / scrollable) * 100)),
+        ),
+      );
+    };
+    updateProgress();
+    window.addEventListener('scroll', updateProgress, { passive: true });
+    window.addEventListener('resize', updateProgress);
+    return () => {
+      window.removeEventListener('scroll', updateProgress);
+      window.removeEventListener('resize', updateProgress);
+    };
+  }, [read.data]);
 
   return (
     <section className="blog-page" aria-labelledby="blog-post-title">
@@ -135,8 +179,11 @@ export function BlogPost() {
         </>
       ) : (
         <article className="blog-card blog-article">
+          <div className="blog-progress-track" aria-hidden="true">
+            <span style={{ width: `${readPct}%` }} />
+          </div>
           <h1 id="blog-post-title">{read.data.title}</h1>
-          <Byline post={read.data} />
+          <Byline post={read.data} charSource={read.data.body} />
           <div className="blog-body">{read.data.body}</div>
         </article>
       )}

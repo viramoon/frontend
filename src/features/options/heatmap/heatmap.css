@@ -58,7 +58,7 @@
   font: inherit;
   color: var(--ink);
   border: 1px solid var(--line);
-  min-height: 34px;
+  min-height: var(--touch-target-height, 34px);
   border-radius: 6px;
   padding: 5px 10px;
   background: var(--surface-input);

@@ -1,4 +1,12 @@
-import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react';
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useId,
+  useState,
+  type CSSProperties,
+  type FormEvent,
+} from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, Route, Routes, useLocation } from 'react-router-dom';
 import { useAdminLogin } from './useAdminLogin';
@@ -17,7 +25,11 @@ import {
   type GuestCard,
   type Exit,
 } from '../../api/guest';
-import { formatCurrency } from '../../domain/decimal';
+import {
+  decimalBarPercent,
+  formatCurrency,
+  maxDecimalMagnitude,
+} from '../../domain/decimal';
 import './guest.css';
 
 const Blog = lazy(() =>
@@ -67,7 +79,9 @@ function hasFiveWholeDigits(raw: string) {
   return /^-?\d{5,}(?:\.\d+)?$/.test(raw.trim());
 }
 function Returns({ points, title }: { points: Point[]; title: string }) {
+  const gradId = useId();
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
+  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const values = points.map((p) =>
     p.percent === null ? null : fixed(p.percent),
   );
@@ -82,10 +96,38 @@ function Returns({ points, title }: { points: Point[]; title: string }) {
       ? null
       : [((i + 0.5) * 480) / values.length, 55 - Number((v * 46n) / scale)],
   );
+  const areaSegments: string[] = [];
+  let currentRun: number[][] = [];
+  for (const pt of coords) {
+    if (pt) {
+      currentRun.push(pt);
+    } else if (currentRun.length > 1) {
+      const first = currentRun[0];
+      const lastPt = currentRun[currentRun.length - 1];
+      const line = currentRun
+        .map(([x, y]) => `L${x.toFixed(2)} ${y.toFixed(2)}`)
+        .join(' ');
+      areaSegments.push(
+        `M${first[0].toFixed(2)} 55 ${line} L${lastPt[0].toFixed(2)} 55 Z`,
+      );
+      currentRun = [];
+    } else {
+      currentRun = [];
+    }
+  }
+  if (currentRun.length > 1) {
+    const first = currentRun[0];
+    const lastPt = currentRun[currentRun.length - 1];
+    const line = currentRun
+      .map(([x, y]) => `L${x.toFixed(2)} ${y.toFixed(2)}`)
+      .join(' ');
+    areaSegments.push(
+      `M${first[0].toFixed(2)} 55 ${line} L${lastPt[0].toFixed(2)} 55 Z`,
+    );
+  }
+  const activeIdx = selectedIndex ?? hoveredIndex;
   const activePoint =
-    selectedIndex !== null && points[selectedIndex]
-      ? points[selectedIndex]
-      : null;
+    activeIdx !== null && points[activeIdx] ? points[activeIdx] : null;
   return (
     <div className="guest-curve-wrap">
       <svg
@@ -94,6 +136,7 @@ function Returns({ points, title }: { points: Point[]; title: string }) {
         aria-label={title}
         viewBox="0 0 480 110"
         tabIndex={validIndices.length > 0 ? 0 : undefined}
+        onMouseLeave={() => setHoveredIndex(null)}
         onKeyDown={(event) => {
           if (!validIndices.length) return;
           if (event.key === 'Escape' && selectedIndex !== null) {
@@ -120,11 +163,20 @@ function Returns({ points, title }: { points: Point[]; title: string }) {
           }
         }}
       >
+        <defs>
+          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="rgb(138 212 230 / 18%)" />
+            <stop offset="100%" stopColor="rgb(138 212 230 / 2%)" />
+          </linearGradient>
+        </defs>
+        {areaSegments.map((d, idx) => (
+          <path key={`area-${idx}`} d={d} fill={`url(#${gradId})`} />
+        ))}
         <path d="M0 55H480" stroke="var(--line)" strokeDasharray="4 4" />
         {coords.map((point, i) => {
           if (!point) return null;
           const previous = coords[i - 1];
-          const selected = selectedIndex === i;
+          const selected = activeIdx === i;
           const pointTone = tone(points[i].percent);
           const dotColor =
             pointTone === 'gain'
@@ -170,6 +222,7 @@ function Returns({ points, title }: { points: Point[]; title: string }) {
                 cy={point[1]}
                 r="11"
                 fill="transparent"
+                onMouseEnter={() => setHoveredIndex(i)}
                 onClick={() =>
                   setSelectedIndex((prev) => (prev === i ? null : i))
                 }
@@ -184,7 +237,7 @@ function Returns({ points, title }: { points: Point[]; title: string }) {
         </p>
       ) : (
         <p className="guest-point-readout guest-point-idle" aria-hidden="true">
-          点击或聚焦曲线按 ← / → 检视单点收益率
+          悬停、点击或聚焦曲线按 ← / → 检视单点收益率
         </p>
       )}
     </div>
@@ -213,6 +266,8 @@ function Account({ card, index }: { card: GuestCard; index: number }) {
     else if (t === 'flat') flatDays++;
     else missingDays++;
   }
+  const recentSeven = card.days.slice(-7).reverse();
+  const peakRecentPnl = maxDecimalMagnitude(recentSeven.map((d) => d.pnl));
   return (
     <article className="guest-card">
       <div className="guest-card-head">
@@ -339,21 +394,43 @@ function Account({ card, index }: { card: GuestCard; index: number }) {
       )}
       <h3>近七日盈亏 · {card.currency}</h3>
       <dl>
-        {card.days
-          .slice(-7)
-          .reverse()
-          .map((d) => (
-            <div key={d.day}>
+        {recentSeven.map((d) => {
+          const pnlTone = tone(d.pnl);
+          const barPct =
+            d.pnl !== null && (pnlTone === 'gain' || pnlTone === 'loss')
+              ? decimalBarPercent(d.pnl, peakRecentPnl)
+              : 0;
+          return (
+            <div
+              key={d.day}
+              className="guest-ledger-row"
+              data-bar-tone={barPct > 0 ? pnlTone : undefined}
+              style={
+                barPct > 0
+                  ? ({ '--bar-pct': `${barPct}%` } as CSSProperties)
+                  : undefined
+              }
+            >
               <dt>{d.day}</dt>
-              <dd data-tone={tone(d.pnl)}>{d.pnl ?? '无数据'}</dd>
+              <dd data-tone={pnlTone}>
+                <span>{d.pnl ?? '无数据'}</span>
+                {d.pnl !== null && hasFiveWholeDigits(d.pnl) && (
+                  <small className="guest-pnl-human" aria-hidden="true">
+                    {formatCurrency(d.pnl, card.currency, { signed: true })}
+                  </small>
+                )}
+              </dd>
             </div>
-          ))}
+          );
+        })}
       </dl>
     </article>
   );
 }
 function Strategy({ trades, index }: { trades: Exit[]; index: number }) {
   const winCount = trades.filter((t) => tone(t.percent) === 'gain').length;
+  const lossCount = trades.filter((t) => tone(t.percent) === 'loss').length;
+  const peakTradePct = maxDecimalMagnitude(trades.map((t) => t.percent));
   return (
     <article className="guest-card">
       <div className="guest-card-head">
@@ -375,16 +452,39 @@ function Strategy({ trades, index }: { trades: Exit[]; index: number }) {
         }))}
       />
       <details>
-        <summary>开仓日、平仓日及该笔收益率</summary>
+        <summary>
+          <span>开仓日、平仓日及该笔收益率</span>
+          {trades.length > 0 && (
+            <small className="guest-trade-summary-pill" aria-hidden="true">
+              胜 {winCount} · 负 {lossCount}
+            </small>
+          )}
+        </summary>
         <dl>
-          {trades.map((t, i) => (
-            <div key={i}>
-              <dt>
-                {t.opened} → {t.closed}
-              </dt>
-              <dd data-tone={tone(t.percent)}>{t.percent}%</dd>
-            </div>
-          ))}
+          {trades.map((t, i) => {
+            const tradeTone = tone(t.percent);
+            const barPct =
+              tradeTone === 'gain' || tradeTone === 'loss'
+                ? decimalBarPercent(t.percent, peakTradePct)
+                : 0;
+            return (
+              <div
+                key={i}
+                className="guest-ledger-row"
+                data-bar-tone={barPct > 0 ? tradeTone : undefined}
+                style={
+                  barPct > 0
+                    ? ({ '--bar-pct': `${barPct}%` } as CSSProperties)
+                    : undefined
+                }
+              >
+                <dt>
+                  {t.opened} → {t.closed}
+                </dt>
+                <dd data-tone={tradeTone}>{t.percent}%</dd>
+              </div>
+            );
+          })}
         </dl>
       </details>
     </article>
@@ -576,9 +676,32 @@ function Edit({ choices, current, etag }: Choices) {
     ...Object.keys(choices),
     ...Object.keys(current.accounts),
   ]);
+  const kolLines = kol
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const longestLineChars = kolLines.reduce(
+    (max, line) => Math.max(max, [...line].length),
+    0,
+  );
+  const activeAccountCount = Object.keys(accounts).length;
+  const kolOverBudget = kolLines.length > 16 || longestLineChars > 240;
   return (
     <form onSubmit={submit}>
-      <h1>公开范围</h1>
+      <div className="guest-card-head">
+        <h1>公开范围</h1>
+        <div className="guest-pub-meters" aria-hidden="true">
+          <span className="guest-currency-pill">
+            已勾选账户 {activeAccountCount} / 24
+          </span>
+          <span
+            className="guest-pub-budget-pill"
+            data-warn={kolOverBudget ? 'true' : undefined}
+          >
+            KOL 条目 {kolLines.length} / 16 · 最长行 {longestLineChars} / 240 字
+          </span>
+        </div>
+      </div>
       <p>
         每个账户分别选择。启用后游客可见匿名净值、日收益率与近期盈亏。仅勾选正在运行且允许公开已平仓收益的策略。
       </p>

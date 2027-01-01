@@ -10,8 +10,8 @@ Web 配置 `WEB_GUEST_BOARD_DIR`、`WEB_PRODUCTION_DIR` 或 `WEB_HOST_SETUP_DIR`
 
 [管理登录](../src/app/routes/useAdminLogin.ts)在游客看板、顶栏、产品页和仪表盘共用一次会话确认。会话创建成功后，同源回读必须确认本次管理员身份和授权。受管入口核对成功才转到 `/dashboard`，原页面不会预载私有工作台。产品页继续按所需能力解锁。页面切换、退出或后续登录会使旧确认失效。[登录提示与处理](../RUNBOOK.md#管理登录后仍看不到研究记录)
 
-- `GET /public/board` 不带凭据，每 30 秒刷新。按账户原币种分列含持仓的估值（保留原始十进制文本，5 位以上大额净值附纯字符串千分位辅助标签，估值与事件时间按 UTC 等宽展示）、UTC 日收益率曲线（支持聚焦后 `←/→/Escape` 逐点检视）、90 日热力图（纯 `BigInt` 四档双极色深、缺失日虚线区分、统计摘要胶囊及单焦点游标漫游 `←/→/↑/↓/Home/End/Escape`）和近七日扣除出入金的盈亏，常驻等高检视读数槽保持零布局抖动（`CLS = 0`）。缺失与零值分别显示。匿名策略按平仓日期展示已完全配对的整组交易与盈利笔数摘要，仅列开仓日、平仓日和收益率。
-- 登录后从会话菜单进入 `/settings/publication`，按账户选择并单独勾选可公开战绩的运行中策略，另可填写已获准发布的 KOL 纯文本，最多 16 项，每项最多 240 个字符。通过 `GET /manage/publication` 读候选和当前范围，`PUT` 带 CSRF 和原始编辑版本的 `If-Match` 完整替换。保存后使用服务器返回的新 `ETag`，后台刷新不会替换草稿版本。若其他页面已更新范围，重新核对后再改。取消后再次访问游客页核实。只展示独立公共事件，禁止导入私人资料和行情。
+- `GET /public/board` 不带凭据，每 30 秒刷新。按账户原币种分列含持仓的估值（保留原始十进制文本，5 位以上大额净值附纯字符串千分位辅助标签，估值与事件时间按 UTC 等宽展示）、UTC 日收益率曲线（月华渐变填充，支持指针悬停与聚焦后 `←/→/Escape` 逐点检视）、90 日热力图（纯 `BigInt` 四档双极色深、缺失日虚线区分、统计摘要胶囊及单焦点游标漫游 `←/→/↑/↓/Home/End/Escape`）和近七日扣除出入金的盈亏（配纯 `BigInt` 幅度微条与大额千分位辅助签），常驻等高检视读数槽保持零布局抖动（`CLS = 0`）。缺失与零值分别显示。匿名策略按平仓日期展示已完全配对的整组交易、盈利笔数摘要与纯 `BigInt` 收益率幅度微条，仅列开仓日、平仓日和收益率。
+- 登录后从会话菜单进入 `/settings/publication`，按账户选择并单独勾选可公开战绩的运行中策略（实时显示已选账户/策略预算与最长行字数配额条），另可填写已获准发布的 KOL 纯文本，最多 16 项，每项最多 240 个字符。通过 `GET /manage/publication` 读候选和当前范围，`PUT` 带 CSRF 和原始编辑版本的 `If-Match` 完整替换。保存后使用服务器返回的新 `ETag`，后台刷新不会替换草稿版本。若其他页面已更新范围，重新核对后再改。取消后再次访问游客页核实。只展示独立公共事件，禁止导入私人资料和行情。
 - [合成验收](../src/testing/guest-board.test.tsx)覆盖深链、回放、缺日、零值、四档热力色深、方向键漫游、平仓、撤销、缓存和失效。使用 `pnpm test:visual` 对[生产构建](../scripts/visual-guest.test.mjs)检查窄屏、常规桌面、宽屏、零布局抖动、直达页面和请求列表。下表的旧匿名概览和独立回放适用于未启用看板的开发环境。禁止将旧部署直接开放到公网。
 
 ## 页面与功能
@@ -41,7 +41,7 @@ Web 配置 `WEB_GUEST_BOARD_DIR`、`WEB_PRODUCTION_DIR` 或 `WEB_HOST_SETUP_DIR`
 | `/calendar` | 私有行情权限内按 UTC 日期分组展示规则日历与外部候选事件时间表、总项数与高冲击统计胶囊及高冲击琥珀警示边。Next Up 在仪表盘按现有自选和可读持仓筛出高冲击事件。 | 规则日历和外部事件由 web 独立提供，账户未接通时仅使用自选；`?calendar=replay` 支持合成回放 |
 | `/settings/notifications` | 置顶「数据采集供给链」脉络条与 `/alerts` 双向互跳；通过 W3 读取和更新规则（含 `reminder_seconds` 重复提醒间隔与直达监控面板链接）并测试邮件，通过 W5 设置、解除通知规则静默或按需核验静默审计。 | 收件地址与 SMTP 配置由 web 部署管理 |
 | `/system` | 置顶「数据采集供给链」脉络条与 `/settings/integrations` 双向互跳；展示四路 Finance 熔断状态与雷达独立性、通知连续失败起点（`failure_since`）、外部依赖连通耗时，提供按需展开的 `/healthz/ready` 就绪探针拆解、`/api/v1/market/status` 逐标的时效表与 `/api/v1/market/subscriptions` + `/api/v1/market/subscriptions/budget` 订阅槽位、四段分区券商线路预算条（股票 · 热点期权 · 轮动 · 预留）及期权合约确认比例微条；管理员可通过 W4 查看 Drive 恢复点（含 `last_recoverable_point`、覆盖链与灾备摘要）、采集水位、缺口快照与 `/api/v1/quality/finance-gaps` 实时采集缺口检索（缺口标的接入 `SymbolBadge`）。 | 备份、依赖探测与 F3 质量数据均经同源 Web 只读获取 |
-| `/blog`、`/blog/:slug` | 公开阅读已发布文章，支持列表分页、详情直达、空态及读取失败重试。 | 可见性由 web 的发布时间与发布状态决定，与私有研究资料库隔离 |
+| `/blog`、`/blog/:slug` | 公开阅读已发布文章，列表在 `1728px+` 展开双列月夜卡片并显示字数与预计阅读时长，详情置顶阅读滚动进度微条并锁在 `74ch` 黄金行宽，支持列表分页、详情直达、空态及读取失败重试。 | 可见性由 web 的发布时间与发布状态决定，与私有研究资料库隔离 |
 | `*` | 未知路径回落展示「页面不存在」与返回仪表盘入口。 | 生产环境由 web 提供 SPA 首页回退，保留当前显式回放查询参数 |
 
 浏览器只访问同源 `web` 的 `/api/v1` 和 `/healthz`。全局仅在 [`src/api/index.ts`](../src/api/index.ts) 配置唯一 API client，frontend 只调用 web。[`src/api/generated`](../src/api/generated/README.md) 只能根据 [`openapi/web.commit`](../openapi/web.commit) 锁定的 [`openapi/web.openapi.json`](../openapi/web.openapi.json) 通过 Hey API（加 TanStack Query 插件）生成与核对（`pnpm generate:client` / `pnpm check:client`），禁止手改。
@@ -60,11 +60,11 @@ Web 配置 `WEB_GUEST_BOARD_DIR`、`WEB_PRODUCTION_DIR` 或 `WEB_HOST_SETUP_DIR`
 
 主导航按四个一级业务域组织：态势与看盘、期权与组合风控、量化研究与回测、数据链路与运维，注册表中的 22 个顶层页面全部收录，包括市场雷达、分钟覆盖、期权热力图和 0DTE 持仓量。视口宽度至少 1080px 时，可从 56px 高的粘性琉璃顶栏悬停、点击或按 `ArrowDown` 展开二级分组浮层（一级按钮支持 `ArrowLeft/ArrowRight` 横向切换，二级浮层支持 `ArrowUp/ArrowDown/Home/End/Escape` 巡航）。浮层分为「核心工作台」和「专题与深度」两栏，每个入口带一行用途说明。较窄视口的顶栏高 52px，点击「菜单」打开侧滑导航，置顶四域胶囊速筛（`全部 / 看盘 / 风控 / 投研 / 运维`）与即时搜页框，展开时默认挂载全量 22 个链接。导航提供跳至主要内容、当前页标记，并在主导航和品牌链接中保留显式的 `?market=replay`、`?research=replay`、`?calendar=replay` 与 `?portfolio=replay`。
 
-`/strategies`（含 `/strategies/:id`）、`/factors`、`/backtests`、`/portfolio` 与 `/portfolio/risk` 在 `<main>` 顶部显示页内子工作台（L3），把原先只能靠查询参数打开的子视图（如 `?library=studies`、`?view=screener`、`?view=strategy`、`?portfolio=subaccounts`、`?view=preorder`）变成可见的胶囊链接（`< 640px` 窄屏为带边缘渐隐提示的单行横滑胶囊条），并标出当前所在的业务域。合成回放下无法打开的私有子视图显示原因，不提供会失败的链接。
+`/strategies`（含 `/strategies/:id`）、`/factors`、`/backtests`、`/portfolio` 与 `/portfolio/risk` 在 `<main>` 顶部显示页内子工作台（L3），把原先只能靠查询参数打开的子视图（如 `?library=studies`、`?view=screener`、`?view=strategy`、`?portfolio=subaccounts`、`?view=preorder`）变成可见的胶囊链接（支持 `ArrowLeft/ArrowRight/Home/End` 横向键盘切换，`< 640px` 窄屏为带边缘渐隐提示的单行横滑胶囊条），并标出当前所在的业务域。合成回放下无法打开的私有子视图显示原因，不提供会失败的链接。
 
 顶栏右侧的全局会话胶囊在所有页面显示管理员会话状态与已获准能力，并提供无刷新「管理游客公开范围」链接与「安全退出管理员会话」（触发器支持 `ArrowDown` 进入面板）。胶囊只反映页面已经完成的能力核对；只有用户打开胶囊（实时模式且尚未核对）或在胶囊内登录时才读取 `/api/v1/me/capabilities`，因此首屏请求白名单不变，回放模式从不自动核对。
 
-视觉系统采用「月夜黄金时代」主题：[设计令牌](../src/app/tokens.css)定义深穹夜空底色、月华文字、冰青主交互色、始源淡金点睛（含 `--line-gold` 半透明始源金描边与 `--gold-hairline` 渐隐细线）与金融语义色。淡金只用于品牌铭牌、当前分组标记、1px 细线与授权锚点。内部面板（因子双图序列、相关性矩阵、研究任务主从面板、算力面板、策略 DAG 与多账户管控台）统一以自身容器 `@container` 或 `ResizeObserver` 实测 `data-viewport-tier` 决定多列拆分，避免外层主从分栏收窄时误拆拥挤子列。品牌与一级标题使用 `--font-display` 古典衬线，价格、数量、时间戳、摘要与计数器使用等宽 `tabular-nums lining-nums`。浮层与折叠采用 180ms `cubic-bezier(0.16, 1, 0.3, 1)`，只变换透明度和位移；在线与告警指示点使用 2.8s 呼吸，`prefers-reduced-motion: reduce` 时全部关闭。图表画布颜色与令牌保持一致。
+视觉系统采用「月夜黄金时代」主题：[设计令牌](../src/app/tokens.css)定义深穹夜空底色、月华文字、冰青主交互色、始源淡金点睛（含 `--line-gold` 半透明始源金描边与 `--gold-hairline` 渐隐细线）与金融语义色。淡金只用于品牌铭牌、当前分组标记、1px 细线与授权锚点。`< 1080px` 窄屏与粗指针设备通过 `--touch-target-height: 44px` 统一抬升工具栏、筛选器与浮层动作热区（保留 `< 768px` 首屏折叠态势舱按钮与紧凑矩阵单元格高度以确保主 K 线首屏可见）。内部面板（因子双图序列、相关性矩阵、研究任务主从面板、算力面板、策略 DAG 与多账户管控台）统一以自身容器 `@container` 或 `ResizeObserver` 实测 `data-viewport-tier` 决定多列拆分，避免外层主从分栏收窄时误拆拥挤子列。品牌与一级标题使用 `--font-display` 古典衬线，价格、数量、时间戳、摘要与计数器使用等宽 `tabular-nums lining-nums`。浮层与折叠采用 180ms `cubic-bezier(0.16, 1, 0.3, 1)`，只变换透明度和位移；在线与告警指示点使用 2.8s 呼吸，`prefers-reduced-motion: reduce` 时全部关闭。图表画布颜色与令牌保持一致。
 
 非首屏页面按路由加载，加载时主内容区显示暗色骨架。合成数据随对应的回放视图按需加载。旧研究示例和合成作业链接仍可打开，必要时会补上 `research=replay`，保留原路径、版本及作业参数。[页面路由](../src/app/routes/README.md) · [构建](build.md)
 

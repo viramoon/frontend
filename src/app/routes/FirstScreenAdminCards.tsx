@@ -20,12 +20,14 @@ function PostureCard({
   title,
   badge,
   tone,
+  meterPct,
   children,
   actions,
 }: {
   title: string;
   badge: string;
   tone: Tone;
+  meterPct?: number | null;
   children: ReactNode;
   actions?: ReactNode;
 }) {
@@ -38,6 +40,14 @@ function PostureCard({
           {badge}
         </span>
       </div>
+      {meterPct != null && (
+        <div className="posture-micro-meter" aria-hidden="true">
+          <span
+            data-tone={tone}
+            style={{ width: `${Math.max(0, Math.min(100, meterPct))}%` }}
+          />
+        </div>
+      )}
       <dl className="posture-metrics">{children}</dl>
       {actions && <div className="posture-actions">{actions}</div>}
     </article>
@@ -610,6 +620,77 @@ export default function FirstScreenAdminCards({
         ? 'good'
         : 'locked';
 
+  const allSubs =
+    hasPortfolio && subaccounts.data
+      ? subaccounts.data.entities.flatMap((e) => e.sub_accounts)
+      : [];
+  const card1Meter =
+    allSubs.length > 0
+      ? Math.round(
+          (allSubs.filter((s) => s.execution_enabled).length / allSubs.length) *
+            100,
+        )
+      : null;
+
+  const prodServices =
+    hasIntegrations && production.data?.state === 'current'
+      ? (production.data.detail?.services ?? [])
+      : [];
+  const gapCov = hasMarket && gaps.data ? gaps.data.coverage : [];
+  const card2Meter =
+    prodServices.length > 0
+      ? Math.round(
+          (prodServices.filter((s) => s.state === 'running').length /
+            prodServices.length) *
+            100,
+        )
+      : gapCov.length > 0
+        ? Math.round(
+            (gapCov.filter(
+              (c) =>
+                c.watermarks &&
+                c.watermarks.remote_verified != null &&
+                c.watermarks.local_durable === c.watermarks.projected &&
+                c.watermarks.local_durable === c.watermarks.remote_verified,
+            ).length /
+              gapCov.length) *
+              100,
+          )
+        : null;
+
+  const depChecks =
+    hasIntegrations && dependencies.data ? dependencies.data.checks : [];
+  const card3Meter =
+    depChecks.length > 0
+      ? Math.round(
+          (depChecks.filter(
+            (c) =>
+              c.state !== 'timeout' &&
+              c.state !== 'unreachable' &&
+              c.state !== 'http_error' &&
+              c.state !== 'slow' &&
+              (c.latency_ms == null || c.latency_ms < 500),
+          ).length /
+            depChecks.length) *
+            100,
+        )
+      : null;
+
+  const capDispatcher =
+    hasResearch &&
+    capacity.data &&
+    capacity.data.state === 'current' &&
+    capacity.data.observedAt
+      ? capacity.data.dispatcher
+      : null;
+  const card4Meter =
+    capDispatcher && capDispatcher.maxColabSessions > 0
+      ? Math.round(
+          (capDispatcher.activeColabSessions / capDispatcher.maxColabSessions) *
+            100,
+        )
+      : null;
+
   return (
     <div
       className="posture-shell"
@@ -645,6 +726,7 @@ export default function FirstScreenAdminCards({
           title="委托与三级停单安全态"
           badge={card1Badge}
           tone={card1Tone}
+          meterPct={card1Meter}
           actions={
             <>
               <Link
@@ -669,6 +751,7 @@ export default function FirstScreenAdminCards({
           title="数据链路水位与质量缺口"
           badge={card2Badge}
           tone={card2Tone}
+          meterPct={card2Meter}
           actions={
             <>
               {hasMarket && qualityOnDemand && (
@@ -707,6 +790,7 @@ export default function FirstScreenAdminCards({
           title="未确认告警与外部依赖连通"
           badge={card3Badge}
           tone={card3Tone}
+          meterPct={card3Meter}
           actions={
             <>
               <Link to={terminalHref(routeRegistry.alerts.path, search)}>
@@ -727,6 +811,7 @@ export default function FirstScreenAdminCards({
           title="近期高冲击日历与研究队列"
           badge={card4Badge}
           tone={card4Tone}
+          meterPct={card4Meter}
           actions={
             <>
               <Link to={terminalHref(routeRegistry.calendar.path, search)}>

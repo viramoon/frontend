@@ -24,7 +24,7 @@
 }
 .mc :is(input, select, button) {
   min-width: 0;
-  min-height: 2.2rem;
+  min-height: var(--touch-target-height, 2.2rem);
   font: inherit;
   color: var(--ink);
   background: var(--surface-input);
@@ -176,7 +176,7 @@
 }
 .mc-period button,
 .mc-refresh button {
-  min-height: 1.85rem;
+  min-height: var(--touch-target-height, 1.85rem);
   background: transparent;
   padding: 0.24rem 0.48rem;
 }
@@ -372,7 +372,7 @@
 }
 @media (pointer: coarse) {
   .mc :is(button, input:not([type='checkbox']), select) {
-    min-height: 2.65rem;
+    min-height: 44px;
   }
 }
 .mc-watermarks {

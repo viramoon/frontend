@@ -8,11 +8,14 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { reviewFill } from '../api/backtestReviewModel';
+import { ContextSubBar } from '../app/routes/ContextSubBar';
+import { GuestBoard, PublicationPage } from '../app/routes/GuestBoard';
 import { renderAnalysisChart } from '../components/analysisChartRenderer';
 import { RoundTripTable } from '../components/BacktestTradeReview';
+import { EntityCapsule } from '../components/EntityPopover';
 import { GapSpans } from '../components/GapSpans';
 import {
   canDisplayLineageMetrics,
@@ -20,6 +23,8 @@ import {
 } from '../components/LineageMetrics';
 import { ResearchLineageView } from '../components/ResearchLineageView';
 import { ReadingTable } from '../components/ReadingTable';
+import { Blog, BlogPost } from '../features/blog/Blog';
+import { SystemOverview } from '../features/dashboard/Dashboard';
 import {
   HistogramReadings,
   LossReadings,
@@ -2160,5 +2165,289 @@ describe('Stage 2 quantitative visualization layers preserve lossless audit ledg
       />,
     );
     expect(container.querySelector('.reading-density-btn')).toBeNull();
+  });
+
+  it('covers Phase II Wave A GuestBoard curve pointer hover & magnitude bars, PublicationPage budget meters, Blog reading progress, EntityPopover/ContextSubBar keyboard navigation, and Dashboard polarity/freshness bars', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const req = new Request(input);
+        const { pathname } = new URL(req.url);
+        if (pathname === '/public/board') {
+          return Response.json({
+            accounts: [
+              {
+                currency: 'USD',
+                equity: '125400.00',
+                valued_at: '2026-12-10T00:00:00Z',
+                days: [
+                  { day: '2026-12-08', pnl: '-5000.00', percent: '-1.20' },
+                  { day: '2026-12-09', pnl: '25000.50', percent: '2.40' },
+                ],
+              },
+            ],
+            kol: ['月夜纪要'],
+            events: [],
+            strategies: [
+              [
+                {
+                  opened: '2026-12-01',
+                  closed: '2026-12-05',
+                  percent: '-1.50',
+                },
+                {
+                  opened: '2026-12-06',
+                  closed: '2026-12-09',
+                  percent: '3.00',
+                },
+              ],
+            ],
+          });
+        }
+        if (pathname === '/manage/publication') {
+          return Response.json(
+            {
+              choices: {
+                'acct-alpha': ['strat-a', 'strat-b'],
+                'acct-beta': ['strat-c'],
+              },
+              current: {
+                accounts: { 'acct-alpha': ['strat-a'] },
+                kol: ['公开观点一', '公开观点二'],
+              },
+            },
+            { status: 200, headers: { ETag: '"v1"' } },
+          );
+        }
+        if (pathname === '/api/v1/blog/posts') {
+          return Response.json({
+            items: [
+              {
+                slug: 'lunar-post',
+                title: '月夜量化研究随笔',
+                summary: '讨论纯定点十进制与高分屏阅读节律。',
+                author: 'Fertile Desk',
+                published_at: '2026-12-10T08:00:00Z',
+              },
+            ],
+            next_offset: null,
+          });
+        }
+        if (pathname === '/api/v1/blog/posts/lunar-post') {
+          return Response.json({
+            slug: 'lunar-post',
+            title: '月夜量化研究随笔',
+            summary: '讨论纯定点十进制与高分屏阅读节律。',
+            body: '第一段正文保持纯文本渲染。\n\n第二段正文验证阅读进度轨道。',
+            author: 'Fertile Desk',
+            published_at: '2026-12-10T08:00:00Z',
+          });
+        }
+        if (pathname === '/api/v1/system/status') {
+          return Response.json({
+            web: {
+              version: '1.0.0',
+              commit: 'abcdef123456',
+              started_at: '2026-12-10T00:00:00Z',
+            },
+            database: { ok: true, latency_ms: 8 },
+            finance: { ok: true, latency_ms: 12, circuit: 'closed' },
+            market: {
+              state: 'streaming',
+              source: 'ibkr',
+              fresh: false,
+              instrument_count: 4,
+              stale_count: 1,
+              updated_at: '2026-12-10T01:00:00Z',
+            },
+            notifications: { state: 'idle' },
+          });
+        }
+        if (pathname === '/api/v1/backtests/sample') {
+          return Response.json({
+            run_id: 'run-wave-a',
+            strategy: 'LunarAlpha',
+            instrument: 'SPY.ARCA',
+            start: '2026-12-01T00:00:00Z',
+            end: '2026-12-09T00:00:00Z',
+            total_orders: 12,
+            total_positions: 2,
+            pnl: '-125000.4567',
+            currency: 'USD',
+            generated_at: '2026-12-10T01:00:00Z',
+          });
+        }
+        throw new Error(`Unexpected path: ${pathname}`);
+      }) as typeof fetch,
+    );
+
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    // 1. GuestBoard curve pointer hover + 7-day PnL & closed-trade --bar-pct micro-bars
+    const guestView = render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/']}>
+          <GuestBoard />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText('125400.00')).toBeVisible();
+    const cards = guestView.container.querySelectorAll('.guest-card');
+    expect(cards).toHaveLength(2);
+    const pnlRows = cards[0].querySelectorAll(
+      ':scope > dl > .guest-ledger-row',
+    );
+    expect(pnlRows).toHaveLength(2);
+    expect(pnlRows[0].getAttribute('style')).toContain('--bar-pct: 100%');
+    expect(pnlRows[1].getAttribute('style')).toContain('--bar-pct: 19.9%');
+    expect(
+      guestView.container.querySelector('.guest-pnl-human')?.textContent,
+    ).toContain('+25,000.50');
+    const tradeRows = cards[1].querySelectorAll('details .guest-ledger-row');
+    expect(tradeRows).toHaveLength(2);
+    expect(tradeRows[0].getAttribute('style')).toContain('--bar-pct: 50%');
+    expect(tradeRows[1].getAttribute('style')).toContain('--bar-pct: 100%');
+
+    const svg = cards[0].querySelector('.guest-curve') as SVGSVGElement;
+    expect(svg.querySelector('linearGradient')).not.toBeNull();
+    const hitDots = svg.querySelectorAll('.guest-curve-hit');
+    expect(hitDots).toHaveLength(2);
+    fireEvent.mouseEnter(hitDots[1]);
+    expect(
+      cards[0].querySelector('.guest-point-readout')?.textContent,
+    ).toContain('2026-12-09');
+    guestView.unmount();
+
+    // 2. PublicationPage live budget meters
+    const pubView = render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/settings/publication']}>
+          <PublicationPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText(/已勾选账户 1 \/ 24/)).toBeInTheDocument();
+    expect(
+      pubView.container.querySelector('.guest-pub-budget-pill')?.textContent,
+    ).toContain('KOL 条目 2 / 16 · 最长行 5 / 240 字');
+    pubView.unmount();
+
+    // 3. Blog reading metadata outside <Link> and progress bar outside .blog-body
+    const blogView = render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/blog']}>
+          <Routes>
+            <Route path="/blog" element={<Blog />} />
+            <Route path="/blog/:slug" element={<BlogPost />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const postLink = await screen.findByRole('link', {
+      name: '月夜量化研究随笔',
+    });
+    expect(postLink.textContent).toBe('月夜量化研究随笔');
+    expect(
+      blogView.container.querySelector('.blog-read-meta')?.textContent,
+    ).toContain('约 1 分钟');
+    fireEvent.click(postLink);
+    expect(
+      await screen.findByRole('heading', {
+        name: '月夜量化研究随笔',
+        level: 1,
+      }),
+    ).toBeVisible();
+    expect(
+      blogView.container.querySelector('.blog-progress-track'),
+    ).not.toBeNull();
+    expect(
+      blogView.container.querySelector('.blog-body .blog-progress-track'),
+    ).toBeNull();
+    blogView.unmount();
+
+    // 4. EntityCapsule ArrowUp/ArrowDown keyboard opening + identity header, ContextSubBar ArrowRight/Home/End, and SystemOverview polarity + freshness bar
+    const shellView = render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/factors']}>
+          <ContextSubBar researchReplay={false} />
+          <EntityCapsule
+            kindTag="因子"
+            label="factor:alpha@3"
+            ariaLabel="因子快捷菜单"
+            actions={[
+              {
+                kind: 'link',
+                key: 'def',
+                label: '查看因子定义',
+                to: '/factors',
+              },
+              {
+                kind: 'link',
+                key: 'screener',
+                label: '打开横截面选股',
+                to: '/factors?view=screener',
+              },
+            ]}
+          />
+          <SystemOverview standalone />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const subLinks = Array.from(
+      shellView.container.querySelectorAll<HTMLAnchorElement>(
+        '.context-items a.context-item',
+      ),
+    );
+    expect(subLinks.length).toBeGreaterThanOrEqual(2);
+    subLinks[0].focus();
+    fireEvent.keyDown(subLinks[0], { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(subLinks[1]);
+    fireEvent.keyDown(subLinks[1], { key: 'Home' });
+    expect(document.activeElement).toBe(subLinks[0]);
+    fireEvent.keyDown(subLinks[0], { key: 'End' });
+    expect(document.activeElement).toBe(subLinks[subLinks.length - 1]);
+
+    const capsuleTrigger = screen.getByRole('button', {
+      name: '因子快捷菜单',
+    });
+    vi.spyOn(capsuleTrigger, 'getBoundingClientRect').mockReturnValue({
+      x: 20,
+      y: 20,
+      left: 20,
+      top: 20,
+      right: 60,
+      bottom: 48,
+      width: 40,
+      height: 28,
+      toJSON: () => ({}),
+    });
+    fireEvent.keyDown(capsuleTrigger, { key: 'ArrowUp' });
+    const popoverEl = await waitFor(() => {
+      const el = document.querySelector('.entity-popover-menu') as HTMLElement;
+      expect(el).not.toBeNull();
+      return el;
+    });
+    const menuItems = within(popoverEl).getAllByRole('link');
+    expect(menuItems).toHaveLength(2);
+    expect(document.activeElement).toBe(menuItems[1]);
+    expect(
+      popoverEl.querySelector('.entity-popover-head')?.textContent,
+    ).toContain('factor:alpha@3');
+
+    expect(await screen.findByText('-125000.4567')).toHaveAttribute(
+      'data-tone',
+      'down',
+    );
+    expect(
+      shellView.container.querySelector('.pnl-human-badge')?.textContent,
+    ).toContain('-125,000.46');
+    const freshFill = shellView.container.querySelector(
+      '.status-fresh-fill',
+    ) as HTMLElement;
+    expect(freshFill).not.toBeNull();
+    expect(freshFill.style.width).toBe('75%');
   });
 });
