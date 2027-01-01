@@ -164,6 +164,8 @@ export type DomainEntityConnection = {
   last_heartbeat_ns?: number | null;
 };
 
+export type DomainLiveGrantMode = 'none' | 'temporary' | 'persistent';
+
 export type DomainEntityAccount = {
   account_id: string;
   environment: string;
@@ -185,6 +187,8 @@ export type DomainEntityAccount = {
   execution_enabled: boolean;
   live_authorized: boolean;
   live_grant_expires_ns?: number | null;
+  live_grant_persistent?: boolean;
+  live_grant_mode?: DomainLiveGrantMode;
   block_reasons: string[];
   risk_profile?: DomainRiskProfile | null;
   risk_utilization: DomainRiskUtilization;
@@ -2054,5 +2058,203 @@ export function summarizeEntityReconciliation(
           : 'stale',
       detail: recon.reason?.trim() || null,
     },
+  };
+}
+
+export const BLOCK_REASON_LABELS: Record<string, string> = {
+  live_authorization_expired:
+    '旧短期实盘许可已过期，需重新核验并开启持久交易授权',
+  live_authorization_account_changed:
+    '绑定账号已变更，原交易授权已失效，请重新核验并开启授权',
+  live_authorization_profile_changed:
+    '父级风控档案已变更，原交易授权已失效，请重新核验并开启授权',
+  reconcile_open_orders_required:
+    '存在未决订单，需先完成持仓与订单对账后才可恢复委托',
+  live_grant_not_armed: '实盘通道尚未开启交易授权',
+  live_authorization_missing: '实盘交易授权缺失或已失效，请重新开启授权',
+  initial_funding_unverified:
+    '实体账户初始资金尚未核验（只读估值不计入策略可分配本金）',
+  execution_disabled_default: '默认关闭新增委托，需显式确认后开启',
+  execution_mode_signal_only: '当前仅运行信号模式，不发送新委托',
+  stop_new_orders_active: '已触发停发新单围栏（不会自动撤单或平仓）',
+  entity_reconciliation_conflict: '实体账户尚未完成券商对账或存在账本差异',
+  reconciliation_or_quarantine_block: '存在对账差异或外部持仓隔离，暂阻止新单',
+  missing_parent_risk_profile: '父级实体账户尚未绑定风控',
+  missing_child_risk_profile: '虚拟子账户尚未绑定风控',
+  missing_strategy_binding: '虚拟子账户尚未绑定已审核策略',
+};
+
+export function formatBlockReason(code: string): {
+  code: string;
+  label: string;
+} {
+  return {
+    code,
+    label: BLOCK_REASON_LABELS[code] ?? code,
+  };
+}
+
+/**
+ * Returns true strictly when a Live entity holds an unambiguous persistent
+ * trade authorization (no fixed expiry). Legacy temporary grants without
+ * persistent=true / mode='persistent', or contradictory states, return false.
+ */
+export function isLiveGrantPersistent(
+  entity: Pick<
+    DomainEntityAccount,
+    | 'environment'
+    | 'live_authorized'
+    | 'live_grant_persistent'
+    | 'live_grant_mode'
+    | 'live_grant_expires_ns'
+  >,
+): boolean {
+  if (entity.environment !== 'live' || !entity.live_authorized) return false;
+  if (
+    entity.live_grant_mode === 'none' ||
+    entity.live_grant_mode === 'temporary' ||
+    entity.live_grant_persistent === false
+  ) {
+    return false;
+  }
+  if (entity.live_grant_expires_ns != null) return false;
+  return (
+    entity.live_grant_mode === 'persistent' ||
+    entity.live_grant_persistent === true
+  );
+}
+
+export type TradeAuthorizationState =
+  | 'persistent'
+  | 'temporary'
+  | 'off'
+  | 'paper_independent';
+
+export type TradeAuthorizationSummary = {
+  authState: TradeAuthorizationState;
+  authLabel: string;
+  authBadgeState: 'ready' | 'stale' | 'error';
+  authDetail: string;
+  expiryIso: string | null;
+  sessionIndependenceNote: string;
+  closeBoundaryNote: string;
+  executionLabel: string;
+  executionBadgeState: 'ready' | 'stale';
+  executionEnabled: boolean;
+  blockReasons: Array<{ code: string; label: string }>;
+};
+
+export function summarizeTradeAuthorization(
+  entity: Pick<
+    DomainEntityAccount,
+    | 'environment'
+    | 'live_authorized'
+    | 'live_grant_expires_ns'
+    | 'live_grant_persistent'
+    | 'live_grant_mode'
+    | 'execution_mode'
+    | 'execution_enabled'
+    | 'block_reasons'
+    | 'sub_accounts'
+  >,
+): TradeAuthorizationSummary {
+  const sessionIndependenceNote =
+    '登录会话过期不影响已保存的持久交易授权状态。';
+  const closeBoundaryNote =
+    '关闭后立即阻止新增委托，不会自动撤单或平仓，请单独核对已有挂单与持仓。';
+  const blockReasons = entity.block_reasons.map(formatBlockReason);
+
+  const executionLabel =
+    entity.execution_mode === 'execution_enabled' && entity.execution_enabled
+      ? '允许新委托（已开启委托）'
+      : entity.execution_mode === 'signal_only' ||
+          (entity.execution_mode === 'execution_enabled' &&
+            !entity.execution_enabled)
+        ? '仅观察信号（不发新单）'
+        : '已关闭（阻止新增委托）';
+  const executionBadgeState: 'ready' | 'stale' = entity.execution_enabled
+    ? 'ready'
+    : 'stale';
+
+  if (entity.environment === 'live') {
+    if (isLiveGrantPersistent(entity)) {
+      return {
+        authState: 'persistent',
+        authLabel: '已开启（持久，无固定到期）',
+        authBadgeState: 'ready',
+        authDetail:
+          'Live 通道持久交易授权已开启，取消 8 小时固定到期与续期要求；重启或重连后保留选择，恢复委托前仍须核验账号、风控、持仓与未决订单。',
+        expiryIso: null,
+        sessionIndependenceNote,
+        closeBoundaryNote,
+        executionLabel,
+        executionBadgeState,
+        executionEnabled: entity.execution_enabled,
+        blockReasons,
+      };
+    }
+
+    if (entity.live_authorized) {
+      let expiryIso: string | null = null;
+      if (entity.live_grant_expires_ns != null) {
+        try {
+          expiryIso = new Date(
+            Number(BigInt(entity.live_grant_expires_ns) / 1_000_000n),
+          ).toISOString();
+        } catch {
+          expiryIso = null;
+        }
+      }
+      return {
+        authState: 'temporary',
+        authLabel: '已开启（旧短期许可，含到期时间）',
+        authBadgeState: 'stale',
+        authDetail: expiryIso
+          ? `当前为旧短期临时许可（到期 ${expiryIso}），不会静默升级为持久交易授权。`
+          : '当前为旧短期临时许可，不会静默升级为持久交易授权。',
+        expiryIso,
+        sessionIndependenceNote,
+        closeBoundaryNote,
+        executionLabel,
+        executionBadgeState,
+        executionEnabled: entity.execution_enabled,
+        blockReasons,
+      };
+    }
+
+    return {
+      authState: 'off',
+      authLabel: '未开启',
+      authBadgeState: 'stale',
+      authDetail:
+        'Live 实盘交易授权当前未开启（只读行情网关隔离）；关闭状态下立即阻止新增委托。',
+      expiryIso: null,
+      sessionIndependenceNote,
+      closeBoundaryNote,
+      executionLabel,
+      executionBadgeState,
+      executionEnabled: entity.execution_enabled,
+      blockReasons,
+    };
+  }
+
+  const anyPaperActive =
+    entity.execution_enabled ||
+    entity.sub_accounts.some((s) => s.execution_enabled);
+  return {
+    authState: 'paper_independent',
+    authLabel: anyPaperActive
+      ? 'Paper 独立通道已开启（与 Live 隔离）'
+      : 'Paper 独立通道未开启委托（与 Live 隔离）',
+    authBadgeState: anyPaperActive ? 'ready' : 'stale',
+    authDetail:
+      'Paper 模拟通道独立保存与控制，与 Live 实盘交易授权完全隔离，无固定到期限制。',
+    expiryIso: null,
+    sessionIndependenceNote,
+    closeBoundaryNote,
+    executionLabel,
+    executionBadgeState,
+    executionEnabled: entity.execution_enabled,
+    blockReasons,
   };
 }

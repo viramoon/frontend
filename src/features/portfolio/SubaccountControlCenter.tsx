@@ -52,11 +52,13 @@ import {
   parseRiskInteger,
   validRiskAmounts,
   executionModeLabel,
+  formatBlockReason,
   previewAllocationDraft,
   summarizeBrokerValuation,
   summarizeEntityCapitalTree,
   summarizeEntityReconciliation,
   summarizeInitialFunding,
+  summarizeTradeAuthorization,
   type ExactBrokerMoneyReading,
 } from '../../domain/subaccountAttribution';
 import { useAdminSession } from '../../hooks/useAdminProduct';
@@ -333,6 +335,7 @@ function EntityCard({
   const brokerValuation = summarizeBrokerValuation(entity.broker_valuation);
   const initialFunding = summarizeInitialFunding(entity);
   const reconSummary = summarizeEntityReconciliation(entity, tree);
+  const tradeAuth = summarizeTradeAuthorization(entity);
   const meters = computeRiskMeters(
     entity.risk_profile,
     entity.risk_utilization,
@@ -700,6 +703,67 @@ function EntityCard({
         </div>
       </div>
 
+      <div
+        className="ac-auth-triad"
+        role="region"
+        aria-label={`${entity.account_id} 交易授权、执行状态与阻断原因`}
+      >
+        <div className="ac-recon-card" data-status={tradeAuth.authState}>
+          <div className="ac-row">
+            <strong>交易授权状态</strong>
+            <span className="ac-badge" data-state={tradeAuth.authBadgeState}>
+              {tradeAuth.authLabel}
+            </span>
+          </div>
+          <p className="ac-muted">{tradeAuth.authDetail}</p>
+          <p className="ac-muted">{tradeAuth.sessionIndependenceNote}</p>
+        </div>
+
+        <div
+          className="ac-recon-card"
+          data-status={tradeAuth.executionEnabled ? 'enabled' : 'paused'}
+        >
+          <div className="ac-row">
+            <strong>实际执行状态</strong>
+            <span
+              className="ac-badge"
+              data-state={tradeAuth.executionBadgeState}
+            >
+              {tradeAuth.executionLabel}
+            </span>
+          </div>
+          <p className="ac-muted">{tradeAuth.closeBoundaryNote}</p>
+        </div>
+
+        <div
+          className="ac-recon-card"
+          data-status={tradeAuth.blockReasons.length > 0 ? 'blocked' : 'clear'}
+        >
+          <div className="ac-row">
+            <strong>阻断原因</strong>
+            <span
+              className="ac-badge"
+              data-state={tradeAuth.blockReasons.length > 0 ? 'stale' : 'ready'}
+            >
+              {tradeAuth.blockReasons.length > 0
+                ? `${tradeAuth.blockReasons.length} 项阻断`
+                : '无阻断'}
+            </span>
+          </div>
+          {tradeAuth.blockReasons.length > 0 ? (
+            <ul className="ac-block-reason-list">
+              {tradeAuth.blockReasons.map((reason) => (
+                <li key={reason.code}>
+                  {reason.label} <code>{reason.code}</code>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="ac-muted">当前无实体级阻断原因。</p>
+          )}
+        </div>
+      </div>
+
       <div className="ac-row ac-muted">
         <span>
           父级风控：
@@ -707,29 +771,7 @@ function EntityCard({
             ? `${entity.risk_profile.risk_profile_id}@v${entity.risk_profile.version} (${entity.risk_profile.digest.slice(0, 12)})`
             : '未绑定'}
         </span>
-        {entity.environment === 'live' && (
-          <span>
-            Live 临时授权：
-            {entity.live_authorized
-              ? `有效（到期 ${
-                  entity.live_grant_expires_ns
-                    ? new Date(
-                        Number(
-                          BigInt(entity.live_grant_expires_ns) / 1_000_000n,
-                        ),
-                      ).toISOString()
-                    : '短期'
-                }）`
-              : '未启用（只读行情网关隔离）'}
-          </span>
-        )}
       </div>
-
-      {entity.block_reasons.length > 0 && (
-        <p className="ac-muted">
-          实体级阻断原因：{entity.block_reasons.join('、')}
-        </p>
-      )}
 
       {entity.active_fences.length > 0 && (
         <div className="ac-alert" role="status">
@@ -913,7 +955,14 @@ function EntityCard({
                   </td>
                   <td>
                     {sub.block_reasons.length
-                      ? sub.block_reasons.join('、')
+                      ? sub.block_reasons
+                          .map((r) => {
+                            const formatted = formatBlockReason(r);
+                            return formatted.label === formatted.code
+                              ? formatted.code
+                              : `${formatted.label}（${formatted.code}）`;
+                          })
+                          .join('、')
                       : '无'}
                   </td>
                   <td>
