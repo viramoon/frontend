@@ -10,7 +10,7 @@
 
 策略详情按 `:id` 匹配，可附带 `?version=` 选择登记版本。`/backtests` 和 `?job=` 使用历史均线工作台，`?view=strategy` 和 `?run=` 使用配置工作台。默认策略、因子和配置工作台需要 web 管理员会话，`?research=replay` 按需加载合成适配层。打开无 `version` 参数的旧 `/strategies/example` 或 `/backtests?run=fixture-<序号>` 时，应用先在当前 URL 补上 `research=replay`。既有作业从当前浏览器会话恢复。旧目录的策略深链在 W2b 目录中优先匹配同一 ID 与版本。无研究权限或目录成功读取后缺少匹配且有本地示例时，应用同样补上 `research=replay`。若 URL 同时出现两种作业参数，优先读取 `?job=`。app 将同一策略作业提交状态传给编译页和配置回测页，有查询上下文时在确认后刷新作业列表。[AppRoutes](AppRoutes.tsx) · [页面地图](../../../docs/architecture.md#页面与功能)
 
-[管理会话](AdminSession.tsx) 管理各页面和顶栏搜索的权限，并订阅已建立 `/api/v1/events` 流中的 `job`、`alert`、`backup` 与 `reset` 运维事件，精准失效对应回测、研究运行、告警、备份与系统状态查询缓存。每次挂载受限页面都要等本次核验完成，当前页面每 30 秒复查。同一会话和权限的正常轮询保留页面输入及查询。`/dashboard` 首屏顶部挂载可折叠双态 [全局健康与态势总览舱](FirstScreenHealthDeck.tsx)。非受管开发环境未登录时展示四联健康卡与渐进解锁卡（不预加载重型图表或合成模块），已登录按当前会话获准产品懒加载 [四联管理员态势卡](FirstScreenAdminCards.tsx)（未获授权产品零请求），`< 768px` 与 `?market=replay` 默认折叠为单行摘要胶囊且不写 Web Storage。会话更换、产品变化、核验失败或离线时，清除受限查询和行情连接，保留公开数据和合成回放。网络恢复后重新核验，核验失败可点击「重新读取」。
+[管理会话](AdminSession.tsx) 管理各页面和顶栏搜索的权限，并订阅已建立 `/api/v1/events` 流中的 `job`、`alert`、`backup` 与 `reset` 运维事件，精准失效对应回测、研究运行、告警、备份与系统状态查询缓存。每次挂载受限页面都要等本次核验完成，当前页面每 30 秒复查。同一会话和权限的正常轮询保留页面输入及查询。`/dashboard` 首屏顶部挂载可折叠双态 [全局健康与态势总览舱](FirstScreenHealthDeck.tsx)。非受管开发环境未登录时展示四联健康卡与渐进解锁卡（不预加载重型图表或合成模块），已登录按当前会话获准产品懒加载 [四联管理员态势卡](FirstScreenAdminCards.tsx)（加载期间展示等高四卡琉璃骨架保持 `CLS = 0`，就绪后附态势比例微条，未获授权产品零请求），`< 768px` 与 `?market=replay` 默认折叠为单行摘要胶囊且不写 Web Storage。会话更换、产品变化、核验失败或离线时，清除受限查询和行情连接，保留公开数据和合成回放。网络恢复后重新核验，核验失败可点击「重新读取」。
 
 导航采用浏览器 History API。生产环境由 web 提供 SPA 回退，API、健康检查及缺失静态资源保留各自的 HTTP 语义。
 
@@ -38,7 +38,7 @@
 
 命令面板输入 `gaps SPY` 打开 [分钟覆盖](../../features/minute-coverage/README.md)。`/market/coverage` 要求受限行情权限，支持指定交易日和完整期权合约。显式回放只用合成数据。
 
-[页内子工作台](ContextSubBar.tsx)位于 `<main>` 顶部，只在策略（含 `/strategies/:id` 策略详情）、因子、回测、账户与组合、组合风险五个页面显示（`< 640px` 窄屏收敛为带边缘渐隐提示的单行横滑胶囊条）。子视图仍由原查询参数决定，页面组件从地址读取当前子视图，因此前进、后退与分享链接保持一致。`/portfolio` 也接受 `?portfolio=accounts` 打开分账户看板，`/portfolio/risk` 的「希腊值敞口 / 事前风控审计」只由 `?view=preorder` 决定。
+[页内子工作台](ContextSubBar.tsx)位于 `<main>` 顶部，只在策略（含 `/strategies/:id` 策略详情）、因子、回测、账户与组合、组合风险五个页面显示（可用胶囊链接支持 `ArrowLeft/ArrowRight/Home/End` 键盘横向切换，`< 640px` 窄屏收敛为带边缘渐隐提示的单行横滑胶囊条）。子视图仍由原查询参数决定，页面组件从地址读取当前子视图，因此前进、后退与分享链接保持一致。`/portfolio` 也接受 `?portfolio=accounts` 打开分账户看板，`/portfolio/risk` 的「希腊值敞口 / 事前风控审计」只由 `?view=preorder` 决定。
 
 [会话胶囊](SessionCapsule.tsx)挂在顶栏右侧，在所有页面可用（触发器支持 `ArrowDown` 打开并聚焦面板首项，受管管理员态提供无刷新 SPA 路由进入 `/settings/publication`）。它订阅共享的管理员会话状态，不在挂载时发起请求；打开胶囊时（非回放且状态未核对）才调用 `checkAdminSession`。退出调用与研究页相同的 `closeAdminSession`，失败时保持私有内容隐藏并提供重试。
 

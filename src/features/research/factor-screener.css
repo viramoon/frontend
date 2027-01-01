@@ -148,7 +148,7 @@
 .factor-lb-raw-toggle {
   display: inline-flex;
   align-items: center;
-  min-height: 2.2rem;
+  min-height: var(--touch-target-height, 2.2rem);
   padding: 0.24rem 0.68rem;
   border-radius: 999px;
   border: 1px solid var(--line);

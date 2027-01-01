@@ -103,8 +103,30 @@ test('managed direct guest links use only the public board across narrow and des
           Math.abs(afterHeight - beforeHeight) <= 1,
           `CLS=0 heatmap readout height delta: ${beforeHeight} -> ${afterHeight}`,
         );
-        await page.getByRole('button', { name: '管理' }).click();
+        const manageBtn = page.getByRole('button', { name: '管理' });
+        if (width === 320) {
+          const manageBox = await manageBtn.boundingBox();
+          assert.ok(
+            manageBox && manageBox.height >= 44,
+            `320px guest manage button >= 44px: ${manageBox?.height}`,
+          );
+          const barPct = await page
+            .locator('.guest-card details .guest-ledger-row')
+            .first()
+            .evaluate((el) => el.style.getPropertyValue('--bar-pct'));
+          assert.equal(barPct.trim(), '100%');
+        }
+        await manageBtn.click();
         await page.getByLabel('生产机管理密钥').waitFor({ timeout: 5000 });
+        if (width === 320) {
+          const loginBox = await page
+            .getByRole('button', { name: '登录' })
+            .boundingBox();
+          assert.ok(
+            loginBox && loginBox.height >= 44,
+            `320px guest login button >= 44px: ${loginBox?.height}`,
+          );
+        }
         assert.equal(await page.getByText(/行情|自选|回放|选股/).count(), 0);
         assert.equal(
           await page

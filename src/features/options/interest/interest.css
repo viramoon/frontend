@@ -534,7 +534,7 @@
   font-size: 0.78rem;
   border: 1px solid var(--line);
   color: var(--ink);
-  min-height: 2.1rem;
+  min-height: var(--touch-target-height, 2.1rem);
   border-radius: 0.32rem;
   padding: 0.3rem 0.5rem;
   max-width: 100%;

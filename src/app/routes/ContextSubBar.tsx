@@ -213,7 +213,39 @@ export function ContextSubBar({ researchReplay }: { researchReplay: boolean }) {
         </span>
         <span className="context-page">{context.label}</span>
       </p>
-      <ul className="context-items">
+      <ul
+        className="context-items"
+        onKeyDown={(event) => {
+          if (
+            event.key !== 'ArrowRight' &&
+            event.key !== 'ArrowLeft' &&
+            event.key !== 'Home' &&
+            event.key !== 'End'
+          ) {
+            return;
+          }
+          const links = Array.from(
+            event.currentTarget.querySelectorAll<HTMLAnchorElement>(
+              'a.context-item[href]',
+            ),
+          );
+          if (links.length < 2) return;
+          const idx = links.indexOf(
+            document.activeElement as HTMLAnchorElement,
+          );
+          if (idx < 0) return;
+          event.preventDefault();
+          const next =
+            event.key === 'Home'
+              ? 0
+              : event.key === 'End'
+                ? links.length - 1
+                : event.key === 'ArrowRight'
+                  ? (idx + 1) % links.length
+                  : (idx - 1 + links.length) % links.length;
+          links[next]?.focus();
+        }}
+      >
         {items.map((item) => (
           <li key={item.label}>
             {item.href ? (

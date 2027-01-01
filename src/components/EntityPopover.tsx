@@ -52,14 +52,19 @@ export function EntityCapsule({
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
+  const openFocusEdgeRef = useRef<'first' | 'last'>('first');
   const [position, setPosition] = useState<{ left: number; top: number }>();
 
   useEffect(() => {
     if (!position) return;
-    const firstItem = menu.current?.querySelector<HTMLElement>(
+    const items = menu.current?.querySelectorAll<HTMLElement>(
       'button:not(:disabled), a[href]',
     );
-    firstItem?.focus();
+    const targetItem =
+      openFocusEdgeRef.current === 'last' && items?.length
+        ? items[items.length - 1]
+        : items?.[0];
+    targetItem?.focus();
     const close = () => setPosition(undefined);
     const dismiss = (event: PointerEvent) => {
       if (
@@ -88,9 +93,10 @@ export function EntityCapsule({
     };
   }, [position]);
 
-  function open() {
+  function open(edge: 'first' | 'last' = 'first') {
     const bounds = trigger.current?.getBoundingClientRect();
     if (!bounds) return;
+    openFocusEdgeRef.current = edge;
     setPosition({
       left: Math.max(8, Math.min(bounds.left, window.innerWidth - 252)),
       top: Math.max(8, Math.min(bounds.bottom + 4, window.innerHeight - 300)),
@@ -132,7 +138,7 @@ export function EntityCapsule({
         if (!actions.length) return;
         event.preventDefault();
         event.stopPropagation();
-        open();
+        open('first');
       }}
     >
       {kindTag && <span className="entity-capsule-tag">{kindTag}</span>}
@@ -166,10 +172,21 @@ export function EntityCapsule({
           aria-label={ariaLabel}
           aria-expanded={!!position}
           aria-controls={position ? id : undefined}
+          onKeyDown={(event) => {
+            if (event.key === 'ArrowDown') {
+              event.preventDefault();
+              event.stopPropagation();
+              if (!position) open('first');
+            } else if (event.key === 'ArrowUp') {
+              event.preventDefault();
+              event.stopPropagation();
+              if (!position) open('last');
+            }
+          }}
           onClick={(event) => {
             event.stopPropagation();
             if (position) setPosition(undefined);
-            else open();
+            else open('first');
           }}
         >
           <span aria-hidden="true">▾</span>
@@ -186,6 +203,10 @@ export function EntityCapsule({
             onKeyDown={onMenuKeyDown}
             onClick={(event) => event.stopPropagation()}
           >
+            <div className="entity-popover-head" aria-hidden="true">
+              {kindTag && <span className="entity-capsule-tag">{kindTag}</span>}
+              <code className="entity-popover-title">{label}</code>
+            </div>
             {actions.map((action) =>
               action.kind === 'link' ? (
                 <Link

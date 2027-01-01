@@ -745,7 +745,7 @@
 }
 
 .market-watchlist-tabs button {
-  min-height: 40px;
+  min-height: var(--touch-target-height, 40px);
   overflow-wrap: anywhere;
 }
 
@@ -768,7 +768,7 @@
 }
 
 .market-radar-sort select {
-  min-height: 40px;
+  min-height: var(--touch-target-height, 40px);
   margin-inline-start: 0;
 }
 

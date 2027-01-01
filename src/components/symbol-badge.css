@@ -106,9 +106,9 @@
   text-decoration: none;
 }
 
-@media (pointer: coarse) {
+@media (max-width: 1080px), (pointer: coarse) {
   .symbol-badge > .symbol-badge-trigger,
   .symbol-menu > :is(button, a) {
-    min-height: 40px;
+    min-height: 44px;
   }
 }

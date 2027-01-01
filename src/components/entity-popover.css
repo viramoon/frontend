@@ -95,7 +95,28 @@
   }
 }
 
+.entity-popover-head {
+  display: flex;
+  align-items: center;
+  gap: 0.32rem;
+  min-width: 0;
+  padding: 0.22rem 0.45rem 0.36rem;
+  margin-bottom: 0.14rem;
+  border-bottom: 1px solid var(--line-moon);
+}
+
+.entity-popover-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: 0.76rem;
+  color: var(--ink);
+}
+
 .entity-popover-menu > :is(a, button) {
+  display: flex;
+  align-items: center;
   padding: 0.38rem 0.55rem;
   border: 0;
   border-radius: 0.35rem;
@@ -153,10 +174,13 @@
   }
 }
 
-@media (pointer: coarse) {
-  .entity-capsule-trigger,
+@media (max-width: 1080px), (pointer: coarse) {
+  .entity-capsule-trigger {
+    min-width: 2.25rem;
+    min-height: 44px;
+  }
   .entity-popover-menu > :is(a, button),
   .entity-action-pill {
-    min-height: 40px;
+    min-height: 44px;
   }
 }

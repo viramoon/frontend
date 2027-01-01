@@ -30,6 +30,22 @@
   line-height: 1;
 }
 
+.terminal-data-state-loading .terminal-data-state-symbol {
+  border-color: var(--accent);
+  animation: terminal-loading-breath
+    var(--lunar-breath, 2.8s ease-in-out infinite);
+}
+
+@keyframes terminal-loading-breath {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+  50% {
+    box-shadow: 0 0 0 0.25rem var(--accent-glow);
+  }
+}
+
 .terminal-data-state-stale .terminal-data-state-symbol {
   border-radius: 0.25rem;
   color: var(--state-stale-ink);
@@ -38,6 +54,14 @@
 .terminal-data-state-denied .terminal-data-state-symbol {
   border-style: dashed;
   color: var(--state-denied-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .terminal-data-state-loading .terminal-data-state-symbol,
+  .terminal-live-dot,
+  .terminal-badge.freshness-live::before {
+    animation: none;
+  }
 }
 
 .terminal-empty-illustration {

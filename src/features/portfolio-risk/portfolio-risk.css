@@ -93,7 +93,7 @@
   border: 1px solid var(--line);
   border-radius: 0.4rem;
   background: var(--surface-input);
-  min-height: 2.15rem;
+  min-height: var(--touch-target-height, 2.15rem);
   padding: 0.35rem 0.65rem;
   min-width: 0;
   max-width: 100%;

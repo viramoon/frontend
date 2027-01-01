@@ -294,7 +294,19 @@ export function FirstScreenHealthDeck({
             headingId="deck-system-heading"
           />
           {!replay && isAdmin && (
-            <Suspense fallback={null}>
+            <Suspense
+              fallback={
+                <div
+                  className="posture-grid posture-grid-skeleton"
+                  aria-hidden="true"
+                >
+                  <div className="posture-card posture-skeleton-card" />
+                  <div className="posture-card posture-skeleton-card" />
+                  <div className="posture-card posture-skeleton-card" />
+                  <div className="posture-card posture-skeleton-card" />
+                </div>
+              }
+            >
               <FirstScreenAdminCards
                 products={
                   grantedProducts.length > 0

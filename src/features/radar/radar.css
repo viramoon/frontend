@@ -115,7 +115,7 @@
   padding: 0.48rem 0.72rem;
   font: inherit;
   line-height: 1.35;
-  min-height: 2.25rem;
+  min-height: var(--touch-target-height, 2.25rem);
   color-scheme: dark;
 }
 .rd :is(button, summary, select, input[type='checkbox']) {
@@ -827,7 +827,7 @@
     padding: 0.65rem 0.6rem;
   }
   .rd .rd-expand {
-    min-height: 1.85rem;
+    min-height: var(--touch-target-height, 1.85rem);
   }
   .rd-stamp .rd-inline {
     gap: 0.45rem 0.8rem;
