@@ -5,6 +5,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -36,8 +37,17 @@ import {
 import type { AttributionDay } from '../domain/dailyAttribution';
 import type { StudyItem } from '../domain/research/studies';
 import type { DomainAttributionBucket } from '../domain/subaccountAttribution';
+import { ProductionPanel } from '../features/integrations/ProductionPanel';
+import { Alerts } from '../features/notifications/Alerts';
 import { DailyAttribution } from '../features/portfolio/DailyAttribution';
+import { SubaccountHoldings } from '../features/portfolio/HoldingUnits';
 import { PortfolioEquity } from '../features/portfolio/PortfolioEquity';
+import { SubaccountAuditLedgerPanel } from '../features/portfolio/SubaccountAuditLedgerPanel';
+import {
+  syntheticSubaccountDetails,
+  syntheticSubaccountOverview,
+} from '../features/portfolio/subaccountSyntheticData';
+import { TwoTierPreOrderRisk } from '../features/portfolio-risk/TwoTierPreOrderRisk';
 import { ActivePlanBindings } from '../features/research/ActivePlanBindings';
 import { FactorCorrelations } from '../features/research/FactorCorrelations';
 import { FactorSeries } from '../features/research/FactorSeries';
@@ -52,9 +62,13 @@ import { DecisionCalendar } from '../features/calendar/DecisionCalendar';
 import { BenchmarkStrip } from '../features/market/BenchmarkStrip';
 import { OrderBookLadder } from '../features/market/OrderBookLadder';
 import { GammaStrikePlot } from '../features/options/GammaDistribution';
+import { WebSystemDetails } from '../features/system/SystemDetails';
 import { freshV4Example } from './studyFixture';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 function makeBucket(
   venue_bucket: DomainAttributionBucket['venue_bucket'],
@@ -1671,5 +1685,418 @@ describe('Stage 2 quantitative visualization layers preserve lossless audit ledg
     } finally {
       localStorage.clear();
     }
+  });
+
+  it('aggregates same-UTC-date subaccounts in DailyAttributionChart without mutating ReadingTable, and renders Wave 5 portfolio, risk, and operations telemetry', async () => {
+    const days: AttributionDay[] = [
+      {
+        date: '2026-01-03',
+        sub_account_id: 'sub-a',
+        attribution: {
+          signal_hypothetical: makeBucket('signal_hypothetical', {
+            counts_toward_realized_pnl: false,
+            event_count: 2,
+            completeness_status: 'hypothetical',
+          }),
+          backtest: makeBucket('backtest'),
+          simulation: makeBucket('simulation'),
+          paper: makeBucket('paper', {
+            event_count: 2,
+            filled_event_count: 2,
+            total_filled_shares_abs: 10,
+            known_fees: '1.00',
+            net_realized_pnl: '120.25',
+          }),
+          live: makeBucket('live'),
+        },
+      },
+      {
+        date: '2026-01-03',
+        sub_account_id: 'sub-b',
+        attribution: {
+          signal_hypothetical: makeBucket('signal_hypothetical', {
+            counts_toward_realized_pnl: false,
+            event_count: 1,
+            completeness_status: 'hypothetical',
+          }),
+          backtest: makeBucket('backtest'),
+          simulation: makeBucket('simulation'),
+          paper: makeBucket('paper', {
+            event_count: 1,
+            filled_event_count: 1,
+            total_filled_shares_abs: 5,
+            known_fees: '0.50',
+            net_realized_pnl: '80.50',
+          }),
+          live: makeBucket('live', {
+            event_count: 1,
+            filled_event_count: 1,
+            total_filled_shares_abs: 2,
+            known_fees: '0.25',
+            net_realized_pnl: '-30.00',
+          }),
+        },
+      },
+      {
+        date: '2026-01-06',
+        sub_account_id: 'sub-a',
+        attribution: {
+          signal_hypothetical: makeBucket('signal_hypothetical'),
+          backtest: makeBucket('backtest'),
+          simulation: makeBucket('simulation'),
+          paper: makeBucket('paper'),
+          live: makeBucket('live', {
+            event_count: 1,
+            filled_event_count: 1,
+            total_filled_shares_abs: 4,
+            known_fees: '0.40',
+            net_realized_pnl: '50.00',
+          }),
+        },
+      },
+    ];
+
+    const history = Array.from({ length: 8 }, (_, idx) => ({
+      at: `2026-01-0${idx + 1}T00:00:00Z`,
+      equity: idx === 7 ? '250000.5' : `${200000 + idx * 1000}.00`,
+      net_cash_flow: idx < 7 ? '1000.00' : '0.00',
+      twr_return_pct: `${idx}.25`,
+    }));
+
+    const fetchedUrls: string[] = [];
+    const customOverview = structuredClone(syntheticSubaccountOverview);
+    // Set paper-core gross_exposure to 63750 / 75000 = 85.00% (warn)
+    customOverview.entities[0].risk_utilization.gross_exposure = '63750.00';
+    // Set live-main gross_exposure to 105000 / 100000 = 105.00% (breach)
+    customOverview.entities[1].risk_utilization.gross_exposure = '105000.00';
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const rawUrl =
+          typeof input === 'string'
+            ? input
+            : input instanceof URL
+              ? input.href
+              : input.url;
+        const { pathname } = new URL(rawUrl, 'http://localhost');
+        fetchedUrls.push(pathname);
+        if (pathname === '/api/v1/me/capabilities') {
+          return Response.json({
+            subject: 'admin',
+            products: ['portfolio'],
+            csrf_token: 'synthetic',
+          });
+        }
+        if (pathname === '/api/v1/accounts/subaccounts') {
+          return Response.json(customOverview);
+        }
+        if (pathname === '/api/v1/accounts/subaccounts/paper-core') {
+          return Response.json(syntheticSubaccountDetails['paper-core']);
+        }
+        if (pathname === '/api/v1/accounts/subaccounts/live-main') {
+          return Response.json(syntheticSubaccountDetails['live-main']);
+        }
+        if (pathname === '/api/v1/market/subscriptions') {
+          return Response.json({
+            items: [],
+            web: { active: 3, available: 5, limit: 8 },
+          });
+        }
+        if (pathname === '/api/v1/market/subscriptions/budget') {
+          return Response.json({
+            phase: 'online',
+            discovery_complete: true,
+            account_lines: 100,
+            stock_lines: 40,
+            hot_lines: 25,
+            rotation_lines: 20,
+            reserve_lines: 15,
+            confirmed_options: 18,
+            observed_options: 24,
+            as_of: '2026-01-06T12:00:00Z',
+            access: {
+              source: 'ibkr',
+              product: 'US Securities Snapshot',
+              license: 'subscriber',
+              display_live: true,
+              record_local: true,
+              backup_personal_drive: true,
+              derive_non_display: true,
+            },
+          });
+        }
+        return new Response('not found', { status: 404 });
+      }),
+    );
+
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: 0 } },
+    });
+
+    const { container } = render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <DailyAttribution
+            detail={{
+              entity: { account_id: 'paper-core', currency: 'USD' },
+              daily_attribution_series: days,
+            }}
+            target={{
+              entityId: 'paper-core',
+              subAccountId: '',
+              strategyVersion: '',
+              symbol: '',
+              fromDate: '',
+              toDate: '',
+            }}
+          />
+          <PortfolioEquity currency="USD" history={history} />
+          <SubaccountHoldings
+            accounts={[
+              {
+                sub_account_id: 'fut-alpha',
+                positions: [
+                  {
+                    symbol: 'ES-202603.CME',
+                    asset: 'future',
+                    currency: 'USD',
+                    quantity: '2',
+                    quantity_unit: 'contract',
+                    multiplier: '50',
+                    cost_basis: '498750.00',
+                    mark_price: '5000.00',
+                    mark_amount: '500000.00',
+                    market_value: '500000.00',
+                    unrealized_pnl: '1250.00',
+                  },
+                  {
+                    symbol: 'ALPHA.XNYS',
+                    asset: 'stock',
+                    currency: 'USD',
+                    quantity: '10',
+                    quantity_unit: 'share',
+                    multiplier: '1',
+                    cost_basis: '1755.00',
+                    mark_price: '180.00',
+                    mark_amount: '1800.00',
+                    market_value: '1800.00',
+                    unrealized_pnl: '45.00',
+                  },
+                ],
+              },
+            ]}
+          />
+          <SubaccountAuditLedgerPanel replay={false} entities={[]} />
+          <SubaccountAuditLedgerPanel replay={true} entities={[]} />
+          <TwoTierPreOrderRisk />
+          <StopOrderNotices
+            className="risk-alert"
+            control={{
+              receipt: null,
+              error: '',
+              blocked: () => false,
+              fire: vi.fn(),
+              verify: vi.fn(),
+              retry: vi.fn(),
+              entries: [
+                {
+                  key: 'idem-step-verified',
+                  state: 'verified',
+                  message: '已回读确认未生效，可安全对账重试',
+                  body: {
+                    action: 'trigger',
+                    scope: 'entity',
+                    operator: 'admin',
+                    account_id: 'paper-core',
+                    allow_close_only: true,
+                    reason: '演练对账',
+                  },
+                },
+              ],
+            }}
+          />
+          <Alerts
+            adapter={{
+              list: async () => [
+                {
+                  id: 'al-1',
+                  condition: 'backup_stale',
+                  severity: 'important',
+                  active: true,
+                  observedAt: '2026-01-06T11:00:00Z',
+                  acknowledgedAt: null,
+                  silencedUntil: null,
+                  duplicateCount: 2,
+                  deliveries: [
+                    {
+                      status: 'accepted',
+                      deferReason: 'quiet_hours',
+                      updatedAt: '2026-01-06T11:01:00Z',
+                      attempts: [],
+                    },
+                  ],
+                },
+              ],
+              acknowledge: async () => {},
+            }}
+          />
+          <WebSystemDetails />
+          <ProductionPanel
+            snapshot={
+              {
+                isPending: false,
+                isError: false,
+                isFetching: false,
+                refetch: vi.fn(),
+                data: {
+                  state: 'ok',
+                  sameSiteManagement: true,
+                  observed_at: '2026-01-06T12:00:00Z',
+                  detail: {
+                    symbols: 1200,
+                    symbols_known: true,
+                    storage: {
+                      used_mib: 512,
+                      budget_mib: 1024,
+                      free_mib: 2048,
+                      total_mib: 4096,
+                    },
+                    services: [{ component: 'gateway', state: 'running' }],
+                    coverage: [],
+                    research_dispatcher: {
+                      status: 'running',
+                      active_colab_sessions: 2,
+                      max_colab_sessions: 4,
+                      available_tiers: ['L4'],
+                      low_cu_alert: false,
+                      reaped_orphans: 0,
+                      online_research_nodes: 1,
+                    },
+                  },
+                },
+              } as unknown as Parameters<typeof ProductionPanel>[0]['snapshot']
+            }
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    // 1. DailyAttribution: 2 merged UTC-date columns in chart, 3 untouched rows in ReadingTable, date-gap divider, click-to-pin + Escape
+    const attrSection = container.querySelector(
+      '.daily-attr-section',
+    ) as HTMLElement;
+    const cols = attrSection.querySelectorAll<HTMLElement>('.daily-attr-col');
+    expect(cols).toHaveLength(2);
+    expect(cols[0]).not.toHaveAttribute('data-date-gap');
+    expect(cols[1]).toHaveAttribute('data-date-gap', 'true');
+    expect(cols[0].querySelector('.daily-attr-signal-dot')?.textContent).toBe(
+      '3',
+    );
+    fireEvent.click(cols[0]);
+    fireEvent.mouseLeave(attrSection.querySelector('.daily-attr-plot')!);
+    expect(cols[0]).toHaveAttribute('data-pinned', 'true');
+    expect(attrSection).toHaveAttribute('data-pinned', 'true');
+    const readoutText =
+      attrSection.querySelector('.daily-attr-readout')?.textContent ?? '';
+    expect(readoutText).toContain('2 子账户合并');
+    expect(readoutText).toContain('+200.75 USD');
+    expect(readoutText).toContain('-30.00 USD');
+    expect(readoutText).toContain('已锁定 · Esc 解锁');
+    fireEvent.keyDown(attrSection, { key: 'Escape' });
+    expect(attrSection).not.toHaveAttribute('data-pinned');
+    const attrTable = within(
+      screen.getByRole('region', { name: '逐日归因明细' }),
+    ).getByRole('table');
+    expect(attrTable.querySelectorAll('tbody tr')).toHaveLength(3);
+
+    // 2. PortfolioEquity: exact primary number + companion thousands badge + >6 cashflow overflow pill
+    expect(container.querySelector('.portfolio-number')?.textContent).toBe(
+      '250000.5 USD',
+    );
+    expect(container.querySelector('.portfolio-human-badge')?.textContent).toBe(
+      '≈ 250,000.50 USD',
+    );
+    expect(container.querySelectorAll('.equity-cashflow-pill')).toHaveLength(6);
+    expect(container.querySelector('.equity-cashflow-more')?.textContent).toBe(
+      '+1 笔更早出入金见下表',
+    );
+
+    // 3. SubaccountHoldings: basis pills & future emptyTitle tooltip on suppressed market_value
+    expect(
+      container.querySelector('.ac-basis-pill[data-asset="future"]')
+        ?.textContent,
+    ).toBe('报价金额');
+    expect(
+      container.querySelector(
+        '[title="期货与期货期权报价金额不计入现金权益市值"]',
+      ),
+    ).not.toBeNull();
+
+    // 4. SubaccountAuditLedgerPanel: lazy fetch stays idle when collapsed; replay panel renders semantic outcome pills
+    expect(fetchedUrls.some((u) => u.includes('/subaccounts/audit'))).toBe(
+      false,
+    );
+    const expandAuditBtns = screen.getAllByRole('button', {
+      name: '展开控制与停单审计台账',
+    });
+    fireEvent.click(expandAuditBtns[1]);
+    expect(
+      container.querySelectorAll('.ac-audit-outcome-pill[data-outcome]').length,
+    ).toBeGreaterThan(0);
+
+    // 5. TwoTierPreOrderRisk: pure-BigInt warn (85%) on paper-core & breach (105%) on live-main + data-env channel borders
+    await waitFor(() => {
+      expect(
+        container.querySelector('.risk-tier-box[data-env="paper"]'),
+      ).not.toBeNull();
+    });
+    expect(
+      container.querySelector('.risk-progress > span[data-tier="warn"]'),
+    ).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'live-main (LIVE)' }));
+    await waitFor(() => {
+      expect(
+        container.querySelector('.risk-tier-box[data-env="live"]'),
+      ).not.toBeNull();
+    });
+    expect(
+      container.querySelector('.risk-progress > span[data-tier="breach"]'),
+    ).not.toBeNull();
+
+    // 6. StopOrderNotices: Step 2 button active when state === 'verified'
+    const step2Btn = screen.getByRole('button', {
+      name: '2. 以原幂等键对账重试',
+    });
+    expect(step2Btn).toHaveAttribute('data-active-step', 'true');
+    expect(
+      screen.getByRole('button', { name: '1. 先回读核实当前状态' }),
+    ).not.toHaveAttribute('data-active-step');
+
+    // 7. Alerts compact table delivery summary pill, WebSystemDetails lazy 4-part broker budget bar, ProductionPanel micro-meters
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: '紧凑表格' }),
+      ).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole('button', { name: '紧凑表格' }));
+    expect(
+      container.querySelector('.operations-delivery-mini[data-tone="ok"]')
+        ?.textContent,
+    ).toBe('投递：中继已收 · DND 延后');
+
+    expect(fetchedUrls.includes('/api/v1/market/subscriptions')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: '展开订阅与线路预算' }));
+    await waitFor(() => {
+      expect(container.querySelectorAll('.operations-broker-seg')).toHaveLength(
+        4,
+      );
+    });
+    expect(
+      container.querySelector('.operations-option-confirm-track'),
+    ).not.toBeNull();
+    expect(container.querySelectorAll('.production-micro-meter')).toHaveLength(
+      3,
+    );
   });
 });

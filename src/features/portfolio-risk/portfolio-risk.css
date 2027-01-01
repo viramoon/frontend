@@ -149,6 +149,16 @@
   min-width: 0;
 }
 
+.risk-tier-box[data-env='paper'] {
+  border-inline-start: 3px solid var(--accent);
+}
+
+.risk-tier-box[data-env='live'] {
+  border-color: var(--line-gold);
+  border-inline-start: 3px solid var(--gold-primordial);
+  box-shadow: inset 0 1px 0 rgb(214 181 110 / 24%);
+}
+
 .risk-alert {
   border-color: var(--badge-stale-border);
   background: var(--badge-stale-surface);
@@ -177,8 +187,21 @@
   min-width: 0;
 }
 
-.risk-meter-card[data-breached='true'] {
+.risk-meter-card[data-tier='warn'] {
+  border-color: rgb(231 188 116 / 45%);
+}
+
+.risk-meter-card[data-breached='true'],
+.risk-meter-card[data-tier='breach'] {
   border-color: var(--color-down);
+}
+
+.risk-number[data-tier='warn'] {
+  color: var(--warning);
+}
+
+.risk-number[data-tier='breach'] {
+  color: var(--color-down);
 }
 
 .risk-progress {
@@ -192,10 +215,25 @@
   display: block;
   height: 100%;
   background: var(--accent);
+  transition: width var(--bar-grow-transition, 260ms ease);
+}
+
+.risk-progress > span[data-tier='warn'] {
+  background: var(--warning);
+}
+
+.risk-progress > span[data-tier='breach'] {
+  background: var(--color-down);
 }
 
 .risk-table-scroll {
   overflow-x: auto;
   max-width: 100%;
   min-width: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .risk-progress > span {
+    transition: none;
+  }
 }

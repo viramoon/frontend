@@ -1112,12 +1112,19 @@ test('keeps server filters keyboard accessible on a phone and 1500 private portf
       '.portfolio-panel[data-point-count="1500"][data-viewport-tier="4k"]',
     );
     await panel.locator('canvas').first().waitFor();
+    await panel.locator('.portfolio-human-badge').waitFor();
+    const equityBox4k = await panel.locator('.portfolio-chart').boundingBox();
     await panel.getByRole('button', { name: 'TWR 收益率' }).press('Enter');
     const plot = panel.locator(
       'figure[data-point-count="1500"] .analysis-chart-plot svg',
     );
     await plot.waitFor();
-    assert.ok((await plot.boundingBox()).width >= 2440);
+    const twrBox4k = await panel.locator('.analysis-chart-plot').boundingBox();
+    assert.ok(twrBox4k.width >= 2440);
+    assert.ok(
+      Math.abs(equityBox4k.height - twrBox4k.height) <= 1,
+      `expected CLS = 0 equal height at 4K, got equity=${equityBox4k.height} vs twr=${twrBox4k.height}`,
+    );
     await panel.getByText('净权益历史明细').click();
     const table = panel.getByRole('region', { name: '净权益历史表' });
     await table.getByText(history[0].equity, { exact: true }).waitFor();
@@ -1131,6 +1138,30 @@ test('keeps server filters keyboard accessible on a phone and 1500 private portf
         '.portfolio-panel[data-viewport-tier="compact"] figure[data-point-count="1500"] svg',
       )
       .waitFor();
+    const twrBoxCompact = await page
+      .locator(
+        '.portfolio-panel[data-viewport-tier="compact"] .analysis-chart-plot',
+      )
+      .boundingBox();
+    await page
+      .locator('.portfolio-panel[data-viewport-tier="compact"]')
+      .getByRole('button', { name: '原币净值' })
+      .press('Enter');
+    await page
+      .locator(
+        '.portfolio-panel[data-viewport-tier="compact"] .portfolio-chart canvas',
+      )
+      .first()
+      .waitFor();
+    const equityBoxCompact = await page
+      .locator(
+        '.portfolio-panel[data-viewport-tier="compact"] .portfolio-chart',
+      )
+      .boundingBox();
+    assert.ok(
+      Math.abs(equityBoxCompact.height - twrBoxCompact.height) <= 1,
+      `expected CLS = 0 equal height on phone, got equity=${equityBoxCompact.height} vs twr=${twrBoxCompact.height}`,
+    );
     assert.ok(
       await page.evaluate(
         () =>

@@ -277,13 +277,49 @@
   border-top: 1px solid var(--line);
   font-size: 0.83rem;
 }
+.operations-page,
+.operations-section {
+  container-type: inline-size;
+}
+.operations-delivery-mini {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 0.25rem;
+  padding: 0.08rem 0.44rem;
+  border-radius: 999px;
+  border: 1px solid var(--line-moon);
+  background: var(--surface-recessed);
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+.operations-delivery-mini[data-tone='ok'] {
+  color: var(--verified-ink);
+  border-color: rgb(95 212 179 / 40%);
+  background: rgb(95 212 179 / 10%);
+}
+.operations-delivery-mini[data-tone='warn'] {
+  color: var(--warning);
+  border-color: rgb(231 188 116 / 45%);
+  background: rgb(231 188 116 / 10%);
+}
+.operations-delivery-mini[data-tone='fault'] {
+  color: var(--alert-ink);
+  border-color: rgb(232 125 136 / 45%);
+  background: rgb(232 125 136 / 10%);
+}
 .operations-meter-grid {
   display: grid;
   gap: 0.75rem;
   margin-top: 0.75rem;
 }
+@container (min-width: 48rem) {
+  .operations-meter-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .operations-meter-card {
   display: grid;
+  align-content: start;
   gap: 0.45rem;
   padding: 0.72rem 0.85rem;
   border: 1px solid var(--line);
@@ -309,6 +345,32 @@
   background: var(--surface-recessed);
   border: 1px solid var(--line);
   overflow: hidden;
+}
+.operations-broker-segmented {
+  display: flex;
+  gap: 1px;
+}
+.operations-broker-seg {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  transition: width var(--bar-grow-transition);
+}
+.operations-broker-seg[data-part='stock'] {
+  background: var(--accent);
+}
+.operations-broker-seg[data-part='hot'] {
+  background: var(--gold-primordial);
+}
+.operations-broker-seg[data-part='rotation'] {
+  background: var(--color-up);
+}
+.operations-broker-seg[data-part='reserve'] {
+  background: rgb(169 184 240 / 68%);
+}
+.operations-option-confirm-track {
+  height: 0.32rem;
+  margin-top: 0.28rem;
 }
 .operations-meter-fill {
   display: block;
@@ -340,5 +402,11 @@
   .operations-fields dt {
     margin-top: 0.35rem;
     font-size: 0.78rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .operations-meter-fill,
+  .operations-broker-seg {
+    transition: none;
   }
 }

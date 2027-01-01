@@ -11,7 +11,6 @@ import {
 import {
   decimalAdd,
   decimalBarPercent,
-  decimalSign,
   fixedDecimal,
   fixedText,
   formatCurrency,
@@ -31,21 +30,49 @@ const REALIZED_BUCKETS = ['backtest', 'simulation', 'paper', 'live'] as const;
 
 type RealizedBucketKey = (typeof REALIZED_BUCKETS)[number];
 
+function parseUtcDayMs(dateText: string): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateText);
+  if (!m) return null;
+  return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+}
+
 function DailyAttributionChart({
   days,
   currency,
+  pinnedIdx,
+  onTogglePin,
+  onFocusHost,
 }: {
   days: readonly AttributionDay[];
   currency: string;
+  pinnedIdx: number | null;
+  onTogglePin: (idx: number) => void;
+  onFocusHost: () => void;
 }) {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
   const { bars, maxStack } = useMemo(() => {
-    const computed = days.map((day) => {
+    const groupedByDate = new Map<string, AttributionDay[]>();
+    for (const day of days) {
+      const list = groupedByDate.get(day.date);
+      if (list) list.push(day);
+      else groupedByDate.set(day.date, [day]);
+    }
+    const entries = [...groupedByDate.entries()];
+    const computed = entries.map(([date, group], idx) => {
       let posSum = fixedDecimal('0')!;
       let negSum = fixedDecimal('0')!;
       let feeSum = fixedDecimal('0')!;
+      let hasFee = false;
       let hasUnknown = false;
+      let signalCount = 0;
+      const subIds = [
+        ...new Set(
+          group
+            .map((d) => d.sub_account_id)
+            .filter((v): v is string => Boolean(v)),
+        ),
+      ];
       const segments: {
         key: RealizedBucketKey;
         pnl: string;
@@ -53,37 +80,74 @@ function DailyAttributionChart({
       }[] = [];
 
       for (const key of REALIZED_BUCKETS) {
-        const bucket = day.attribution[key];
-        if (bucket.completeness_status === 'unknown') hasUnknown = true;
-        if (
-          bucket.counts_toward_realized_pnl &&
-          bucket.net_realized_pnl != null
-        ) {
-          const dec = fixedDecimal(bucket.net_realized_pnl);
-          const sign = decimalSign(bucket.net_realized_pnl);
-          if (dec && sign !== null) {
-            segments.push({ key, pnl: bucket.net_realized_pnl, sign });
-            if (sign > 0) posSum = decimalAdd(posSum, dec);
-            else if (sign < 0)
-              negSum = decimalAdd(negSum, { ...dec, units: -dec.units });
+        let bucketSum = fixedDecimal('0')!;
+        let bucketHasRealized = false;
+        let singleRaw: string | null = null;
+        let realizedCount = 0;
+        for (const day of group) {
+          const bucket = day.attribution[key];
+          if (bucket.completeness_status === 'unknown') hasUnknown = true;
+          if (
+            bucket.counts_toward_realized_pnl &&
+            bucket.net_realized_pnl != null
+          ) {
+            const dec = fixedDecimal(bucket.net_realized_pnl);
+            if (dec) {
+              bucketSum = decimalAdd(bucketSum, dec);
+              bucketHasRealized = true;
+              realizedCount += 1;
+              singleRaw = bucket.net_realized_pnl;
+            }
+          }
+          if (bucket.known_fees != null) {
+            const fee = fixedDecimal(bucket.known_fees);
+            if (fee) {
+              feeSum = decimalAdd(feeSum, fee);
+              if (fee.units !== 0n) hasFee = true;
+            }
           }
         }
-        if (bucket.known_fees != null) {
-          const fee = fixedDecimal(bucket.known_fees);
-          if (fee) feeSum = decimalAdd(feeSum, fee);
+        if (bucketHasRealized) {
+          const pnlText =
+            realizedCount === 1 && singleRaw !== null
+              ? singleRaw
+              : fixedText(bucketSum, false);
+          const sign: -1 | 0 | 1 =
+            bucketSum.units === 0n ? 0 : bucketSum.units < 0n ? -1 : 1;
+          segments.push({ key, pnl: pnlText, sign });
+          if (sign > 0) posSum = decimalAdd(posSum, bucketSum);
+          else if (sign < 0)
+            negSum = decimalAdd(negSum, {
+              ...bucketSum,
+              units: -bucketSum.units,
+            });
         }
       }
 
-      const sig = day.attribution.signal_hypothetical;
+      for (const day of group) {
+        signalCount += day.attribution.signal_hypothetical.event_count;
+      }
+
+      const prevDate = idx > 0 ? entries[idx - 1][0] : null;
+      const prevMs = prevDate ? parseUtcDayMs(prevDate) : null;
+      const currMs = parseUtcDayMs(date);
+      const hasDateGap =
+        prevMs !== null &&
+        currMs !== null &&
+        Math.abs(Math.round((currMs - prevMs) / 86_400_000)) > 1;
+
       return {
-        day,
+        date,
+        subIds,
+        rowCount: group.length,
+        hasDateGap,
         segments,
         posText: fixedText(posSum, true),
         negText: fixedText(negSum, true),
         feeText: fixedText(feeSum, true),
-        hasFee: feeSum.units !== 0n,
+        hasFee,
         hasUnknown,
-        signalCount: sig.event_count,
+        signalCount,
       };
     });
     const peak = maxDecimalMagnitude(
@@ -93,7 +157,10 @@ function DailyAttributionChart({
   }, [days]);
 
   if (!bars.length) return null;
-  const inspected = hoveredIdx !== null ? bars[hoveredIdx] : undefined;
+  const activePin =
+    pinnedIdx !== null && pinnedIdx < bars.length ? pinnedIdx : null;
+  const activeIdx = activePin ?? hoveredIdx;
+  const inspected = activeIdx !== null ? bars[activeIdx] : undefined;
 
   return (
     <div className="daily-attr-chart" aria-hidden="true">
@@ -122,10 +189,12 @@ function DailyAttributionChart({
           {inspected ? (
             <>
               <span>
-                {inspected.day.date.slice(5)}
-                {inspected.day.sub_account_id
-                  ? ` · ${inspected.day.sub_account_id}`
-                  : ''}
+                {inspected.date.slice(5)}
+                {inspected.subIds.length === 1
+                  ? ` · ${inspected.subIds[0]}`
+                  : inspected.subIds.length > 1
+                    ? ` · ${inspected.subIds.length} 子账户合并`
+                    : ''}
               </span>
               {inspected.segments.map((seg) => (
                 <span
@@ -145,9 +214,14 @@ function DailyAttributionChart({
               {inspected.signalCount > 0 && (
                 <span>假设信号 {inspected.signalCount} 笔</span>
               )}
+              {activePin !== null && (
+                <span className="daily-attr-pin-note">已锁定 · Esc 解锁</span>
+              )}
             </>
           ) : (
-            <span>悬停日期柱查看已实现净损益（{currency}）与假设信号计数</span>
+            <span>
+              悬停或点击日期柱查看已实现净损益（{currency}）与假设信号计数
+            </span>
           )}
         </div>
       </div>
@@ -159,12 +233,18 @@ function DailyAttributionChart({
           const negStackPct = decimalBarPercent(item.negText, maxStack);
           return (
             <div
-              key={`${item.day.date}-${item.day.sub_account_id ?? 'all'}-${idx}`}
+              key={`${item.date}-${idx}`}
               className="daily-attr-col"
               data-unknown={item.hasUnknown || undefined}
-              data-active={hoveredIdx === idx || undefined}
+              data-date-gap={item.hasDateGap || undefined}
+              data-active={activeIdx === idx || undefined}
+              data-pinned={activePin === idx || undefined}
               onMouseEnter={() => setHoveredIdx(idx)}
-              title={`${item.day.date} · 币种 ${currency}`}
+              onClick={() => {
+                onTogglePin(idx);
+                onFocusHost();
+              }}
+              title={`${item.date} · 币种 ${currency}`}
             >
               <div className="daily-attr-signal-lane">
                 {item.signalCount > 0 && (
@@ -225,7 +305,7 @@ function DailyAttributionChart({
                   </div>
                 )}
               </div>
-              <span className="daily-attr-date">{item.day.date.slice(5)}</span>
+              <span className="daily-attr-date">{item.date.slice(5)}</span>
             </div>
           );
         })}
@@ -289,6 +369,7 @@ export function DailyAttribution({
   target: ViewingTargetSpec;
 }) {
   const viewport = useViewportTiers();
+  const [pinnedIdx, setPinnedIdx] = useState<number | null>(null);
   const days = detail.daily_attribution_series;
   const { entityId, subAccountId, fromDate, toDate, strategyVersion, symbol } =
     target;
@@ -308,8 +389,16 @@ export function DailyAttribution({
       {...viewport}
       aria-label="逐日五桶归因"
       className="daily-attr-section"
+      tabIndex={-1}
       data-bucket-count={BUCKET_ORDER.length}
       data-observation-count={visible.length}
+      data-pinned={pinnedIdx !== null ? 'true' : undefined}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && pinnedIdx !== null) {
+          e.stopPropagation();
+          setPinnedIdx(null);
+        }
+      }}
     >
       <h4>逐日五桶归因</h4>
       <p>
@@ -319,7 +408,18 @@ export function DailyAttribution({
       {detail.daily_attribution_next_cursor && (
         <p role="status">当前仅列出已读取的事件，尚有更早记录。</p>
       )}
-      <DailyAttributionChart days={visible} currency={detail.entity.currency} />
+      <DailyAttributionChart
+        days={visible}
+        currency={detail.entity.currency}
+        pinnedIdx={pinnedIdx}
+        onTogglePin={(idx) =>
+          setPinnedIdx((prev) => (prev === idx ? null : idx))
+        }
+        onFocusHost={() => {
+          const el = document.querySelector<HTMLElement>('.daily-attr-section');
+          el?.focus({ preventScroll: true });
+        }}
+      />
       <ReadingTable<AttributionDay>
         key={JSON.stringify([entityId, subAccountId, fromDate, toDate])}
         label="逐日归因明细"

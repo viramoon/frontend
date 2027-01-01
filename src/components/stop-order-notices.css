@@ -46,3 +46,16 @@
   flex-wrap: wrap;
   gap: 0.45rem;
 }
+
+.stop-notice-actions button[data-active-step='true'] {
+  border-color: rgb(231 188 116 / 65%);
+  color: var(--gold-bright);
+  font-weight: 600;
+}
+
+.stop-notice-card[data-stop-state='verified']
+  .stop-notice-actions
+  button[data-active-step='true'] {
+  border-color: rgb(95 212 179 / 58%);
+  color: var(--verified-ink);
+}

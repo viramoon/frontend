@@ -646,14 +646,29 @@ function SubscriptionBudgetSection() {
                       {broker.discovery_complete ? '发现已完成' : '发现进行中'}
                     </span>
                   </div>
-                  <div className="operations-meter-track" aria-hidden="true">
-                    <span
-                      className="operations-meter-fill"
-                      data-tone="accent"
-                      style={{
-                        width: `${quotaPercent(brokerAllocated, brokerCap)}%`,
-                      }}
-                    />
+                  <div
+                    className="operations-meter-track operations-broker-segmented"
+                    aria-hidden="true"
+                  >
+                    {(
+                      [
+                        ['stock', broker.stock_lines],
+                        ['hot', broker.hot_lines],
+                        ['rotation', broker.rotation_lines],
+                        ['reserve', broker.reserve_lines],
+                      ] as const
+                    ).map(([part, count]) =>
+                      count > 0 ? (
+                        <span
+                          key={part}
+                          className="operations-broker-seg"
+                          data-part={part}
+                          style={{
+                            width: `${quotaPercent(count, brokerCap)}%`,
+                          }}
+                        />
+                      ) : null,
+                    )}
                   </div>
                   <dl className="operations-fields">
                     <dt>股票 / 热点 / 轮动 / 预留线路</dt>
@@ -663,8 +678,24 @@ function SubscriptionBudgetSection() {
                     </dd>
                     <dt>已确认 / 已观测期权合约</dt>
                     <dd>
-                      已确认 {broker.confirmed_options} / 已观测{' '}
-                      {broker.observed_options}
+                      <div>
+                        已确认 {broker.confirmed_options} / 已观测{' '}
+                        {broker.observed_options}
+                      </div>
+                      {broker.observed_options > 0 && (
+                        <div
+                          className="operations-meter-track operations-option-confirm-track"
+                          aria-hidden="true"
+                        >
+                          <span
+                            className="operations-meter-fill"
+                            data-tone="calm"
+                            style={{
+                              width: `${quotaPercent(broker.confirmed_options, broker.observed_options)}%`,
+                            }}
+                          />
+                        </div>
+                      )}
                     </dd>
                     <dt>许可来源与观测时点</dt>
                     <dd>
