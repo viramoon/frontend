@@ -1,7 +1,7 @@
 import type {
-  EntityAccountDetail,
-  SubAccountOverview,
-} from '../../api/generated/types.gen';
+  EntityAccountDetailWithValuation,
+  SubAccountOverviewWithValuation,
+} from '../../api/subaccountsWeb';
 
 const PAPER_PARENT_DIGEST =
   '1111111111111111111111111111111111111111111111111111111111111111';
@@ -18,7 +18,7 @@ const STRAT_ALPHA_DIGEST =
 const STRAT_BETA_DIGEST =
   'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 
-export const syntheticSubaccountOverview: SubAccountOverview = {
+export const syntheticSubaccountOverview: SubAccountOverviewWithValuation = {
   state: 'ready',
   generated_ms: 1_798_286_400_000,
   global_fence: null,
@@ -87,6 +87,32 @@ export const syntheticSubaccountOverview: SubAccountOverview = {
         external_unassigned_cost_basis: '3500.00',
         external_unassigned_positions: { 'MANUAL.XNYS': '20' },
         reason: null,
+        internal_tree_status: 'balanced',
+        broker_reconciled: true,
+        broker_status: 'reconciled',
+      },
+      broker_valuation: {
+        freshness: 'fresh',
+        complete: true,
+        missing_fields: [],
+        account_type: 'cash',
+        base_currency: 'USD',
+        as_of_ms: 1_798_286_395_000,
+        max_age_ms: 60_000,
+        net_liquidation: '100845.50',
+        cash_balance: '74500.00',
+        settled_cash: '69250.00',
+        available_funds: '69250.00',
+        excess_liquidity: '69250.00',
+        unrealized_pnl: '225.00',
+        position_count: 3,
+        open_order_count: 1,
+      },
+      initial_funding: {
+        status: 'verified',
+        verified: true,
+        reason: null,
+        message: '已完成 USD 现金账户初始本金核验',
       },
       active_fences: [],
       sub_accounts: [
@@ -294,6 +320,32 @@ export const syntheticSubaccountOverview: SubAccountOverview = {
         external_unassigned_cost_basis: '0.00',
         external_unassigned_positions: {},
         reason: null,
+        internal_tree_status: 'balanced',
+        broker_reconciled: true,
+        broker_status: 'reconciled',
+      },
+      broker_valuation: {
+        freshness: 'fresh',
+        complete: true,
+        missing_fields: [],
+        account_type: 'cash',
+        base_currency: 'USD',
+        as_of_ms: 1_798_286_392_000,
+        max_age_ms: 60_000,
+        net_liquidation: '250000.00',
+        cash_balance: '250000.00',
+        settled_cash: '250000.00',
+        available_funds: '250000.00',
+        excess_liquidity: '250000.00',
+        unrealized_pnl: '0.00',
+        position_count: 0,
+        open_order_count: 0,
+      },
+      initial_funding: {
+        status: 'verified',
+        verified: true,
+        reason: null,
+        message: '已完成 USD 现金账户初始本金核验',
       },
       active_fences: [],
       sub_accounts: [
@@ -352,7 +404,10 @@ export const syntheticSubaccountOverview: SubAccountOverview = {
   ],
 };
 
-export const syntheticSubaccountDetails: Record<string, EntityAccountDetail> = {
+export const syntheticSubaccountDetails: Record<
+  string,
+  EntityAccountDetailWithValuation
+> = {
   'paper-core': {
     entity: syntheticSubaccountOverview.entities[0],
     open_orders: [

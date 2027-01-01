@@ -18,6 +18,7 @@ import {
 import type {
   EntityAccountDetail,
   EntityAccountView,
+  EntityReconciliationView,
   GatewayAllocationRequest,
   GatewayBindingRequest,
   GatewaySetExecutionModeRequest,
@@ -38,6 +39,68 @@ import {
   dailyLimit,
   validDailyPage,
 } from '../domain/dailyAttribution';
+
+export type BrokerValuationFreshness = 'fresh' | 'stale' | 'missing';
+
+export type EntityBrokerValuationView = {
+  freshness: BrokerValuationFreshness;
+  complete: boolean;
+  missing_fields: string[];
+  account_type?: 'cash' | 'margin' | null;
+  base_currency?: string | null;
+  as_of_ms?: number | null;
+  max_age_ms: number;
+  net_liquidation?: string | null;
+  cash_balance?: string | null;
+  settled_cash?: string | null;
+  available_funds?: string | null;
+  excess_liquidity?: string | null;
+  unrealized_pnl?: string | null;
+  position_count?: number | null;
+  open_order_count?: number | null;
+};
+
+export type EntityFundingVerificationView = {
+  status: 'verified' | 'unverified';
+  verified: boolean;
+  reason?: string | null;
+  message: string;
+};
+
+export type InternalTreeStatus =
+  | 'balanced'
+  | 'zero_capital_placeholder'
+  | 'imbalanced';
+
+export type BrokerReconciliationStatus =
+  | 'reconciled'
+  | 'unverified_funding'
+  | 'pending_broker_snapshot'
+  | 'stale_broker_snapshot'
+  | 'discrepancy'
+  | 'quarantined';
+
+export type EntityReconciliationWithBrokerView = EntityReconciliationView & {
+  internal_tree_status?: InternalTreeStatus | null;
+  broker_reconciled?: boolean | null;
+  broker_status?: BrokerReconciliationStatus | null;
+};
+
+export type EntityAccountViewWithValuation = Omit<
+  EntityAccountView,
+  'reconciliation'
+> & {
+  reconciliation: EntityReconciliationWithBrokerView;
+  broker_valuation?: EntityBrokerValuationView | null;
+  initial_funding?: EntityFundingVerificationView | null;
+};
+
+export type SubAccountOverviewWithValuation = Omit<
+  SubAccountOverview,
+  'entities'
+> & {
+  entities: Array<EntityAccountViewWithValuation>;
+};
 
 export class SubaccountControlError extends Error {
   readonly status: number | undefined;
@@ -110,6 +173,8 @@ const ERROR_EXPLANATIONS: Record<string, string> = {
     '账户状态冲突。请先回读账本，核对风控、当前持仓、隔离旧仓和审计记录（subaccount_state_conflict）。',
   reconciliation_or_quarantine_block:
     '存在对账差异或外部持仓隔离，不能开启委托。请先核实账户账本（reconciliation_or_quarantine_block）。',
+  initial_funding_unverified:
+    '实体账户初始资金尚未核验，只读券商估值不计入可分配本金，不能分配或开启委托（initial_funding_unverified）。',
   stop_new_orders_active:
     '当前目标已停发新单。请核对停发范围、在途委托和审计记录（stop_new_orders_active）。',
   live_authorization_missing:
@@ -203,7 +268,7 @@ export function readAccountStrategies(signal: AbortSignal) {
 export function readSubaccountOverview(
   signal?: AbortSignal,
   query?: { account?: string; environment?: string },
-): Promise<SubAccountOverview> {
+): Promise<SubAccountOverviewWithValuation> {
   return privateRequest(async () => {
     const { data } = await subaccountOverview({
       ...privateOptions,
@@ -220,6 +285,13 @@ export function readSubaccountOverview(
   });
 }
 
+export type EntityAccountDetailWithValuation = Omit<
+  EntityAccountDetail,
+  'entity'
+> & {
+  entity: EntityAccountViewWithValuation;
+};
+
 // Preserve wire integers until the projection divides nanoseconds by 1_000_000.
 type ExactTimes<T> = T extends object
   ? {
@@ -232,7 +304,7 @@ type ExactTimes<T> = T extends object
         : ExactTimes<T[K]>;
     }
   : T;
-export type TimedEntityDetail = ExactTimes<EntityAccountDetail>;
+export type TimedEntityDetail = ExactTimes<EntityAccountDetailWithValuation>;
 
 export function readSubaccountEntityDetail(
   accountId: string,
@@ -333,7 +405,7 @@ export function submitSubaccountAllocation(
   body: GatewayAllocationRequest,
   idempotencyKey: string,
   signal?: AbortSignal,
-): Promise<EntityAccountView> {
+): Promise<EntityAccountViewWithValuation> {
   return runControlledMutation(
     { idempotencyKey, targetAccountId: accountId },
     signal,
@@ -381,7 +453,7 @@ export function submitSubaccountExecutionMode(
   body: GatewaySetExecutionModeRequest,
   idempotencyKey: string,
   signal?: AbortSignal,
-): Promise<EntityAccountView> {
+): Promise<EntityAccountViewWithValuation> {
   return runControlledMutation(
     { idempotencyKey, targetAccountId: accountId },
     signal,

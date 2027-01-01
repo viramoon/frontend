@@ -280,6 +280,11 @@ export function executionBlock(
   if (entity.environment !== 'paper' && entity.environment !== 'live')
     return '该账户不属于 Paper 或 Live 委托通道。';
   if (
+    entity.initial_funding?.verified === false ||
+    entity.block_reasons.includes('initial_funding_unverified')
+  )
+    return '初始资金尚未核验，不能开启委托（只读券商估值不计入可分配本金）。';
+  if (
     !entity.risk_profile ||
     !/^[a-f0-9]{64}$/.test(entity.risk_profile.digest) ||
     (sub &&
@@ -306,9 +311,12 @@ export function executionBlock(
   if (
     !entity.reconciliation.clean ||
     entity.reconciliation.external_quarantined ||
-    !entity.reconciliation.invariant_holds
+    !entity.reconciliation.invariant_holds ||
+    entity.reconciliation.broker_reconciled === false ||
+    (entity.reconciliation.broker_status != null &&
+      entity.reconciliation.broker_status !== 'reconciled')
   )
-    return '存在账本差异或外部持仓隔离，请先完成对账。';
+    return '存在账本差异、未完成券商对账或外部持仓隔离，请先完成对账。';
   if (
     entity.environment === 'live' &&
     ((!standalone && !entity.live_authorized) ||

@@ -90,6 +90,46 @@ export type DomainVirtualSubAccount = {
   positions: DomainHolding[];
 };
 
+export type DomainBrokerValuationFreshness = 'fresh' | 'stale' | 'missing';
+
+export type DomainBrokerValuation = {
+  freshness: DomainBrokerValuationFreshness;
+  complete: boolean;
+  missing_fields: string[];
+  account_type?: 'cash' | 'margin' | null;
+  base_currency?: string | null;
+  as_of_ms?: number | null;
+  max_age_ms: number;
+  net_liquidation?: string | null;
+  cash_balance?: string | null;
+  settled_cash?: string | null;
+  available_funds?: string | null;
+  excess_liquidity?: string | null;
+  unrealized_pnl?: string | null;
+  position_count?: number | null;
+  open_order_count?: number | null;
+};
+
+export type DomainInitialFunding = {
+  status: 'verified' | 'unverified';
+  verified: boolean;
+  reason?: string | null;
+  message: string;
+};
+
+export type DomainInternalTreeStatus =
+  | 'balanced'
+  | 'zero_capital_placeholder'
+  | 'imbalanced';
+
+export type DomainBrokerReconciliationStatus =
+  | 'reconciled'
+  | 'unverified_funding'
+  | 'pending_broker_snapshot'
+  | 'stale_broker_snapshot'
+  | 'discrepancy'
+  | 'quarantined';
+
 export type DomainReconciliation = {
   clean: boolean;
   invariant_holds: boolean;
@@ -99,6 +139,9 @@ export type DomainReconciliation = {
   external_unassigned_cost_basis: string;
   external_unassigned_positions: Record<string, string>;
   reason?: string | null;
+  internal_tree_status?: DomainInternalTreeStatus | null;
+  broker_reconciled?: boolean | null;
+  broker_status?: DomainBrokerReconciliationStatus | null;
 };
 
 export type DomainStopFence = {
@@ -146,6 +189,8 @@ export type DomainEntityAccount = {
   risk_profile?: DomainRiskProfile | null;
   risk_utilization: DomainRiskUtilization;
   reconciliation: DomainReconciliation;
+  broker_valuation?: DomainBrokerValuation | null;
+  initial_funding?: DomainInitialFunding | null;
   active_fences: DomainStopFence[];
   sub_accounts: DomainVirtualSubAccount[];
 };
@@ -1604,5 +1649,410 @@ export function projectDetailForViewingTarget(
     availableSubAccounts,
     availableStrategies: [...strategySet].sort(),
     availableSymbols: [...symbolSet].sort(),
+  };
+}
+
+export const BROKER_VALUATION_FRESHNESS_LABELS: Record<
+  DomainBrokerValuationFreshness,
+  string
+> = {
+  fresh: '新鲜',
+  stale: '已过期',
+  missing: '缺失',
+};
+
+export const BROKER_ACCOUNT_TYPE_LABELS: Record<'cash' | 'margin', string> = {
+  cash: '现金账户（Cash）',
+  margin: '保证金账户（Margin）',
+};
+
+export const BROKER_VALUATION_FIELD_LABELS: Record<string, string> = {
+  net_liquidation: '净清算价值（NetLiquidation）',
+  cash_balance: '券商现金（TotalCashValue）',
+  total_cash_value: '券商现金（TotalCashValue）',
+  settled_cash: '已结算现金（SettledCash）',
+  available_funds: '可用资金（AvailableFunds）',
+  excess_liquidity: '剩余流动性（ExcessLiquidity）',
+  unrealized_pnl: '未实现盈亏（UnrealizedPnL）',
+  base_currency: '基币（base_currency）',
+  currency: '基币（currency）',
+  account_type: '账户性质（account_type）',
+  as_of_ms: '快照时间（as_of_ms）',
+  position_count: '持仓数（position_count）',
+  open_order_count: '未结委托数（open_order_count）',
+};
+
+export const INITIAL_FUNDING_REASON_LABELS: Record<string, string> = {
+  account_type_not_cash:
+    '保证金（Margin）账户不符合美元现金建账条件（当前建账规则仅支持 USD 现金账户自动核验初始本金）',
+  snapshot_missing: '尚未收到券商账户快照（快照缺失），无法核验初始资金',
+  snapshot_incomplete: '券商账户快照字段不全（快照不全），无法核验初始资金',
+  snapshot_stale:
+    '券商账户快照已过期（快照过期），请等待新鲜快照后再核验初始资金',
+  non_usd_base_currency: '账户基币非美元（USD），不符合当前美元现金建账条件',
+  zero_cash_balance: '券商现金余额为零，暂无可核验的策略初始本金',
+  existing_positions_present:
+    '账户接入时已有存量持仓，不符合纯现金初始建账核验条件',
+  open_orders_present:
+    '账户接入时存在未结委托，请先结清或人工核对后再核验初始资金',
+};
+
+export const INTERNAL_TREE_STATUS_LABELS: Record<
+  DomainInternalTreeStatus,
+  string
+> = {
+  balanced: '内部资金树平衡',
+  zero_capital_placeholder: '零本金占位（内部账本守恒）',
+  imbalanced: '内部资金树失衡',
+};
+
+export const BROKER_RECONCILIATION_STATUS_LABELS: Record<
+  DomainBrokerReconciliationStatus,
+  string
+> = {
+  reconciled: '已与券商对账',
+  unverified_funding: '待核验初始资金，未与券商完成执行对账',
+  pending_broker_snapshot: '等待券商快照，尚未完成券商对账',
+  stale_broker_snapshot: '券商快照已过期，暂停券商对账确认',
+  discrepancy: '与券商存在账本差异',
+  quarantined: '含外部持仓隔离，待核对券商账本',
+};
+
+export function formatMsDurationExact(ms: number): string | null {
+  if (!Number.isFinite(ms) || ms < 0) return null;
+  const big = BigInt(Math.trunc(ms));
+  if (big % 1000n === 0n) {
+    return `${(big / 1000n).toString()} 秒`;
+  }
+  return `${fixedText({ units: big, places: 3 }, true)} 秒`;
+}
+
+export type ExactBrokerMoneyReading = {
+  text: string | null;
+  sign: -1 | 0 | 1 | null;
+  state: DomainBrokerValuationFreshness;
+  isZero: boolean;
+  isNegative: boolean;
+};
+
+const MISSING_MONEY_READING: ExactBrokerMoneyReading = {
+  text: null,
+  sign: null,
+  state: 'missing',
+  isZero: false,
+  isNegative: false,
+};
+
+function readExactBrokerMoney(
+  raw: string | null | undefined,
+  freshness: DomainBrokerValuationFreshness,
+): ExactBrokerMoneyReading {
+  if (freshness === 'missing' || raw == null) return MISSING_MONEY_READING;
+  const trimmed = raw.trim();
+  const parsed = fixedDecimal(trimmed);
+  if (!parsed) return MISSING_MONEY_READING;
+  const sign: -1 | 0 | 1 = parsed.units === 0n ? 0 : parsed.units < 0n ? -1 : 1;
+  return {
+    text: trimmed,
+    sign,
+    state: freshness === 'stale' ? 'stale' : 'fresh',
+    isZero: sign === 0,
+    isNegative: sign === -1,
+  };
+}
+
+export type BrokerValuationSummary = {
+  present: boolean;
+  freshness: DomainBrokerValuationFreshness;
+  freshnessLabel: string;
+  freshnessBadgeState: 'ready' | 'stale' | 'error';
+  complete: boolean;
+  missingFields: Array<{ key: string; label: string }>;
+  accountType: 'cash' | 'margin' | null;
+  accountTypeLabel: string;
+  baseCurrency: string | null;
+  baseCurrencyText: string;
+  amountUnit: string;
+  asOfMs: number | null;
+  maxAgeText: string | null;
+  netLiquidation: ExactBrokerMoneyReading;
+  cashBalance: ExactBrokerMoneyReading;
+  settledCash: ExactBrokerMoneyReading;
+  availableFunds: ExactBrokerMoneyReading;
+  excessLiquidity: ExactBrokerMoneyReading;
+  unrealizedPnl: ExactBrokerMoneyReading;
+  positionCount: number | null;
+  openOrderCount: number | null;
+};
+
+/**
+ * Pure read-only projection of IBKR broker valuation and liquidity fields.
+ * Uses exact BigInt decimal parsing (zero floating-point arithmetic), preserves
+ * negative values and genuine zero separately from missing/stale snapshots, and
+ * never feeds into strategy allocatable verified_capital.
+ */
+export function summarizeBrokerValuation(
+  valuation: DomainBrokerValuation | null | undefined,
+): BrokerValuationSummary {
+  if (!valuation) {
+    return {
+      present: false,
+      freshness: 'missing',
+      freshnessLabel: BROKER_VALUATION_FRESHNESS_LABELS.missing,
+      freshnessBadgeState: 'error',
+      complete: false,
+      missingFields: [],
+      accountType: null,
+      accountTypeLabel: '性质待核实',
+      baseCurrency: null,
+      baseCurrencyText: '缺失',
+      amountUnit: '',
+      asOfMs: null,
+      maxAgeText: null,
+      netLiquidation: MISSING_MONEY_READING,
+      cashBalance: MISSING_MONEY_READING,
+      settledCash: MISSING_MONEY_READING,
+      availableFunds: MISSING_MONEY_READING,
+      excessLiquidity: MISSING_MONEY_READING,
+      unrealizedPnl: MISSING_MONEY_READING,
+      positionCount: null,
+      openOrderCount: null,
+    };
+  }
+
+  const freshness: DomainBrokerValuationFreshness =
+    valuation.freshness === 'fresh' ||
+    valuation.freshness === 'stale' ||
+    valuation.freshness === 'missing'
+      ? valuation.freshness
+      : 'missing';
+  const accountType =
+    valuation.account_type === 'cash' || valuation.account_type === 'margin'
+      ? valuation.account_type
+      : null;
+  const baseCurrency = valuation.base_currency?.trim() || null;
+
+  return {
+    present: true,
+    freshness,
+    freshnessLabel: BROKER_VALUATION_FRESHNESS_LABELS[freshness],
+    freshnessBadgeState:
+      freshness === 'fresh'
+        ? 'ready'
+        : freshness === 'stale'
+          ? 'stale'
+          : 'error',
+    complete: valuation.complete,
+    missingFields: (valuation.missing_fields ?? []).map((key) => ({
+      key,
+      label: BROKER_VALUATION_FIELD_LABELS[key] ?? key,
+    })),
+    accountType,
+    accountTypeLabel: accountType
+      ? BROKER_ACCOUNT_TYPE_LABELS[accountType]
+      : '性质待核实',
+    baseCurrency,
+    baseCurrencyText: baseCurrency ?? '缺失',
+    amountUnit: baseCurrency ?? '',
+    asOfMs:
+      typeof valuation.as_of_ms === 'number' &&
+      Number.isFinite(valuation.as_of_ms)
+        ? valuation.as_of_ms
+        : null,
+    maxAgeText: formatMsDurationExact(valuation.max_age_ms),
+    netLiquidation: readExactBrokerMoney(valuation.net_liquidation, freshness),
+    cashBalance: readExactBrokerMoney(valuation.cash_balance, freshness),
+    settledCash: readExactBrokerMoney(valuation.settled_cash, freshness),
+    availableFunds: readExactBrokerMoney(valuation.available_funds, freshness),
+    excessLiquidity: readExactBrokerMoney(
+      valuation.excess_liquidity,
+      freshness,
+    ),
+    unrealizedPnl: readExactBrokerMoney(valuation.unrealized_pnl, freshness),
+    positionCount:
+      typeof valuation.position_count === 'number' &&
+      Number.isInteger(valuation.position_count) &&
+      valuation.position_count >= 0
+        ? valuation.position_count
+        : null,
+    openOrderCount:
+      typeof valuation.open_order_count === 'number' &&
+      Number.isInteger(valuation.open_order_count) &&
+      valuation.open_order_count >= 0
+        ? valuation.open_order_count
+        : null,
+  };
+}
+
+export type InitialFundingSummary = {
+  explicit: boolean;
+  status: 'verified' | 'unverified';
+  verified: boolean;
+  statusLabel: '已核验' | '待核验';
+  reasonCode: string | null;
+  reasonLabel: string | null;
+  serverMessage: string | null;
+};
+
+export function summarizeInitialFunding(
+  entity: Pick<
+    DomainEntityAccount,
+    'initial_funding' | 'block_reasons' | 'verified_capital'
+  >,
+): InitialFundingSummary {
+  const funding = entity.initial_funding;
+  if (funding) {
+    const verified = funding.verified && funding.status === 'verified';
+    const reasonCode = funding.reason?.trim() || null;
+    const serverMessage = funding.message?.trim() || null;
+    const reasonLabel = reasonCode
+      ? (INITIAL_FUNDING_REASON_LABELS[reasonCode] ?? reasonCode)
+      : !verified
+        ? (serverMessage ?? '初始资金待核验')
+        : null;
+    return {
+      explicit: true,
+      status: verified ? 'verified' : 'unverified',
+      verified,
+      statusLabel: verified ? '已核验' : '待核验',
+      reasonCode,
+      reasonLabel,
+      serverMessage,
+    };
+  }
+
+  if (entity.block_reasons.includes('initial_funding_unverified')) {
+    return {
+      explicit: false,
+      status: 'unverified',
+      verified: false,
+      statusLabel: '待核验',
+      reasonCode: 'initial_funding_unverified',
+      reasonLabel: '初始资金尚未核验（当前接口未返回细分原因）',
+      serverMessage: null,
+    };
+  }
+
+  const positiveCapital = compareDecimals(entity.verified_capital, '0') === 1;
+  return {
+    explicit: false,
+    status: positiveCapital ? 'verified' : 'unverified',
+    verified: positiveCapital,
+    statusLabel: positiveCapital ? '已核验' : '待核验',
+    reasonCode: null,
+    reasonLabel: positiveCapital
+      ? null
+      : '当前已核验本金为 0，请核对建账核验条件与券商快照状态',
+    serverMessage: null,
+  };
+}
+
+export type DualReconciliationSummary = {
+  internalTree: {
+    status: DomainInternalTreeStatus;
+    label: string;
+    badgeState: 'ready' | 'stale' | 'error';
+    detail: string;
+  };
+  broker: {
+    status: DomainBrokerReconciliationStatus;
+    reconciled: boolean;
+    label: string;
+    badgeState: 'ready' | 'stale' | 'error';
+    detail: string | null;
+  };
+};
+
+/**
+ * Separates internal capital-tree conservation (including zero-capital
+ * placeholder ledgers) from broker-side execution reconciliation so a
+ * zero-capital placeholder is never mispresented as broker-reconciled.
+ */
+export function summarizeEntityReconciliation(
+  entity: DomainEntityAccount,
+  existingTree?: EntityCapitalTreeSummary,
+): DualReconciliationSummary {
+  const tree = existingTree ?? summarizeEntityCapitalTree(entity);
+  const recon = entity.reconciliation;
+  const localBalanced =
+    tree.capitalPartitionBalanced &&
+    tree.bookBalancesMatch &&
+    recon.invariant_holds;
+
+  let internalStatus: DomainInternalTreeStatus;
+  if (!localBalanced || recon.internal_tree_status === 'imbalanced') {
+    internalStatus = 'imbalanced';
+  } else if (recon.internal_tree_status === 'zero_capital_placeholder') {
+    internalStatus = 'zero_capital_placeholder';
+  } else if (recon.internal_tree_status === 'balanced') {
+    internalStatus = 'balanced';
+  } else if (
+    compareDecimals(entity.verified_capital, '0') === 0 &&
+    (entity.initial_funding?.verified === false ||
+      entity.block_reasons.includes('initial_funding_unverified'))
+  ) {
+    internalStatus = 'zero_capital_placeholder';
+  } else {
+    internalStatus = 'balanced';
+  }
+
+  const internalDetail =
+    internalStatus === 'balanced'
+      ? '子账户分配 + 未分配留存 = 实体核验本金（内部账本逐分对齐）'
+      : internalStatus === 'zero_capital_placeholder'
+        ? '仅表示内部零本金占位账本自洽，不代表已与券商完成执行对账'
+        : `分配本金或内部账本不变量不一致，请核对。子账户分配合计 ${tree.childrenAllocatedSum} ${entity.currency}`;
+
+  let brokerStatus: DomainBrokerReconciliationStatus;
+  if (
+    recon.broker_status === 'reconciled' ||
+    recon.broker_status === 'unverified_funding' ||
+    recon.broker_status === 'pending_broker_snapshot' ||
+    recon.broker_status === 'stale_broker_snapshot' ||
+    recon.broker_status === 'discrepancy' ||
+    recon.broker_status === 'quarantined'
+  ) {
+    brokerStatus = recon.broker_status;
+  } else if (recon.broker_reconciled === true) {
+    brokerStatus = 'reconciled';
+  } else if (recon.external_quarantined && !recon.clean) {
+    brokerStatus = 'quarantined';
+  } else if (
+    entity.initial_funding?.verified === false ||
+    entity.block_reasons.includes('initial_funding_unverified')
+  ) {
+    brokerStatus = 'unverified_funding';
+  } else if (recon.clean && recon.invariant_holds) {
+    brokerStatus = 'reconciled';
+  } else {
+    brokerStatus = 'discrepancy';
+  }
+
+  const brokerReconciled =
+    brokerStatus === 'reconciled' && recon.broker_reconciled !== false;
+
+  return {
+    internalTree: {
+      status: internalStatus,
+      label: INTERNAL_TREE_STATUS_LABELS[internalStatus],
+      badgeState:
+        internalStatus === 'balanced'
+          ? 'ready'
+          : internalStatus === 'zero_capital_placeholder'
+            ? 'stale'
+            : 'error',
+      detail: internalDetail,
+    },
+    broker: {
+      status: brokerStatus,
+      reconciled: brokerReconciled,
+      label: BROKER_RECONCILIATION_STATUS_LABELS[brokerStatus],
+      badgeState: brokerReconciled
+        ? 'ready'
+        : brokerStatus === 'discrepancy' || brokerStatus === 'quarantined'
+          ? 'error'
+          : 'stale',
+      detail: recon.reason?.trim() || null,
+    },
   };
 }
