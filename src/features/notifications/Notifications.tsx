@@ -304,6 +304,63 @@ function EmailTest({
   );
 }
 
+function parseClockMinutes(clock: string): number | null {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(clock.trim());
+  if (!match) return null;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (hours === 24 && minutes === 0) return 1440;
+  if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return null;
+  return hours * 60 + minutes;
+}
+
+function QuietHoursTrack({
+  quietStart,
+  quietEnd,
+}: {
+  quietStart: string;
+  quietEnd: string;
+}) {
+  const startMin = parseClockMinutes(quietStart);
+  const endMin = parseClockMinutes(quietEnd);
+  if (startMin === null || endMin === null) return null;
+  const segments: readonly (readonly [number, number])[] =
+    startMin > endMin
+      ? [
+          [0, endMin],
+          [startMin, 1440],
+        ]
+      : [[startMin, endMin]];
+  return (
+    <div className="operations-dnd-track" aria-hidden="true">
+      <div className="operations-dnd-rail">
+        {segments.map(([from, to], index) => (
+          <span
+            key={`${from}-${to}-${index}`}
+            className="operations-dnd-band"
+            style={{
+              left: `${Math.round((from / 1440) * 10000) / 100}%`,
+              width: `${Math.round(((to - from) / 1440) * 10000) / 100}%`,
+            }}
+          />
+        ))}
+        {[0, 6, 12, 18, 24].map((hour) => (
+          <i
+            key={hour}
+            className="operations-dnd-tick"
+            style={{ left: `${(hour / 24) * 100}%` }}
+          />
+        ))}
+      </div>
+      <div className="operations-dnd-scale">
+        {['00', '06', '12', '18', '24'].map((tick) => (
+          <span key={tick}>{tick}</span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function Notifications({
   adapter,
   testKey,
@@ -371,10 +428,16 @@ export function Notifications({
             {config.data.timezone &&
               config.data.quietStart &&
               config.data.quietEnd && (
-                <p>
-                  静默时段 {config.data.quietStart}–{config.data.quietEnd} ·{' '}
-                  {config.data.timezone}
-                </p>
+                <>
+                  <p>
+                    静默时段 {config.data.quietStart}–{config.data.quietEnd} ·{' '}
+                    {config.data.timezone}
+                  </p>
+                  <QuietHoursTrack
+                    quietStart={config.data.quietStart}
+                    quietEnd={config.data.quietEnd}
+                  />
+                </>
               )}
             {config.data.rules.length === 0 && <p>暂无通知规则。</p>}
             <div className="operations-grid">

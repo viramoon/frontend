@@ -7,6 +7,7 @@ import type {
   AccountSummary,
 } from '../../api/generated/types.gen';
 import { readAccountEvents } from '../../api/portfolioWeb';
+import { decimalBarPercent, decimalSign } from '../../domain/decimal';
 import { OperationError } from '../../domain/operations';
 import { Amount, Indicator, labels, Stamp, State, Toggle } from './AccountUI';
 import { accountScope, dayMs, duration } from './accountMath';
@@ -377,6 +378,171 @@ function JournalRow({ item: r, kind }: { item: AccountEvent; kind: Tab }) {
   );
 }
 
+function JournalPageDigest({
+  items,
+  kind,
+}: {
+  items: AccountEvent[];
+  kind: Tab;
+}) {
+  if (items.length === 0) return null;
+
+  if (kind === 'trade' || kind === 'group') {
+    let winCount = 0;
+    let lossCount = 0;
+    let flatCount = 0;
+    for (const item of items) {
+      const sign = decimalSign(item.net);
+      if (sign === 1) winCount += 1;
+      else if (sign === -1) lossCount += 1;
+      else flatCount += 1;
+    }
+    const pairTotal = winCount + lossCount;
+    const winPct =
+      pairTotal > 0
+        ? decimalBarPercent(String(winCount), String(pairTotal))
+        : 0;
+    const lossPct =
+      pairTotal > 0
+        ? decimalBarPercent(String(lossCount), String(pairTotal))
+        : 0;
+    return (
+      <div className="ac-journal-digest" data-kind={kind} aria-hidden="true">
+        <span className="ac-digest-pill">本页 {items.length} 笔</span>
+        <span className="ac-digest-stat" data-tone="gain">
+          盈利 {winCount} 笔
+        </span>
+        {pairTotal > 0 && (
+          <span className="ac-digest-bar">
+            {winCount > 0 && (
+              <i
+                data-tone="gain"
+                style={{ width: `${winPct}%`, flexGrow: winPct }}
+              />
+            )}
+            {lossCount > 0 && (
+              <i
+                data-tone="loss"
+                style={{ width: `${lossPct}%`, flexGrow: lossPct }}
+              />
+            )}
+          </span>
+        )}
+        <span className="ac-digest-stat" data-tone="loss">
+          亏损 {lossCount} 笔
+        </span>
+        {flatCount > 0 && (
+          <span className="ac-digest-stat">持平/待核 {flatCount} 笔</span>
+        )}
+      </div>
+    );
+  }
+
+  if (kind === 'fill' || kind === 'order') {
+    let buyCount = 0;
+    let sellCount = 0;
+    let otherCount = 0;
+    for (const item of items) {
+      const act = item.action.toLowerCase();
+      if (act === 'buy' || (act !== 'sell' && decimalSign(item.quantity) === 1))
+        buyCount += 1;
+      else if (act === 'sell' || decimalSign(item.quantity) === -1)
+        sellCount += 1;
+      else otherCount += 1;
+    }
+    const pairTotal = buyCount + sellCount;
+    const buyPct =
+      pairTotal > 0
+        ? decimalBarPercent(String(buyCount), String(pairTotal))
+        : 0;
+    const sellPct =
+      pairTotal > 0
+        ? decimalBarPercent(String(sellCount), String(pairTotal))
+        : 0;
+    return (
+      <div className="ac-journal-digest" data-kind={kind} aria-hidden="true">
+        <span className="ac-digest-pill">本页 {items.length} 笔</span>
+        <span className="ac-digest-stat" data-tone="gain">
+          买入 {buyCount} 笔
+        </span>
+        {pairTotal > 0 && (
+          <span className="ac-digest-bar">
+            {buyCount > 0 && (
+              <i
+                data-tone="gain"
+                style={{ width: `${buyPct}%`, flexGrow: buyPct }}
+              />
+            )}
+            {sellCount > 0 && (
+              <i
+                data-tone="loss"
+                style={{ width: `${sellPct}%`, flexGrow: sellPct }}
+              />
+            )}
+          </span>
+        )}
+        <span className="ac-digest-stat" data-tone="loss">
+          卖出 {sellCount} 笔
+        </span>
+        {otherCount > 0 && (
+          <span className="ac-digest-stat">其他 {otherCount} 笔</span>
+        )}
+      </div>
+    );
+  }
+
+  let inflowCount = 0;
+  let outflowCount = 0;
+  let neutralCount = 0;
+  for (const item of items) {
+    const sign = decimalSign(item.amount);
+    if (sign === 1 || (sign === null && item.action === 'deposit'))
+      inflowCount += 1;
+    else if (sign === -1 || (sign === null && item.action === 'withdrawal'))
+      outflowCount += 1;
+    else neutralCount += 1;
+  }
+  const pairTotal = inflowCount + outflowCount;
+  const inflowPct =
+    pairTotal > 0
+      ? decimalBarPercent(String(inflowCount), String(pairTotal))
+      : 0;
+  const outflowPct =
+    pairTotal > 0
+      ? decimalBarPercent(String(outflowCount), String(pairTotal))
+      : 0;
+  return (
+    <div className="ac-journal-digest" data-kind={kind} aria-hidden="true">
+      <span className="ac-digest-pill">本页 {items.length} 笔</span>
+      <span className="ac-digest-stat" data-tone="gain">
+        流入 {inflowCount} 笔
+      </span>
+      {pairTotal > 0 && (
+        <span className="ac-digest-bar">
+          {inflowCount > 0 && (
+            <i
+              data-tone="gain"
+              style={{ width: `${inflowPct}%`, flexGrow: inflowPct }}
+            />
+          )}
+          {outflowCount > 0 && (
+            <i
+              data-tone="gold"
+              style={{ width: `${outflowPct}%`, flexGrow: outflowPct }}
+            />
+          )}
+        </span>
+      )}
+      <span className="ac-digest-stat" data-tone="gold">
+        流出 {outflowCount} 笔
+      </span>
+      {neutralCount > 0 && (
+        <span className="ac-digest-stat">零额/待核 {neutralCount} 笔</span>
+      )}
+    </div>
+  );
+}
+
 function Pages({
   account,
   selection,
@@ -461,36 +627,39 @@ function Pages({
         </span>
       </div>
       {data.items.length ? (
-        <div
-          className="ac-scroll"
-          role="region"
-          tabIndex={0}
-          aria-label={tabs[kind] + '表'}
-        >
-          <table>
-            <thead>
-              <tr>
-                {[
-                  kind === 'group' ? '组合' : '标的 / 币种',
-                  '时间 UTC',
-                  '币种',
-                  ...headers[kind],
-                  '策略',
-                  '核验',
-                ].map((v) => (
-                  <th scope="col" key={v}>
-                    {v}
-                  </th>
+        <>
+          <JournalPageDigest items={data.items} kind={kind} />
+          <div
+            className="ac-scroll"
+            role="region"
+            tabIndex={0}
+            aria-label={tabs[kind] + '表'}
+          >
+            <table>
+              <thead>
+                <tr>
+                  {[
+                    kind === 'group' ? '组合' : '标的 / 币种',
+                    '时间 UTC',
+                    '币种',
+                    ...headers[kind],
+                    '策略',
+                    '核验',
+                  ].map((v) => (
+                    <th scope="col" key={v}>
+                      {v}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {data.items.map((item) => (
+                  <JournalRow key={item.event_id} item={item} kind={kind} />
                 ))}
-              </tr>
-            </thead>
-            <tbody>
-              {data.items.map((item) => (
-                <JournalRow key={item.event_id} item={item} kind={kind} />
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </tbody>
+            </table>
+          </div>
+        </>
       ) : (
         <p className="ac-note">已采集范围内暂无符合条件的{tabs[kind]}。</p>
       )}

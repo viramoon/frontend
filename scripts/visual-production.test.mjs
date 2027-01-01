@@ -138,6 +138,15 @@ test('production status keeps the coverage table local and the setup form off th
       await page.goto(site + route);
       const panel = page.getByRole('region', { name: '生产机', exact: true });
       await panel.getByText('Theta Terminal').waitFor();
+      await panel
+        .locator('.production-posture-bar > [data-posture="running"]')
+        .waitFor();
+      await panel
+        .locator(
+          '.production-watermark-card .production-cov-bar > [data-part="completed"]',
+        )
+        .first()
+        .waitFor();
       assert.equal(await panel.locator('tbody tr').count(), 4);
       assert.equal(await panel.locator('input').count(), 0);
       assert.equal(
@@ -164,6 +173,12 @@ test('production status keeps the coverage table local and the setup form off th
       await panel.getByRole('button', { name: '刷新状态' }).click();
       await panel.getByText(/状态已过期/).waitFor();
       assert.equal(await panel.locator('[data-state=running]').count(), 0);
+      assert.equal(
+        await panel
+          .locator('.production-posture-bar > [data-posture="running"]')
+          .count(),
+        0,
+      );
       assert.deepEqual(problems, []);
       await context.close();
     }

@@ -67,6 +67,25 @@ export function DriveWatermark({ backup }: { backup: DriveBackup }) {
   } = backup;
   const degraded = backup.state === 'degraded';
   const drillFailed = lastDrill?.passed === false;
+  const rpoPct =
+    ageSeconds !== null
+      ? Math.max(0, Math.min(100, Math.round((ageSeconds / 3600) * 100)))
+      : null;
+  const rpoTone =
+    overdue || (ageSeconds !== null && ageSeconds > 3600) ? 'warn' : 'calm';
+  const chainNodes = [
+    ['全量', lastFullAt ? 'ready' : 'pending'],
+    ['增量', lastHourlyAt ? 'ready' : 'pending'],
+    [
+      '恢复点',
+      !lastRecoverableAt || noVerifiedPoint
+        ? 'pending'
+        : overdue || degraded
+          ? 'warn'
+          : 'ready',
+    ],
+    ['演练', !lastDrill ? 'pending' : drillFailed ? 'warn' : 'ready'],
+  ] as const;
 
   return (
     <section
@@ -75,6 +94,32 @@ export function DriveWatermark({ backup }: { backup: DriveBackup }) {
       aria-labelledby="drive-backup-title"
     >
       <h3 id="drive-backup-title">Google Drive 备份</h3>
+      <div className="operations-rpo-meter" aria-hidden="true">
+        <div className="operations-rpo-track">
+          {rpoPct !== null && (
+            <span
+              className="operations-rpo-fill"
+              data-tone={rpoTone}
+              style={{ width: `${rpoPct}%` }}
+            />
+          )}
+        </div>
+        <div className="operations-rpo-scale">
+          <span>0m</span>
+          <span>RPO 60m</span>
+        </div>
+      </div>
+      <div className="operations-backup-chain" aria-hidden="true">
+        {chainNodes.map(([label, nodeState]) => (
+          <span
+            key={label}
+            className="operations-backup-node"
+            data-node-state={nodeState}
+          >
+            {label}
+          </span>
+        ))}
+      </div>
       <dl className="operations-fields">
         <dt>最后可恢复到</dt>
         <dd>

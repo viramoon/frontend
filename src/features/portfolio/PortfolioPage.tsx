@@ -1,6 +1,12 @@
 import { useViewportTiers } from '../../hooks/useViewportTiers';
 import { useQuery } from '@tanstack/react-query';
-import { lazy, Suspense, useState, type ReactNode } from 'react';
+import {
+  lazy,
+  Suspense,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import type {
   PortfolioAssetClass,
@@ -11,6 +17,17 @@ import { readPortfolio } from '../../api/portfolioWeb';
 import { CausalLineageBar } from '../../components/CausalLineageBar';
 import { SymbolBadge } from '../../components/SymbolBadge';
 import { DataState, displayDataTime } from '../../components/TerminalStates';
+import {
+  decimalAdd,
+  decimalBarPercent,
+  decimalSign,
+  fixedDecimal,
+  fixedText,
+  formatCurrency,
+  formatPercent,
+  maxDecimalMagnitude,
+  zeroDecimal,
+} from '../../domain/decimal';
 import { OperationError } from '../../domain/operations';
 import { PortfolioEquity } from './PortfolioEquity';
 import { IBKRSetupLink } from './IBKRSetupLink';
@@ -51,11 +68,94 @@ function Decimal({
   );
 }
 
-function Metric({ label, children }: { label: string; children: ReactNode }) {
+function Metric({
+  label,
+  value,
+  currency,
+  pnl = false,
+  children,
+}: {
+  label: string;
+  value?: PortfolioDecimal | null;
+  currency?: string;
+  pnl?: boolean;
+  children: ReactNode;
+}) {
+  const sign = pnl ? decimalSign(value) : null;
   return (
     <div>
       <dt>{label}</dt>
-      <dd>{children}</dd>
+      <dd>
+        {children}
+        {value != null && value.trim() !== '' && currency && (
+          <small
+            className="portfolio-human-hint"
+            data-tone={sign === 1 ? 'gain' : sign === -1 ? 'loss' : undefined}
+            aria-hidden="true"
+          >
+            ≈ {formatCurrency(value, currency, { signed: pnl })}
+          </small>
+        )}
+      </dd>
+    </div>
+  );
+}
+
+function BalanceStructureBar({
+  balances,
+}: Pick<PortfolioSnapshot, 'balances'>) {
+  const parts = (
+    [
+      { key: 'cash', label: '现金', value: balances.cash },
+      { key: 'margin-used', label: '已用保证金', value: balances.margin_used },
+      {
+        key: 'margin-available',
+        label: '可用保证金',
+        value: balances.margin_available,
+      },
+    ] as const
+  ).flatMap((part) => {
+    if (part.value == null || decimalSign(part.value) !== 1) return [];
+    const parsed = fixedDecimal(part.value.trim().replace(/^\+/, ''));
+    return parsed && parsed.units > 0n ? [{ ...part, parsed }] : [];
+  });
+  if (parts.length === 0) return null;
+  const total = parts.reduce(
+    (acc, part) => decimalAdd(acc, part.parsed),
+    zeroDecimal,
+  );
+  if (total.units <= 0n) return null;
+  const totalText = fixedText(total);
+  return (
+    <div className="portfolio-balance-bar" aria-hidden="true">
+      <div className="portfolio-balance-track">
+        {parts.map((part) => {
+          const pct = decimalBarPercent(part.value, totalText);
+          return (
+            <span
+              key={part.key}
+              className="portfolio-balance-seg"
+              data-segment={part.key}
+              style={{ width: `${pct}%`, flexGrow: pct }}
+            />
+          );
+        })}
+      </div>
+      <div className="portfolio-balance-legend">
+        {parts.map((part) => {
+          const pct = decimalBarPercent(part.value, totalText);
+          return (
+            <span
+              key={part.key}
+              className="portfolio-balance-chip"
+              data-segment={part.key}
+            >
+              <i />
+              {part.label} {pct}%
+            </span>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -119,6 +219,26 @@ function Positions({
         position.greeks.vega != null ||
         position.greeks.rho != null),
   );
+  const longCount = positions.filter(
+    (position) => decimalSign(position.quantity) === 1,
+  ).length;
+  const shortCount = positions.filter(
+    (position) => decimalSign(position.quantity) === -1,
+  ).length;
+  const sideTotal = longCount + shortCount;
+  const longBarPct =
+    sideTotal > 0 ? decimalBarPercent(String(longCount), String(sideTotal)) : 0;
+  const shortBarPct =
+    sideTotal > 0
+      ? decimalBarPercent(String(shortCount), String(sideTotal))
+      : 0;
+  const hasWeight = positions.some((position) => position.weight_pct != null);
+  const peakWeight = maxDecimalMagnitude(
+    positions.map((position) => position.weight_pct),
+  );
+  const peakUnrealized = maxDecimalMagnitude(
+    positions.map((position) => position.unrealized_pnl),
+  );
   return (
     <section className="portfolio-panel" aria-labelledby="portfolio-positions">
       <div className="portfolio-panel-head">
@@ -137,100 +257,177 @@ function Positions({
       {positions.length === 0 ? (
         <p className="portfolio-note">当前快照没有持仓。</p>
       ) : (
-        <div
-          className="result-table-wrap"
-          role="region"
-          aria-label="持仓表"
-          tabIndex={0}
-        >
-          <table className="result-table portfolio-table">
-            <caption>市值和盈亏以 {currency} 计</caption>
-            <thead>
-              <tr>
-                {[
-                  '标的',
-                  '类别 / 行业',
-                  '数量',
-                  '平均成本',
-                  '现价',
-                  '市值',
-                  '权重',
-                  '已实现盈亏',
-                  '未实现盈亏',
-                  ...(showGreeks
-                    ? ['Delta', 'Gamma', 'Theta', 'Vega', 'Rho']
-                    : []),
-                ].map((label) => (
-                  <th key={label} scope="col">
-                    {label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {positions.map((position) => (
-                <tr key={position.instrument_id}>
-                  <th scope="row" className="portfolio-number">
-                    <SymbolBadge
-                      instrument={position.instrument_id}
-                      replay={replay}
+        <>
+          <div className="portfolio-positions-digest" aria-hidden="true">
+            <span className="portfolio-digest-pill">
+              持仓 {positions.length}
+            </span>
+            <span className="portfolio-digest-sides">
+              <span data-side="long">多头 {longCount}</span>
+              {sideTotal > 0 && (
+                <span className="portfolio-side-bar">
+                  {longCount > 0 && (
+                    <i
+                      data-side="long"
+                      style={{ width: `${longBarPct}%`, flexGrow: longBarPct }}
                     />
-                  </th>
-                  <td>
-                    {assets[position.asset_class]} ·{' '}
-                    {position.sector ?? '未分类'}
-                  </td>
-                  <td>
-                    <Decimal value={position.quantity} />
-                  </td>
-                  <td>
-                    <Decimal
-                      value={position.average_cost}
-                      unit={position.quote_currency}
-                    />
-                  </td>
-                  <td>
-                    <Decimal
-                      value={position.mark_price}
-                      unit={position.quote_currency}
-                    />
-                  </td>
-                  <td>
-                    <Decimal value={position.market_value} />
-                  </td>
-                  <td>
-                    <Decimal value={position.weight_pct} unit="%" />
-                  </td>
-                  <td>
-                    <Decimal value={position.realized_pnl} pnl />
-                  </td>
-                  <td>
-                    <Decimal value={position.unrealized_pnl} pnl />
-                  </td>
-                  {showGreeks && (
-                    <>
-                      <td>
-                        <Decimal value={position.greeks?.delta} />
-                      </td>
-                      <td>
-                        <Decimal value={position.greeks?.gamma} />
-                      </td>
-                      <td>
-                        <Decimal value={position.greeks?.theta} />
-                      </td>
-                      <td>
-                        <Decimal value={position.greeks?.vega} />
-                      </td>
-                      <td>
-                        <Decimal value={position.greeks?.rho} />
-                      </td>
-                    </>
                   )}
+                  {shortCount > 0 && (
+                    <i
+                      data-side="short"
+                      style={{
+                        width: `${shortBarPct}%`,
+                        flexGrow: shortBarPct,
+                      }}
+                    />
+                  )}
+                </span>
+              )}
+              <span data-side="short">空头 {shortCount}</span>
+            </span>
+            <span className="portfolio-digest-pill" data-accent="gold">
+              最大绝对权重 {hasWeight ? formatPercent(peakWeight) : '—'}
+            </span>
+          </div>
+          <div
+            className="result-table-wrap"
+            role="region"
+            aria-label="持仓表"
+            tabIndex={0}
+          >
+            <table className="result-table portfolio-table">
+              <caption>市值和盈亏以 {currency} 计</caption>
+              <thead>
+                <tr>
+                  {[
+                    '标的',
+                    '类别 / 行业',
+                    '数量',
+                    '平均成本',
+                    '现价',
+                    '市值',
+                    '权重',
+                    '已实现盈亏',
+                    '未实现盈亏',
+                    ...(showGreeks
+                      ? ['Delta', 'Gamma', 'Theta', 'Vega', 'Rho']
+                      : []),
+                  ].map((label) => (
+                    <th key={label} scope="col">
+                      {label}
+                    </th>
+                  ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {positions.map((position) => {
+                  const weightBarPct = decimalBarPercent(
+                    position.weight_pct,
+                    peakWeight,
+                  );
+                  const weightSign = decimalSign(position.weight_pct);
+                  const pnlBarPct = decimalBarPercent(
+                    position.unrealized_pnl,
+                    peakUnrealized,
+                  );
+                  const pnlSign = decimalSign(position.unrealized_pnl);
+                  return (
+                    <tr key={position.instrument_id}>
+                      <th scope="row" className="portfolio-number">
+                        <SymbolBadge
+                          instrument={position.instrument_id}
+                          replay={replay}
+                        />
+                      </th>
+                      <td>
+                        {assets[position.asset_class]} ·{' '}
+                        {position.sector ?? '未分类'}
+                      </td>
+                      <td>
+                        <Decimal value={position.quantity} />
+                      </td>
+                      <td>
+                        <Decimal
+                          value={position.average_cost}
+                          unit={position.quote_currency}
+                        />
+                      </td>
+                      <td>
+                        <Decimal
+                          value={position.mark_price}
+                          unit={position.quote_currency}
+                        />
+                      </td>
+                      <td>
+                        <Decimal value={position.market_value} />
+                      </td>
+                      <td
+                        data-weight-bar={weightBarPct > 0 ? 'true' : undefined}
+                        data-weight-tone={
+                          weightBarPct > 0
+                            ? weightSign === -1
+                              ? 'short'
+                              : 'long'
+                            : undefined
+                        }
+                        style={
+                          weightBarPct > 0
+                            ? ({
+                                '--bar-pct': `${weightBarPct}%`,
+                              } as CSSProperties)
+                            : undefined
+                        }
+                      >
+                        <Decimal value={position.weight_pct} unit="%" />
+                      </td>
+                      <td>
+                        <Decimal value={position.realized_pnl} pnl />
+                      </td>
+                      <td
+                        data-pnl-bar={pnlBarPct > 0 ? 'true' : undefined}
+                        data-pnl-tone={
+                          pnlBarPct > 0
+                            ? pnlSign === -1
+                              ? 'loss'
+                              : 'gain'
+                            : undefined
+                        }
+                        style={
+                          pnlBarPct > 0
+                            ? ({
+                                '--bar-pct': `${pnlBarPct}%`,
+                              } as CSSProperties)
+                            : undefined
+                        }
+                      >
+                        <Decimal value={position.unrealized_pnl} pnl />
+                      </td>
+                      {showGreeks && (
+                        <>
+                          <td>
+                            <Decimal value={position.greeks?.delta} />
+                          </td>
+                          <td>
+                            <Decimal value={position.greeks?.gamma} />
+                          </td>
+                          <td>
+                            <Decimal value={position.greeks?.theta} />
+                          </td>
+                          <td>
+                            <Decimal value={position.greeks?.vega} />
+                          </td>
+                          <td>
+                            <Decimal value={position.greeks?.rho} />
+                          </td>
+                        </>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </section>
   );
@@ -249,41 +446,102 @@ function Exposures({
     weight_pct?: PortfolioDecimal | null;
   }>;
 }) {
+  const segments = rows.flatMap((row, idx) => {
+    if (row.weight_pct == null) return [];
+    const cleaned = row.weight_pct.trim().replace(/^\+/, '').replace(/%$/, '');
+    const parsed = fixedDecimal(cleaned);
+    if (!parsed || parsed.units === 0n) return [];
+    const absFixed = {
+      units: parsed.units < 0n ? -parsed.units : parsed.units,
+      places: parsed.places,
+    };
+    return [
+      {
+        name: row.name,
+        rawWeight: row.weight_pct,
+        absFixed,
+        absText: fixedText(absFixed),
+        short: parsed.units < 0n,
+        idx,
+      },
+    ];
+  });
+  const totalAbs = segments.reduce(
+    (acc, seg) => decimalAdd(acc, seg.absFixed),
+    zeroDecimal,
+  );
+  const totalAbsText = totalAbs.units > 0n ? fixedText(totalAbs) : null;
   return (
-    <div>
+    <div className="portfolio-exposure-group">
       <h3>{label}</h3>
       {rows.length === 0 ? (
         <p className="portfolio-note">当前快照没有此类敞口。</p>
       ) : (
-        <div
-          className="result-table-wrap"
-          role="region"
-          aria-label={label}
-          tabIndex={0}
-        >
-          <table className="result-table portfolio-table">
-            <thead>
-              <tr>
-                <th scope="col">分类</th>
-                <th scope="col">净市值（{currency}）</th>
-                <th scope="col">净权益占比</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.name}>
-                  <th scope="row">{row.name}</th>
-                  <td>
-                    <Decimal value={row.market_value} />
-                  </td>
-                  <td>
-                    <Decimal value={row.weight_pct} unit="%" />
-                  </td>
-                </tr>
+        <>
+          <div className="portfolio-exposure-bar" aria-hidden="true">
+            {totalAbsText !== null && (
+              <div className="portfolio-exposure-track">
+                {segments.map((seg) => {
+                  const pct = decimalBarPercent(seg.absText, totalAbsText);
+                  return (
+                    <span
+                      key={seg.name}
+                      className="portfolio-exposure-seg"
+                      data-seg-idx={seg.idx % 5}
+                      data-sign={seg.short ? 'short' : 'long'}
+                      style={{ width: `${pct}%`, flexGrow: pct }}
+                    />
+                  );
+                })}
+              </div>
+            )}
+            <div className="portfolio-exposure-legend">
+              {rows.map((row, idx) => (
+                <span
+                  key={row.name}
+                  className="portfolio-exposure-chip"
+                  data-seg-idx={idx % 5}
+                  data-sign={
+                    decimalSign(row.weight_pct) === -1 ? 'short' : 'long'
+                  }
+                >
+                  <i />
+                  {row.name}{' '}
+                  {row.weight_pct != null ? formatPercent(row.weight_pct) : '—'}
+                </span>
               ))}
-            </tbody>
-          </table>
-        </div>
+            </div>
+          </div>
+          <div
+            className="result-table-wrap"
+            role="region"
+            aria-label={label}
+            tabIndex={0}
+          >
+            <table className="result-table portfolio-table">
+              <thead>
+                <tr>
+                  <th scope="col">分类</th>
+                  <th scope="col">净市值（{currency}）</th>
+                  <th scope="col">净权益占比</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr key={row.name}>
+                    <th scope="row">{row.name}</th>
+                    <td>
+                      <Decimal value={row.market_value} />
+                    </td>
+                    <td>
+                      <Decimal value={row.weight_pct} unit="%" />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </div>
   );
@@ -380,33 +638,62 @@ export function PortfolioPage({
         >
           <h2 id="portfolio-balances">账户余额</h2>
           <dl className="portfolio-metrics">
-            <Metric label="净权益">
+            <Metric label="净权益" value={equity} currency={currency}>
               <Decimal value={equity} unit={currency} />
             </Metric>
-            <Metric label="现金">
+            <Metric label="现金" value={balances.cash} currency={currency}>
               <Decimal value={balances.cash} unit={currency} />
             </Metric>
-            <Metric label="已用保证金">
+            <Metric
+              label="已用保证金"
+              value={balances.margin_used}
+              currency={currency}
+            >
               <Decimal value={balances.margin_used} unit={currency} />
             </Metric>
-            <Metric label="可用保证金">
+            <Metric
+              label="可用保证金"
+              value={balances.margin_available}
+              currency={currency}
+            >
               <Decimal value={balances.margin_available} unit={currency} />
             </Metric>
           </dl>
+          <BalanceStructureBar balances={balances} />
         </section>
         <section className="portfolio-panel" aria-labelledby="portfolio-pnl">
           <h2 id="portfolio-pnl">盈亏</h2>
           <dl className="portfolio-metrics">
-            <Metric label="当日已实现">
+            <Metric
+              label="当日已实现"
+              value={daily_pnl.realized}
+              currency={currency}
+              pnl
+            >
               <Decimal value={daily_pnl.realized} unit={currency} pnl />
             </Metric>
-            <Metric label="当日未实现">
+            <Metric
+              label="当日未实现"
+              value={daily_pnl.unrealized}
+              currency={currency}
+              pnl
+            >
               <Decimal value={daily_pnl.unrealized} unit={currency} pnl />
             </Metric>
-            <Metric label="累计已实现">
+            <Metric
+              label="累计已实现"
+              value={cumulative_pnl.realized}
+              currency={currency}
+              pnl
+            >
               <Decimal value={cumulative_pnl.realized} unit={currency} pnl />
             </Metric>
-            <Metric label="累计未实现">
+            <Metric
+              label="累计未实现"
+              value={cumulative_pnl.unrealized}
+              currency={currency}
+              pnl
+            >
               <Decimal value={cumulative_pnl.unrealized} unit={currency} pnl />
             </Metric>
           </dl>

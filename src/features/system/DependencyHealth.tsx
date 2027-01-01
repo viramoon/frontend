@@ -28,6 +28,16 @@ function ConnectionRow({ check }: { check: ConnectionCheck }) {
       <span className="connection-result">{states[state]}</span>
       <span className="connection-time">
         {latency_ms == null ? '—' : `${latency_ms} ms`}
+        {latency_ms != null && (
+          <i className="connection-latency-bar" aria-hidden="true">
+            <span
+              data-tone={latency_ms >= 500 ? 'warn' : 'ok'}
+              style={{
+                width: `${Math.max(0, Math.min(100, Math.round((latency_ms / 500) * 100)))}%`,
+              }}
+            />
+          </i>
+        )}
       </span>
     </li>
   );

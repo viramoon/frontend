@@ -11,6 +11,15 @@ import { readAccounts } from '../../api/portfolioWeb';
 import { CausalLineageBar } from '../../components/CausalLineageBar';
 import { SymbolBadge } from '../../components/SymbolBadge';
 import { DataState } from '../../components/TerminalStates';
+import {
+  decimalAdd,
+  decimalBarPercent,
+  decimalSign,
+  fixedDecimal,
+  fixedText,
+  formatCurrency,
+  zeroDecimal,
+} from '../../domain/decimal';
 import { OperationError } from '../../domain/operations';
 import { AccountJournal, type Selection } from './AccountJournal';
 import { AccountHistory, Spark } from './AccountHistory';
@@ -241,6 +250,59 @@ function Holdings({
   );
 }
 
+function AccountBalanceBar({ account: a }: { account: AccountSummary }) {
+  const parts = (
+    [
+      { key: 'cash', label: '现金', value: a.cash },
+      { key: 'margin-used', label: '已用保证金', value: a.margin_used },
+      { key: 'margin-available', label: '可用额度', value: a.margin_available },
+    ] as const
+  ).flatMap((part) => {
+    if (part.value == null || decimalSign(part.value) !== 1) return [];
+    const parsed = fixedDecimal(part.value.trim().replace(/^\+/, ''));
+    return parsed && parsed.units > 0n ? [{ ...part, parsed }] : [];
+  });
+  if (parts.length === 0) return null;
+  const total = parts.reduce(
+    (acc, part) => decimalAdd(acc, part.parsed),
+    zeroDecimal,
+  );
+  if (total.units <= 0n) return null;
+  const totalText = fixedText(total);
+  return (
+    <div className="ac-balance-bar" aria-hidden="true">
+      <div className="ac-balance-track">
+        {parts.map((part) => {
+          const pct = decimalBarPercent(part.value, totalText);
+          return (
+            <span
+              key={part.key}
+              className="ac-balance-seg"
+              data-segment={part.key}
+              style={{ width: `${pct}%`, flexGrow: pct }}
+            />
+          );
+        })}
+      </div>
+      <div className="ac-balance-legend">
+        {parts.map((part) => {
+          const pct = decimalBarPercent(part.value, totalText);
+          return (
+            <span
+              key={part.key}
+              className="ac-balance-chip"
+              data-segment={part.key}
+            >
+              <i />
+              {part.label} {pct}%
+            </span>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function Focus({
   account: a,
   replay,
@@ -314,9 +376,19 @@ function Focus({
             <dl className="ac-strip">
               <Indicator name="净权益" caption={a.currency}>
                 <Amount value={a.equity} exact />
+                {a.equity != null && a.equity.trim() !== '' && (
+                  <small className="ac-human-hint" aria-hidden="true">
+                    ≈ {formatCurrency(a.equity, a.currency)}
+                  </small>
+                )}
               </Indicator>
               <Indicator name="现金">
                 <Amount value={a.cash} exact />
+                {a.cash != null && a.cash.trim() !== '' && (
+                  <small className="ac-human-hint" aria-hidden="true">
+                    ≈ {formatCurrency(a.cash, a.currency)}
+                  </small>
+                )}
               </Indicator>
               <Indicator name="已用保证金">
                 <Amount value={a.margin_used} />
@@ -331,6 +403,7 @@ function Focus({
                 <Amount value={a.funding} places={6} tone />
               </Indicator>
             </dl>
+            <AccountBalanceBar account={a} />
             <dl className="ac-strip">
               <Indicator name="累计已实现">
                 <Amount value={a.realized} exact tone />

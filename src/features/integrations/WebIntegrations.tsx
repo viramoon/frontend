@@ -347,6 +347,58 @@ function LegacyMarketCleanup({
   );
 }
 
+type PromoStepState = 'done' | 'current' | 'pending';
+
+function promotionSteps(
+  latestState: ManagedIntegration['latest']['state'],
+  testStatus: TestView['status'] | undefined,
+  canActivate: boolean,
+  hasActive: boolean,
+): readonly { label: string; state: PromoStepState }[] {
+  const activeDone: PromoStepState = hasActive ? 'done' : 'pending';
+  if (latestState === 'active') {
+    return [
+      { label: '① 草稿', state: 'done' },
+      { label: '② 候选测试', state: 'done' },
+      { label: '③ 通过待启用', state: 'done' },
+      { label: '④ 活动生效', state: hasActive ? 'current' : 'pending' },
+    ];
+  }
+  if (latestState === 'candidate') {
+    if (canActivate) {
+      return [
+        { label: '① 草稿', state: 'done' },
+        { label: '② 候选测试', state: 'done' },
+        { label: '③ 通过待启用', state: 'current' },
+        { label: '④ 活动生效', state: activeDone },
+      ];
+    }
+    return [
+      { label: '① 草稿', state: 'done' },
+      {
+        label: '② 候选测试',
+        state: testStatus === 'passed' ? 'done' : 'current',
+      },
+      { label: '③ 通过待启用', state: 'pending' },
+      { label: '④ 活动生效', state: activeDone },
+    ];
+  }
+  if (latestState === 'draft') {
+    return [
+      { label: '① 草稿', state: 'current' },
+      { label: '② 候选测试', state: 'pending' },
+      { label: '③ 通过待启用', state: 'pending' },
+      { label: '④ 活动生效', state: activeDone },
+    ];
+  }
+  return [
+    { label: '① 草稿', state: 'pending' },
+    { label: '② 候选测试', state: 'pending' },
+    { label: '③ 通过待启用', state: 'pending' },
+    { label: '④ 活动生效', state: activeDone },
+  ];
+}
+
 function ManagedCard({
   integration,
   entry,
@@ -397,6 +449,22 @@ function ManagedCard({
   return (
     <section className="operations-card" aria-labelledby={title}>
       <h2 id={title}>{entry?.title ?? integration.connector}</h2>
+      <div className="operations-promo-stepper" aria-hidden="true">
+        {promotionSteps(
+          latest.state,
+          result?.status,
+          canActivate,
+          Boolean(active),
+        ).map((step) => (
+          <span
+            key={step.label}
+            className="operations-promo-step"
+            data-step-state={step.state}
+          >
+            {step.label}
+          </span>
+        ))}
+      </div>
       <dl className="operations-fields">
         <dt>活动版本</dt>
         <dd>

@@ -103,7 +103,19 @@ import { RunWorkbench } from '../features/research/RunWorkbench';
 import { StrategyCandidates } from '../features/research/StrategyCandidates';
 import { StrategyWorkbench } from '../features/research/StrategyWorkbench';
 import { StudyPlans } from '../features/research/StudyPlans';
-import { WebSystemDetails } from '../features/system/SystemDetails';
+import { Notifications } from '../features/notifications/Notifications';
+import AccountWorkspace from '../features/portfolio/AccountWorkspace';
+import { PortfolioPage } from '../features/portfolio/PortfolioPage';
+import {
+  accountsReplay,
+  portfolioFixture,
+} from '../features/portfolio/portfolioFixture';
+import { underwaterDrawdownSeries } from '../features/portfolio-risk/riskMath';
+import {
+  DriveWatermark,
+  WebSystemDetails,
+} from '../features/system/SystemDetails';
+import { WebRecovery } from '../features/system/WebRecovery';
 import {
   driveEntry,
   driveSpec,
@@ -3606,5 +3618,223 @@ describe('Stage 2 quantitative visualization layers preserve lossless audit ledg
       ),
     ).toBeNull();
     cluster9.unmount();
+  });
+
+  it('covers Phase II Wave D PortfolioPage, underwaterDrawdownSeries, AccountWorkspace/Subaccounts, and Operations visuals', async () => {
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    // 1. Pure-BigInt underwaterDrawdownSeries verification
+    const uw = underwaterDrawdownSeries([
+      { at: '2026-11-16T21:00:00Z', equity: '200.000000000000000001' },
+      { at: '2026-11-17T21:00:00Z', equity: '150.000000000000000000' },
+      { at: '2026-11-18T21:00:00Z', equity: '180.000000000000000000' },
+      { at: '2026-11-19T21:00:00Z', equity: '210.000000000000000000' },
+    ]);
+    expect(uw.points).toHaveLength(4);
+    expect(uw.points[0]?.lossPermille).toBe(0);
+    expect(uw.points[1]?.lossPermille).toBe(250);
+    expect(uw.points[2]?.lossPermille).toBe(100);
+    expect(uw.points[3]?.lossPermille).toBe(0);
+    expect(uw.maxPermille).toBe(250);
+    expect(uw.latestPermille).toBe(0);
+
+    // 2. PortfolioPage with null margins preserves exact 2 '不可用' + renders balance/positions/exposure bars
+    const nullMarginsSnapshot = {
+      ...portfolioFixture,
+      balances: {
+        ...portfolioFixture.balances,
+        margin_used: null,
+        margin_available: null,
+      },
+    };
+    const portfolioView = render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/portfolio']}>
+          <PortfolioPage snapshot={nullMarginsSnapshot} replay="seed-wave-d" />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const balancesRegion = within(
+      portfolioView.getByRole('region', { name: '账户余额' }),
+    );
+    expect(balancesRegion.getAllByText('不可用')).toHaveLength(2);
+    expect(
+      balancesRegion.getByText('200000.000000000000000001 USD'),
+    ).toBeVisible();
+    expect(
+      portfolioView.container.querySelector('.portfolio-human-hint')
+        ?.textContent,
+    ).toContain('≈ 200,000.00 USD');
+    expect(
+      portfolioView.container.querySelector('.portfolio-balance-bar'),
+    ).not.toBeNull();
+    expect(
+      portfolioView.container.querySelector('.portfolio-positions-digest'),
+    ).not.toBeNull();
+    expect(
+      portfolioView.container.querySelectorAll('.portfolio-exposure-bar')
+        .length,
+    ).toBeGreaterThanOrEqual(2);
+    portfolioView.unmount();
+
+    // 3. AccountWorkspace (accounts & subaccounts replay)
+    const accountsView = render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter
+          initialEntries={['/portfolio?portfolio=replay&view=accounts']}
+        >
+          <AccountWorkspace replay={accountsReplay} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => {
+      expect(
+        accountsView.container.querySelector('.ac-balance-bar'),
+      ).not.toBeNull();
+      expect(
+        accountsView.container.querySelector('.ac-journal-digest'),
+      ).not.toBeNull();
+    });
+    accountsView.unmount();
+
+    const subaccountsView = render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter
+          initialEntries={['/portfolio?portfolio=replay&view=subaccounts']}
+        >
+          <AccountWorkspace replay={accountsReplay} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => {
+      expect(
+        subaccountsView.container.querySelector('.ac-capital-tree-bar'),
+      ).not.toBeNull();
+      expect(
+        subaccountsView.container.querySelector('.ac-meter-fill-track'),
+      ).not.toBeNull();
+    });
+    subaccountsView.unmount();
+
+    // 4. Notifications overnight DND track, Alerts posture, DriveWatermark RPO & WebRecovery WAL pipeline
+    const opsView = render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/settings/notifications']}>
+          <Notifications
+            testKey={null}
+            setTestKey={() => {}}
+            adapter={{
+              read: async () => ({
+                recipientConfigured: true,
+                timezone: 'America/New_York',
+                quietStart: '22:00',
+                quietEnd: '07:00',
+                rules: [],
+              }),
+              saveRule: async () => {},
+              startEmailTest: async () => {},
+              readEmailTest: async () => null,
+            }}
+          />
+          <Alerts
+            adapter={{
+              list: async () => [
+                {
+                  id: 'al-1',
+                  condition: 'backup_stale',
+                  severity: 'urgent',
+                  active: true,
+                  observedAt: '2026-11-19T21:00:00Z',
+                  acknowledgedAt: null,
+                  silencedUntil: null,
+                  deliveries: [],
+                },
+              ],
+              acknowledge: async () => {},
+            }}
+          />
+          <DriveWatermark
+            backup={{
+              state: 'verified',
+              alert: false,
+              overdue: false,
+              ageSeconds: 900,
+              observedAt: '2026-11-19T21:00:00Z',
+              lastRecoverableAt: '2026-11-19T20:45:00Z',
+              lastRecoverablePoint: 'pt-20261119-2045',
+              noVerifiedPoint: false,
+              lastFullAt: '2026-11-19T00:00:00Z',
+              lastHourlyAt: '2026-11-19T20:45:00Z',
+              lastDrill: {
+                passed: true,
+                finishedAt: '2026-11-18T12:00:00Z',
+              },
+              coverage: undefined,
+              disasterRecovery: undefined,
+            }}
+          />
+          <WebRecovery
+            adapter={{
+              backup: async () => ({ state: 'disabled' }),
+              gaps: async () => ({
+                state: 'available',
+                as_of: '2026-11-19T21:00:00Z',
+                coverage: [
+                  {
+                    source: 'databento',
+                    product: 'EQUS.MINI',
+                    license: 'licensed',
+                    watermarks: {
+                      source_latest: {
+                        epoch: '1',
+                        seq: '42',
+                        receive_ts: '1700000000000000000',
+                        exchange_ts: '1700000000000000000',
+                        channel: 'bars_1m',
+                        instrument_id: 'AAPL.XNAS',
+                      },
+                      local_durable: '42',
+                      projected: '42',
+                      remote_verified: null,
+                    },
+                  },
+                ],
+                items: [],
+                next_offset: null,
+              }),
+            }}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => {
+      expect(
+        opsView.container.querySelectorAll(
+          '.operations-dnd-track .operations-dnd-band',
+        ),
+      ).toHaveLength(2);
+      expect(
+        opsView.container.querySelector('.operations-alert-posture'),
+      ).not.toBeNull();
+      expect(
+        opsView.container.querySelectorAll(
+          '.operations-wal-pipeline .operations-wal-stage[data-ready="true"]',
+        ),
+      ).toHaveLength(3);
+    });
+    expect(
+      opsView.container.querySelector(
+        '.operations-rpo-meter .operations-rpo-fill[data-tone="calm"]',
+      ),
+    ).not.toBeNull();
+    expect(
+      opsView.container.querySelectorAll(
+        '.operations-backup-chain .operations-backup-node[data-node-state="ready"]',
+      ),
+    ).toHaveLength(4);
+    opsView.unmount();
   });
 });

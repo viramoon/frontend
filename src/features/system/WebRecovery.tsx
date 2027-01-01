@@ -45,6 +45,24 @@ function Watermarks({ item }: { item: QualityCoverage }) {
       <h4>
         {item.source} · {item.product}
       </h4>
+      <div className="operations-wal-pipeline" aria-hidden="true">
+        {(
+          [
+            ['源端', Boolean(latest)],
+            ['本机持久', Boolean(local_durable)],
+            ['投影', Boolean(projected)],
+            ['远端核验', Boolean(remote_verified)],
+          ] as const
+        ).map(([stage, ready]) => (
+          <span
+            key={stage}
+            className="operations-wal-stage"
+            data-ready={ready ? 'true' : 'false'}
+          >
+            {stage}
+          </span>
+        ))}
+      </div>
       <dl className="operations-fields">
         <dt>许可</dt>
         <dd>{item.license}</dd>
