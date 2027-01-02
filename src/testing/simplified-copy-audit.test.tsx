@@ -167,6 +167,10 @@ describe('#314 simplified copy audit', () => {
       expect(
         within(screen.getByLabelText('生产机核心状态')).getAllByText('待核实'),
       ).toHaveLength(3);
+      expect(screen.getAllByText(/状态已过期/)).toHaveLength(1);
+      expect(screen.getByText('刷新后确认服务是否在线。')).toBeVisible();
+      expect(screen.getByText('刷新后查看最新行情到达时间。')).toBeVisible();
+      expect(screen.getByText('刷新后核对还需补齐的历史数据。')).toBeVisible();
     });
 
     it('shows clear next steps on unconfigured, invalid, and error states', () => {

@@ -35,7 +35,7 @@ export function ReadState({
         title={
           noData
             ? `暂无${title}数据`
-            : `${title}${pending ? '尚未启用' : '读取失败'}`
+            : `${title}${pending ? '待接入' : '读取失败'}`
         }
         detail={
           pending

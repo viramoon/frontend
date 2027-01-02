@@ -75,6 +75,7 @@ let pendingWrites = new AbortController();
 type ActiveSessionState = {
   csrfToken: string;
   expiresAt: number;
+  expiryConfirmed: boolean;
   ttlSeconds: number;
   lastRenewedAt: number;
   renewalUnsupported?: boolean;
@@ -125,6 +126,7 @@ function recordCapabilitiesSession(
     activeSession = {
       csrfToken: data.csrf_token,
       expiresAt: now + seconds * 1000,
+      expiryConfirmed: true,
       ttlSeconds,
       lastRenewedAt: knownCreated.createdAt,
     };
@@ -133,6 +135,7 @@ function recordCapabilitiesSession(
   if (activeSession && activeSession.csrfToken === data.csrf_token) {
     if (explicitSeconds !== undefined) {
       activeSession.expiresAt = now + explicitSeconds * 1000;
+      activeSession.expiryConfirmed = true;
       if (explicitSeconds > activeSession.ttlSeconds) {
         activeSession.ttlSeconds = explicitSeconds;
       }
@@ -148,6 +151,7 @@ function recordCapabilitiesSession(
   activeSession = {
     csrfToken: data.csrf_token,
     expiresAt: now + seconds * 1000,
+    expiryConfirmed: explicitSeconds !== undefined,
     ttlSeconds: Math.max(seconds, DEFAULT_ADMIN_SESSION_TTL_SECONDS),
     lastRenewedAt: lowRemaining ? 0 : now,
   };
@@ -163,6 +167,7 @@ function syncExpiryFromResponse(response: Response, request?: Request) {
   const now = Date.now();
   const expiresAt = now + seconds * 1000;
   activeSession.expiresAt = expiresAt;
+  activeSession.expiryConfirmed = true;
   const isBackground =
     request?.headers.get(BACKGROUND_POLL_HEADER)?.trim() === '1';
   const isMutatingOrExplicit =
@@ -530,6 +535,7 @@ export async function renewAdminSession(
       activeSession = {
         csrfToken: nextCsrf,
         expiresAt,
+        expiryConfirmed: true,
         ttlSeconds: Math.max(expiresIn, sessionAtStart.ttlSeconds),
         lastRenewedAt: refreshedAt,
       };
@@ -551,6 +557,9 @@ export async function renewAdminSession(
 }
 
 export function notifyAdminSessionActivity() {
+  // A restored cookie on a legacy read-only server has only an estimated
+  // deadline. Wait for a confirmed session before sending automatic writes.
+  if (!activeSession?.expiryConfirmed) return;
   void renewAdminSession();
 }
 
