@@ -45,9 +45,10 @@ export function StopOrderNotices({
             {state !== 'sending' && (
               <>
                 <p>{entry.message}</p>
-                <p className="stop-notice-key">
-                  原幂等键：<code>{entry.key}</code>
-                </p>
+                <details className="stop-notice-key">
+                  <summary>查看追踪编号</summary>
+                  <code>{entry.key}</code>
+                </details>
                 <div className="stop-notice-actions">
                   <button
                     type="button"
@@ -69,7 +70,7 @@ export function StopOrderNotices({
                     data-active-step={state === 'verified' ? 'true' : undefined}
                     onClick={() => retry(entry)}
                   >
-                    2. 以原幂等键对账重试
+                    2. 确认未生效后重试
                   </button>
                 </div>
               </>

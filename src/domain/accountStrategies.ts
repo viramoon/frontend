@@ -173,15 +173,15 @@ const reasons: Record<string, string> = {
   strategy_switch_in_progress: '正在交接策略',
   sub_account_execution_disabled: '子账户委托开关已关闭',
   entity_execution_disabled: '实体账户委托开关已关闭',
-  missing_child_risk_profile: '缺少子账户风控配置',
-  missing_parent_risk_profile: '缺少实体账户风控配置',
-  live_authorization_missing: '缺少有效的实盘临时许可',
+  missing_child_risk_profile: '尚未设置子账户风控',
+  missing_parent_risk_profile: '尚未设置账户风控',
+  live_authorization_missing: '实盘交易授权缺失或已失效',
 };
 
 export function executionReason(code: string) {
   return Object.hasOwn(reasons, code)
     ? reasons[code]
-    : '原因未识别，请核对主机记录';
+    : '执行受阻，请刷新核对账户状态';
 }
 
 export type ChildConfirmation = {

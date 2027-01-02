@@ -2,6 +2,10 @@ import { QueryClient } from '@tanstack/react-query';
 import type { ErrorDetail } from './generated/types.gen';
 import type { Auth } from './generated/client';
 import { client } from './generated/client.gen';
+import {
+  extractErrorTraceId,
+  formatUserFacingError,
+} from '../domain/userFacingErrors';
 
 export {
   datasetsOptions,
@@ -32,6 +36,7 @@ export class WebRequestError extends Error {
     message: string,
     readonly code?: string,
     readonly detail?: Partial<ErrorDetail>,
+    readonly traceId?: string,
   ) {
     super(message);
     this.name = 'WebRequestError';
@@ -45,7 +50,7 @@ client.interceptors.error.use((error, response) => {
   if (!response) {
     if (error instanceof DOMException && error.name === 'AbortError')
       return error;
-    return new WebRequestError(undefined, '网络连接失败');
+    return new WebRequestError(undefined, '网络连接异常，请检查网络后重试。');
   }
   const detail =
     typeof error === 'object' &&
@@ -56,12 +61,21 @@ client.interceptors.error.use((error, response) => {
       ? (error.error as Partial<ErrorDetail>)
       : undefined;
   const code = typeof detail?.code === 'string' ? detail.code : undefined;
-  return new WebRequestError(
-    response.status,
-    'HTTP ' + response.status + (code ? ' · ' + code : ''),
-    code,
-    detail,
+  const headerTrace =
+    response.headers?.get('x-request-id') ??
+    response.headers?.get('x-trace-id') ??
+    undefined;
+  const traceId =
+    extractErrorTraceId({
+      traceId: headerTrace,
+      ...(typeof error === 'object' && error !== null ? error : {}),
+      detail,
+    }) ?? undefined;
+  const message = formatUserFacingError(
+    { status: response.status, code, detail, traceId },
+    { fallback: '操作未能完成，请刷新状态后重试。' },
   );
+  return new WebRequestError(response.status, message, code, detail, traceId);
 });
 
 export const queryClient = new QueryClient({

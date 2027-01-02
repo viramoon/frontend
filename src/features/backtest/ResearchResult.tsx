@@ -134,7 +134,7 @@ export function ResearchResult({
         </div>
       </dl>
       <details className="result-provenance">
-        <summary>数据批次 SHA-256</summary>
+        <summary>数据批次校验摘要</summary>
         <code>{report.dataset.source_sha256}</code>
       </details>
       <Coverage report={report} />

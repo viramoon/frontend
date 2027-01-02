@@ -306,7 +306,7 @@ describe('persistent trade authorization domain & channelPermit rules', () => {
     for (const [code, fragment] of [
       ['live_authorization_expired', '旧短期实盘许可已过期'],
       ['live_authorization_account_changed', '绑定账号已变更'],
-      ['live_authorization_profile_changed', '父级风控档案已变更'],
+      ['live_authorization_profile_changed', '账户风控已变更'],
       ['reconcile_open_orders_required', '存在未决订单'],
     ] as const) {
       expect(formatBlockReason(code).label).toContain(fragment);
@@ -431,15 +431,17 @@ describe('persistent trade authorization UI in SubaccountControlCenter & Executi
     expect(blockedTriad).toHaveTextContent('未开启');
     expect(blockedTriad).toHaveTextContent('3 项阻断');
     expect(blockedTriad).toHaveTextContent('绑定账号已变更');
-    expect(blockedTriad).toHaveTextContent(
+    expect(blockedTriad).not.toHaveTextContent(
       'live_authorization_account_changed',
     );
-    expect(blockedTriad).toHaveTextContent('父级风控档案已变更');
-    expect(blockedTriad).toHaveTextContent(
+    expect(blockedTriad).toHaveTextContent('账户风控已变更');
+    expect(blockedTriad).not.toHaveTextContent(
       'live_authorization_profile_changed',
     );
     expect(blockedTriad).toHaveTextContent('存在未决订单');
-    expect(blockedTriad).toHaveTextContent('reconcile_open_orders_required');
+    expect(blockedTriad).not.toHaveTextContent(
+      'reconcile_open_orders_required',
+    );
 
     // 4. Paper card remains strictly isolated
     const paperCard = screen.getByRole('article', {
@@ -604,7 +606,7 @@ describe('persistent trade authorization UI in SubaccountControlCenter & Executi
     expect(postedBodies[1].live_grant).toBeUndefined();
 
     // 3. Disabling notifies clear close boundary without cancelling or liquidating
-    fireEvent.click(screen.getByRole('button', { name: '已关闭（disabled）' }));
+    fireEvent.click(screen.getByRole('button', { name: '已关闭' }));
     fireEvent.click(screen.getByRole('button', { name: '确认切换为已关闭' }));
     await waitFor(() => expect(postedBodies).toHaveLength(3));
     expect(postedBodies[2].mode).toBe('disabled');

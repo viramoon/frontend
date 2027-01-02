@@ -551,9 +551,7 @@ export function SubaccountAttributionPanel({
                 {subId}
               </option>
             ))}
-            <option value={EXTERNAL_UNASSIGNED_KEY}>
-              external_unassigned（外部手工及未归属）
-            </option>
+            <option value={EXTERNAL_UNASSIGNED_KEY}>外部手工及未归属</option>
           </select>
         </label>
         <label>
@@ -694,9 +692,7 @@ export function SubaccountAttributionPanel({
                   {subId}
                 </option>
               ))}
-              <option value={EXTERNAL_UNASSIGNED_KEY}>
-                external_unassigned（外部手工及未归属）
-              </option>
+              <option value={EXTERNAL_UNASSIGNED_KEY}>外部手工及未归属</option>
             </select>
           </label>
         </div>

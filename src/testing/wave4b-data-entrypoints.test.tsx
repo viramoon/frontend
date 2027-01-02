@@ -479,9 +479,9 @@ describe('Wave 4B · 新生成契约端点与未展示数据入口', () => {
     mountApp('/system');
 
     expect(
-      await screen.findByText(/四路独立熔断明细（3\/4 闭合）/),
+      await screen.findByText(/四路独立熔断明细（3\/4 正常）/),
     ).toBeVisible();
-    expect(screen.getAllByText(/独立套接字/).length).toBe(1);
+    expect(screen.getAllByText(/独立通道/).length).toBe(1);
     expect(
       (await screen.findAllByText(/rp-20261119-1420/)).length,
     ).toBeGreaterThan(0);
@@ -564,21 +564,25 @@ describe('Wave 4B · 新生成契约端点与未展示数据入口', () => {
 
     mountApp('/portfolio?portfolio=subaccounts');
     expect(
-      await screen.findByRole('heading', { name: '控制与停单审计台账' }),
+      await screen.findByRole('heading', { name: '交易控制与停单记录' }),
     ).toBeVisible();
     expect(
       calls.some((c) => c.includes('/api/v1/accounts/subaccounts/audit')),
     ).toBe(false);
 
     await user.click(
-      screen.getByRole('button', { name: '展开控制与停单审计台账' }),
+      screen.getByRole('button', { name: '展开交易控制与停单记录' }),
     );
-    expect(await screen.findByText('idem-latest-88')).toBeVisible();
+    expect(await screen.findByText('#88')).toBeVisible();
+    expect(screen.getByText('筛选只影响显示')).toBeVisible();
+    await user.click(screen.getByText('查看追踪编号'));
+    expect(screen.getByText('idem-latest-88')).toBeVisible();
 
-    await user.click(
-      screen.getByRole('button', { name: '更早记录（before #88）' }),
-    );
-    expect(await screen.findByText('idem-older-87')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: '查看更早记录' }));
+    expect(await screen.findByText('#87')).toBeVisible();
+    expect(screen.getByText('idem-older-87')).not.toBeVisible();
+    await user.click(screen.getByText('查看追踪编号'));
+    expect(screen.getByText('idem-older-87')).toBeVisible();
   });
 
   it('supports 1w projected charts with adjustment & leftward next_start merge, options flow summary/history panels, and per-position + net Rho Greeks', async () => {

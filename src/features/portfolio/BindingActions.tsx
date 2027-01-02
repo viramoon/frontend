@@ -13,6 +13,8 @@ import {
   strategyIdentity,
   type StrategyIdentity,
 } from '../../domain/accountStrategies';
+import { formatBlockReason } from '../../domain/subaccountAttribution';
+import { formatErrorCodeLabel } from '../../domain/userFacingErrors';
 import { StrategyPicker } from './StrategyPicker';
 import {
   bindingApplied,
@@ -263,14 +265,29 @@ function BindingReview({
           className={canSave ? 'ac-note ac-strategy' : 'ac-alert ac-strategy'}
           role={canSave ? 'status' : 'alert'}
         >
-          <strong>
-            {canSave ? '绑定预检结果 · 支配校验通过' : '绑定预检未通过'}
-          </strong>
+          <strong>{canSave ? '绑定预检通过' : '绑定预检未通过'}</strong>
           {!!preview.dominance_violations.length && (
-            <p>{preview.dominance_violations.join('、')}</p>
+            <p>
+              {preview.dominance_violations
+                .map((item) =>
+                  /^[a-z][a-z0-9_.-]{2,}$/.test(item.trim())
+                    ? (formatErrorCodeLabel(item) ??
+                      formatBlockReason(item).label)
+                    : item,
+                )
+                .join('、')}
+            </p>
           )}
           {!!preview.state_breaches.length && (
-            <p>{preview.state_breaches.join('、')}</p>
+            <p>
+              {preview.state_breaches
+                .map((item) =>
+                  /^[a-z][a-z0-9_.-]{2,}$/.test(item.trim())
+                    ? formatBlockReason(item).label
+                    : item,
+                )
+                .join('、')}
+            </p>
           )}
           <p>
             {preserveRisk ? '沿用风控摘要' : '风控摘要'}{' '}
@@ -284,7 +301,7 @@ function BindingReview({
           disabled={busy || !allowed}
           onClick={() => submit(true)}
         >
-          预检校验（dry_run）
+          预检校验
         </button>
         <button
           type="button"

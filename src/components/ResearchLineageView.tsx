@@ -876,7 +876,7 @@ const researchChainByPage: Record<
     },
     focus: {
       title: '日线策略 / 研究计划 / Paper',
-      detail: '64 位 SHA-256 锁定版本',
+      detail: '已锁定版本与校验摘要',
     },
     downstream: {
       title: '配置回测、复盘与子账户绑定',

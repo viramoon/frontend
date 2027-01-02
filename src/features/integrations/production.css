@@ -10,6 +10,44 @@
 .production-panel header h2 {
   margin: 0 auto 0 0;
 }
+.production-core-status {
+  display: grid;
+  gap: 0.75rem;
+  margin-block: 0.85rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+}
+.production-core-card {
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  padding: 0.7rem 0.85rem;
+  background: var(--surface-recessed);
+}
+.production-core-card[data-tone='ok'] {
+  border-color: color-mix(in srgb, var(--color-up) 45%, var(--line));
+}
+.production-core-card[data-tone='warn'],
+.production-core-card[data-tone='stale'] {
+  border-color: color-mix(in srgb, var(--warning) 55%, var(--line));
+}
+.production-core-card dt {
+  font-size: 0.82rem;
+  color: var(--muted);
+  margin-bottom: 0.25rem;
+}
+.production-core-card dd {
+  margin: 0;
+  display: grid;
+  gap: 0.2rem;
+}
+.production-core-card strong {
+  font-size: 1rem;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.production-core-note {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
 .production-summary,
 .production-services {
   display: grid;

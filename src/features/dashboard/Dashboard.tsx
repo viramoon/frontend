@@ -11,6 +11,11 @@ import {
 import { DataState } from '../../components/TerminalStates';
 import { decimalSign, formatCurrency } from '../../domain/decimal';
 
+import {
+  formatCircuitPhaseLabel,
+  formatUserFacingError,
+} from '../../domain/userFacingErrors';
+
 const utcFormat = new Intl.DateTimeFormat('zh-CN', {
   timeZone: 'UTC',
   year: 'numeric',
@@ -43,7 +48,11 @@ function ReadError({ title, error }: { title: string; error: unknown }) {
     <div className="feedback fault" role="alert">
       <strong>{title}</strong>
       {error instanceof WebRequestError && (
-        <span className="error-detail">{error.message}</span>
+        <span className="error-detail">
+          {formatUserFacingError(error, {
+            fallback: '服务暂不可用，请稍后刷新重试。',
+          })}
+        </span>
       )}
     </div>
   );
@@ -160,44 +169,44 @@ function Services({
             >
               <summary className="finance-circuits-summary">
                 四路独立熔断明细（{circuitSummary.closedCount}/
-                {circuitSummary.totalCount} 闭合）
+                {circuitSummary.totalCount} 正常）
               </summary>
               <dl className="card-details finance-circuits-list">
-                <Row label="研究回路 (research)">
+                <Row label="研究通道">
                   <span
                     className="circuit-phase-pill"
                     data-phase={circuits.research.phase}
                   >
-                    {circuits.research.phase} · 连续失败{' '}
-                    {safeCount(circuits.research.consecutive_failures)}
+                    {formatCircuitPhaseLabel(circuits.research.phase)} ·
+                    连续失败 {safeCount(circuits.research.consecutive_failures)}
                   </span>
                 </Row>
-                <Row label="行情回路 (market)">
+                <Row label="行情通道">
                   <span
                     className="circuit-phase-pill"
                     data-phase={circuits.market.phase}
                   >
-                    {circuits.market.phase} · 连续失败{' '}
+                    {formatCircuitPhaseLabel(circuits.market.phase)} · 连续失败{' '}
                     {safeCount(circuits.market.consecutive_failures)}
                   </span>
                 </Row>
-                <Row label="账户回路 (accounts)">
+                <Row label="账户通道">
                   <span
                     className="circuit-phase-pill"
                     data-phase={circuits.accounts.phase}
                   >
-                    {circuits.accounts.phase} · 连续失败{' '}
-                    {safeCount(circuits.accounts.consecutive_failures)}
+                    {formatCircuitPhaseLabel(circuits.accounts.phase)} ·
+                    连续失败 {safeCount(circuits.accounts.consecutive_failures)}
                   </span>
                 </Row>
-                <Row label="雷达回路 (radar)">
+                <Row label="雷达通道">
                   <span
                     className="circuit-phase-pill"
                     data-phase={circuits.radar.phase}
                   >
-                    {circuits.radar.phase} ·{' '}
-                    {circuits.radar.independent ? '独立套接字' : '共享行情回路'}{' '}
-                    · 连续失败 {safeCount(circuits.radar.consecutive_failures)}
+                    {formatCircuitPhaseLabel(circuits.radar.phase)} ·{' '}
+                    {circuits.radar.independent ? '独立通道' : '共享行情通道'} ·
+                    连续失败 {safeCount(circuits.radar.consecutive_failures)}
                   </span>
                 </Row>
               </dl>
@@ -208,7 +217,7 @@ function Services({
         <Row label="响应时间">{finance.latency_ms} ms</Row>
         <Row label="熔断状态">
           <span className="circuit-phase-pill" data-phase={finance.circuit}>
-            {finance.circuit}
+            {formatCircuitPhaseLabel(finance.circuit)}
           </span>
         </Row>
       </StatusCard>

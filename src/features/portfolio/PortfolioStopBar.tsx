@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { EntityAccountView } from '../../api/generated/types.gen';
 import { useStopOrders, useStopTarget } from '../../hooks/useStopOrders';
 import { StopOrderNotices } from '../../components/StopOrderNotices';
+import { formatFenceScopeLabel } from '../../domain/userFacingErrors';
 
 export function PortfolioStopBar({
   entities,
@@ -156,7 +157,7 @@ export function PortfolioStopBar({
               checked={allowCloseOnly}
               onChange={(e) => setAllowCloseOnly(e.currentTarget.checked)}
             />
-            允许减仓/平仓单（allow_close_only）
+            允许减仓/平仓单
           </label>
           <button
             type="button"
@@ -173,9 +174,12 @@ export function PortfolioStopBar({
         <div className="ac-stop-receipt" role="status">
           <div className="ac-row">
             <strong>
-              围栏已{lastReceipt.fence.active ? '生效' : '解除'} · 层级{' '}
-              {lastReceipt.fence.scope} · 目标 {lastReceipt.fence.account_id} /{' '}
-              {lastReceipt.fence.sub_account_id}
+              围栏已{lastReceipt.fence.active ? '生效' : '解除'} · 范围{' '}
+              {formatFenceScopeLabel(lastReceipt.fence.scope)} · 目标{' '}
+              {lastReceipt.fence.account_id}
+              {lastReceipt.fence.sub_account_id
+                ? ` / ${lastReceipt.fence.sub_account_id}`
+                : ''}
             </strong>
             <span className="ac-unit">
               {lastReceipt.fence.allow_close_only

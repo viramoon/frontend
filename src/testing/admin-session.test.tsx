@@ -432,7 +432,9 @@ it('reads dashboard holdings from the same product list and closes the old strea
   await revoke(streams[0]);
   expect(checks).toBe(2);
   await revoke(streams[1]);
-  expect(await screen.findByText(login)).toBeVisible();
+  expect(
+    await screen.findByText('登录后可查看完整行情与管理状态。'),
+  ).toBeVisible();
   expect(checks).toBe(3);
   expect(streams[1].close).toHaveBeenCalledOnce();
 });

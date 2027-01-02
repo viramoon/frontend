@@ -31,6 +31,7 @@ import {
   matchesObjectDigest,
   parseObjectRefParams,
 } from '../../domain/research/lineage';
+import { formatUserFacingError } from '../../domain/userFacingErrors';
 import { useResearchLineage } from '../../hooks/useResearchLineage';
 import {
   FixtureNotice,
@@ -463,13 +464,11 @@ function CancelStrategyRunControl({
       if (error instanceof WebRequestError && error.status === 504) {
         setTimeoutPending(true);
         setErrorMessage(
-          `取消请求网关超时（504）：结果未知，请先点击「回读核实作业状态」读取 GET /api/v1/backtests/${runId} 确认是否已取消，切勿盲目重复提交。`,
+          '取消请求响应超时，结果待核实。请先点击「回读核实作业状态」确认是否已取消，切勿重复提交。',
         );
       } else {
         setErrorMessage(
-          error instanceof Error
-            ? `取消失败：${error.message}`
-            : '取消请求未能完成，请刷新核实状态。',
+          `取消失败：${formatUserFacingError(error, { fallback: '取消请求未能完成，请刷新核实状态。' })}`,
         );
       }
     } finally {

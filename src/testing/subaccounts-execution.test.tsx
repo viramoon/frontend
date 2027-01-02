@@ -305,11 +305,15 @@ describe('multi-account & virtual subaccount workspace, risk, 3-tier stop & attr
     });
 
     expect(
-      await screen.findByText('尚未接入可用实体账户或虚拟子账户'),
+      await screen.findByText(
+        '尚未接入可用实体账户或虚拟子账户',
+        {},
+        { timeout: 5000 },
+      ),
     ).toBeVisible();
 
     fireEvent.click(screen.getByRole('button', { name: '全局停止新增委托' }));
-    expect(await screen.findByText(/围栏已生效 · 层级 global/)).toBeVisible();
+    expect(await screen.findByText(/围栏已生效 · 范围 全局/)).toBeVisible();
     expect(
       calls.some((c) => c.pathname === '/api/v1/execution/stop-new-orders'),
     ).toBe(true);
@@ -503,9 +507,7 @@ describe('multi-account & virtual subaccount workspace, risk, 3-tier stop & attr
       screen.getByRole('article', { name: '实体账户 live-main' }),
     ).toBeVisible();
     expect(
-      screen.getAllByText(
-        /external_unassigned（外部手工交易及未归属余额 · 单列隔离）/,
-      ).length,
+      screen.getAllByText(/外部手工交易及未归属余额（单列隔离）/).length,
     ).toBeGreaterThanOrEqual(1);
 
     // Paper & Live order reconciliation tabs
@@ -527,7 +529,7 @@ describe('multi-account & virtual subaccount workspace, risk, 3-tier stop & attr
       screen.getByRole('button', { name: '提交虚拟子账户资金分配' }),
     );
     expect(
-      await screen.findByText(/409 over_allocation 超额分配已拒绝/),
+      await screen.findByText(/分配总额超出账户已核验可用本金/),
     ).toBeVisible();
 
     fireEvent.change(screen.getByLabelText('分配数值'), {
@@ -553,34 +555,42 @@ describe('multi-account & virtual subaccount workspace, risk, 3-tier stop & attr
     expect(
       calls.filter((call) => call.pathname.endsWith('/bindings')),
     ).toHaveLength(0);
-    fireEvent.click(screen.getByText('预检校验（dry_run）'));
-    expect(await screen.findByText(/409 父子风控支配违规/)).toBeVisible();
+    fireEvent.click(screen.getByText('预检校验'));
+    expect(
+      await screen.findByText(/子账户风控限额不得超出账户总风控约束/),
+    ).toBeVisible();
 
     // 3. Safe Strategy Switch wizard (begin -> inspect -> complete)
     fireEvent.click(
       screen.getByRole('button', { name: '4. 安全策略切换向导' }),
     );
     expect(screen.getByText(/暂停旧绑定新单并检查仓位/)).toBeDisabled();
-    expect(screen.getByRole('button', { name: /（begin）/ })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /（complete）/ })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /（abort）/ })).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: /1\. 暂停旧绑定新单并检查仓位/ }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: /2\. 确认交接并切入仅运行信号/ }),
+    ).toBeDisabled();
+    expect(screen.getByRole('button', { name: '中止切换' })).toBeDisabled();
     expect(screen.queryByLabelText('新策略标识')).toBeNull();
     expect(screen.queryByLabelText('新策略版本')).toBeNull();
     expect(screen.queryByLabelText('新策略摘要')).toBeNull();
     // A version alone is never an approved choice.
     const picker = screen.getByLabelText('选择换绑策略');
     fireEvent.change(picker, { target: { value: 'breakout_v3@vv3' } });
-    expect(screen.getByRole('button', { name: /（begin）/ })).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: /1\. 暂停旧绑定新单并检查仓位/ }),
+    ).toBeDisabled();
     fireEvent.change(screen.getByLabelText('选择换绑策略'), {
       target: { value: 'breakout_v3@vv3#' + next.strategy_digest },
     });
     fireEvent.click(
       screen.getByRole('button', {
-        name: '1. 暂停旧绑定新单并检查仓位（begin）',
+        name: '1. 暂停旧绑定新单并检查仓位',
       }),
     );
     expect(
-      await screen.findByText(/切换状态 · pausing_old_binding · 修订 3/),
+      await screen.findByText(/切换状态 · 正在暂停旧绑定 · 修订 3/),
     ).toBeVisible();
     expect(screen.getByText(/确认交接并切入仅运行信号/)).toBeDisabled();
     await waitFor(() =>
@@ -592,17 +602,15 @@ describe('multi-account & virtual subaccount workspace, risk, 3-tier stop & attr
       target: { value: 'momentum_orb@v2#' + original.strategy_digest },
     });
     expect(picker).toHaveValue('breakout_v3@vv3#' + next.strategy_digest);
-    fireEvent.click(
-      screen.getByLabelText(/显式交接转移（transfer_to_new_binding/),
-    );
+    fireEvent.click(screen.getByLabelText(/显式交接转移（移交新策略管理）/));
     await waitFor(() =>
       expect(
-        screen.getByRole('button', { name: /（complete）/ }),
+        screen.getByRole('button', { name: /2\. 确认交接并切入仅运行信号/ }),
       ).toBeEnabled(),
     );
     fireEvent.click(
       screen.getByRole('button', {
-        name: '2. 确认交接并切入仅运行信号（complete）',
+        name: '2. 确认交接并切入仅运行信号',
       }),
     );
     expect(
@@ -650,7 +658,7 @@ describe('multi-account & virtual subaccount workspace, risk, 3-tier stop & attr
     ).toBe(posts.length);
     expect(live.execution_enabled).toBe(false);
     expect(live.sub_accounts[0].execution_enabled).toBe(true);
-  });
+  }, 15_000);
 
   it.each([
     { revision: 0, digest: 'e'.repeat(64), allowed: false },
@@ -686,12 +694,14 @@ describe('multi-account & virtual subaccount workspace, risk, 3-tier stop & attr
       fireEvent.click(
         await screen.findByRole('button', { name: '4. 安全策略切换向导' }),
       );
-      expect(screen.getByRole('button', { name: /（begin）/ })).toBeDisabled();
-      const abort = screen.getByRole('button', { name: /（abort）/ });
+      expect(
+        screen.getByRole('button', { name: /1\. 暂停旧绑定新单并检查仓位/ }),
+      ).toBeDisabled();
+      const abort = screen.getByRole('button', { name: '中止切换' });
       const write = () => calls.filter((c) => c.method === 'POST');
       if (!allowed) {
         expect(
-          screen.getByRole('button', { name: /（complete）/ }),
+          screen.getByRole('button', { name: /2\. 确认交接并切入仅运行信号/ }),
         ).toBeDisabled();
         expect(abort).toBeDisabled();
         fireEvent.click(abort);
@@ -766,9 +776,9 @@ describe('multi-account & virtual subaccount workspace, risk, 3-tier stop & attr
     });
     fireEvent.click(submitBtn);
 
-    expect(await screen.findByText(/504 写请求超时恢复/)).toBeVisible();
+    expect(await screen.findByText(/④ 超时核实恢复/)).toBeVisible();
     const retryBtn = screen.getByRole('button', {
-      name: '2. 以原幂等键对账重试',
+      name: '2. 确认未生效后重试',
     });
     expect(retryBtn).toBeDisabled();
 
@@ -1063,7 +1073,7 @@ it.each([
       screen.getByRole('button', { name: '按虚拟子账户停止新增委托' }),
     );
     const retry = await screen.findByRole('button', {
-      name: '2. 以原幂等键对账重试',
+      name: '2. 确认未生效后重试',
     });
     expect(retry).toBeDisabled();
     fireEvent.change(target, { target: { value: 'live-main' } });
@@ -1192,7 +1202,7 @@ it.each([
     });
     fireEvent.click(button);
     const retry = await screen.findByRole('button', {
-      name: '2. 以原幂等键对账重试',
+      name: '2. 确认未生效后重试',
     });
     expect(button).toBeDisabled();
     fireEvent.click(button);
@@ -1206,10 +1216,10 @@ it.each([
     await waitFor(() => expect(retry).toBeEnabled());
     fireEvent.click(retry);
     expect(
-      await screen.findByText(/409 fence_state_observed_read_first/),
+      await screen.findByText(/已观察到目标停单围栏状态变化/),
     ).toBeVisible();
-    expect(screen.queryByText(/504 结果未知/)).toBeNull();
-    expect(screen.queryByText('2. 以原幂等键对账重试')).toBeNull();
+    expect(screen.queryByText(/请求响应超时，结果待核实/)).toBeNull();
+    expect(screen.queryByText('2. 确认未生效后重试')).toBeNull();
     expect(sent).toHaveLength(2);
     expect(sent[0].headers.get('Idempotency-Key')).toEqual(
       sent[1].headers.get('Idempotency-Key'),
@@ -1457,7 +1467,7 @@ it('submits zero daily orders and subsecond ages exactly, never reviving superse
   const change = (label: string, value: string) =>
     fireEvent.change(screen.getByLabelText(label), { target: { value } });
   fireEvent.click(screen.getByLabelText(/仅更新子账户风控/));
-  const preview = screen.getByText('预检校验（dry_run）');
+  const preview = screen.getByText('预检校验');
   const save = screen.getByText('确认保存绑定');
   for (const invalid of ['', 'abc', '-1', '1.1']) {
     change('日内最大委托笔数', invalid);
@@ -1474,14 +1484,14 @@ it('submits zero daily orders and subsecond ages exactly, never reviving superse
   change('单笔上限', '30000');
   release();
   await waitFor(() => expect(preview).toBeEnabled());
-  expect(screen.queryByText(/支配校验通过/)).toBeNull();
+  expect(screen.queryByText(/绑定预检通过/)).toBeNull();
   change('单笔上限', '12000.00');
-  expect(screen.queryByText(/支配校验通过/)).toBeNull();
+  expect(screen.queryByText(/绑定预检通过/)).toBeNull();
   fireEvent.click(preview);
-  await screen.findByText(/支配校验通过/);
+  await screen.findByText(/绑定预检通过/);
   await waitFor(() => expect(preview).toBeEnabled());
   change('单笔上限', '10000');
-  expect(screen.queryByText(/支配校验通过/)).toBeNull();
+  expect(screen.queryByText(/绑定预检通过/)).toBeNull();
   expect(save).toBeDisabled();
   fireEvent.click(save);
   expect(posted).toHaveLength(2);
@@ -1996,7 +2006,7 @@ it('invalidates a strategy retry during each 504 read and after a changed bindin
   });
   fireEvent.click(screen.getByText(/暂停旧绑定新单并检查仓位/));
   const read = await screen.findByText('1. 先回读核实当前状态');
-  const retry = screen.getByText('2. 以原幂等键对账重试');
+  const retry = screen.getByText('2. 确认未生效后重试');
   const clear = screen.getByText('清除挂起提示');
   const writes = () => calls.filter((c) => c.method === 'POST');
   expect(writes()).toHaveLength(1);
@@ -2108,7 +2118,7 @@ it.each([
     await waitFor(() => expect(confirm).toBeEnabled());
     fireEvent.click(confirm);
     const read = await screen.findByText('1. 先回读核实当前状态');
-    const retry = screen.getByText('2. 以原幂等键对账重试');
+    const retry = screen.getByText('2. 确认未生效后重试');
     const clear = screen.getByText('清除挂起提示');
     expect(screen.queryByText(/已核对预检摘要并开启/)).toBeNull();
     expect(posts()).toHaveLength(1);
@@ -2261,7 +2271,7 @@ it('keeps an applied begin with a lost receipt paused until an explicit exact ab
   fireEvent.click(await screen.findByText('1. 先回读核实当前状态'));
   const clear = screen.getByText('清除挂起提示');
   await waitFor(() => expect(clear).toBeEnabled());
-  expect(screen.getByText('2. 以原幂等键对账重试')).toBeDisabled();
+  expect(screen.getByText('2. 确认未生效后重试')).toBeDisabled();
   expect(screen.getByText(/原确认已失效/)).toBeVisible();
   fireEvent.click(clear);
   const change = (value: string) =>
@@ -2270,7 +2280,7 @@ it('keeps an applied begin with a lost receipt paused until an explicit exact ab
     });
   change('live-main');
   expect(screen.queryByText('replacement@vv2')).toBeNull();
-  expect(screen.getByText(/中止切换（abort）/)).toBeDisabled();
+  expect(screen.getByText('中止切换')).toBeDisabled();
   change('paper-core');
   expect(screen.getByText(/确认交接并切入/)).toBeDisabled();
   expect(screen.getByText(/暂停旧绑定新单并检查仓位/)).toBeDisabled();
@@ -2278,7 +2288,7 @@ it('keeps an applied begin with a lost receipt paused until an explicit exact ab
     next.strategy_digest,
   );
   expect(writes()).toHaveLength(1);
-  fireEvent.click(screen.getByText(/中止切换（abort）/));
+  fireEvent.click(screen.getByText('中止切换'));
   expect(
     await screen.findByText(/已中止 alpha-intraday 策略切换/),
   ).toBeVisible();

@@ -62,3 +62,18 @@ CHROME_BIN=/usr/bin/chromium node --test --test-isolation=none scripts/visual-st
 ```
 
 需要真实服务时按[总仓研究流程](https://github.com/viramoon/fertile/blob/main/docs/research-workflow.md)在隔离目录启动同版交付树。核对管理员登录前没有私有请求，登录后只读当前获准版本。用 375 和 1280 像素视口复核长任务标识、受阻原因与回执的换行、键盘操作和撤权后清理。研究进程、安装和回滚由总仓管理。
+
+## 全站精简业务文案边界
+
+界面默认只展示业务状态、操作后果与下一步，不向普通视图透传原始异常栈、HTTP 状态实现、内部路径/端口、后端字段名或原始枚举；全站统一通过 [userFacingErrors](../src/domain/userFacingErrors.ts) 将接口错误与状态枚举映射为中文业务提示，仅在服务端提供安全追踪标识时附带「追踪编号」。回归核对见 [simplified-copy-audit.test.tsx](../src/testing/simplified-copy-audit.test.tsx)。
+
+| 页面 / 模块 | 精简文案与核对范围 |
+| --- | --- |
+| 访客看板（`GuestBoard`） | 逐页核查：维持公开收益与策略匿名边界，不渲染行情/自选/内部研究词条，无底层术语泄露 |
+| 工作台与首屏健康卡（`FirstScreenHealthDeck`、`FirstScreenAdminCards`、`Dashboard`） | 去除产品能力内部键与英文通道后缀，熔断状态统一中文映射，接口错误走统一业务提示 |
+| 生产机与接口设置（`ProductionPanel`、`WebIntegrations`） | 分列「服务状态」「最新行情」「历史缺口」，无证据或过期统一显示「待核实」（不推断正常或 0），移除进程存活/三级水位/双副本回执等底层运维术语，保留产品映射与只读/换月/二次验证风险提示 |
+| 账户与委托管控（`SubaccountControlCenter`、`ExecutionModeControl`、`BindingActions`、`StrategyHandoff`、`PortfolioStopBar`、`AccountStrategyReceipts`、`SubaccountAttributionPanel`、`StopOrderNotices`） | 阻断原因逐项以业务中文列出且不直出后端枚举（如 `missing_parent_risk_profile` → 「尚未设置账户风控」并附「设置风控」直达入口）；保留「停止新增委托不会自动撤单或平仓」与未知金额不按 0 显示边界 |
+| 交易控制与停单记录（`SubaccountAuditLedgerPanel`） | 标题改为「交易控制与停单记录」，筛选区标注「筛选只影响显示」，默认隐藏幂等键与规范载荷摘要，追踪编号收纳至「查看追踪编号」次级折叠 |
+| 事前风控与交易执行（`TwoTierPreOrderRisk`、`PortfolioRisk`、`TradingExecutionPanel`） | 阻断原因与风控拦截来源/决策中文映射，移除 `external_unassigned` / `allow_close_only` 等原始字段，保留停单不撤单不平仓提示 |
+| 行情、期权、回测、研究与复盘（`MarketDepth`、`SymbolBadge`、`options/web/ReadComponents`、`Backtests`、`ResearchResult`、`ResearchStates`、`StrategyWorkbench`、`RunWorkbench`、`FactorScreener`、`ResearchLineageView`、`ReviewJournal`） | 隐藏 `finance_contract_pending`、内部 API 路径、原始 HTTP 状态码与协议字段后缀，错误统一走 `formatUserFacingError` |
+| 系统运行与备份恢复（`SystemDetails`、`WebRecovery`） | 移除 `/healthz/ready`、`no_verified_point` 与字段括号后缀，状态标签统一映射中文 |

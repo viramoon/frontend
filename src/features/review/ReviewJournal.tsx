@@ -6,6 +6,7 @@ import {
   parseDependencyObjectRef,
   objectRefHref,
 } from '../../domain/research/lineage';
+import { formatUserFacingError } from '../../domain/userFacingErrors';
 import './review-journal.css';
 
 function replayHref(path: string, search: string) {
@@ -223,7 +224,10 @@ export function ReviewJournal() {
     } catch (error) {
       setState((current) => ({
         ...current,
-        error: error instanceof Error ? error.message : '关联引用无效。',
+        error: formatUserFacingError(error, {
+          fallback: '关联引用无效。',
+          includeTraceId: false,
+        }),
       }));
       return;
     }

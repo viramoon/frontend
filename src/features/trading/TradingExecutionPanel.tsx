@@ -25,6 +25,7 @@ import {
 } from '../../domain/subaccountAttribution';
 import { useAdminSession } from '../../hooks/useAdminProduct';
 import { extractReplayParams } from '../../domain/market/symbolNavigation';
+import { formatFenceScopeLabel } from '../../domain/userFacingErrors';
 import './trading-execution.css';
 
 function terminalHref(path: string, search: string) {
@@ -248,8 +249,11 @@ function AuthorizedTradingExecutionBar() {
       {stopReceipt && (
         <div className="tr-exec-box" role="status">
           <strong>
-            停单围栏已生效：{stopReceipt.fence.scope}（
-            {stopReceipt.fence.account_id} / {stopReceipt.fence.sub_account_id}
+            停单围栏已生效：{formatFenceScopeLabel(stopReceipt.fence.scope)}（
+            {stopReceipt.fence.account_id}
+            {stopReceipt.fence.sub_account_id
+              ? ` / ${stopReceipt.fence.sub_account_id}`
+              : ''}
             ）
           </strong>
           <p className="tr-exec-muted">
@@ -311,7 +315,7 @@ function AuthorizedTradingExecutionBar() {
                   </option>
                 ))}
                 <option value={EXTERNAL_UNASSIGNED_KEY}>
-                  external_unassigned（外部手工及未归属）
+                  外部手工及未归属
                 </option>
               </select>
             </label>

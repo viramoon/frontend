@@ -21,6 +21,7 @@ import {
   type WebJob,
 } from '../../api/backtestsWeb';
 import { parseObjectRefParams } from '../../domain/research/lineage';
+import { formatUserFacingError } from '../../domain/userFacingErrors';
 import { useAdminProduct, useAdminSession } from '../../hooks/useAdminProduct';
 import { useResearchLineage } from '../../hooks/useResearchLineage';
 import { ResearchResult } from './ResearchResult';
@@ -205,9 +206,9 @@ function BacktestWorkerStatusSection() {
             <div className="job-message" role="alert">
               <p>
                 队列态势读取失败：
-                {statusQuery.error instanceof Error
-                  ? statusQuery.error.message
-                  : '服务暂不可用'}
+                {formatUserFacingError(statusQuery.error, {
+                  fallback: '服务暂不可用，请稍后重试。',
+                })}
               </p>
               <div className="backtest-actions">
                 <button
@@ -698,7 +699,7 @@ function CancelJobControl({ job }: { job: WebJob }) {
     const token = bearer.trim();
     if (!hasSubmissionSession && !token) {
       setErrorMessage(
-        '当前未开启具备回测提交权限（backtest_submission）的管理员会话，请先登录会话胶囊或填写回测提交令牌。',
+        '当前会话尚未开启回测提交权限，请先登录管理员会话或填写回测提交令牌。',
       );
       return;
     }
@@ -719,13 +720,11 @@ function CancelJobControl({ job }: { job: WebJob }) {
       if (error instanceof WebRequestError && error.status === 504) {
         setTimeoutPending(true);
         setErrorMessage(
-          `取消请求网关超时（504）：结果未知，请先点击「回读核实作业状态」查询 GET /api/v1/backtests/${job.id} 确认是否已取消，切勿盲目重复提交。`,
+          '取消请求响应超时，结果待核实。请先点击「回读核实作业状态」确认是否已取消，切勿重复提交。',
         );
       } else {
         setErrorMessage(
-          error instanceof Error
-            ? `取消失败：${error.message}`
-            : '取消请求未能完成，请稍后核实作业状态。',
+          `取消失败：${formatUserFacingError(error, { fallback: '取消请求未能完成，请稍后核实作业状态。' })}`,
         );
       }
     } finally {

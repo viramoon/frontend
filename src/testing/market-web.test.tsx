@@ -1712,7 +1712,8 @@ it('shows a web option contract pending response and keeps replay explicit', asy
     target: { value: '2026-11-19T14:00' },
   });
   fireEvent.click(screen.getByRole('button', { name: '读取流水' }));
-  expect(await screen.findByText('finance_contract_pending')).toBeVisible();
+  expect(await screen.findByText('当前功能尚未在服务端启用。')).toBeVisible();
+  expect(screen.queryByText(/finance_contract_pending/)).toBeNull();
   expect(screen.queryByText('Fixture · 示例数据')).toBeNull();
   page.unmount();
   mount('/options/flow?market=replay');

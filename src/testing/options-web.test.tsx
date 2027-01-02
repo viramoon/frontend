@@ -547,8 +547,9 @@ it('reads W9 observation evidence and independently shows verification errors an
   expect(screen.getByText(new RegExp(`估计权利金额 ${exact}`))).toBeVisible();
   await user.selectOptions(screen.getByLabelText('流水类型'), 'verified');
   expect(
-    await screen.findByText('HTTP 502 · finance_upstream_error'),
+    await screen.findByText('上游服务暂不可用，请稍后刷新重试。'),
   ).toBeVisible();
+  expect(screen.queryByText(/HTTP 502|finance_upstream_error/)).toBeNull();
   expect(
     screen.queryByRole('row', { name: /累计放量.*待历史核验/ }),
   ).toBeNull();
@@ -662,7 +663,10 @@ it('continues to report a different exposure 404 as a read failure', async () =>
   });
   const alert = await screen.findByRole('alert');
   expect(within(alert).getByText('敞口读取失败')).toBeVisible();
-  expect(within(alert).getByText('HTTP 404 · route_not_found')).toBeVisible();
+  expect(
+    within(alert).getByText('未找到对应记录，请刷新状态后核对。'),
+  ).toBeVisible();
+  expect(within(alert).queryByText(/HTTP 404|route_not_found/)).toBeNull();
   expect(screen.queryByText('暂无敞口数据')).toBeNull();
   expect(unexpected).toEqual([]);
 });

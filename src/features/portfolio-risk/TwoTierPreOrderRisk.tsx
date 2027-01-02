@@ -31,11 +31,13 @@ import {
   computeRiskMeters,
   evaluateParentChildDominance,
   executionModeLabel,
+  formatBlockReason,
   projectDetailForViewingTarget,
   type RiskMeterRow,
   type SavedViewingPreset,
   type ViewingTargetSpec,
 } from '../../domain/subaccountAttribution';
+import { formatFenceScopeLabel } from '../../domain/userFacingErrors';
 
 function replayHref(path: string, search: string) {
   const active = extractReplayParams(search);
@@ -187,7 +189,7 @@ export function RiskStopNewOrdersBar({
               checked={allowCloseOnly}
               onChange={(e) => setAllowCloseOnly(e.currentTarget.checked)}
             />
-            仅放行减仓/平仓（allow_close_only）
+            仅放行减仓/平仓
           </label>
         </div>
       </details>
@@ -196,8 +198,12 @@ export function RiskStopNewOrdersBar({
       {receipt && (
         <div className="risk-receipt" role="status">
           <strong>
-            停单围栏已生效：{receipt.fence.scope}（{receipt.fence.account_id} /{' '}
-            {receipt.fence.sub_account_id}）
+            停单围栏已生效：{formatFenceScopeLabel(receipt.fence.scope)}（
+            {receipt.fence.account_id}
+            {receipt.fence.sub_account_id
+              ? ` / ${receipt.fence.sub_account_id}`
+              : ''}
+            ）
           </strong>
           <p className="risk-note">
             当前仍在途未结订单：{receipt.in_flight_open_orders.length} 笔 ·
@@ -408,9 +414,7 @@ export function TwoTierPreOrderRisk({
         <DataState
           kind={denied ? 'denied' : 'empty'}
           title={
-            denied
-              ? '当前会话无权读取父子事前风控（401/403）'
-              : '父子事前风控读取失败'
+            denied ? '当前会话无权查看父子事前风控' : '父子事前风控读取失败'
           }
         />
         {!denied && (
@@ -661,7 +665,7 @@ export function TwoTierPreOrderRisk({
                           ? '符合父级支配约束'
                           : `未通过（${dominance.join('；')}）`}
                         {sub.block_reasons.length > 0 &&
-                          ` · 阻断原因：${sub.block_reasons.join('、')}`}
+                          ` · 阻断原因：${sub.block_reasons.map((r) => formatBlockReason(r).label).join('、')}`}
                       </p>
                       <MeterList meters={childMeters} />
                     </div>
@@ -735,7 +739,14 @@ export function TwoTierPreOrderRisk({
                       <td className="risk-number">
                         {iso.slice(0, 19).replace('T', ' ')}
                       </td>
-                      <td>{entry.source}</td>
+                      <td>
+                        {entry.source === 'entity' || entry.source === 'parent'
+                          ? '账户级风控'
+                          : entry.source === 'sub_account' ||
+                              entry.source === 'child'
+                            ? '子账户风控'
+                            : '风控规则'}
+                      </td>
                       <td>
                         <span>{entry.sub_account_id}</span>{' '}
                         <Link to={adjustHref}>调整风控 ↗</Link>
@@ -744,9 +755,19 @@ export function TwoTierPreOrderRisk({
                       <td>
                         {entry.side} {entry.quantity}{' '}
                         <SymbolBadge instrument={entry.symbol} />（
-                        {entry.decision}）
+                        {entry.decision === 'blocked' ||
+                        entry.decision === 'rejected'
+                          ? '已拦截'
+                          : entry.decision === 'reduced'
+                            ? '已缩量'
+                            : entry.decision}
+                        ）
                       </td>
-                      <td>{entry.reason}</td>
+                      <td>
+                        {/^[a-z][a-z0-9_.-]{2,}$/.test(entry.reason.trim())
+                          ? formatBlockReason(entry.reason).label
+                          : entry.reason}
+                      </td>
                       <td>
                         <code>{entry.tracking_id ?? '—'}</code>
                       </td>
@@ -821,9 +842,7 @@ export function TwoTierPreOrderRisk({
                   {s}
                 </option>
               ))}
-              <option value={EXTERNAL_UNASSIGNED_KEY}>
-                external_unassigned（外部手工及未归属）
-              </option>
+              <option value={EXTERNAL_UNASSIGNED_KEY}>外部手工及未归属</option>
             </select>
           </label>
           <label>

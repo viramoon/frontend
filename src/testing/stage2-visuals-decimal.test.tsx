@@ -2109,7 +2109,7 @@ describe('Stage 2 quantitative visualization layers preserve lossless audit ledg
       false,
     );
     const expandAuditBtns = screen.getAllByRole('button', {
-      name: '展开控制与停单审计台账',
+      name: '展开交易控制与停单记录',
     });
     fireEvent.click(expandAuditBtns[1]);
     expect(
@@ -2137,7 +2137,7 @@ describe('Stage 2 quantitative visualization layers preserve lossless audit ledg
 
     // 6. StopOrderNotices: Step 2 button active when state === 'verified'
     const step2Btn = screen.getByRole('button', {
-      name: '2. 以原幂等键对账重试',
+      name: '2. 确认未生效后重试',
     });
     expect(step2Btn).toHaveAttribute('data-active-step', 'true');
     expect(

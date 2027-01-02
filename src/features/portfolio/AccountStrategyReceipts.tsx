@@ -61,14 +61,14 @@ function Receipt({
           </strong>
         </div>
         {reason && (
-          <div className="ac-receipt-reason">
-            {executionReason(reason)} · <code>{reason}</code>
-          </div>
+          <div className="ac-receipt-reason">{executionReason(reason)}</div>
         )}
         {!reason &&
           (item.status === 'blocked' ||
             item.status === 'reconcile_required') && (
-            <div className="ac-receipt-reason">原因未知，请核对主机记录。</div>
+            <div className="ac-receipt-reason">
+              原因待核实，请刷新核对状态。
+            </div>
           )}
         <div>
           <Time ns={item.at_ns} />
@@ -144,7 +144,7 @@ export function AccountStrategyReceipts({
               · {entity.account_id} / {sub.sub_account_id}
             </span>
             <div className="ac-muted" title={sub.strategy_digest}>
-              {sub.strategy_version_ref} · rev {sub.binding_revision} ·{' '}
+              {sub.strategy_version_ref} · 修订 {sub.binding_revision} ·{' '}
               {sub.strategy_digest.slice(0, 12)}
             </div>
             <div className="ac-muted">

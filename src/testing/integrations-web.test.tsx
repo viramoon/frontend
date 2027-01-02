@@ -242,7 +242,7 @@ it('uses W4 draft, scoped tests, activation and rollback without discarding the 
   await user.click(entry.getByRole('button', { name: '保存草稿' }));
   await waitFor(() => expect(field(entry, '修订')).toHaveTextContent('2'));
   await user.click(entry.getByRole('button', { name: '测试候选' }));
-  expect(await entry.findByText(/adapter_unavailable/)).toBeVisible();
+  expect(await entry.findByText(/当前服务适配器不可用/)).toBeVisible();
   expect(field(entry, '活动版本')).toHaveTextContent('v1 · SPY');
   expect(entry.getByRole('button', { name: '启用候选' })).toBeDisabled();
   await user.click(entry.getByRole('button', { name: '测试候选' }));
@@ -789,9 +789,7 @@ it('routes managed accounts to host checks and only allows cleanup of old market
   expect(
     host.getByText('指定期货、参考指数与市场宽度').parentElement,
   ).toHaveTextContent('IBKR');
-  expect(host.getByText(/双通道与停单.*只读检查/)).toHaveTextContent(
-    '检查不会开启交易',
-  );
+  expect(host.getByText(/只读检查不会开启交易/)).toBeVisible();
   expect(host.getByRole('link', { name: '账户与策略绑定' })).toHaveAttribute(
     'href',
     '/portfolio?portfolio=subaccounts&tab=bind',
@@ -900,10 +898,11 @@ it('does not report zero Databento gaps without historical receipts', async () =
   const row = within(
     await screen.findByRole('row', { name: /Databento 股票与 ETF/ }),
   );
-  expect(row.getByRole('cell')).toHaveTextContent('暂无历史分区回执，覆盖未知');
+  expect(row.getByRole('cell')).toHaveTextContent('待核实（暂无历史分区回执）');
   const card = within(
-    screen.getByRole('article', { name: 'Databento 股票与 ETF水位' }),
+    screen.getByRole('article', { name: 'Databento 股票与 ETF数据状态' }),
   );
+  expect(card.queryByText('暂无已知缺口')).toBeNull();
   expect(card.queryByText('无待重试')).toBeNull();
   expect(card.queryByText('无积压')).toBeNull();
 });
@@ -917,9 +916,11 @@ it('separates outstanding MINI and SUMMARY receipts when the process is healthy'
   });
   expect(
     await screen.findByRole('row', { name: /Databento 股票与 ETF/ }),
-  ).toHaveTextContent('暂无日期');
+  ).toHaveTextContent('待核实');
   const card = within(
-    await screen.findByRole('article', { name: 'Databento 股票与 ETF水位' }),
+    await screen.findByRole('article', {
+      name: 'Databento 股票与 ETF数据状态',
+    }),
   );
   expect(card.getByText(/MINI 分钟 · 零回执，成交情况未知 2/)).toBeVisible();
   expect(card.getByText(/SUMMARY 日线 · 请求未完成 1/)).toBeVisible();
@@ -947,7 +948,9 @@ it('reports independent acquisition, archive retries and disk usage, then marks 
     '1',
     '97',
   ]);
-  expect(panel.getByText('暂无日期')).toBeVisible();
+  expect(panel.getByRole('row', { name: /宏观与财报/ })).toHaveTextContent(
+    '待核实',
+  );
   const local = panel.getByRole('link', { name: '打开本机配置' });
   expect(local).toHaveAttribute('href', 'http://127.0.0.1:8091/');
   expect(local).toHaveAttribute('rel', 'noopener noreferrer');
@@ -1032,11 +1035,11 @@ it('explains private root intent, separate data receipts and independent trading
   expect(
     host.queryByText('指定期货、参考指数与市场宽度'),
   ).not.toBeInTheDocument();
-  expect(host.getByText(/Drive 品种清单/)).toHaveTextContent(
-    '分别核对许可、实时回执和历史缺口',
-  );
+  const coreTriad = within(host.getByLabelText('生产机核心状态'));
+  expect(coreTriad.getByText('服务状态')).toBeVisible();
+  expect(coreTriad.getByText('最新行情')).toBeVisible();
+  expect(coreTriad.getByText('历史缺口')).toBeVisible();
   expect(host.getByText(/不会移动持仓/)).toBeVisible();
-  expect(host.getByText(/不新增 IBKR 宽度订阅/)).toBeVisible();
-  expect(host.getByText(/只读检查/)).toHaveTextContent('检查不会开启交易');
+  expect(host.getByText(/只读检查不会开启交易/)).toBeVisible();
   expect(unexpected).toEqual([]);
 });

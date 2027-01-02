@@ -230,8 +230,8 @@ function ModeForm({
       <div className="ac-toggle" role="group" aria-label="目标执行模式">
         {(
           [
-            ['disabled', '已关闭（disabled）'],
-            ['signal_only', '仅运行信号（signal_only）'],
+            ['disabled', '已关闭'],
+            ['signal_only', '仅运行信号'],
             ['execution_enabled', '开启委托（需核对预检摘要）'],
           ] as const
         ).map(([value, text]) => (
