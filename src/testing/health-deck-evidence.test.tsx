@@ -222,8 +222,8 @@ it('checks all three exact watermarks with only the market grant', async () => {
     },
     'calendar=replay',
   );
-  expect(await screen.findByText('三级水位对齐 1/3 源')).toBeVisible();
-  expect(screen.getByText('水位待核对')).toBeVisible();
+  expect(await screen.findByText('数据同步对齐 1/3 源')).toBeVisible();
+  expect(screen.getByText('数据待核对')).toBeVisible();
   expect(requests).toEqual([quality]);
 });
 

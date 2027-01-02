@@ -22,6 +22,7 @@ import {
   subaccountPrepareBindHref,
   type ObjectRefView,
 } from '../../domain/research/lineage';
+import { formatUserFacingError } from '../../domain/userFacingErrors';
 import { useDecisionSignals } from '../../hooks/useDecisionSignals';
 import { useResearchLineage } from '../../hooks/useResearchLineage';
 import { replayStrategyId } from './legacyStrategyLinks';
@@ -470,8 +471,10 @@ function CompileForm({
         setFailed(
           error instanceof WebRequestError
             ? error.code === 'finance_contract_pending'
-              ? '待接入 · finance_contract_pending'
-              : error.message
+              ? '当前功能尚未在服务端启用。'
+              : formatUserFacingError(error, {
+                  fallback: '无法读取编译结果，请重试。',
+                })
             : '无法读取编译结果，请重试。',
         );
       }
@@ -512,8 +515,10 @@ function CompileForm({
         setRegisterMessage(
           error instanceof WebRequestError
             ? error.code === 'finance_contract_pending'
-              ? '待接入 · finance_contract_pending'
-              : error.message
+              ? '当前功能尚未在服务端启用。'
+              : formatUserFacingError(error, {
+                  fallback: '登记失败，请重试。',
+                })
             : '登记失败，请重试。',
         );
       }

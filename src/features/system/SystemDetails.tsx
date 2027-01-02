@@ -23,6 +23,7 @@ import {
   UtcTime,
 } from '../../components/OperationsStates';
 import { SymbolBadge } from '../../components/SymbolBadge';
+import { formatReadinessStatusLabel } from '../../domain/userFacingErrors';
 
 function replayHref(path: string, search: string) {
   const active = extractReplayParams(search);
@@ -151,15 +152,15 @@ export function DriveWatermark({ backup }: { backup: DriveBackup }) {
         )}
         {noVerifiedPoint && (
           <>
-            <dt>核验水位状态</dt>
-            <dd>尚未生成已核验恢复点（no_verified_point）</dd>
+            <dt>恢复点核验状态</dt>
+            <dd>尚未生成已核验恢复点</dd>
           </>
         )}
         <dt>恢复点年龄</dt>
         <dd>
           {ageSeconds !== null
             ? `${Math.floor(ageSeconds / 60)} 分 ${ageSeconds % 60} 秒`
-            : '未知'}
+            : '待核实'}
         </dd>
         <dt>观测时间</dt>
         <dd>
@@ -238,7 +239,7 @@ export function DriveWatermark({ backup }: { backup: DriveBackup }) {
           {degraded && <p>告警：远端备份验证降级。</p>}
           {drillFailed && <p>告警：最近恢复演练失败。</p>}
           {!overdue && ageSeconds !== null && !degraded && !drillFailed && (
-            <p>告警：web 报告恢复水位异常。</p>
+            <p>告警：备份恢复状态异常，请检查备份记录。</p>
           )}
           <DriveAlertLink />
         </div>
@@ -375,7 +376,7 @@ export function SystemDetails({
         }}
         focus={{
           stageLabel: '当前聚焦对象',
-          title: '采集器 · WAL · 三级水位与恢复',
+          title: '采集运行与备份恢复',
           detail: data ? `${data.sources.length} 个数据源` : '核验中',
         }}
         downstream={{
@@ -474,14 +475,14 @@ function ReadinessBreakdownSection() {
       {open && (
         <>
           {query.isPending ? (
-            <p role="status">正在读取 /healthz/ready 就绪检查项…</p>
+            <p role="status">正在读取服务就绪检查项…</p>
           ) : query.isError ? (
             <OperationsReadState failed retry={() => void query.refetch()} />
           ) : query.data ? (
             <>
               <p>
-                总体就绪状态：<code>{query.data.status}</code>（HTTP{' '}
-                {query.data.httpStatus}）
+                总体就绪状态：
+                <strong>{formatReadinessStatusLabel(query.data.status)}</strong>
               </p>
               {query.data.checks.length > 0 ? (
                 <div className="result-table-wrap">
@@ -813,7 +814,7 @@ export function WebSystemDetails() {
         }}
         focus={{
           stageLabel: '当前聚焦对象',
-          title: '依赖连通 · WAL · 三级水位与恢复',
+          title: '外部依赖与备份恢复',
         }}
         downstream={{
           stageLabel: '下游消费 / 去向',

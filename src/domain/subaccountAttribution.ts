@@ -349,11 +349,21 @@ export const UNKNOWN_REASON_LABELS: Record<string, string> = {
   unfilled_signal: '未成交信号不计已实现收益',
 };
 
+export const SWITCH_STATE_LABELS: Record<string, string> = {
+  steady: '稳态',
+  pausing_old_binding: '正在暂停旧绑定',
+  awaiting_handoff: '等待交接确认',
+};
+
+export function switchStateLabel(state: string): string {
+  return SWITCH_STATE_LABELS[state] ?? '待核实';
+}
+
 export function executionModeLabel(mode: string, enabled?: boolean): string {
   if (mode === 'execution_enabled' && enabled === false) {
     return '仅运行信号（委托未激活）';
   }
-  return EXECUTION_MODE_LABELS[mode] ?? mode;
+  return EXECUTION_MODE_LABELS[mode] ?? '待核实';
 }
 
 export function sumExactDecimals(
@@ -1566,8 +1576,11 @@ export function projectDetailForViewingTarget(
   let allocatedOrVerifiedText = `已核验本金 ${entity.verified_capital} ${currency}（已分配 ${entity.allocated_capital} / 未分配 ${entity.unallocated_cash}）`;
   let availableCashText = `${entity.entity_cash} ${currency}`;
   let reservedCashText = `${entity.reserved_cash} ${currency}`;
+  const reconReasonText = entity.reconciliation.reason
+    ? formatReconciliationReason(entity.reconciliation.reason)
+    : '存在偏差';
   let realizedPnlText = !entity.reconciliation.clean
-    ? `未知（对账未完备：${entity.reconciliation.reason ?? '存在偏差'}）`
+    ? `未知（对账未完备：${reconReasonText}）`
     : `${entity.realized_pnl} ${currency}`;
   let unrealizedPnlText =
     entity.unrealized_pnl != null
@@ -1581,7 +1594,7 @@ export function projectDetailForViewingTarget(
   let capitalTransferNote = `未分配留存 ${entity.unallocated_cash} ${currency} · 外部手工及未归属 ${tree.externalUnassignedTotal} ${currency}（资金划转不计入投资收益）`;
 
   if (isExternal) {
-    scopeLabel = `${entity.account_id} · external_unassigned（外部手工交易及未归属余额）`;
+    scopeLabel = `${entity.account_id} · 外部手工交易及未归属余额`;
     navText = `${tree.externalUnassignedTotal} ${currency}`;
     allocatedOrVerifiedText = `外部未归属总额 ${tree.externalUnassignedTotal} ${currency}`;
     availableCashText = `${tree.externalUnassignedCash} ${currency}`;
@@ -1678,12 +1691,12 @@ export const BROKER_VALUATION_FIELD_LABELS: Record<string, string> = {
   available_funds: '可用资金（AvailableFunds）',
   excess_liquidity: '剩余流动性（ExcessLiquidity）',
   unrealized_pnl: '未实现盈亏（UnrealizedPnL）',
-  base_currency: '基币（base_currency）',
-  currency: '基币（currency）',
-  account_type: '账户性质（account_type）',
-  as_of_ms: '快照时间（as_of_ms）',
-  position_count: '持仓数（position_count）',
-  open_order_count: '未结委托数（open_order_count）',
+  base_currency: '基币',
+  currency: '基币',
+  account_type: '账户性质',
+  as_of_ms: '快照时间',
+  position_count: '持仓数',
+  open_order_count: '未结委托数',
 };
 
 export const INITIAL_FUNDING_REASON_LABELS: Record<string, string> = {
@@ -1910,7 +1923,8 @@ export function summarizeInitialFunding(
     const reasonCode = funding.reason?.trim() || null;
     const serverMessage = funding.message?.trim() || null;
     const reasonLabel = reasonCode
-      ? (INITIAL_FUNDING_REASON_LABELS[reasonCode] ?? reasonCode)
+      ? (INITIAL_FUNDING_REASON_LABELS[reasonCode] ??
+        '初始资金尚未满足核验条件，请刷新核对券商快照')
       : !verified
         ? (serverMessage ?? '初始资金待核验')
         : null;
@@ -1932,7 +1946,7 @@ export function summarizeInitialFunding(
       verified: false,
       statusLabel: '待核验',
       reasonCode: 'initial_funding_unverified',
-      reasonLabel: '初始资金尚未核验（当前接口未返回细分原因）',
+      reasonLabel: '初始资金尚未核验，请核对建账核验条件与券商快照',
       serverMessage: null,
     };
   }
@@ -2035,6 +2049,8 @@ export function summarizeEntityReconciliation(
   const brokerReconciled =
     brokerStatus === 'reconciled' && recon.broker_reconciled !== false;
 
+  const rawReason = recon.reason?.trim() || null;
+
   return {
     internalTree: {
       status: internalStatus,
@@ -2056,10 +2072,16 @@ export function summarizeEntityReconciliation(
         : brokerStatus === 'discrepancy' || brokerStatus === 'quarantined'
           ? 'error'
           : 'stale',
-      detail: recon.reason?.trim() || null,
+      detail: rawReason ? formatReconciliationReason(rawReason) : null,
     },
   };
 }
+
+export type BlockReasonActionKind =
+  | 'setup_entity_risk'
+  | 'setup_child_risk'
+  | 'bind_strategy'
+  | 'authorize_live';
 
 export const BLOCK_REASON_LABELS: Record<string, string> = {
   live_authorization_expired:
@@ -2067,30 +2089,69 @@ export const BLOCK_REASON_LABELS: Record<string, string> = {
   live_authorization_account_changed:
     '绑定账号已变更，原交易授权已失效，请重新核验并开启授权',
   live_authorization_profile_changed:
-    '父级风控档案已变更，原交易授权已失效，请重新核验并开启授权',
+    '账户风控已变更，原交易授权已失效，请重新核验并开启授权',
   reconcile_open_orders_required:
     '存在未决订单，需先完成持仓与订单对账后才可恢复委托',
   live_grant_not_armed: '实盘通道尚未开启交易授权',
   live_authorization_missing: '实盘交易授权缺失或已失效，请重新开启授权',
   initial_funding_unverified:
-    '实体账户初始资金尚未核验（只读估值不计入策略可分配本金）',
+    '账户初始资金尚未核验（券商只读估值不计入策略可分配本金）',
   execution_disabled_default: '默认关闭新增委托，需显式确认后开启',
   execution_mode_signal_only: '当前仅运行信号模式，不发送新委托',
-  stop_new_orders_active: '已触发停发新单围栏（不会自动撤单或平仓）',
-  entity_reconciliation_conflict: '实体账户尚未完成券商对账或存在账本差异',
+  stop_new_orders_active: '已开启停止新增委托（不会自动撤单或平仓）',
+  entity_reconciliation_conflict: '账户尚未完成券商对账或存在账本差异',
   reconciliation_or_quarantine_block: '存在对账差异或外部持仓隔离，暂阻止新单',
-  missing_parent_risk_profile: '父级实体账户尚未绑定风控',
-  missing_child_risk_profile: '虚拟子账户尚未绑定风控',
-  missing_strategy_binding: '虚拟子账户尚未绑定已审核策略',
+  missing_parent_risk_profile: '尚未设置账户风控',
+  missing_child_risk_profile: '尚未设置子账户风控',
+  missing_strategy_binding: '尚未绑定已审核策略',
+  strategy_switch_in_progress: '策略正在交接中，暂阻止新增委托',
+  emergency_disabled: '风控已紧急停用',
+  preflight_failed: '连接预检未通过，暂不能开启委托',
+  broker_snapshot_missing: '缺少券商账户快照，暂无法核验状态',
+  broker_snapshot_stale: '券商账户快照已过期，请刷新核对',
+  external_quarantined: '存在外部未归属隔离持仓，暂阻止新单',
+  sub_account_execution_disabled: '子账户委托开关已关闭',
+  entity_execution_disabled: '实体账户委托开关已关闭',
 };
+
+const BLOCK_REASON_ACTIONS: Record<string, BlockReasonActionKind> = {
+  missing_parent_risk_profile: 'setup_entity_risk',
+  missing_child_risk_profile: 'setup_child_risk',
+  missing_strategy_binding: 'bind_strategy',
+  live_grant_not_armed: 'authorize_live',
+  live_authorization_missing: 'authorize_live',
+  live_authorization_expired: 'authorize_live',
+  live_authorization_account_changed: 'authorize_live',
+  live_authorization_profile_changed: 'authorize_live',
+};
+
+export function formatReconciliationReason(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '存在对账差异';
+  if (Object.hasOwn(BLOCK_REASON_LABELS, trimmed)) {
+    return BLOCK_REASON_LABELS[trimmed];
+  }
+  if (Object.hasOwn(INITIAL_FUNDING_REASON_LABELS, trimmed)) {
+    return INITIAL_FUNDING_REASON_LABELS[trimmed];
+  }
+  if (/^[a-z][a-z0-9_.-]{2,}$/.test(trimmed)) {
+    return '账本与券商状态尚未对齐，请刷新核对';
+  }
+  return trimmed;
+}
 
 export function formatBlockReason(code: string): {
   code: string;
   label: string;
+  actionKind: BlockReasonActionKind | null;
 } {
+  const trimmed = code.trim();
   return {
-    code,
-    label: BLOCK_REASON_LABELS[code] ?? code,
+    code: trimmed,
+    label:
+      BLOCK_REASON_LABELS[trimmed] ??
+      '当前条件未满足，请刷新核对账户与风控状态',
+    actionKind: BLOCK_REASON_ACTIONS[trimmed] ?? null,
   };
 }
 
@@ -2141,7 +2202,11 @@ export type TradeAuthorizationSummary = {
   executionLabel: string;
   executionBadgeState: 'ready' | 'stale';
   executionEnabled: boolean;
-  blockReasons: Array<{ code: string; label: string }>;
+  blockReasons: Array<{
+    code: string;
+    label: string;
+    actionKind: BlockReasonActionKind | null;
+  }>;
 };
 
 export function summarizeTradeAuthorization(

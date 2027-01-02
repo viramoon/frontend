@@ -799,7 +799,7 @@ describe('Wave 3 · 子账户策略绑定下拉、权限门控、四步安全确
       screen.getByRole('button', { name: '3. 配置 / 信号 / 委托三分离控制' }),
     );
     expect(screen.getByText('① 预检摘要')).toBeVisible();
-    expect(screen.getByText('④ 504 超时恢复')).toBeVisible();
+    expect(screen.getByText('④ 超时核实恢复')).toBeVisible();
   });
 
   it('keeps an approved account digest on a binding link but not on Paper file verification', async () => {

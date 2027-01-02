@@ -441,7 +441,7 @@ describe('SubaccountControlCenter broker valuation, initial funding & dual recon
       name: 'live-margin-ro 初始资金核验状态',
     });
     expect(liveFunding).toHaveTextContent('待核验');
-    expect(liveFunding).toHaveTextContent('account_type_not_cash');
+    expect(liveFunding).not.toHaveTextContent('account_type_not_cash');
     expect(liveFunding).toHaveTextContent(
       '保证金（Margin）账户不符合美元现金建账条件',
     );
@@ -662,7 +662,7 @@ describe('SubaccountControlCenter broker valuation, initial funding & dual recon
     const missingFunding = within(missingCard).getByRole('region', {
       name: 'live-missing-snap 初始资金核验状态',
     });
-    expect(missingFunding).toHaveTextContent('snapshot_missing');
+    expect(missingFunding).not.toHaveTextContent('snapshot_missing');
     expect(missingFunding).toHaveTextContent('快照缺失');
     const missingRecon = within(missingCard).getByRole('region', {
       name: 'live-missing-snap 内部资金树与券商对账状态',
@@ -683,7 +683,8 @@ describe('SubaccountControlCenter broker valuation, initial funding & dual recon
     const staleFunding = within(staleCard).getByRole('region', {
       name: 'paper-stale-snap 初始资金核验状态',
     });
-    expect(staleFunding).toHaveTextContent('snapshot_stale');
+    expect(staleFunding).not.toHaveTextContent('snapshot_stale');
+    expect(staleFunding).toHaveTextContent('快照已过期');
     const staleRecon = within(staleCard).getByRole('region', {
       name: 'paper-stale-snap 内部资金树与券商对账状态',
     });

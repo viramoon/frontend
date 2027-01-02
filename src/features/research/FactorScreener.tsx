@@ -17,6 +17,7 @@ import {
 } from '../../domain/decimal';
 import { extractReplayParams } from '../../domain/market/symbolNavigation';
 import { watchlistLimit } from '../../domain/market/watchlist';
+import { formatUserFacingError } from '../../domain/userFacingErrors';
 import {
   researchNetworkMode,
   type Factor,
@@ -711,7 +712,9 @@ function ScreenerResults({
       });
     } catch (error) {
       setFeedback({
-        text: error instanceof Error ? error.message : '自选同步失败，请重试。',
+        text: formatUserFacingError(error, {
+          fallback: '自选同步失败，请稍后重试。',
+        }),
         failure: true,
       });
     } finally {

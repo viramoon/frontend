@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { WebRequestError } from '../../../api';
 import type { ProductPolicy } from '../../../api/generated/types.gen';
 import { DataState, displayDataTime } from '../../../components/TerminalStates';
+import { formatUserFacingError } from '../../../domain/userFacingErrors';
 
 export const unknownReading = '未知';
 
@@ -34,9 +35,17 @@ export function ReadState({
         title={
           noData
             ? `暂无${title}数据`
-            : `${title}${pending ? '待接入' : '读取失败'}`
+            : `${title}${pending ? '尚未启用' : '读取失败'}`
         }
-        detail={pending ? error.code : noData ? undefined : error?.message}
+        detail={
+          pending
+            ? '当前功能尚未在服务端启用。'
+            : noData
+              ? undefined
+              : formatUserFacingError(read.error, {
+                  fallback: '操作未能完成，请刷新状态后重试。',
+                })
+        }
       />
       <button
         type="button"

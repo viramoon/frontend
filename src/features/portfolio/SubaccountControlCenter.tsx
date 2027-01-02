@@ -59,8 +59,13 @@ import {
   summarizeEntityReconciliation,
   summarizeInitialFunding,
   summarizeTradeAuthorization,
+  switchStateLabel,
   type ExactBrokerMoneyReading,
 } from '../../domain/subaccountAttribution';
+import {
+  formatFenceScopeLabel,
+  formatOrderStatusLabel,
+} from '../../domain/userFacingErrors';
 import { useAdminSession } from '../../hooks/useAdminProduct';
 import { Amount, Indicator, Stamp } from './AccountUI';
 import { AccountStrategyReceipts } from './AccountStrategyReceipts';
@@ -322,6 +327,7 @@ function EntityCard({
   replay = false,
   isAdminSelected,
   onSelectAdminTarget,
+  onOpenRiskSetup,
 }: {
   entity: EntityAccountView;
   catalog?: AccountStrategies;
@@ -329,6 +335,7 @@ function EntityCard({
   replay?: boolean;
   isAdminSelected: boolean;
   onSelectAdminTarget: (entityId: string, subId: string) => void;
+  onOpenRiskSetup: (entityId: string, subId?: string) => void;
 }) {
   const { search } = useLocation();
   const tree = summarizeEntityCapitalTree(entity);
@@ -566,9 +573,7 @@ function EntityCard({
         </dl>
 
         <p className="ac-muted">
-          券商只读估值与流动性仅供核对实际资产，独立于策略可分配已核验本金（
-          <code>verified_capital</code>
-          ）与执行预检，不改变子账户分配上限，也不开启交易。
+          券商只读估值与流动性仅供核对实际资产，独立于策略可分配已核验本金与执行预检，不改变子账户分配上限，也不开启交易。
         </p>
       </section>
 
@@ -590,19 +595,11 @@ function EntityCard({
         {initialFunding.verified ? (
           <p className="ac-muted">
             {initialFunding.serverMessage ??
-              '已完成初始资金核验，策略可分配上限按下方已核验本金（verified_capital）执行。'}
+              '已完成初始资金核验，策略可分配上限按下方已核验本金执行。'}
           </p>
         ) : (
           <>
-            <p className="ac-funding-reason">
-              {initialFunding.reasonLabel}
-              {initialFunding.reasonCode && (
-                <>
-                  {' '}
-                  <code>{initialFunding.reasonCode}</code>
-                </>
-              )}
-            </p>
+            <p className="ac-funding-reason">{initialFunding.reasonLabel}</p>
             {initialFunding.serverMessage &&
               initialFunding.serverMessage !== initialFunding.reasonLabel && (
                 <p className="ac-muted">{initialFunding.serverMessage}</p>
@@ -754,12 +751,23 @@ function EntityCard({
             <ul className="ac-block-reason-list">
               {tradeAuth.blockReasons.map((reason) => (
                 <li key={reason.code}>
-                  {reason.label} <code>{reason.code}</code>
+                  <span>{reason.label}</span>
+                  {reason.actionKind === 'setup_entity_risk' && (
+                    <>
+                      {' '}
+                      <button
+                        type="button"
+                        onClick={() => onOpenRiskSetup(entity.account_id)}
+                      >
+                        设置风控
+                      </button>
+                    </>
+                  )}
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="ac-muted">当前无实体级阻断原因。</p>
+            <p className="ac-muted">当前无账户级阻断原因。</p>
           )}
         </div>
       </div>
@@ -769,7 +777,7 @@ function EntityCard({
           父级风控：
           {entity.risk_profile
             ? `${entity.risk_profile.risk_profile_id}@v${entity.risk_profile.version} (${entity.risk_profile.digest.slice(0, 12)})`
-            : '未绑定'}
+            : '尚未设置'}
         </span>
       </div>
 
@@ -779,7 +787,7 @@ function EntityCard({
           {entity.active_fences
             .map(
               (f) =>
-                `${f.scope} (${f.account_id}/${f.sub_account_id} · ${f.reason})`,
+                `${formatFenceScopeLabel(f.scope)}（${f.account_id}${f.sub_account_id ? ` / ${f.sub_account_id}` : ''}）`,
             )
             .join('；')}
         </div>
@@ -826,9 +834,7 @@ function EntityCard({
         aria-label={`${entity.account_id} 外部手工交易及未归属余额`}
       >
         <div className="ac-row">
-          <strong>
-            external_unassigned（外部手工交易及未归属余额 · 单列隔离）
-          </strong>
+          <strong>外部手工交易及未归属余额（单列隔离）</strong>
           <span className="ac-unit">
             内部：{reconSummary.internalTree.label} · 券商：
             {reconSummary.broker.label}
@@ -917,7 +923,7 @@ function EntityCard({
                           accountId={entity.account_id}
                           subAccountId={sub.sub_account_id}
                         />{' '}
-                        (rev {sub.binding_revision})
+                        （修订 {sub.binding_revision}）
                       </>
                     ) : (
                       '未绑定'
@@ -951,19 +957,52 @@ function EntityCard({
                       sub.execution_mode,
                       sub.execution_enabled,
                     )}{' '}
-                    · {sub.switch_state}
+                    · {switchStateLabel(sub.switch_state)}
                   </td>
                   <td>
-                    {sub.block_reasons.length
-                      ? sub.block_reasons
-                          .map((r) => {
-                            const formatted = formatBlockReason(r);
-                            return formatted.label === formatted.code
-                              ? formatted.code
-                              : `${formatted.label}（${formatted.code}）`;
-                          })
-                          .join('、')
-                      : '无'}
+                    {sub.block_reasons.length ? (
+                      <ul className="ac-block-reason-list">
+                        {sub.block_reasons.map((r) => {
+                          const formatted = formatBlockReason(r);
+                          return (
+                            <li key={formatted.code}>
+                              <span>{formatted.label}</span>
+                              {formatted.actionKind === 'setup_entity_risk' && (
+                                <>
+                                  {' '}
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      onOpenRiskSetup(entity.account_id)
+                                    }
+                                  >
+                                    设置风控
+                                  </button>
+                                </>
+                              )}
+                              {formatted.actionKind === 'setup_child_risk' && (
+                                <>
+                                  {' '}
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      onOpenRiskSetup(
+                                        entity.account_id,
+                                        sub.sub_account_id,
+                                      )
+                                    }
+                                  >
+                                    设置风控
+                                  </button>
+                                </>
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    ) : (
+                      '无'
+                    )}
                   </td>
                   <td>
                     <div className="ac-row">
@@ -1086,7 +1125,8 @@ function OrderReconciliationTabs({
                               instrument={ord.symbol}
                               replay={replay}
                             />{' '}
-                            @ {ord.limit_price}（状态 {ord.status}
+                            @ {ord.limit_price}（状态{' '}
+                            {formatOrderStatusLabel(ord.status)}
                             ，子腿：
                             {ord.children
                               .map(
@@ -1126,7 +1166,9 @@ function OrderReconciliationTabs({
                                       `${a.sub_account_id}(${a.filled_shares}股, 费${hasKnownFee(f) ? a.apportioned_fee : '未知'})`,
                                   )
                                   .join(', ')
-                              : f.attribution_source}
+                              : f.attribution_source === 'external_unassigned'
+                                ? '外部手工及未归属'
+                                : '系统归属'}
                           </li>
                         ))}
                       </ul>
@@ -1305,6 +1347,8 @@ export function SubaccountControlCenter({
     !busyAction &&
     pending504.targetAccountId === adminEntityId;
 
+  const adminSectionRef = useRef<HTMLElement | null>(null);
+
   function chooseTarget(account: string, sub: string) {
     if (busyAction || pending504) return;
     setSelectedAdminEntity(account);
@@ -1314,6 +1358,17 @@ export function SubaccountControlCenter({
     setEditRisk(undefined);
     setStatusMessage(null);
     setActionError(null);
+  }
+
+  function openRiskSetup(account: string, sub?: string) {
+    if (busyAction || pending504) return;
+    chooseTarget(account, sub ?? ':entity:');
+    setAdminTab('bind');
+    setBindTarget(sub ? 'sub_account' : 'entity');
+    adminSectionRef.current?.scrollIntoView?.({
+      behavior: 'smooth',
+      block: 'start',
+    });
   }
 
   async function refreshAll() {
@@ -1563,7 +1618,7 @@ export function SubaccountControlCenter({
           kind={denied ? 'denied' : 'empty'}
           title={
             denied
-              ? '当前会话无权读取虚拟子账户与执行状态（401/403）'
+              ? '当前会话无权查看虚拟子账户与交易控制'
               : '虚拟子账户与执行总览读取失败'
           }
         />
@@ -1601,7 +1656,7 @@ export function SubaccountControlCenter({
         chainName="资金风控与五桶归因链"
         upstream={{
           stageLabel: '上游输入 / 来源',
-          title: '实体本金不重复累加 & external_unassigned 隔离',
+          title: '实体本金不重复累加 & 外部手工单列隔离',
           detail: `${entities.length} 个实体账户 · 账本逐分核验`,
           to: replayHref(
             replay
@@ -1652,11 +1707,10 @@ export function SubaccountControlCenter({
           <br />
           2. <strong>配置、信号与委托三分离</strong>
           ：策略预填与绑定默认落入关闭或仅运行信号，绝不自动开启模拟或实盘下单；Live
-          实盘必须核验本机短期临时授权引用。
+          实盘须独立开启交易授权并核验风控与对账。
           <br />
-          3. <strong>五桶收益归因隔离</strong>：假设信号（
-          <code>signal_hypothetical</code>
-          ）绝不计入已实现盈亏；缺少佣金回报的仿真/外部成交显式标为「未知」。
+          3. <strong>五桶收益归因隔离</strong>
+          ：信号假设收益绝不计入已实现盈亏；缺少佣金回报的仿真/外部成交显式标为「未知」。
         </p>
       </CausalLineageBar>
 
@@ -1673,7 +1727,7 @@ export function SubaccountControlCenter({
               查看接口与数据源配置 ↗
             </Link>
             <Link to={replayHref('/system', rawSearch, replay)}>
-              查看系统与源水位 ↗
+              查看系统运行与备份恢复 ↗
             </Link>
             <Link
               to={replayHref(
@@ -1771,6 +1825,7 @@ export function SubaccountControlCenter({
                 replay={replay}
                 isAdminSelected={ent.account_id === adminEntityId}
                 onSelectAdminTarget={chooseTarget}
+                onOpenRiskSetup={openRiskSetup}
               />
             ))}
           </div>
@@ -1793,21 +1848,21 @@ export function SubaccountControlCenter({
           />
 
           <section
+            ref={adminSectionRef}
             className="ac-panel"
             aria-label="管理员子账户分配、风控与委托控制"
           >
             <div className="ac-row">
               <div>
-                <h3>管理员虚拟子账户分配、风控绑定与执行控制</h3>
+                <h3>子账户分配、风控绑定与委托控制</h3>
                 <p className="ac-muted">
-                  当前执行管理目标：
+                  当前管理目标：
                   <strong data-testid="active-execution-target">
                     {adminEntityId
                       ? adminEntityId +
                         (adminSubId ? ` / ${adminSubId}` : '（实体账户级）')
                       : '原目标不可用，请重新选择'}
-                  </strong>{' '}
-                  · 复用受信任管理员会话与 CSRF 校验，无需上传 JSON 或手工改文件
+                  </strong>
                 </p>
               </div>
               <div className="ac-filters">
@@ -1873,14 +1928,13 @@ export function SubaccountControlCenter({
                 <strong>① 预检摘要</strong> · 精确核对资金与限额
               </li>
               <li data-active={safetyStep === 2 || undefined}>
-                <strong>② 父子支配核验</strong> · 子级严禁放宽父级约束
+                <strong>② 父子风控核验</strong> · 子级不可放宽父级约束
               </li>
               <li data-active={safetyStep === 3 || undefined}>
-                <strong>③ 幂等确认</strong> · 默认关闭委托 / Live 独立临时授权
+                <strong>③ 显式确认</strong> · 默认关闭委托 / Live 独立授权
               </li>
               <li data-active={safetyStep === 4 || undefined}>
-                <strong>④ 504 超时恢复</strong> ·
-                回读核实后，仅对未生效的原请求重试
+                <strong>④ 超时核实恢复</strong> · 先核实状态，确认未生效后再重试
               </li>
             </ol>
 
@@ -1894,8 +1948,8 @@ export function SubaccountControlCenter({
               <div className="ac-alert" role="alert">
                 <strong>
                   {pending504.error.status === 504
-                    ? '504 写请求超时恢复'
-                    : '写请求结果待核实'}
+                    ? '请求响应超时，结果待核实'
+                    : '操作结果待核实'}
                   （{pending504.label} · 请先回读核实）
                 </strong>
                 <p>{pending504.error.message}</p>
@@ -1904,24 +1958,26 @@ export function SubaccountControlCenter({
                 )}
                 {changed ? (
                   <p>
-                    原确认已失效。请求可能已生效，请核对账户开关、绑定修订和审计记录，不要重复提交。
+                    原确认已失效。请求可能已生效，请核对账户开关、绑定修订和交易控制记录，不要重复提交。
                   </p>
                 ) : (
                   canRetry && (
                     <p>
                       已完成账户 {pending504.targetAccountId}{' '}
-                      最新状态回读核实。若变更尚未生效，可按原幂等键对账重试。
+                      最新状态回读核实。若变更尚未生效，可安全重试原操作。
                     </p>
                   )
                 )}
                 {actionError &&
                   actionError !== pending504.error &&
                   !pending504.failedRead && <p>{actionError.message}</p>}
-                <p>
-                  目标账户：<code>{pending504.targetAccountId}</code> ·
-                  保留原幂等键：
-                  <code>{pending504.idempotencyKey}</code>
-                </p>
+                <details className="ac-muted">
+                  <summary>查看追踪编号</summary>
+                  <p>
+                    目标账户：<code>{pending504.targetAccountId}</code> ·
+                    追踪编号：<code>{pending504.idempotencyKey}</code>
+                  </p>
+                </details>
                 <div className="ac-row">
                   <button
                     type="button"
@@ -1939,7 +1995,7 @@ export function SubaccountControlCenter({
                       void pending504.retry(pending504.idempotencyKey)
                     }
                   >
-                    2. 以原幂等键对账重试
+                    2. 确认未生效后重试
                   </button>
                   <button
                     type="button"
@@ -2008,8 +2064,8 @@ export function SubaccountControlCenter({
                         )
                       }
                     >
-                      <option value="fixed">定额分配（fixed）</option>
-                      <option value="ratios">比例分配（ratios）</option>
+                      <option value="fixed">定额分配</option>
+                      <option value="ratios">比例分配</option>
                     </select>
                   </label>
                   <label>
@@ -2034,7 +2090,7 @@ export function SubaccountControlCenter({
                   </label>
                   {allocMode === 'ratios' && (
                     <label>
-                      最小舍入步进（quantum）
+                      最小舍入步进
                       <input
                         aria-label="最小舍入步进"
                         value={allocQuantum}
@@ -2048,7 +2104,7 @@ export function SubaccountControlCenter({
                       checked={allocMerge}
                       onChange={(e) => setAllocMerge(e.currentTarget.checked)}
                     />
-                    合并保留其余子账户既有分配（merge）
+                    合并保留其余子账户既有分配
                   </label>
                 </div>
 
@@ -2069,8 +2125,7 @@ export function SubaccountControlCenter({
                             {allocPreview.remainingUnallocated}{' '}
                             {adminEntity.currency}
                           </strong>{' '}
-                          · 新建子账户默认执行状态为「已关闭（execution_enabled
-                          = false）」。
+                          · 新建子账户默认关闭委托。
                         </>
                       ) : (
                         allocPreview.errorReason
@@ -2188,7 +2243,7 @@ export function SubaccountControlCenter({
                   ) : (
                     <>
                       <label>
-                        风控配置标识（risk_profile_id）
+                        风控配置标识
                         <input
                           aria-label="风控配置标识"
                           value={riskProfileId}

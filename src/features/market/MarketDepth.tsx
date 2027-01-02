@@ -7,6 +7,7 @@ import {
   fixedText,
   formatBps,
 } from '../../domain/decimal';
+import { formatUserFacingError } from '../../domain/userFacingErrors';
 import {
   includesDetailTime,
   type DetailDateRange,
@@ -378,7 +379,9 @@ export function WebSubscriptionBudget({
                   .then((res) => setCovData(res))
                   .catch((err: unknown) =>
                     setCovError(
-                      err instanceof Error ? err.message : '无法读取订阅覆盖',
+                      formatUserFacingError(err, {
+                        fallback: '无法读取订阅覆盖，请刷新后重试。',
+                      }),
                     ),
                   )
                   .finally(() => setCovLoading(false));
@@ -446,14 +449,16 @@ export function WebSubscriptionBudget({
                   .then((res) => setProjData(res))
                   .catch((err: unknown) =>
                     setProjError(
-                      err instanceof Error ? err.message : '无法读取投影事件',
+                      formatUserFacingError(err, {
+                        fallback: '无法读取投影事件，请刷新后重试。',
+                      }),
                     ),
                   )
                   .finally(() => setProjLoading(false));
               }}
             >
               <label className="market-field-label">
-                投影源 (source)
+                投影来源
                 <input
                   aria-label="投影探针 source"
                   value={projSource}
@@ -461,7 +466,7 @@ export function WebSubscriptionBudget({
                 />
               </label>
               <label className="market-field-label">
-                投影产品 (product)
+                投影产品
                 <input
                   aria-label="投影探针 product"
                   value={projProduct}

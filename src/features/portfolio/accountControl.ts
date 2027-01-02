@@ -290,7 +290,7 @@ export function executionBlock(
   if (entity.block_reasons.includes('live_authorization_account_changed'))
     return '绑定账号已变更，原交易授权已失效，请重新核验并开启授权。';
   if (entity.block_reasons.includes('live_authorization_profile_changed'))
-    return '父级风控档案已变更，原交易授权已失效，请重新核验并开启授权。';
+    return '账户风控已变更，原交易授权已失效，请重新核验并开启授权。';
   if (entity.block_reasons.includes('reconcile_open_orders_required'))
     return '存在未决订单，需先完成持仓与订单对账后才可恢复委托。';
   if (entity.block_reasons.includes('live_authorization_expired'))

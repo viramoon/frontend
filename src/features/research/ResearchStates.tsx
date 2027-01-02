@@ -1,5 +1,6 @@
 import { WebRequestError } from '../../api';
 import type { ResearchAdapter } from '../../domain/research/adapter';
+import { formatUserFacingError } from '../../domain/userFacingErrors';
 import type { RunSubmission } from './useRunSubmission';
 
 export function FixtureNotice({
@@ -31,8 +32,14 @@ export function LoadFailure({
     error.code === 'finance_contract_pending';
   return (
     <div className="job-message" role={pending ? 'status' : 'alert'}>
-      <p>{pending ? '待接入 · finance_contract_pending' : children}</p>
-      {!pending && error instanceof WebRequestError && <p>{error.message}</p>}
+      <p>{pending ? '当前功能尚未在服务端启用' : children}</p>
+      {!pending && error instanceof WebRequestError && (
+        <p>
+          {formatUserFacingError(error, {
+            fallback: '数据读取未能完成，请刷新后重试。',
+          })}
+        </p>
+      )}
       <button type="button" onClick={retry}>
         重新读取
       </button>

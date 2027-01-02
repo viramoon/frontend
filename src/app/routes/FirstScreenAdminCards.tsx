@@ -194,12 +194,12 @@ export default function FirstScreenAdminCards({
     ? '组合回放'
     : hasPortfolio
       ? '读取中'
-      : '未授权 portfolio';
+      : '未获组合权限';
   let stopSummary = portfolioReplay
     ? '回放不读取正式子账户'
     : hasPortfolio
       ? '等待子账户总览'
-      : '需授予组合与委托能力';
+      : '需开启组合与委托权限';
   let activeSubsSummary = '—';
   if (hasPortfolio) {
     if (subaccounts.isFetching) {
@@ -265,14 +265,14 @@ export default function FirstScreenAdminCards({
 
   // Card 2: Data pipeline watermarks & minute gaps
   let card2Tone: Tone = 'locked';
-  let card2Badge = hasIntegrations || hasMarket ? '核对中' : '未授权链路能力';
-  let prodRatio = hasIntegrations ? '读取中' : '需授予 integrations';
+  let card2Badge = hasIntegrations || hasMarket ? '核对中' : '未获链路权限';
+  let prodRatio = hasIntegrations ? '读取中' : '需开启集成权限';
   let watermarkSummary = market
     ? market.fresh
       ? `新鲜（${safeCount(market.instrument_count)} 跟踪 / ${safeCount(market.stale_count)} 陈旧）`
       : `待恢复（陈旧 ${safeCount(market.stale_count)}）`
     : '等待公共采集状态';
-  let gapSummary = hasMarket ? '读取中' : '需授予 restricted_market_data';
+  let gapSummary = hasMarket ? '读取中' : '需开启行情权限';
   if (hasMarket && qualityOnDemand && gaps.isPending && !gaps.isFetching) {
     card2Badge = '缺口待核对';
     gapSummary = '按需读取';
@@ -285,7 +285,7 @@ export default function FirstScreenAdminCards({
     (!market.fresh || market.stale_count > 0)
   ) {
     card2Tone = 'warn';
-    card2Badge = '水位待核对';
+    card2Badge = '数据待核对';
   }
   if (hasIntegrations) {
     if (production.isError) {
@@ -330,14 +330,14 @@ export default function FirstScreenAdminCards({
             c.watermarks.local_durable === c.watermarks.projected &&
             c.watermarks.local_durable === c.watermarks.remote_verified,
         ).length;
-        watermarkSummary = `三级水位对齐 ${safeCount(synced)}/${safeCount(cov.length)} 源`;
+        watermarkSummary = `数据同步对齐 ${safeCount(synced)}/${safeCount(cov.length)} 源`;
         if (synced !== cov.length) {
           card2Tone = 'warn';
-          card2Badge = '水位待核对';
+          card2Badge = '数据待核对';
         }
       } else {
         card2Tone = 'warn';
-        card2Badge = '暂无水位证据';
+        card2Badge = '暂无同步证据';
       }
       for (const item of items) {
         const sym = gapSymbol(item.instrument_id);
@@ -368,10 +368,10 @@ export default function FirstScreenAdminCards({
     ? '无积压异常'
     : hasIntegrations
       ? '仅核对集成'
-      : '未授权通知/集成';
-  let alertText = hasNotifications ? '读取中' : '需授予 notifications';
-  let backupText = hasIntegrations ? '读取中' : '需授予 integrations';
-  let depText = hasIntegrations ? '读取中' : '需授予 integrations';
+      : '未获通知/集成权限';
+  let alertText = hasNotifications ? '读取中' : '需开启通知权限';
+  let backupText = hasIntegrations ? '读取中' : '需开启集成权限';
+  let depText = hasIntegrations ? '读取中' : '需开启集成权限';
 
   if (hasNotifications) {
     if (alerts.isError) {

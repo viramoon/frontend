@@ -351,7 +351,7 @@ describe('account, parameter and revision scope', () => {
     ['blocked', 'position_changed', '持仓已变'],
     ['blocked', 'stale_signal_before_send', '发单前信号已过期'],
     ['blocked', 'authorization_required', '缺少当前账户的执行许可'],
-    ['blocked', 'future_block', '原因未识别'],
+    ['blocked', 'future_block', '执行受阻，请刷新核对账户状态'],
     ['signal_only', 'signal_only', '仅观察，不发委托'],
     ['blocked', 'contract_mismatch', '交易合约与核准记录不符'],
     ['reconcile_required', 'reconcile_required', '核对未决委托'],
@@ -376,7 +376,7 @@ describe('account, parameter and revision scope', () => {
       );
       const panel = screen.getByRole('region', { name: '账户策略回执' });
       expect(panel).toHaveTextContent(text);
-      expect(panel).toHaveTextContent(reason);
+      expect(panel).not.toHaveTextContent(reason);
       if (status !== 'filled') expect(panel).not.toHaveTextContent('全部成交');
     },
   );
@@ -674,7 +674,7 @@ describe('reviewed strategy and risk binding', () => {
     };
     const ui = render(<BindingActions {...props} />);
     const select = screen.getByLabelText('从已登记策略选择');
-    const dry = () => screen.getByText('预检校验（dry_run）');
+    const dry = () => screen.getByText('预检校验');
     const save = () => screen.getByText('确认保存绑定');
     return { ...page, props, ui, select, dry, save };
   }
@@ -819,7 +819,11 @@ describe('reviewed strategy and risk binding', () => {
     fireEvent.change(select, { target: { value: strategyKey(second) } });
     options.blocked = true;
     fireEvent.click(dry());
-    expect(await screen.findByRole('alert')).toHaveTextContent(
+    const violationAlert = await screen.findByRole('alert');
+    expect(violationAlert).toHaveTextContent(
+      '子账户风控限额不得超出账户总风控上限',
+    );
+    expect(violationAlert).not.toHaveTextContent(
       'parent_child_dominance_violation',
     );
     expect(save()).toBeDisabled();
@@ -851,7 +855,7 @@ describe('reviewed strategy and risk binding', () => {
         switchInstead={switchInstead}
       />,
     );
-    expect(screen.getByText('预检校验（dry_run）')).toBeDisabled();
+    expect(screen.getByText('预检校验')).toBeDisabled();
     fireEvent.click(screen.getByText('带入安全切换向导'));
     expect(switchInstead).toHaveBeenCalledWith(strategyIdentity(second));
     expect(calls).toHaveLength(0);
@@ -860,12 +864,12 @@ describe('reviewed strategy and risk binding', () => {
 
 it.each([
   ['strategy_switch_in_progress', '交接'],
-  ['subaccount_state_conflict', '隔离旧仓'],
+  ['subaccount_state_conflict', '当前持仓'],
   ['reconciliation_or_quarantine_block', '对账差异'],
   ['stop_new_orders_active', '停发新单'],
-  ['live_authorization_missing', '临时许可'],
-  ['missing_parent_risk_profile', '父级限额'],
-  ['missing_child_risk_profile', '子级限额'],
+  ['live_authorization_missing', '实盘交易授权缺失或已失效'],
+  ['missing_parent_risk_profile', '尚未设置账户风控'],
+  ['missing_child_risk_profile', '尚未设置子账户风控'],
   ['missing_strategy_binding', '尚未绑定策略'],
 ])('explains %s without leaking the upstream message', (code, hint) => {
   const detail = 'private host details';
@@ -878,7 +882,8 @@ it.each([
     ),
   );
   expect(error.message).toContain(hint);
-  expect(error.message).toContain(code);
+  expect(error.code).toBe(code);
+  expect(error.message).not.toContain(code);
   expect(error.message).not.toContain(detail);
   expect(error.serverMessage).toBeUndefined();
 });
@@ -971,7 +976,7 @@ describe('exact strategy handoff', () => {
       );
       expect(calls).toHaveLength(1);
       expect(complete()).toBeDisabled();
-      expect(screen.getByText('中止切换（abort）')).toBeEnabled();
+      expect(screen.getByText('中止切换')).toBeEnabled();
     },
   );
 
@@ -1046,7 +1051,7 @@ describe('exact strategy handoff', () => {
     );
     expect(screen.getByText(second.strategy_digest)).toBeVisible();
     expect(screen.getByText(/确认交接并切入/)).toBeDisabled();
-    fireEvent.click(screen.getByText('中止切换（abort）'));
+    fireEvent.click(screen.getByText('中止切换'));
     await waitFor(() =>
       expect(notify).toHaveBeenLastCalledWith(
         expect.stringContaining('已中止'),
@@ -1225,7 +1230,7 @@ describe('exact strategy handoff', () => {
     );
     reread(structuredClone(ledger));
     expect(complete()).toBeDisabled();
-    fireEvent.click(screen.getByText('中止切换（abort）'));
+    fireEvent.click(screen.getByText('中止切换'));
     await waitFor(() =>
       expect(notify).toHaveBeenCalledWith(expect.stringContaining('已中止')),
     );
@@ -1412,7 +1417,7 @@ describe('account execution confirmation', () => {
     start();
     expect(arm()).toBeDisabled();
     expect(screen.getByRole('alert')).toHaveTextContent('当前绑定未获核验');
-    fireEvent.click(screen.getByText('已关闭（disabled）'));
+    fireEvent.click(screen.getByText('已关闭'));
     fireEvent.click(screen.getByText('确认切换为已关闭'));
     await waitFor(() => expect(notify).toHaveBeenCalledOnce());
     expect(calls).toHaveLength(1);

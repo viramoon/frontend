@@ -36,7 +36,7 @@ export function useRunSubmission(
     lookupError: (error) =>
       error instanceof WebRequestError &&
       error.code === 'finance_contract_pending'
-        ? '作业查询待接入 · finance_contract_pending'
+        ? '作业查询功能尚未在服务端启用。'
         : '暂时无法查询原提交。请稍后使用同一作业键查询。',
   });
   return {

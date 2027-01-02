@@ -188,16 +188,17 @@ describe('W5a 水位、分区回执、实时因子排行、research.v4 与跨页
     });
 
     const panel = within(await screen.findByRole('region', { name: '生产机' }));
-    expect(panel.getByText(/进程存活与数据完整度独立核验/)).toBeVisible();
-    const dispatcher = within(
-      panel.getByRole('region', { name: '研究调度与算力节点' }),
-    );
+    const coreTriad = within(panel.getByLabelText('生产机核心状态'));
+    expect(coreTriad.getByText('服务状态')).toBeVisible();
+    expect(coreTriad.getByText('最新行情')).toBeVisible();
+    expect(coreTriad.getByText('历史缺口')).toBeVisible();
+    const dispatcher = within(panel.getByRole('region', { name: '研究调度' }));
     expect(dispatcher.getByText('2 / 4')).toBeVisible();
     expect(dispatcher.getByText('2 台')).toBeVisible();
     expect(dispatcher.getByText(/累计 3 个/)).toBeVisible();
 
     const ibCard = within(
-      panel.getByRole('article', { name: 'IBKR 行情水位' }),
+      panel.getByRole('article', { name: 'IBKR 行情数据状态' }),
     );
     expect(ibCard.getByText(/供应商限速 2 · 分钟缺报 1/)).toBeVisible();
     const nvdaLinks = panel.getAllByRole('link', { name: 'NVDA' });
@@ -215,7 +216,7 @@ describe('W5a 水位、分区回执、实时因子排行、research.v4 与跨页
     expect(await panel.findByRole('alert')).toHaveTextContent('状态已过期');
     expect(
       panel
-        .getByRole('region', { name: '研究调度与算力节点' })
+        .getByRole('region', { name: '研究调度' })
         .querySelector('[data-state="running"]'),
     ).toBeNull();
   });

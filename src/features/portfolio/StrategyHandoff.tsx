@@ -15,9 +15,10 @@ import {
   type AccountStrategy,
   type StrategyIdentity,
 } from '../../domain/accountStrategies';
-import type {
-  DomainEntityDetail,
-  DomainVirtualSubAccount,
+import {
+  switchStateLabel,
+  type DomainEntityDetail,
+  type DomainVirtualSubAccount,
 } from '../../domain/subaccountAttribution';
 import { assets } from './AccountUI';
 import { quantityUnit } from './HoldingUnits';
@@ -327,7 +328,7 @@ function HandoffForm({
           onClick={() => submit('begin')}
           disabled={busy || !canBegin}
         >
-          1. 暂停旧绑定新单并检查仓位（begin）
+          1. 暂停旧绑定新单并检查仓位
         </button>
       </div>
       {switching && staged && (
@@ -344,7 +345,8 @@ function HandoffForm({
             data-env={entity.environment}
           >
             <strong>
-              切换状态 · {sub.switch_state} · 修订 {sub.binding_revision}
+              切换状态 · {switchStateLabel(sub.switch_state)} · 修订{' '}
+              {sub.binding_revision}
             </strong>
             <p>
               当前在途订单 ·{' '}
@@ -411,7 +413,7 @@ function HandoffForm({
                   checked={mode === 'retain_legacy'}
                   onChange={() => setMode('retain_legacy')}
                 />
-                保留原归属（retain_legacy，旧仓隔离保留）
+                保留原归属（旧仓隔离保留）
               </label>
               <label className="ac-check-inline">
                 <input
@@ -427,13 +429,13 @@ function HandoffForm({
                   checked={mode === 'transfer_to_new_binding'}
                   onChange={() => setMode('transfer_to_new_binding')}
                 />
-                显式交接转移（transfer_to_new_binding，移交新策略管理）
+                显式交接转移（移交新策略管理）
               </label>
             </div>
           </section>
         ) : (
           <p className="ac-alert" role="alert">
-            无法确认当前批准记录与本次交接回执一致。请核对账本和审计记录，必要时中止后重新选择。
+            无法确认当前批准记录与本次交接回执一致。请核对账本和交易控制记录，必要时中止后重新选择。
           </p>
         ))}
       <div className="ac-row">
@@ -443,14 +445,14 @@ function HandoffForm({
           onClick={() => submit('complete')}
           disabled={busy || !canComplete}
         >
-          2. 确认交接并切入仅运行信号（complete）
+          2. 确认交接并切入仅运行信号
         </button>
         <button
           type="button"
           disabled={busy || !staged}
           onClick={() => submit('abort')}
         >
-          中止切换（abort）
+          中止切换
         </button>
       </div>
     </div>

@@ -215,7 +215,7 @@ function FinanceGapsExplorer({
           )}
           <form className="operations-actions" onSubmit={submitSearch}>
             <label>
-              数据源 (source)
+              数据源
               <input
                 aria-label="缺口数据源"
                 value={source}
@@ -224,7 +224,7 @@ function FinanceGapsExplorer({
               />
             </label>
             <label>
-              数据产品 (product)
+              数据产品
               <input
                 aria-label="缺口数据产品"
                 value={product}
@@ -233,7 +233,7 @@ function FinanceGapsExplorer({
               />
             </label>
             <label>
-              标的过滤 (可选)
+              标的过滤（可选）
               <input
                 aria-label="缺口标的过滤"
                 placeholder="如 SPY.ARCA"
@@ -242,7 +242,7 @@ function FinanceGapsExplorer({
               />
             </label>
             <label>
-              通道过滤 (可选)
+              通道过滤（可选）
               <input
                 aria-label="缺口通道过滤"
                 placeholder="如 trades / quotes"
@@ -251,19 +251,19 @@ function FinanceGapsExplorer({
               />
             </label>
             <label>
-              起始纳秒 (from_ts 可选)
+              起始时间（纳秒，可选）
               <input
                 aria-label="缺口起始纳秒"
-                placeholder="U64 纳秒"
+                placeholder="输入纳秒时间戳"
                 value={fromTs}
                 onChange={(event) => setFromTs(event.currentTarget.value)}
               />
             </label>
             <label>
-              截止纳秒 (to_ts 可选)
+              截止时间（纳秒，可选）
               <input
                 aria-label="缺口截止纳秒"
-                placeholder="U64 纳秒"
+                placeholder="输入纳秒时间戳"
                 value={toTs}
                 onChange={(event) => setToTs(event.currentTarget.value)}
               />

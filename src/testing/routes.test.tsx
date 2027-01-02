@@ -335,7 +335,10 @@ describe('终端路由', () => {
       const system = within(screen.getByRole('region', { name: '系统状态' }));
       const error = await system.findByRole('alert');
       expect(error).toHaveTextContent('系统状态加载失败');
-      expect(error).toHaveTextContent(`HTTP ${status}`);
+      expect(error).toHaveTextContent(
+        status === 404 ? '未找到对应记录' : '服务暂不可用',
+      );
+      expect(error).not.toHaveTextContent(`HTTP ${status}`);
       const sample = within(screen.getByRole('region', { name: '示例回测' }));
       expect(await sample.findByText('暂无示例回测')).toBeVisible();
       expect(sample.queryByRole('alert')).not.toBeInTheDocument();

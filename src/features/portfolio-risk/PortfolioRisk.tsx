@@ -433,7 +433,7 @@ export function PortfolioRisk() {
         upstream={{
           stageLabel: '上游输入 / 来源',
           title: '实体与子账户核验本金',
-          detail: '父子不重复累加 · external_unassigned 单列隔离',
+          detail: '父子不重复累加 · 外部手工单列隔离',
           to: accountsHref,
         }}
         focus={{

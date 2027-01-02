@@ -95,9 +95,9 @@ function backlogLabel(product: ProductionProduct, cause: string) {
   const match = /^(mini|daily)_(.+)$/.exec(cause);
   if (product === 'databento' && match) {
     const feed = match[1] === 'mini' ? 'MINI 分钟' : 'SUMMARY 日线';
-    return feed + ' · ' + (equityCauses[match[2]] ?? '原因未知');
+    return feed + ' · ' + (equityCauses[match[2]] ?? '其他原因（待核实）');
   }
-  return backlogCauseLabels[cause] ?? cause;
+  return backlogCauseLabels[cause] ?? '其他原因（待核实）';
 }
 
 function missingReceipt(row: ProductionCoverage) {
@@ -136,6 +136,20 @@ const postureOrder: readonly ProductionServiceState[] = [
   'disabled',
 ];
 
+function latestTimestamp(values: ReadonlyArray<string | null | undefined>) {
+  let best: string | null = null;
+  let bestMs = -Infinity;
+  for (const value of values) {
+    if (!value) continue;
+    const ms = Date.parse(value);
+    if (Number.isFinite(ms) && ms > bestMs) {
+      bestMs = ms;
+      best = value;
+    }
+  }
+  return best;
+}
+
 function Snapshot({
   detail,
   stale,
@@ -159,8 +173,187 @@ function Snapshot({
         dispatcher.max_colab_sessions,
       )
     : 0;
+
+  const runningServices = services.filter((s) => s.state === 'running').length;
+  const enabledServices = services.filter((s) => s.state !== 'disabled').length;
+  const issueServices = services.filter((s) =>
+    ['attention', 'retrying', 'unconfigured'].includes(s.state),
+  );
+  const startingServices = services.filter((s) =>
+    ['starting', 'recovering', 'waiting'].includes(s.state),
+  );
+
+  const serviceStatus = (() => {
+    if (stale) {
+      return {
+        tone: 'stale' as const,
+        value: '待核实',
+        note: '状态已过期，请刷新核实服务是否在线。',
+      };
+    }
+    if (services.length === 0) {
+      return {
+        tone: 'unknown' as const,
+        value: '待核实',
+        note: '暂无服务运行回执。',
+      };
+    }
+    if (issueServices.length > 0) {
+      return {
+        tone: 'warn' as const,
+        value: `${count.format(issueServices.length)} 项需处理`,
+        note: `${count.format(runningServices)} / ${count.format(enabledServices || services.length)} 项运行中，请前往生产机检查。`,
+      };
+    }
+    if (startingServices.length > 0) {
+      return {
+        tone: 'pending' as const,
+        value: `${count.format(runningServices)} / ${count.format(enabledServices || services.length)} 项运行中`,
+        note: `另有 ${count.format(startingServices.length)} 项启动或等待中。`,
+      };
+    }
+    if (enabledServices === 0) {
+      return {
+        tone: 'unknown' as const,
+        value: '未启用',
+        note: '所有采集与归档服务当前处于关闭状态。',
+      };
+    }
+    return {
+      tone: 'ok' as const,
+      value: `正常（${count.format(runningServices)}/${count.format(enabledServices)} 运行中）`,
+      note: null,
+    };
+  })();
+
+  const hasMissingReceipt = coverage.some(missingReceipt);
+  const rowsWithLatest = coverage.filter(
+    (row) => !missingReceipt(row) && Boolean(row.latest_data_at),
+  );
+  const newestMarketAt = latestTimestamp(
+    rowsWithLatest.map((row) => row.latest_data_at),
+  );
+
+  const latestMarketStatus = (() => {
+    if (stale) {
+      return {
+        tone: 'stale' as const,
+        value: '待核实',
+        time: null as string | null,
+        note: '状态已过期，请刷新核实最新行情到达时间。',
+      };
+    }
+    if (coverage.length === 0 || rowsWithLatest.length === 0) {
+      return {
+        tone: 'unknown' as const,
+        value: '待核实',
+        time: null as string | null,
+        note: '尚未收到行情到达回执。',
+      };
+    }
+    if (hasMissingReceipt || rowsWithLatest.length < coverage.length) {
+      return {
+        tone: 'warn' as const,
+        value: `部分待核实（${count.format(rowsWithLatest.length)}/${count.format(coverage.length)} 源）`,
+        time: newestMarketAt,
+        note: '部分数据源尚未返回最新行情时间。',
+      };
+    }
+    return {
+      tone: 'ok' as const,
+      value: '已收到数据',
+      time: newestMarketAt,
+      note: null,
+    };
+  })();
+
+  const totalGaps = coverage.reduce((acc, row) => acc + row.gaps, 0);
+  const totalBlocked = coverage.reduce((acc, row) => acc + row.blocked, 0);
+  const totalPending = coverage.reduce((acc, row) => acc + row.pending, 0);
+
+  const historyGapStatus = (() => {
+    if (stale) {
+      return {
+        tone: 'stale' as const,
+        value: '待核实',
+        note: '状态已过期，请刷新核实历史缺口。',
+      };
+    }
+    if (coverage.length === 0 || hasMissingReceipt) {
+      return {
+        tone: 'unknown' as const,
+        value: '待核实',
+        note: '缺少历史分区回执，暂无法确认完整度。',
+      };
+    }
+    if (totalGaps > 0 || totalBlocked > 0) {
+      const parts: string[] = [];
+      if (totalGaps > 0) parts.push(`${count.format(totalGaps)} 处缺口`);
+      if (totalBlocked > 0) parts.push(`${count.format(totalBlocked)} 项受限`);
+      return {
+        tone: 'warn' as const,
+        value: parts.join(' · '),
+        note: '请核对下方缺口原因或前往分钟覆盖排查。',
+      };
+    }
+    if (totalPending > 0) {
+      return {
+        tone: 'pending' as const,
+        value: `补数进行中（待处理 ${count.format(totalPending)}）`,
+        note: '已保留进度，条件恢复后自动继续。',
+      };
+    }
+    return {
+      tone: 'ok' as const,
+      value: '暂无已知缺口',
+      note: null,
+    };
+  })();
+
   return (
     <>
+      <dl className="production-core-status" aria-label="生产机核心状态">
+        <div className="production-core-card" data-tone={serviceStatus.tone}>
+          <dt>服务状态</dt>
+          <dd>
+            <strong>{serviceStatus.value}</strong>
+            {serviceStatus.note && (
+              <span className="production-core-note">{serviceStatus.note}</span>
+            )}
+          </dd>
+        </div>
+        <div
+          className="production-core-card"
+          data-tone={latestMarketStatus.tone}
+        >
+          <dt>最新行情</dt>
+          <dd>
+            <strong>{latestMarketStatus.value}</strong>
+            {latestMarketStatus.time && (
+              <span className="production-core-note">
+                <UtcTime value={latestMarketStatus.time} />
+              </span>
+            )}
+            {latestMarketStatus.note && (
+              <span className="production-core-note">
+                {latestMarketStatus.note}
+              </span>
+            )}
+          </dd>
+        </div>
+        <div className="production-core-card" data-tone={historyGapStatus.tone}>
+          <dt>历史缺口</dt>
+          <dd>
+            <strong>{historyGapStatus.value}</strong>
+            {historyGapStatus.note && (
+              <span className="production-core-note">
+                {historyGapStatus.note}
+              </span>
+            )}
+          </dd>
+        </div>
+      </dl>
+
       <div className="production-summary">
         <div>
           名录标的
@@ -200,9 +393,6 @@ function Snapshot({
           )}
         </div>
       </div>
-      <p className="operations-source">
-        进程存活与数据完整度独立核验：下方组件仅代表本机进程存活，实际历史完整度以各源三级数据水位、双副本归档回执与缺口积压为准。
-      </p>
       {services.length > 0 && (
         <div className="production-posture-bar" aria-hidden="true">
           {postureOrder.map((state) => {
@@ -231,12 +421,12 @@ function Snapshot({
         <div
           className="production-dispatcher"
           role="region"
-          aria-label="研究调度与算力节点"
+          aria-label="研究调度"
         >
-          <h3>研究任务调度器（Colab 与 24h 研究节点）</h3>
+          <h3>研究调度</h3>
           <dl className="production-services">
             <div>
-              <dt>研究调度状态</dt>
+              <dt>调度状态</dt>
               <dd data-state={stale ? 'stale' : dispatcher.status}>
                 {states[dispatcher.status]}
               </dd>
@@ -259,18 +449,18 @@ function Snapshot({
               )}
             </div>
             <div>
-              <dt>孤儿会话回收</dt>
+              <dt>异常会话回收</dt>
               <dd>
                 累计 {count.format(dispatcher.reaped_orphans)} 个 ·{' '}
                 {dispatcher.last_orphan_reap_at ? (
                   <UtcTime value={dispatcher.last_orphan_reap_at} />
                 ) : (
-                  '尚无回收记录'
+                  '暂无记录'
                 )}
               </dd>
             </div>
             <div>
-              <dt>在线 24h 研究节点</dt>
+              <dt>在线研究节点</dt>
               <dd>{count.format(dispatcher.online_research_nodes)} 台</dd>
             </div>
           </dl>
@@ -303,7 +493,7 @@ function Snapshot({
                     return (
                       <tr key={row.product}>
                         <th scope="row">{products[row.product]}</th>
-                        <td colSpan={6}>暂无历史分区回执，覆盖未知</td>
+                        <td colSpan={6}>待核实（暂无历史分区回执）</td>
                       </tr>
                     );
                   const firstGapSymbol =
@@ -316,7 +506,7 @@ function Snapshot({
                       <td>
                         {row.first_day && row.last_day
                           ? row.first_day + ' – ' + row.last_day
-                          : '暂无日期'}
+                          : '待核实'}
                       </td>
                       <td>{count.format(row.completed)}</td>
                       <td>{count.format(row.pending)}</td>
@@ -353,7 +543,7 @@ function Snapshot({
           <div
             className="production-watermarks"
             role="region"
-            aria-label="数据源水位与缺口下钻"
+            aria-label="各产品数据与缺口详情"
           >
             {coverage.map((row) => {
               const causes = Object.entries(row.backlog_by_cause ?? {}).filter(
@@ -362,8 +552,9 @@ function Snapshot({
               const ib = row.product === 'ibkr';
               const unresolved =
                 missingReceipt(row) ||
-                (row.product === 'databento' &&
-                  (row.gaps > 0 || row.pending > 0 || row.blocked > 0));
+                row.gaps > 0 ||
+                row.pending > 0 ||
+                row.blocked > 0;
               const gapSymbols = gapSamples(row.sample_gap_symbols, ib);
               const covTotal =
                 row.completed + row.pending + row.gaps + row.blocked;
@@ -371,9 +562,9 @@ function Snapshot({
                 <article
                   key={row.product}
                   className="production-watermark-card"
-                  aria-label={`${products[row.product]}水位`}
+                  aria-label={`${products[row.product]}数据状态`}
                 >
-                  <h3>{products[row.product]} · 水位与回补</h3>
+                  <h3>{products[row.product]}</h3>
                   {!missingReceipt(row) && covTotal > 0 && (
                     <div className="production-cov-bar" aria-hidden="true">
                       {(
@@ -396,90 +587,88 @@ function Snapshot({
                   )}
                   <dl>
                     <div>
-                      <dt>最新数据水位</dt>
+                      <dt>最新行情</dt>
                       <dd>
                         {row.latest_data_at ? (
                           <UtcTime value={row.latest_data_at} />
                         ) : (
-                          '未记录'
+                          '待核实'
                         )}
                       </dd>
                     </div>
                     <div>
-                      <dt>双副本归档（history-drive）</dt>
+                      <dt>异地归档核验</dt>
                       <dd>
                         {row.verified_archive_at ? (
                           <UtcTime value={row.verified_archive_at} />
                         ) : (
-                          '未校验'
+                          '待核实'
                         )}
                       </dd>
                     </div>
                     <div>
-                      <dt>Drive 研究快照</dt>
+                      <dt>研究快照</dt>
                       <dd>
                         {row.research_snapshot_at ? (
                           <UtcTime value={row.research_snapshot_at} />
                         ) : (
-                          '未发布'
+                          '待核实'
                         )}
                       </dd>
                     </div>
-                    <div>
-                      <dt>下次重试时间</dt>
-                      <dd>
-                        {row.next_retry_at ? (
-                          <UtcTime value={row.next_retry_at} />
-                        ) : unresolved ? (
-                          '未记录'
-                        ) : (
-                          '无待重试'
-                        )}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>积压原因分布</dt>
-                      <dd>
-                        {causes.length
-                          ? causes
-                              .map(
-                                ([cause, n]) =>
-                                  `${backlogLabel(row.product, cause)} ${count.format(n)}`,
-                              )
-                              .join(' · ')
-                          : unresolved
-                            ? '原因未记录'
-                            : '无积压'}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>{ib ? '缺口样本下钻' : '缺口样本'}</dt>
-                      <dd className="production-gap-links">
-                        {gapSymbols.length ? (
-                          ib && row.gaps > 0 ? (
-                            gapSymbols.map((sym) => (
-                              <Link
-                                key={sym}
-                                to={replayHref(
-                                  `/market/coverage?symbol=${encodeURIComponent(sym)}`,
-                                  search,
-                                )}
-                              >
-                                {sym}
-                              </Link>
-                            ))
+                    {(row.next_retry_at || unresolved) && (
+                      <div>
+                        <dt>下次重试</dt>
+                        <dd>
+                          {row.next_retry_at ? (
+                            <UtcTime value={row.next_retry_at} />
                           ) : (
-                            <span>{gapSymbols.join('、')}</span>
-                          )
-                        ) : (
-                          <span>
-                            {row.gaps
-                              ? '已记录缺口，暂无可用样本'
-                              : '无缺口样本'}
-                          </span>
-                        )}
-                      </dd>
-                    </div>
+                            '待核实'
+                          )}
+                        </dd>
+                      </div>
+                    )}
+                    {(causes.length > 0 || unresolved) && (
+                      <div>
+                        <dt>未完成原因</dt>
+                        <dd>
+                          {causes.length
+                            ? causes
+                                .map(
+                                  ([cause, n]) =>
+                                    `${backlogLabel(row.product, cause)} ${count.format(n)}`,
+                                )
+                                .join(' · ')
+                            : '待核实'}
+                        </dd>
+                      </div>
+                    )}
+                    {(gapSymbols.length > 0 || row.gaps > 0) && (
+                      <div>
+                        <dt>{ib ? '缺口样本' : '受影响样本'}</dt>
+                        <dd className="production-gap-links">
+                          {gapSymbols.length ? (
+                            ib && row.gaps > 0 ? (
+                              gapSymbols.map((sym) => (
+                                <Link
+                                  key={sym}
+                                  to={replayHref(
+                                    `/market/coverage?symbol=${encodeURIComponent(sym)}`,
+                                    search,
+                                  )}
+                                >
+                                  {sym}
+                                </Link>
+                              ))
+                            ) : (
+                              <span>{gapSymbols.join('、')}</span>
+                            )
+                          ) : (
+                            <span>已记录缺口，暂无可用样本</span>
+                          )}
+                        </dd>
+                      </div>
+                    )}
                   </dl>
                 </article>
               );
@@ -488,7 +677,7 @@ function Snapshot({
         </>
       ) : (
         <p className="operations-source">
-          尚无历史数据统计。完成账户和数据许可配置后，采集与回补会自动启动。
+          尚无历史数据回执。完成账户和数据许可配置后，采集与补数会自动启动。
         </p>
       )}
     </>
@@ -577,10 +766,6 @@ export function ProductionPanel({
               账户与策略绑定
             </Link>
           </div>
-          <p>
-            在「连接与凭据」录入 Databento、ThetaData
-            密钥，在「采集与存储」选择产品和范围。
-          </p>
           <dl className="production-services production-sources">
             <div>
               <dt>美股与 ETF</dt>
@@ -605,41 +790,31 @@ export function ProductionPanel({
             </div>
           </dl>
           <p className="operations-source">
-            市场宽度按当时的股票成分计算。旧宽度记录可查，不新增 IBKR 宽度订阅。
-          </p>
-          {data.sameSiteManagement && (
-            <p>
-              在「采集与存储 → Drive 品种清单」预览根代码变化。
-              应用后分别核对许可、实时回执和历史缺口。行情自动换月不会移动持仓。
-            </p>
-          )}
-          <p>
-            在「双通道与停单」分别保存 IBKR Paper 或 Live
-            凭据。按提示完成手机验证，系统自动只读检查并建账。检查不会开启交易。
-            需要 IBKR 行情时另选行情通道。
-            按账户绑定策略并设置交易开关，实盘还需本机授权和风控许可。
-          </p>
-          <p className="operations-source">
+            只读检查不会开启交易，行情自动换月不会移动持仓。
             {local
-              ? '当前服务未提供同站配置入口。本机维护仅限回环地址，远程操作请先升级并配置 HTTPS 管理通道。'
+              ? ' 当前仅支持本机打开配置，远程管理需先配置 HTTPS 通道。'
               : manage
-                ? '更改凭据或恢复快照时需要再次验证。'
-                : '远程管理需要已配置的 HTTPS 地址。'}
+                ? ' 更改凭据、恢复快照或开启实盘授权时须再次验证。'
+                : ' 远程管理需使用已配置的 HTTPS 入口。'}
           </p>
         </>
       )}
       {snapshot.isError ? (
         <p role="alert">暂时无法读取生产机状态，请稍后刷新。</p>
       ) : data?.state === 'invalid' ? (
-        <p role="alert">生产机状态校验失败，请检查配置服务和目录权限。</p>
+        <p role="alert">
+          生产机状态校验失败，请检查配置服务后重试。当前服务与数据状态待核实。
+        </p>
       ) : data?.state === 'unconfigured' ? (
-        <p>等待生产机初始化。请先配置账户、数据许可和历史存储。</p>
+        <p>
+          等待生产机初始化：尚未完成账户、数据许可与存储配置。请打开生产机配置完成初始化。
+        </p>
       ) : (
         data?.detail && (
           <>
             {stale && (
               <p role="alert" className="operations-feedback">
-                状态已过期。以下为上次记录，不能据此判断服务是否在线。
+                状态已过期。以下为上次记录，不能据此判断服务是否在线，请刷新核实。
               </p>
             )}
             <Snapshot detail={data.detail} stale={stale} />
@@ -648,7 +823,7 @@ export function ProductionPanel({
       )}
       {data && !snapshot.isError && (
         <div className="operations-actions">
-          <Link to={replayHref('/system', search)}>系统运行与恢复水位 ↗</Link>
+          <Link to={replayHref('/system', search)}>系统运行与备份恢复 ↗</Link>
           <Link to={replayHref('/market/radar', search)}>查看市场雷达</Link>
           <Link to={replayHref('/strategies?library=studies', search)}>
             研究任务与结果

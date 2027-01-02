@@ -395,7 +395,7 @@ describe('Wave 2 首屏健康态势总览舱、全局呼吸灯带与运维 SSE �
     expect(await posture.findByText('局部停单激活')).toBeVisible();
     expect(posture.getByText('Paper 1/1 · Live 0/1')).toBeVisible();
     expect(await posture.findByText('1 条未确认（紧急 1）')).toBeVisible();
-    expect(posture.getByText('未授权链路能力')).toBeVisible();
+    expect(posture.getByText('未获链路权限')).toBeVisible();
     expect(posture.getByText('未授权行情/投研')).toBeVisible();
 
     for (const forbidden of [

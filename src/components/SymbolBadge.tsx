@@ -20,6 +20,7 @@ import {
   resolveCanonicalInstrument,
 } from '../domain/market/watchlist';
 import { futureExpiry, marketStatistic } from '../domain/market/reference';
+import { formatUserFacingError } from '../domain/userFacingErrors';
 import { SymbolActionsContext } from './symbolActions';
 import './symbol-badge.css';
 
@@ -170,7 +171,11 @@ function RouterSymbolBadge({
       const notice = await actions.addToWatchlist([resolvedWatchlistId]);
       setMessage(notice || '已加入默认自选。');
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : '暂时无法更新自选。');
+      setMessage(
+        formatUserFacingError(error, {
+          fallback: '暂时无法更新自选，请稍后重试。',
+        }),
+      );
     } finally {
       setPending(false);
     }

@@ -34,6 +34,10 @@ import { parseAccountStrategies } from './accountStrategies';
 import { WebRequestError } from './index';
 import { OperationError } from '../domain/operations';
 import {
+  extractErrorTraceId,
+  formatUserFacingError,
+} from '../domain/userFacingErrors';
+import {
   accountAlias,
   dailyCursor,
   dailyLimit,
@@ -154,70 +158,62 @@ export class SubaccountControlError extends Error {
 }
 
 const ERROR_EXPLANATIONS: Record<string, string> = {
-  forbidden: '当前会话无管理员账户与委托控制权限（401/403 已拒绝）。',
-  unauthorized: '当前会话未登录或管理员凭据已失效（401 已拒绝）。',
-  over_allocation:
-    '分配总额超出实体账户已核验可用本金（409 over_allocation 超额分配已拒绝）。',
+  forbidden: '当前会话无账户与委托控制权限，请重新核验身份后重试。',
+  unauthorized: '当前会话未登录或已过期，请重新登录后重试。',
+  over_allocation: '分配总额超出账户已核验可用本金，请调低分配金额。',
   allocation_below_committed:
-    '目标分配低于该虚拟子账户当前在途预留与持仓成本之和（409 allocation_below_committed）。',
+    '目标分配低于该虚拟子账户当前在途预留与持仓成本之和。',
   parent_child_dominance_violation:
-    '子账户风控限额不得放宽父级实体账户风控约束或超出子账户分配本金（409 父子风控支配违规）。',
+    '子账户风控限额不得超出账户总风控约束或子账户分配本金。',
   strategy_switch_required:
-    '该虚拟子账户已绑定活动策略，必须通过「安全策略切换」先暂停旧绑定新单后再交接（409 strategy_switch_required）。',
+    '该虚拟子账户已绑定策略，请通过「安全策略切换」先暂停旧绑定新单后再交接。',
   host_channel_mismatch:
-    '主机许可与当前通道、账户或绑定不符。请在生产机重新核验后刷新（host_channel_mismatch）。',
-  host_channel_unknown:
-    '无法核实主机许可，请检查通道状态（host_channel_unknown）。',
+    '生产机许可与当前通道、账户或绑定不符，请在生产机重新核验后刷新。',
+  host_channel_unknown: '无法核实生产机通道许可，请检查通道状态。',
   strategy_approval_required:
-    '选定版本未获准或已撤销。请刷新并核对完整策略摘要（strategy_approval_required）。',
+    '选定策略版本未获准或已撤销，请刷新并核对完整策略摘要。',
   switch_state_changed_read_first:
-    '待交接版本或修订已变化。请先回读账户和审计记录（switch_state_changed_read_first）。',
+    '待交接版本或修订已变化，请先刷新核对账户与记录。',
   confirmation_mismatch:
-    '开启委托确认摘要与上游最新预检状态不一致，请先刷新核对本金、策略摘要、绑定修订和风控后再确认（409 confirmation_mismatch）。',
+    '开启委托确认内容与最新预检状态不一致，请先刷新核对本金、策略与风控后再确认。',
   live_grant_requires_enable:
     '停发或仅运行信号时不能签发实盘许可，请重新核对目标。',
   live_grant_required:
-    '开启实盘（Live）委托必须提供预授权的本机短期临时授权引用与匹配到期时间（禁止输入券商密码）。',
-  live_grant_expired:
-    '实盘短期临时授权已过期或无效，请在受管本机服务重新签发短期授权引用。',
+    '开启实盘（Live）委托前须完成实盘交易授权确认（禁止输入券商密码）。',
+  live_grant_expired: '实盘短期许可已过期或无效，请在生产机重新开启授权。',
   in_flight_orders_pending:
-    '当前虚拟子账户仍有在途未结委托，必须等在途单结清后才能完成新策略切换（409 in_flight_orders_pending）。',
+    '当前虚拟子账户仍有在途未结委托，须等在途单结清后才能完成新策略切换。',
   strategy_switch_in_progress:
-    '策略正在交接，不能更改委托模式。请核对待交接版本，完成或中止后再确认（strategy_switch_in_progress）。',
+    '策略正在交接中，暂不能更改委托模式，请完成或中止切换后再确认。',
   subaccount_state_conflict:
-    '账户状态冲突。请先回读账本，核对风控、当前持仓、隔离旧仓和审计记录（subaccount_state_conflict）。',
+    '账户状态已变化，请先刷新核对风控、当前持仓与操作记录。',
   reconciliation_or_quarantine_block:
-    '存在对账差异或外部持仓隔离，不能开启委托。请先核实账户账本（reconciliation_or_quarantine_block）。',
+    '存在对账差异或外部持仓隔离，暂不能开启委托，请先核实账户账本。',
   initial_funding_unverified:
-    '实体账户初始资金尚未核验，只读券商估值不计入可分配本金，不能分配或开启委托（initial_funding_unverified）。',
-  stop_new_orders_active:
-    '当前目标已停发新单。请核对停发范围、在途委托和审计记录（stop_new_orders_active）。',
+    '账户初始资金尚未核验，券商只读估值不计入可分配本金，暂不能分配或开启委托。',
+  stop_new_orders_active: '当前目标已停发新单，请核对停发范围与在途委托。',
   live_authorization_missing:
-    '实盘交易授权或临时许可缺失或已失效，请核对主机通道并重新开启授权（live_authorization_missing）。',
+    '实盘交易授权缺失或已失效，请检查通道并重新开启授权。',
   live_authorization_expired:
-    '旧短期实盘许可已过期，需重新核验并开启持久交易授权（live_authorization_expired）。',
+    '旧短期实盘许可已过期，需重新核验并开启持久交易授权。',
   live_authorization_account_changed:
-    '绑定账号已变更，原交易授权已失效，请重新核验并开启授权（live_authorization_account_changed）。',
+    '绑定账号已变更，原交易授权已失效，请重新核验并开启授权。',
   live_authorization_profile_changed:
-    '父级风控档案已变更，原交易授权已失效，请重新核验并开启授权（live_authorization_profile_changed）。',
+    '账户风控已变更，原交易授权已失效，请重新核验并开启授权。',
   reconcile_open_orders_required:
-    '存在未决订单，需先完成持仓与订单对账后才可恢复委托（reconcile_open_orders_required）。',
-  missing_parent_risk_profile:
-    '实体账户尚未绑定风控，请先核对并设置父级限额（missing_parent_risk_profile）。',
-  missing_child_risk_profile:
-    '子账户尚未绑定风控，请先核对并设置子级限额（missing_child_risk_profile）。',
-  missing_strategy_binding:
-    '子账户尚未绑定策略，请先核对已审核的版本和摘要（missing_strategy_binding）。',
+    '存在未决订单，需先完成持仓与订单对账后才可恢复委托。',
+  missing_parent_risk_profile: '尚未设置账户风控，请先设置父级风控限额。',
+  missing_child_risk_profile: '尚未设置子账户风控，请先设置子级风控限额。',
+  missing_strategy_binding: '子账户尚未绑定策略，请先核对已审核的版本和摘要。',
   fence_state_observed_read_first:
-    '409 fence_state_observed_read_first · 已观察到目标围栏状态，请核对停单总览与在途委托后再操作。',
-  write_in_progress_read_first:
-    '原操作仍在处理中，请回读核实并用原幂等键对账。',
+    '已观察到目标停单围栏状态变化，请核对停单总览与在途委托后再操作。',
+  write_in_progress_read_first: '原操作仍在处理中，请先回读核实当前状态。',
   idempotency_key_conflict:
-    '幂等键与既有请求载荷不匹配，请先回读账户最新状态后再重新发起操作（409 idempotency_key_conflict）。',
+    '重复提交与原请求内容不一致，请先刷新核对账户最新状态后再操作。',
   finance_timeout:
-    '上游写请求响应超时（504 结果未知）：请先点击「回读核实当前状态」，确认未生效后再使用原幂等键对账重试，切勿换键重复提交。',
+    '请求响应超时，结果待核实。请先点击「回读核实当前状态」，确认未生效后再重试，切勿重复发起新提交。',
   finance_timeout_read_before_retry:
-    '上游写请求响应超时（504 结果未知）：请先点击「回读核实当前状态」，确认未生效后再使用原幂等键对账重试，切勿换键重复提交。',
+    '请求响应超时，结果待核实。请先点击「回读核实当前状态」，确认未生效后再重试，切勿重复发起新提交。',
 };
 
 export function normalizeSubaccountError(
@@ -225,12 +221,16 @@ export function normalizeSubaccountError(
   context?: { idempotencyKey?: string; targetAccountId?: string },
 ): SubaccountControlError {
   if (error instanceof SubaccountControlError) return error;
+  const traceId = extractErrorTraceId(error);
+  const traceSuffix = traceId ? `（追踪编号：${traceId}）` : '';
   if (error instanceof OperationError) {
     const code = error.code;
     return new SubaccountControlError({
       status: code === 'forbidden' ? 403 : undefined,
       code,
-      message: ERROR_EXPLANATIONS[code] ?? `操作失败（${code}）`,
+      message:
+        (ERROR_EXPLANATIONS[code] ?? '操作未能完成，请刷新状态后重试。') +
+        traceSuffix,
       idempotencyKey: context?.idempotencyKey,
       targetAccountId: context?.targetAccountId,
     });
@@ -244,18 +244,20 @@ export function normalizeSubaccountError(
         : status === 504 || status == null
           ? 'finance_timeout_read_before_retry'
           : 'request_failed');
-    // Show local explanations and a bounded machine code. A rejected write
-    // can contain private host information in the service's raw message.
+    // Keep machine code bounded internally while presenting only user-facing copy.
     const code =
       /^[a-z][a-z0-9_]{0,79}$/.test(rawCode) &&
       !/(?:^|_)(?:d?u[0-9]{4,}|0x[a-f0-9]{40})(?:$|_)/.test(rawCode)
         ? rawCode
         : 'request_failed';
     const base = Object.hasOwn(ERROR_EXPLANATIONS, code)
-      ? ERROR_EXPLANATIONS[code]
+      ? ERROR_EXPLANATIONS[code] + traceSuffix
       : status === 504
-        ? ERROR_EXPLANATIONS.finance_timeout_read_before_retry
-        : `请求失败（HTTP ${status ?? '未知'} · ${code}）`;
+        ? ERROR_EXPLANATIONS.finance_timeout_read_before_retry + traceSuffix
+        : formatUserFacingError(
+            { status, code, traceId },
+            { fallback: '操作未能完成，请刷新状态后重试。' },
+          );
     return new SubaccountControlError({
       status,
       code,
@@ -266,7 +268,7 @@ export function normalizeSubaccountError(
   }
   return new SubaccountControlError({
     code: 'unavailable',
-    message: '同源 Web 服务暂不可达，请检查连接后先回读核实状态。',
+    message: '服务暂不可达，请检查连接后先回读核实状态。' + traceSuffix,
     idempotencyKey: context?.idempotencyKey,
     targetAccountId: context?.targetAccountId,
   });

@@ -89,7 +89,7 @@ function ProgressiveUnlockCard({
       <div className="deck-unlock-head">
         <div>
           <h3 id="deck-unlock-heading">解锁受限行情与全域管理员态势</h3>
-          <p className="deck-unlock-desc">此页面需要 web 管理员会话。</p>
+          <p className="deck-unlock-desc">登录后可查看完整行情与管理状态。</p>
         </div>
         <div className="deck-unlock-actions">
           <Link className="deck-replay-cta" to={replayHref}>

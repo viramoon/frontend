@@ -51,7 +51,7 @@ const marketResults: Record<MarketResult, string> = {
   lines_full: '行情额度已满',
   source_unavailable: '行情源不可用',
   disabled: '按部署配置关闭',
-  adapter_unavailable: '生产者适配器不可用（adapter_unavailable）',
+  adapter_unavailable: '当前服务适配器不可用',
   observation_pending: '等待行情观测',
   timed_out: '测试超时',
   invalid_configuration: '配置不符合要求',
@@ -156,13 +156,13 @@ const testMethodLabels: Record<CatalogEntry['test_method'], string> = {
 function TestEvidenceDetails({ evidence }: { evidence: TestEvidence }) {
   if (evidence.kind === 'smtp') return <p>{attemptLabels[evidence.details]}</p>;
   if (evidence.kind === 'adapter') {
-    return <p>{adapterResults[evidence.details] ?? evidence.details}</p>;
+    return <p>{adapterResults[evidence.details] ?? '适配器探测未通过'}</p>;
   }
   if (evidence.kind === 'local') {
     const { result, drive, research, strategy } = evidence.details;
     return (
       <>
-        <p>{localProbeResults[result] ?? result}</p>
+        <p>{localProbeResults[result] ?? '本机校验未通过'}</p>
         {drive && (
           <dl className="operations-fields">
             <dt>本地 Drive 演练模式</dt>
@@ -810,7 +810,7 @@ export function WebIntegrations({
             to={replayHref('/system', search)}
             className="operations-nav-link"
           >
-            查看系统运行与恢复水位 ↗
+            查看系统运行与备份恢复 ↗
           </Link>
           <Link
             to={replayHref('/alerts', search)}
@@ -830,7 +830,7 @@ export function WebIntegrations({
         }}
         focus={{
           stageLabel: '当前聚焦对象',
-          title: '生产机三级水位与接口草稿',
+          title: '生产机状态与接口配置',
         }}
         downstream={{
           stageLabel: '下游消费 / 去向',

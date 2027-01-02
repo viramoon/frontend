@@ -472,12 +472,11 @@ it('displays compiler line and column, then separately reports upstream errors a
   expect(screen.queryByRole('button', { name: '提交配置回测' })).toBeNull();
   await user.click(screen.getByRole('button', { name: '校验并预览文件' }));
   expect(
-    await screen.findByText('HTTP 502 · finance_upstream_error'),
+    await screen.findByText('上游服务暂不可用，请稍后刷新重试。'),
   ).toBeVisible();
   await user.click(screen.getByRole('button', { name: '校验并预览文件' }));
-  expect(
-    await screen.findByText('待接入 · finance_contract_pending'),
-  ).toBeVisible();
+  expect(await screen.findByText('当前功能尚未在服务端启用。')).toBeVisible();
+  expect(screen.queryByText(/finance_contract_pending/)).toBeNull();
   expect(unexpected).toEqual([]);
 });
 
@@ -831,7 +830,7 @@ it('reports a web catalog failure for a legacy link while registration is unknow
     },
   );
   expect(await screen.findByRole('alert')).toHaveTextContent(
-    'HTTP 502 · finance_upstream_error',
+    '上游服务暂不可用，请稍后刷新重试。',
   );
   expect(screen.queryByText('Fixture · 合成示例')).toBeNull();
   expect(unexpected).toEqual([]);
