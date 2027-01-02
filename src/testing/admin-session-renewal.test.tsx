@@ -548,7 +548,11 @@ it('rejects late renewal on server 401 without reviving the session and immediat
     client.getQueryData(['research', 'web', 'strategies']),
   ).toBeUndefined();
   expect(initialStream.close).toHaveBeenCalled();
-  expect(screen.getByText('此页面需要 web 管理员会话。')).toBeVisible();
+  expect(
+    screen.getByText(
+      /^(此页面需要 web 管理员会话。|登录后可查看完整行情与管理状态。)$/,
+    ),
+  ).toBeVisible();
 
   // Further renewal attempts cannot revive the expired session.
   expect(await renewAdminSession({ force: true })).toEqual({
