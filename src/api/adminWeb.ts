@@ -1,9 +1,9 @@
 import { bearerAuth, WebRequestError } from './index';
-import { client } from './generated/client.gen';
 import {
   capabilities,
   createSession,
   deleteSession,
+  renewSession,
 } from './generated/sdk.gen';
 import type {
   Capabilities,
@@ -24,9 +24,7 @@ export const userActionHeaders = {
   [USER_ACTION_HEADER]: '1',
 } as const;
 
-export type CapabilitiesWithExpiry = Capabilities & {
-  expires_in?: number | null;
-};
+export type CapabilitiesWithExpiry = Capabilities;
 
 export type RenewAdminSessionResult =
   | { status: 'renewed'; expiresIn: number; expiresAt: number }
@@ -484,10 +482,9 @@ export async function renewAdminSession(
     : AbortSignal.timeout(10_000);
   const run = (async (): Promise<RenewAdminSessionResult> => {
     try {
-      const result = await client.put({
+      const result = await renewSession({
         ...sameOrigin,
         throwOnError: false,
-        url: '/api/v1/admin/session',
         headers: {
           Origin: window.location.origin,
           'X-CSRF-Token': sessionAtStart.csrfToken,

@@ -44,82 +44,26 @@ import {
   validDailyPage,
 } from '../domain/dailyAttribution';
 
-export type BrokerValuationFreshness = 'fresh' | 'stale' | 'missing';
-
-export type EntityBrokerValuationView = {
-  freshness: BrokerValuationFreshness;
-  complete: boolean;
-  missing_fields: string[];
-  account_type?: 'cash' | 'margin' | null;
-  base_currency?: string | null;
-  as_of_ms?: number | null;
-  max_age_ms: number;
-  net_liquidation?: string | null;
-  cash_balance?: string | null;
-  settled_cash?: string | null;
-  available_funds?: string | null;
-  excess_liquidity?: string | null;
-  unrealized_pnl?: string | null;
-  position_count?: number | null;
-  open_order_count?: number | null;
-};
-
-export type EntityFundingVerificationView = {
-  status: 'verified' | 'unverified';
-  verified: boolean;
-  reason?: string | null;
-  message: string;
-};
-
-export type InternalTreeStatus =
-  | 'balanced'
-  | 'zero_capital_placeholder'
-  | 'imbalanced';
-
-export type BrokerReconciliationStatus =
-  | 'reconciled'
-  | 'unverified_funding'
-  | 'pending_broker_snapshot'
-  | 'stale_broker_snapshot'
-  | 'discrepancy'
-  | 'quarantined';
-
-export type LiveGrantMode = 'none' | 'temporary' | 'persistent';
-
-export type EntityReconciliationWithBrokerView = EntityReconciliationView & {
-  internal_tree_status?: InternalTreeStatus | null;
-  broker_reconciled?: boolean | null;
-  broker_status?: BrokerReconciliationStatus | null;
-};
-
-export type EntityAccountViewWithValuation = Omit<
-  EntityAccountView,
-  'reconciliation'
-> & {
-  reconciliation: EntityReconciliationWithBrokerView;
-  broker_valuation?: EntityBrokerValuationView | null;
-  initial_funding?: EntityFundingVerificationView | null;
-  live_grant_persistent?: boolean;
-  live_grant_mode?: LiveGrantMode;
-};
-
-export type SubAccountOverviewWithValuation = Omit<
-  SubAccountOverview,
-  'entities'
-> & {
-  entities: Array<EntityAccountViewWithValuation>;
-};
-
-export type GatewaySetExecutionModeRequestWithPersistent = Omit<
-  GatewaySetExecutionModeRequest,
-  'confirmation'
-> & {
-  confirmation?:
-    | (NonNullable<GatewaySetExecutionModeRequest['confirmation']> & {
-        expires_ns?: number | null;
-      })
-    | null;
-};
+// Keep the established UI names while relying on the pinned Web wire types.
+export type {
+  EntityBrokerValuationView,
+  EntityFundingVerificationView,
+} from './generated/types.gen';
+export type BrokerValuationFreshness = NonNullable<
+  EntityAccountView['broker_valuation']
+>['freshness'];
+export type InternalTreeStatus = NonNullable<
+  EntityReconciliationView['internal_tree_status']
+>;
+export type BrokerReconciliationStatus = NonNullable<
+  EntityReconciliationView['broker_status']
+>;
+export type LiveGrantMode = NonNullable<EntityAccountView['live_grant_mode']>;
+export type EntityReconciliationWithBrokerView = EntityReconciliationView;
+export type EntityAccountViewWithValuation = EntityAccountView;
+export type SubAccountOverviewWithValuation = SubAccountOverview;
+export type GatewaySetExecutionModeRequestWithPersistent =
+  GatewaySetExecutionModeRequest;
 
 export class SubaccountControlError extends Error {
   readonly status: number | undefined;
@@ -310,12 +254,7 @@ export function readSubaccountOverview(
   });
 }
 
-export type EntityAccountDetailWithValuation = Omit<
-  EntityAccountDetail,
-  'entity'
-> & {
-  entity: EntityAccountViewWithValuation;
-};
+export type EntityAccountDetailWithValuation = EntityAccountDetail;
 
 // Preserve wire integers until the projection divides nanoseconds by 1_000_000.
 type ExactTimes<T> = T extends object
