@@ -222,6 +222,7 @@ export type AccountSummary = {
     currency: string;
     differences: Array<AccountDifference>;
     equity?: MaybeMoney;
+    excess_liquidity?: MaybeMoney;
     exposures: Array<AccountExposure>;
     failure?: string | null;
     fills: U64;
@@ -241,6 +242,7 @@ export type AccountSummary = {
     positions: Array<AccountHolding>;
     realized?: MaybeMoney;
     reconciliation?: null | PaperReconciliation;
+    settled_cash?: MaybeMoney;
     source: string;
     state: string;
     statistics: Array<AccountStats>;
@@ -646,6 +648,10 @@ export type CanonicalObjectRef = {
 
 export type Capabilities = {
     csrf_token?: string | null;
+    /**
+     * Remaining lifetime of the administrator session in seconds.
+     */
+    expires_in?: number | null;
     products: Array<Product>;
     subject: Subject;
 };
@@ -1233,6 +1239,7 @@ export type EntityAccountView = {
     active_fences: Array<StopFenceView>;
     allocated_capital: MoneyText;
     block_reasons: Array<string>;
+    broker_valuation?: EntityBrokerValuationView;
     connection: EntityConnectionView;
     cost_basis: MoneyText;
     currency: string;
@@ -1243,8 +1250,11 @@ export type EntityAccountView = {
     execution_enabled: boolean;
     execution_mode: string;
     fees_paid: MoneyText;
+    initial_funding?: EntityFundingVerificationView;
     live_authorized: boolean;
     live_grant_expires_ns?: number | null;
+    live_grant_mode?: 'none' | 'temporary' | 'persistent';
+    live_grant_persistent?: boolean;
     portfolio_mode: string;
     realized_pnl: MoneyText;
     reconciliation: EntityReconciliationView;
@@ -1257,6 +1267,28 @@ export type EntityAccountView = {
     verified_capital: MoneyText;
 };
 
+export type EntityBrokerValuationView = {
+    account_type?: null | 'cash' | 'margin';
+    as_of_ms?: number | null;
+    available_funds?: MaybeMoney;
+    base_currency?: string | null;
+    cash_balance?: null | MoneyText;
+    /**
+     * True when snapshot is non-missing and includes account_type, base_currency, net_liquidation,
+     * cash_balance, available_funds, and excess_liquidity.
+     */
+    complete: boolean;
+    excess_liquidity?: MaybeMoney;
+    freshness: 'fresh' | 'stale' | 'missing';
+    max_age_ms: number;
+    missing_fields: Array<string>;
+    net_liquidation?: null | MoneyText;
+    open_order_count?: number | null;
+    position_count?: number | null;
+    settled_cash?: MaybeMoney;
+    unrealized_pnl?: MaybeMoney;
+};
+
 export type EntityConnectionView = {
     last_heartbeat_ns?: number | null;
     preflight_digest?: string | null;
@@ -1266,7 +1298,25 @@ export type EntityConnectionView = {
     venue: string;
 };
 
+export type EntityFundingVerificationView = {
+    /**
+     * Operator-facing ASCII summary distinguishing Cash capital eligibility from broker valuation.
+     */
+    message: string;
+    /**
+     * Machine-readable reason when initial funding is unverified (e.g. "account_type_not_cash").
+     */
+    reason?: string | null;
+    status: 'verified' | 'unverified';
+    verified: boolean;
+};
+
 export type EntityReconciliationView = {
+    /**
+     * True only when verified internal ledger capital/positions are reconciled with a fresh broker snapshot.
+     */
+    broker_reconciled?: boolean;
+    broker_status?: 'reconciled' | 'unverified_funding' | 'pending_broker_snapshot' | 'stale_broker_snapshot' | 'discrepancy' | 'quarantined';
     clean: boolean;
     external_quarantined: boolean;
     external_unassigned_cash: MoneyText;
@@ -1274,6 +1324,7 @@ export type EntityReconciliationView = {
     external_unassigned_positions: {
         [key: string]: MoneyText;
     };
+    internal_tree_status?: 'balanced' | 'zero_capital_placeholder' | 'imbalanced';
     invariant_holds: boolean;
     quarantined_symbols: Array<string>;
     reason?: string | null;
@@ -1456,12 +1507,12 @@ export type ExecutionModeConfirmation = {
      */
     environment: string;
     /**
-     * Exact UTC expiry in nanoseconds. A managed Live session can omit it
-     * and confirm the host's current grant by reference. Required otherwise for Live.
+     * Exact UTC expiry in nanoseconds for temporary Live grants.
+     * Omit (or null) when confirming a persistent Live authorization or letting a managed host supply a temporary expiry.
      */
     expires_ns?: number | null;
     /**
-     * Pre-authorized temporary Live grant reference identifier (required for "live"; never a password).
+     * Pre-authorized Live grant reference identifier (required for "live"; never a password).
      */
     live_grant_ref?: string | null;
     /**
@@ -1484,6 +1535,11 @@ export type ExecutionModeConfirmation = {
      * Confirmed max_order_notional limit from the bound risk profile.
      */
     max_order_notional: PortfolioDecimal;
+    /**
+     * Explicit persistent Live authorization flag (`true` for persistent, `false` for temporary).
+     * Omit for legacy temporary grant confirmations.
+     */
+    persistent?: boolean | null;
     /**
      * Confirmed SHA-256 digest of the active risk profile on the target.
      */
@@ -1977,7 +2033,14 @@ export type GatewayBindingRequest = {
 export type GatewayLiveGrantSpec = {
     issued_ns: number;
     operator: string;
-    ttl_ns: number;
+    /**
+     * When true, persists Live trade authorization without a fixed expiry until explicitly revoked.
+     */
+    persistent?: boolean;
+    /**
+     * Required (1..=8h) when `persistent` is false; omitted or null when `persistent` is true.
+     */
+    ttl_ns?: number | null;
 };
 
 export type GatewayRiskProfileSpec = {
@@ -5966,22 +6029,22 @@ export type A = string;
 
 export type B = string;
 
+export type C = string;
+
 /**
  * Required except for depth book reads with an active focus.
  */
-export type C = InstrumentId;
+export type D = InstrumentId;
 
-export type D = string;
-
-export type E = number;
+export type E = string;
 
 export type F = number;
+
+export type G = number;
 
 /**
  * 1..100, default 20
  */
-export type G = number;
-
 export type H = number;
 
 export type I = number;
@@ -5998,27 +6061,27 @@ export type N = number;
 
 export type O = number;
 
-export type P = ProductToken;
+export type P = number;
 
-export type Q = string;
+export type Q = ProductToken;
 
 export type R = string;
 
 export type S = string;
 
-export type T = ProductToken;
+export type T = string;
 
-export type U = string;
+export type U = ProductToken;
 
 export type V = string;
 
 export type W = string;
 
+export type X = string;
+
 /**
  * Inclusive WAL cutoff. Preserve it when following next_after.
  */
-export type X = string;
-
 export type Y = string;
 
 export type Z = string;
@@ -6064,64 +6127,69 @@ export type G2 = string;
 export type H2 = string | null;
 
 /**
+ * Token for the administrator session
+ */
+export type I2 = string;
+
+/**
  * Required for browser sessions
  */
-export type I2 = string | null;
+export type J2 = string | null;
 
 /**
  * Required with the session cookie
  */
-export type J2 = string;
+export type K2 = string;
 
 /**
  * Neutral entity account alias
  */
-export type K2 = string;
-
 export type L2 = string;
 
-export type M2 = number;
+export type M2 = string;
 
-export type N2 = string;
+export type N2 = number;
+
+export type O2 = string;
 
 /**
  * Email channel ID: email
  */
-export type O2 = string;
-
 export type P2 = string;
+
+export type Q2 = string;
 
 /**
  * The exclusive WAL position preceding this page. Defaults to the recent committed window.
  */
-export type Q2 = string;
-
 export type R2 = string;
 
-/**
- * Required for quotes and book, to avoid mixing channels.
- */
-export type S2 = ProductToken;
+export type S2 = string;
 
 /**
  * Required for quotes and book, to avoid mixing channels.
  */
 export type T2 = ProductToken;
 
-export type U2 = string;
+/**
+ * Required for quotes and book, to avoid mixing channels.
+ */
+export type U2 = ProductToken;
 
-export type V2 = number;
+export type V2 = string;
+
+export type W2 = number;
 
 /**
  * Confirmed broker option contract.
  */
-export type W2 = number;
+export type X2 = number;
+
+export type X52 = string;
 
 /**
  * Opaque cursor from the same contract's stream or recovery snapshot.
  */
-export type X2 = string;
-
 export type Y2 = string;
 
 export type Z2 = string;
@@ -6542,6 +6610,38 @@ export type CreateSessionResponses = {
 };
 
 export type CreateSessionResponse = CreateSessionResponses[keyof CreateSessionResponses];
+
+export type RenewSessionData = {
+    body?: never;
+    headers: {
+        /**
+         * Configured HTTPS origin, or http://127.0.0.1:<port> or http://localhost:<port> matching Host when unset
+         */
+        Origin: string;
+        /**
+         * Token for the administrator session
+         */
+        'X-CSRF-Token': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/session';
+};
+
+export type RenewSessionErrors = {
+    400: ErrorBody;
+    401: ErrorBody;
+    403: ErrorBody;
+    413: ErrorBody;
+};
+
+export type RenewSessionError = RenewSessionErrors[keyof RenewSessionErrors];
+
+export type RenewSessionResponses = {
+    200: SessionCreated;
+};
+
+export type RenewSessionResponse = RenewSessionResponses[keyof RenewSessionResponses];
 
 export type ListAlertsData = {
     body?: never;
