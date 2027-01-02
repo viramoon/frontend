@@ -188,7 +188,7 @@ function Snapshot({
       return {
         tone: 'stale' as const,
         value: '待核实',
-        note: '状态已过期，请刷新核实服务是否在线。',
+        note: '刷新后确认服务是否在线。',
       };
     }
     if (services.length === 0) {
@@ -240,7 +240,7 @@ function Snapshot({
         tone: 'stale' as const,
         value: '待核实',
         time: null as string | null,
-        note: '状态已过期，请刷新核实最新行情到达时间。',
+        note: '刷新后查看最新行情到达时间。',
       };
     }
     if (coverage.length === 0 || rowsWithLatest.length === 0) {
@@ -276,7 +276,7 @@ function Snapshot({
       return {
         tone: 'stale' as const,
         value: '待核实',
-        note: '状态已过期，请刷新核实历史缺口。',
+        note: '刷新后核对还需补齐的历史数据。',
       };
     }
     if (coverage.length === 0 || hasMissingReceipt) {

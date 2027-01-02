@@ -16,7 +16,9 @@ import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import {
   adminSessionExpiresAt,
   BACKGROUND_POLL_HEADER,
+  checkAdminSession,
   DEFAULT_ADMIN_SESSION_TTL_SECONDS,
+  notifyAdminSessionActivity,
   renewAdminSession,
 } from '../api/adminWeb';
 import { currentPermit, readChannelPermit } from '../api/channelPermit';
@@ -106,6 +108,51 @@ afterEach(() => {
   MockEventSource.opened = [];
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+it('keeps an unknown session read-only until expiry is confirmed, then renews on activity', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(BASE_TIME);
+  let csrf = 'synthetic-restored';
+  let remaining: number | undefined;
+  const writes: string[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (request: Request) => {
+      const path = new URL(request.url).pathname;
+      if (request.method === 'GET' && path === CAPABILITIES)
+        return Response.json({
+          subject: 'admin',
+          products: ['strategy_research'],
+          csrf_token: csrf,
+          expires_in: remaining,
+        });
+      writes.push(`${request.method} ${path}`);
+      return Response.json({ csrf_token: csrf, expires_in: FULL_TTL_SECONDS });
+    }),
+  );
+  await checkAdminSession();
+  await advance(310_000);
+  notifyAdminSessionActivity();
+  await settle();
+  expect(writes).toEqual([]);
+
+  remaining = 300;
+  await checkAdminSession(undefined, { background: true });
+  expect(writes).toEqual([]);
+  notifyAdminSessionActivity();
+  notifyAdminSessionActivity();
+  await settle();
+  expect(writes).toEqual([`PUT ${ADMIN_SESSION}`]);
+  expect(adminSessionExpiresAt()).toBe(Date.now() + FULL_TTL_MS);
+
+  csrf = 'synthetic-other';
+  remaining = undefined;
+  await checkAdminSession();
+  await advance(310_000);
+  notifyAdminSessionActivity();
+  await settle();
+  expect(writes).toEqual([`PUT ${ADMIN_SESSION}`]);
 });
 
 it('aligns with 60-minute default TTL, renews on 55th-minute interaction with throttling, and stays valid past minute 60 without resetting form state', async () => {

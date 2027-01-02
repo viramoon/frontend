@@ -71,7 +71,7 @@ CHROME_BIN=/usr/bin/chromium node --test --test-isolation=none scripts/visual-st
 | --- | --- |
 | 访客看板（`GuestBoard`） | 逐页核查：维持公开收益与策略匿名边界，不渲染行情/自选/内部研究词条，无底层术语泄露 |
 | 工作台与首屏健康卡（`FirstScreenHealthDeck`、`FirstScreenAdminCards`、`Dashboard`） | 去除产品能力内部键与英文通道后缀，熔断状态统一中文映射，接口错误走统一业务提示 |
-| 生产机与接口设置（`ProductionPanel`、`WebIntegrations`） | 分列「服务状态」「最新行情」「历史缺口」，无证据或过期统一显示「待核实」（不推断正常或 0），移除进程存活/三级水位/双副本回执等底层运维术语，保留产品映射与只读/换月/二次验证风险提示 |
+| 生产机与接口设置（`ProductionPanel`、`WebIntegrations`） | 分列「服务状态」「最新行情」「历史缺口」。缺少依据时显示「待核实」。记录过期时只提示一次，各卡片分别说明刷新后能核实什么。保留产品映射与只读、换月、二次验证风险提示。 |
 | 账户与委托管控（`SubaccountControlCenter`、`ExecutionModeControl`、`BindingActions`、`StrategyHandoff`、`PortfolioStopBar`、`AccountStrategyReceipts`、`SubaccountAttributionPanel`、`StopOrderNotices`） | 阻断原因逐项以业务中文列出且不直出后端枚举（如 `missing_parent_risk_profile` → 「尚未设置账户风控」并附「设置风控」直达入口）；保留「停止新增委托不会自动撤单或平仓」与未知金额不按 0 显示边界 |
 | 交易控制与停单记录（`SubaccountAuditLedgerPanel`） | 标题改为「交易控制与停单记录」，筛选区标注「筛选只影响显示」，默认隐藏幂等键与规范载荷摘要，追踪编号收纳至「查看追踪编号」次级折叠 |
 | 事前风控与交易执行（`TwoTierPreOrderRisk`、`PortfolioRisk`、`TradingExecutionPanel`） | 阻断原因与风控拦截来源/决策中文映射，移除 `external_unassigned` / `allow_close_only` 等原始字段，保留停单不撤单不平仓提示 |

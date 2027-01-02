@@ -655,6 +655,20 @@ it.each([
   },
 );
 
+it('distinguishes a pending exposure feed from errors and missing results', async () => {
+  const { unexpected } = mount('/options/exposure', (url) => {
+    if (url.pathname === api + '/options/exposure')
+      return failure(503, 'finance_contract_pending');
+    throw new Error('Unexpected pending exposure request');
+  });
+  const pending = await screen.findByText('敞口待接入');
+  expect(pending.closest('[role="status"]')).toBeVisible();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.queryByText('暂无敞口数据')).toBeNull();
+  expect(screen.queryByText(/finance_contract_pending/)).toBeNull();
+  expect(unexpected).toEqual([]);
+});
+
 it('continues to report a different exposure 404 as a read failure', async () => {
   const { unexpected } = mount('/options/exposure', (url) => {
     if (url.pathname === api + '/options/exposure')
